@@ -29,7 +29,6 @@ struct FormsRenders {
     /// and its address field, step 3 with chips, a refused create, an address the server answers as taken, and space
     /// mode's step 2, light and dark; each render reads its step and its buttons.
     @Test func newGroupSheetRendersEachStep() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let people = [
             PersonToken(user: try UserId("@alice:example.org"), name: "Alice Chen"), PersonToken(user: try UserId("@bob:example.org"), name: "Bob Ito"),
             PersonToken(unknown: "carol@"),
@@ -69,7 +68,7 @@ struct FormsRenders {
                     await model.settled()
                 }
                 let key = try RenderKey(surface: "s17", state: entry.state, appearance: appearance)
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), entry.words))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), entry.words))
             }
         }
 
@@ -78,7 +77,7 @@ struct FormsRenders {
             #expect(output.sidecar.render.size.width == 520, "\(output.sidecar.render)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
         }
     }
@@ -86,7 +85,6 @@ struct FormsRenders {
     /// Add People: suggestions open under the field, two chips with a grey one, and the results after Add, light and
     /// dark; each render reads its title and what the state shows.
     @Test func addPeopleSheetRendersSuggestionsChipsAndResults() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let alice = try UserId("@alice:example.org")
         let ava = try UserId("@ava:example.org")
         let avaElsewhere = try UserId("@ava:matrix.org")
@@ -117,7 +115,7 @@ struct FormsRenders {
                     words += ["Invited", "Already a member", "@ava:example.org", "@ava:matrix.org", "Done"]
                 }
                 let key = try RenderKey(surface: "s17", state: state, appearance: appearance)
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), words))
             }
         }
 
@@ -125,12 +123,12 @@ struct FormsRenders {
         for (output, words) in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
             /* Slack's details cards have no headings over them (`channel-management/022`). */
-            if output.png.lastPathComponent.hasPrefix("settings-") {
+            if output.sidecar.render.fileName.hasPrefix("settings-") {
                 for heading in ["General", "Access", "History", "Advanced"] {
-                    #expect(!lines.contains(heading), "\(heading) drawn over a card in \(output.png.lastPathComponent)")
+                    #expect(!lines.contains(heading), "\(heading) drawn over a card in \(output.sidecar.render.fileName)")
                 }
             }
         }
@@ -138,7 +136,6 @@ struct FormsRenders {
 
     /// A successful empty Add People lookup explains how to continue without enabling Add for a partial name.
     @Test func addPeopleRendersAnEmptyDirectoryResult() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let query = "unmatched"
 
         var outputs: [RenderOutput] = []
@@ -153,7 +150,7 @@ struct FormsRenders {
                 model.suggestions.search(query)
                 await model.suggestions.settled()
                 let key = try RenderKey(surface: "s17", state: "add-people-empty-search", appearance: appearance, contrast: contrast)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key))
                 outputs.append(output)
             }
         }
@@ -176,7 +173,6 @@ struct FormsRenders {
     /// stacked Name and Photo, Who Can Join and Who Can Read History sheets, light and dark; each render reads its
     /// groups, rows and buttons.
     @Test func roomSettingsTabAndItsSheetsRender() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let room = FormsRenderFixtures.room("!design:example.org")
         let settings = RoomSettings(
             name: "Design Review", topic: "Weekly critique of the window shell and its cards", joinRule: .knock, history: .shared, encrypted: true, guests: .notAllowed)
@@ -199,7 +195,7 @@ struct FormsRenders {
                     ]
                     : ["Room name", "Add a topic", "Only admins can change this.", "Not encrypted", "Members, from when they joined"]
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance, size: DesignSize(width: 560, height: 820))
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), words))
             }
             let model = RoomSettingsModel(
                 room: room, settings: settings, joinRules: rules, editor: FormsRenderFixtures.Editor(), time: ManualTimeSource().timeSource)
@@ -213,7 +209,7 @@ struct FormsRenders {
                 let window = FormsRenderFixtures.sheetWindow(sheet)
                 sheet.prefill(draft)
                 let key = try RenderKey(surface: "s18", state: state, appearance: appearance)
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), words))
             }
         }
 
@@ -221,7 +217,7 @@ struct FormsRenders {
         for (output, words) in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
         }
     }
@@ -231,7 +227,6 @@ struct FormsRenders {
     /// Join All, an empty space, and a space whose conversations have no names or long linked descriptions (the owner's
     /// report of 2026-11-24: never an ID, one line under every name), light and dark.
     @Test func spaceBrowserRendersInTheConversationCard() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let children = FormsRenderFixtures.spaceChildren()
         let cases: [(state: String, children: [SpaceChild], words: [String])] = [
             (
@@ -260,7 +255,7 @@ struct FormsRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: entry.state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), entry.words, absent[entry.state] ?? []))
+                    outputs.append((try await scene.render(RenderRequest(key: key)), entry.words, absent[entry.state] ?? []))
                 }
                 await scene.operate("scene.closeSpace") {
                     window.slots.clear(.overlay)
@@ -271,13 +266,13 @@ struct FormsRenders {
 
         #expect(run.value.count == cases.count * 2)
         for (output, words, missing) in run.value {
-            #expect(PixelSummary(output.criticPixels).distinctColours > 64, "\(output.png.lastPathComponent)")
+            #expect(PixelSummary(output.pixels).distinctColours > 64, "\(output.sidecar.render.fileName)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
             for word in missing {
-                #expect(!lines.contains { $0.contains(word) }, "\(word) drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(!lines.contains { $0.contains(word) }, "\(word) drawn in \(output.sidecar.render.fileName): \(lines)")
             }
         }
     }
@@ -287,8 +282,6 @@ struct FormsRenders {
     /// report once one of the joins failed; light and dark, each drawing its own words. The other page and each join
     /// take the scene's clock, so every state is drawn while it lasts.
     @Test func spaceBrowserJoinAllStatesRender() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
-
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, _ in
             let window = try #require(scene.composition.window)
             let lab = SpaceChild(
@@ -305,7 +298,7 @@ struct FormsRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s16", state: state, appearance: appearance)
-                    outputs.append((try await scene.render(RenderRequest(key: key), into: folder), words))
+                    outputs.append((try await scene.render(RenderRequest(key: key)), words))
                 }
             }
             await scene.operate("scene.joinAll") { model.joinAll() }
@@ -331,14 +324,13 @@ struct FormsRenders {
         for (output, words) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
         }
     }
 
     /// The same preview question as the window. A room without a name or alias must identify its server.
     @Test func joinSheetQuotesTheRoom() throws {
-        let folder = try DesignRenders.folder(named: "forms")
         func room(_ id: String, _ name: String? = nil, _ address: String? = nil, _ count: Int64 = 0) throws -> RoomPreviewSummary {
             RoomPreviewSummary(
                 id: try RoomId(id), name: name.map { UserText($0) }, topic: nil, alias: try address.map { try RoomAlias($0) }, joinedMembers: count,
@@ -363,7 +355,7 @@ struct FormsRenders {
                 let window = FormsRenderFixtures.sheetWindow(sheet)
                 window.setContentSize(sheet.view.fittingSize)
                 let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), asking ? "Ask to Join" : "Join", words, absent))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), asking ? "Ask to Join" : "Join", words, absent))
                 window.close()
             }
         }
@@ -374,10 +366,10 @@ struct FormsRenders {
             #expect(!RenderedText.buttons(titled: AppCopy.cancel, in: output.sidecar).isEmpty)
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
             for word in absent {
-                #expect(!RenderedText.contains(word, in: lines), "\(word) drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(!RenderedText.contains(word, in: lines), "\(word) drawn in \(output.sidecar.render.fileName): \(lines)")
             }
         }
     }
@@ -386,7 +378,6 @@ struct FormsRenders {
     /// with a message typed, light and dark, drawn in its popover card (`CardPopover`: Slack's card with its corners, edge,
     /// fill and shadow, no arrow) in a window of its own, the card's shadow margin round it.
     @Test func askToJoinPopoverRenders() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         var outputs: [(RenderOutput, [String])] = []
 
         for appearance in SnapshotAppearance.allCases {
@@ -398,7 +389,7 @@ struct FormsRenders {
                 ask.messageBox.showEditingLook(!message.isEmpty)
                 let size = DesignSize(width: Int(popover.size.width), height: Int(popover.size.height))
                 let key = try RenderKey(surface: "s16", state: state, appearance: appearance, size: size)
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), message.isEmpty ? ["Add a message", "Send Request"] : ["Hi, I climb", "Send Request"]))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), message.isEmpty ? ["Add a message", "Send Request"] : ["Hi, I climb", "Send Request"]))
             }
         }
 
@@ -407,7 +398,7 @@ struct FormsRenders {
             #expect(output.sidecar.render.size.width == 300 + 2 * Int(CardPopoverFrame.margin), "\(output.sidecar.render)")
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
         }
     }

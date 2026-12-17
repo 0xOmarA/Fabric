@@ -21,8 +21,6 @@ struct CallCorpusRenders {
     /// spans the window's foot in `call-capsule`, the mirror 8 pt after the rail in `ring-mirror`. Then Ben's
     /// conversation while his call rings, light and dark, with the header's Join pill, Slack's mint ringing state.
     @Test func rowTwentyThreeRendersTheCallSurfacesOverAlicesCall() async throws {
-        let folder = try DesignRenders.folder(named: "calls")
-
         let run = try await DesignScene.run { scene in
             let session = try await scene.signIn()
             let manifest = try await DesignCorpus(scene: scene, session: session).seed(parts: [.row(.calls)])
@@ -39,7 +37,7 @@ struct CallCorpusRenders {
             for appearance in SnapshotAppearance.allCases {
                 let callSize = DesignSize(width: Int(callWindow.frame.width), height: Int(callWindow.frame.height))
                 let key = try RenderKey(surface: "s25", state: "row23-call-window", appearance: appearance, size: callSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: callWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: callWindow))
             }
             callWindow.close()
             let shell = try #require(scene.composition.window?.shell)
@@ -51,7 +49,7 @@ struct CallCorpusRenders {
                 defer { mirror.restore() }
                 placed = [shell.dockBar.map { $0.convert($0.bounds, to: nil) } ?? .zero, mirror.frame]
                 let key = try RenderKey(surface: "s25", state: "row23-alice-call", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             await scene.show(ben, in: session)
             try await scene.settle("Ben's header offers Join") {
@@ -60,7 +58,7 @@ struct CallCorpusRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s25", state: "row23-ben-ringing", appearance: appearance)
-                ringing.append(try await scene.render(RenderRequest(key: key), into: folder))
+                ringing.append(try await scene.render(RenderRequest(key: key)))
             }
             return (outputs + ringing, placed)
         }
@@ -95,28 +93,10 @@ struct CallCorpusRenders {
         // The panel lets go of the card first, so the card belongs to the main window alone while it is lent.
         panel.panel.contentView = NSView(frame: CGRect(origin: .zero, size: RingMirrorView.size))
         row.removeFromSuperview()
-        // On screen the mirror is a panel above the list pane. Offscreen the critic pass draws the list pane's glass
-        // content again over its emulated platter, so the card goes into that content to be drawn with it, on top.
-        let host = Self.glass(in: content, holding: frame)?.contentView ?? content
-        row.frame = host.convert(frame, from: nil)
+        row.frame = content.convert(frame, from: nil)
         row.appearance = panel.panel.appearance
-        host.addSubview(row)
+        content.addSubview(row)
         return LentMirror(panel: panel, frame: frame)
-    }
-
-    /// The smallest glass view under `view` whose frame in the window holds `frame` and that has content.
-    static func glass(in view: NSView, holding frame: CGRect) -> NSGlassEffectView? {
-        var found: NSGlassEffectView?
-        func walk(_ view: NSView) {
-            if let glass = view as? NSGlassEffectView, glass.contentView != nil, glass.convert(glass.bounds, to: nil).contains(frame) {
-                if found.map({ glass.bounds.width * glass.bounds.height < $0.bounds.width * $0.bounds.height }) ?? true {
-                    found = glass
-                }
-            }
-            view.subviews.forEach(walk)
-        }
-        walk(view)
-        return found
     }
 }
 

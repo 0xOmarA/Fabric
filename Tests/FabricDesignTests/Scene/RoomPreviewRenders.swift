@@ -27,7 +27,6 @@ struct RoomPreviewRenders {
 
     /// Every state draws its own words, and a state that has none of a neighbour's words does not show them.
     @Test func previewStatesRenderInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "room-preview")
         let states = Self.states
         var words: [String: [String]] = [:]
         var joins: [String: Bool] = [:]
@@ -56,7 +55,7 @@ struct RoomPreviewRenders {
                 page.view.layoutSubtreeIfNeeded()
                 let key = try RenderKey(surface: "c-room-preview", state: state.name, appearance: appearance, contrast: .standard,
                                         size: DesignSize(width: 640, height: 480))
-                let render = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let render = try WindowRenderer.render(window, RenderRequest(key: key))
                 words[state.name, default: []] = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibilityLabel }
                 joins[state.name] = !page.actionButton.isHiddenOrHasHiddenAncestor && page.actionButton.isDescendant(of: page.view)
                 model.close()

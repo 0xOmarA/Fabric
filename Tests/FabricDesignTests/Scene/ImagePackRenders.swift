@@ -31,11 +31,11 @@ struct ImagePackRenders {
     }
 
     /// Renders the window in light and dark as `state`.
-    static func renderWindow(_ state: String, size: DesignSize = .standard, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+    static func renderWindow(_ state: String, size: DesignSize = .standard, in scene: DesignScene) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
-            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)), into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s11", state: state, appearance: appearance, size: size))))
         }
         return outputs
     }
@@ -44,8 +44,6 @@ struct ImagePackRenders {
     /// packs sheet dropped from the bottom of the title bar and toolbar (the top of the content layout rect), as AppKit
     /// drops a sheet, each in the window.
     @Test func packSurfacesRenderInTheAssembledWindow() async throws {
-        let folder = try DesignRenders.folder(named: "image-packs")
-
         let run = try await DesignScene.run(seeding: [.designReview(.conversation), .row(.accountData)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let content = try #require(window.window?.contentView)
@@ -87,7 +85,7 @@ struct ImagePackRenders {
                 let card = Self.popoverCard(around: picker.pickerView)
                 card.frame = content.convert(placed, from: nil)
                 await scene.operate("scene.placePicker") { content.addSubview(card) }
-                outputs += try await Self.renderWindow(state, size: size, in: scene, into: folder)
+                outputs += try await Self.renderWindow(state, size: size, in: scene)
                 await scene.operate("scene.closePicker") {
                     card.removeFromSuperview()
                     picker.close()
@@ -115,7 +113,7 @@ struct ImagePackRenders {
                 surface.frame = listFrame
                 content.addSubview(surface)
             }
-            outputs += try await Self.renderWindow("suggestions-pack-images", in: scene, into: folder)
+            outputs += try await Self.renderWindow("suggestions-pack-images", in: scene)
             await scene.operate("scene.returnList") {
                 composer.autocompletePanel.contentView = surface
                 composer.dismissSuggestions()
@@ -141,7 +139,7 @@ struct ImagePackRenders {
                 sheetCard.addSubview(sheet)
                 content.addSubview(sheetCard)
             }
-            outputs += try await Self.renderWindow("manage-packs", in: scene, into: folder)
+            outputs += try await Self.renderWindow("manage-packs", in: scene)
             await scene.operate("scene.closeSheet") {
                 sheetCard.removeFromSuperview()
                 sheetWindow.contentView = sheet

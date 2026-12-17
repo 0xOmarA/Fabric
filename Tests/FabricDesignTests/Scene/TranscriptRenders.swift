@@ -38,8 +38,6 @@ struct TranscriptRenders {
     /// multiple rows.
     @Test(arguments: TranscriptRenders.conversations)
     func transcriptRendersTheConversation(_ conversation: TranscriptConversation) async throws {
-        let folder = try DesignRenders.folder(named: "transcript")
-
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -50,7 +48,7 @@ struct TranscriptRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: conversation.state, appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
                 avatars.append(Self.showsAnAvatar(in: try #require(scene.window)))
                 shields.append(Self.shieldsByRow(in: try #require(scene.window)))
             }
@@ -68,7 +66,6 @@ struct TranscriptRenders {
             #expect(warnedRows.allSatisfy { $0 > 1 }, "the unverified senders draw no warning: \(warnedRows)")
         }
         for output in run.value.outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             let problems = ConversationChecks.problems(
                 of: output.sidecar, showing: conversation.room, media: conversation.media, manifest: run.value.manifest, reads: run.value.mediaReads)
             #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
@@ -79,7 +76,6 @@ struct TranscriptRenders {
     /// above the composer, as Slack's do under a new direct conversation's intro, light and dark. Every render draws the
     /// conversation's rows with nothing the room does not hold.
     @Test func aShortConversationSitsAtTheFoot() async throws {
-        let folder = try DesignRenders.folder(named: "transcript-short")
         let conversation = TranscriptConversation(parts: [.row(.bobDirect)], room: .bobDirect, anchor: .liveEnd, state: "bob-direct-short")
 
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
@@ -89,7 +85,7 @@ struct TranscriptRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: conversation.state, appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return (outputs, manifest, scene.mediaReads())
         }
@@ -107,7 +103,6 @@ struct TranscriptRenders {
     /// shows whole above the strip, 10 pt clear of the box, as at any other time. The corpus's room has no unverified
     /// device, so its own statement is quiet: the strip is set for each render, after the appearance's frames.
     @Test func conversationFootWithTheUnverifiedDevicesStrip() async throws {
-        let folder = try DesignRenders.folder(named: "transcript")
         let conversation = Self.conversations[0]
         let trust = try ConversationTrust(
             changed: [],
@@ -128,7 +123,7 @@ struct TranscriptRenders {
                 main.window?.contentView?.layoutSubtreeIfNeeded()
                 shown.append(!main.pane.composerSurface.trustRow.isHidden)
                 let key = try RenderKey(surface: "s8", state: "design-review-unverified-strip", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
                 let table = main.timeline.table
                 let newest = table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil)
                 let strip = main.pane.composerSurface.trustRow
@@ -139,12 +134,9 @@ struct TranscriptRenders {
 
         let stripShown = run.value.stripShown
         let clearances = run.value.clearances
-        let pictures = run.value.outputs.map(\.png.path)
 
         #expect(stripShown == Array(repeating: true, count: SnapshotAppearance.allCases.count))
-        #expect(pictures.count == SnapshotAppearance.allCases.count)
         #expect(clearances.allSatisfy { $0 >= 0 }, "the newest row lies above the strip: \(clearances)")
-        #expect(pictures.allSatisfy { FileManager.default.fileExists(atPath: $0) })
     }
 
     /// How many authenticity shields each shown timeline row of `window` draws.

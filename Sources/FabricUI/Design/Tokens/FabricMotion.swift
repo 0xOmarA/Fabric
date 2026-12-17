@@ -60,7 +60,7 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     }
 }
 
-/// The layer properties Fabric animates; `MotionRecorder` reads them back as animation keys.
+/// The layer properties Fabric animates.
 nonisolated package enum AnimatedProperty: String, Sendable, Hashable, CaseIterable {
     /// Opacity, the one property Reduce Motion keeps.
     case opacity

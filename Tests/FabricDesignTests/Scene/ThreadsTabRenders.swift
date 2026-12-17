@@ -28,8 +28,6 @@ struct ThreadsTabRenders {
     /// Each appearance of set A renders the window with the Threads tab chosen: one card, the root above the link to older
     /// replies, then the two newest replies, all drawn by `TimelineRowView`.
     @Test func threadsTabRendersOneCardPerThreadInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "threads-tab")
-
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -47,7 +45,7 @@ struct ThreadsTabRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-threads", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -55,7 +53,6 @@ struct ThreadsTabRenders {
 
         #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
             let views = output.sidecar.views.filter { $0.visibility == .shown }
             func top(of words: String) -> Double? {
                 views.first { view in view.textRuns.contains { $0.text.contains(words) } }?.frame.y
@@ -72,8 +69,6 @@ struct ThreadsTabRenders {
     /// rest. Its box keeps the resting box's top and sides, which stand on the card's content inset, where the avatars
     /// stand (Slack's Threads view, the reference Slack, 2026-12-05).
     @Test func threadsTabRendersTheCardsReplyBoxLive() async throws {
-        let folder = try DesignRenders.folder(named: "threads-tab")
-
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.designReview])
             await scene.show(room, in: corpus.session)
@@ -90,7 +85,7 @@ struct ThreadsTabRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-threads-replying", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return (outputs: outputs, rest: rest, live: live)
         }
@@ -121,8 +116,6 @@ struct ThreadsTabRenders {
     /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's (C38's emoji
     /// state), 🧵 above the line, both centred in the tab.
     @Test func threadsTabEmptyStateRendersAsSlacksInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "threads-tab-empty")
-
         let run = try await DesignScene.run(seeding: ThreadsTabTemplate.emptyRecipe) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.glassExperiments])
             await scene.show(room, in: corpus.session)
@@ -133,7 +126,7 @@ struct ThreadsTabRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "glass-experiments-threads-empty", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }

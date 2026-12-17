@@ -167,24 +167,6 @@ final class MenuPicture: NSView {
         return title
     }
 
-    /// The picture's pixels at `scale`, in `appearance`, drawn into a bitmap Core Graphics owns.
-    func image(scale: CGFloat, appearance: NSAppearance) -> CGImage? {
-        self.appearance = appearance
-        guard let context = ViewTreeIsland.bitmapContext(width: Int(bounds.width * scale), height: Int(bounds.height * scale)) else {
-            return nil
-        }
-        context.translateBy(x: 0, y: bounds.height * scale)
-        context.scaleBy(x: scale, y: -scale)
-        let graphics = NSGraphicsContext(cgContext: context, flipped: true)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphics
-        appearance.performAsCurrentDrawingAppearance {
-            draw(bounds)
-        }
-        NSGraphicsContext.restoreGraphicsState()
-        return context.makeImage()
-    }
-
     /// The width a menu's rows need: the widest title (an attributed one with its tab stops), its key, and the paddings.
     static func width(of menu: NSMenu) -> CGFloat {
         var widest: CGFloat = 0

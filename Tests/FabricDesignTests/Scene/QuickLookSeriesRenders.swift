@@ -23,7 +23,6 @@ import Testing
 struct QuickLookSeriesRenders {
     /// Stepping through two different files never exposes a file under the other one's title.
     @Test func previewAndTitleStayTogetherWhenTheNextDocumentFails() async throws {
-        let folder = try DesignRenders.folder(named: "quick-look-series")
         let files = try TestScratch.newFolder(named: "quick-look-series-files")
 
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
@@ -59,21 +58,21 @@ struct QuickLookSeriesRenders {
             try await scene.settle("initial document requested") { source.isWaiting }
             source.answer(.success(first))
             try await scene.settle("initial document delivered") { controller.pane.phase == .ready }
-            let initial = try await Self.capture("document-ready", controller: controller, in: scene, into: folder)
+            let initial = try await Self.capture("document-ready", controller: controller, in: scene)
             await scene.operate("scene.quickLookNext") { controller.step(.next) }
             await scene.advance(by: .milliseconds(150))
             try await scene.settle("next document waits with progress") { controller.pane.phase == .loading(showProgress: true) }
-            let loading = try await Self.capture("document-loading", controller: controller, in: scene, into: folder)
+            let loading = try await Self.capture("document-loading", controller: controller, in: scene)
             source.answer(.failure(.unavailable(.network(.serverUnavailable(status: 503)))))
             try await scene.settle("next document failed") { controller.pane.phase == .unavailable }
-            let failed = try await Self.capture("document-unavailable", controller: controller, in: scene, into: folder)
+            let failed = try await Self.capture("document-unavailable", controller: controller, in: scene)
             let failure = try #require(controller.pane.subviews.compactMap { $0 as? TextStateView }.first)
             let retry = try #require(failure.buttons.first)
             await scene.operate("scene.retryQuickLook") { retry.performClick(nil) }
             try await scene.settle("next document retried") { source.isWaiting }
             source.answer(.success(next))
             try await scene.settle("next document delivered") { controller.pane.phase == .ready }
-            let final = try await Self.capture("document-retried", controller: controller, in: scene, into: folder)
+            let final = try await Self.capture("document-retried", controller: controller, in: scene)
             await scene.operate("scene.removeOtherDocument") { controller.remove([initialEntry.id]) }
             let remaining = controller.series.entries.map(\.shownName)
             let keptNativeItem = controller.preview.previewItem?.previewItemURL ?? nil
@@ -123,13 +122,13 @@ struct QuickLookSeriesRenders {
 
     /// Captures the native window in both appearances before reading the document assignment.
     private static func capture(
-        _ state: String, controller: QuickLookSeriesWindowController, in scene: DesignScene, into folder: RenderRunFolder
+        _ state: String, controller: QuickLookSeriesWindowController, in scene: DesignScene
     ) async throws -> Capture {
         let window = try #require(controller.window)
         let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
         for appearance in SnapshotAppearance.allCases {
             let key = try RenderKey(surface: "s26", state: state, appearance: appearance, size: size)
-            _ = try await scene.render(RenderRequest(key: key), of: window, into: folder)
+            _ = try await scene.render(RenderRequest(key: key), of: window)
         }
         let item = controller.preview.previewItem
         return Capture(windowTitle: window.title, itemTitle: item?.previewItemTitle ?? nil, itemURL: item?.previewItemURL ?? nil)

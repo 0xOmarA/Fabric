@@ -115,8 +115,7 @@ enum ContrastSampler {
     }
 }
 
-/// A render's pixels in sRGB: 8-bit RGBA rows, top row first, straight alpha, at `scale` pixels per point (the
-/// test side decodes the PNG it wrote into this form, so the sampler reads exactly the file the critic sees).
+/// AppKit's converted sRGB bitmap, 8-bit straight RGBA from the top row down.
 struct RenderPixels: Sendable, Equatable {
     /// Width in pixels.
     let width: Int

@@ -19,7 +19,6 @@ struct IdentityServerLeaveRenders {
     /// The sheet renders in Slack's dialog and its presses ask for exactly what the boxes say.
     @Test func leaveQuestionNamesEachAddressAndStopsTheCheckedOnes() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "identity-server-leave")
         var asked: [AccountFormAction] = []
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
@@ -30,7 +29,7 @@ struct IdentityServerLeaveRenders {
         let view = IdentityServerLeaveSheet(model: form, state: state)
         var outputs: [RenderOutput] = []
         for appearance in [SnapshotAppearance.light, .dark] {
-            outputs.append(try SecurityRender.render(view, surface: "s24-sheets", state: "identity-server-leave", appearance: appearance, into: folder))
+            outputs.append(try SecurityRender.render(view, surface: "s24-sheets", state: "identity-server-leave", appearance: appearance))
         }
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
@@ -67,7 +66,6 @@ struct IdentityServerLeaveRenders {
     /// A running stop blocks all dismissal paths and a refused stop only retries the still-findable address.
     @Test func continuingALeaveNeverRepeatsACompletedAddress() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "identity-server-leave")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
             account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
@@ -85,8 +83,8 @@ struct IdentityServerLeaveRenders {
         var sampled: [([String], [String])] = []
 
         for appearance in [SnapshotAppearance.light, .dark] {
-            let pendingRender = try SecurityRender.render(busy, surface: "s24-sheets", state: "leaving-pending", appearance: appearance, into: folder)
-            let partialRender = try SecurityRender.render(after, surface: "s24-sheets", state: "leaving-partial", appearance: appearance, into: folder)
+            let pendingRender = try SecurityRender.render(busy, surface: "s24-sheets", state: "leaving-pending", appearance: appearance)
+            let partialRender = try SecurityRender.render(after, surface: "s24-sheets", state: "leaving-partial", appearance: appearance)
             sampled.append((RenderedText.texts(in: pendingRender.sidecar), RenderedText.texts(in: partialRender.sidecar)))
             let host = NSHostingView(rootView: busy)
             let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)

@@ -86,7 +86,3 @@ enum RenderKeyPart: String, Sendable, Equatable {
 enum RenderKeyError: Error, Sendable, Equatable {
     case notAToken(part: RenderKeyPart, text: String)
 }
-
-struct RenderRunFolder: Sendable, Equatable {
-    let url: URL
-}

@@ -12,7 +12,6 @@ extension SettingsSheetRenders {
     /// never before From, light and dark at a fixed day in UTC. Each reads its title, its line and its buttons, and the
     /// calendars hold the days they were given.
     @Test func dateSheetsRenderWithTheirCalendars() throws {
-        let folder = try DesignRenders.folder(named: "date-sheets")
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let latest = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 12)))
@@ -40,7 +39,7 @@ extension SettingsSheetRenders {
                 let key = try RenderKey(
                     surface: "s24-sheets", state: state, appearance: appearance,
                     size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key))
                 outputs.append((state, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }, expected))
                 window.close()
             }

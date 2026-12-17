@@ -25,8 +25,6 @@ struct NotEncryptedRenders {
     /// Both states, each in light and dark: two marked rows (the clear message and the ignored edit), every render
     /// written with its sidecar.
     @Test func notEncryptedRowsRenderWithTheRedMark() async throws {
-        let folder = try DesignRenders.folder(named: "not-encrypted")
-
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.designReview(.conversation)])) { scene, corpus in
             let session = corpus.session
             let room = try corpus.room(.designReview)
@@ -51,7 +49,7 @@ struct NotEncryptedRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                     marked.append(Self.markedRows(in: try #require(scene.window)))
                 }
             }
@@ -61,9 +59,6 @@ struct NotEncryptedRenders {
 
         #expect(run.value.outputs.count == 2 * SnapshotAppearance.allCases.count)
         #expect(run.value.marked.allSatisfy { $0 == 2 }, "\(run.value.marked)")
-        for output in run.value.outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
-        }
         let shown = run.value.lines.joined(separator: "\n")
         #expect(shown.contains("Not encrypted"), "\(shown)")
     }

@@ -36,7 +36,6 @@ struct AccountDepartureRenders {
             ("refused", .outcome(.deactivate, [L10n.departureFailed(server: "example.org")], cancelRequest: false),
              "Request Couldn’t Be Completed", L10n.departureFailed(server: "example.org")),
         ]
-        let folder = try DesignRenders.folder(named: "account-departure")
         var warned: [(RenderOutput, String, String)] = []
         var actions: [AccountFormAction] = []
 
@@ -47,7 +46,7 @@ struct AccountDepartureRenders {
             for contrast in DesignContrast.allCases {
                 for appearance in SnapshotAppearance.allCases {
                     let output = try SecurityRender.render(
-                        view, surface: "c-account-departure", state: name, appearance: appearance, contrast: contrast, into: folder)
+                        view, surface: "c-account-departure", state: name, appearance: appearance, contrast: contrast)
                     warned.append((output, title, sentence))
                 }
             }
@@ -69,7 +68,7 @@ struct AccountDepartureRenders {
             let lines = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(title, in: lines))
             #expect(RenderedText.contains(sentence, in: lines))
-            if output.png.lastPathComponent.contains("consent") {
+            if output.sidecar.render.fileName.contains("consent") {
                 let cancel = lines.lastIndex(of: L10n.departureCancel())
                 let action = lines.lastIndex(of: L10n.departureSignOutAllButton())
                 #expect(cancel != nil && action != nil && cancel! < action!, "Cancel leads (B-78): \(lines)")

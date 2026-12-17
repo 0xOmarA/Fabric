@@ -82,7 +82,6 @@ struct CallWindowRenders {
     /// centre in the light render too), the video window's controls sit in `call-controls`, the audio window's in
     /// `call-audio-controls` and the ended window's in `call-ended-actions`.
     @Test func callWindowRendersEachStateInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "calls")
         var outputs: [RenderOutput] = []
 
         for shown in Self.states {
@@ -95,7 +94,7 @@ struct CallWindowRenders {
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(
                     surface: "s25", state: shown.name, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height)))
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             }
         }
 
@@ -118,7 +117,6 @@ struct CallWindowRenders {
     /// The ring mirror renders over a list pane's foot in light and dark for a video call, a call placed by sharing, a
     /// ring whose room refuses the answer (Decline alone) and with two accounts; it sits in `ring-mirror`.
     @Test func ringMirrorRendersAtTheListPaneFoot() async throws {
-        let folder = try DesignRenders.folder(named: "calls")
         let ringing = Self.facts(.incoming, streams: .none)
         let mirrors: [(String, RingMirrorContent)] = [
             ("ring-video", RingMirrorContent(ringing)),
@@ -132,7 +130,7 @@ struct CallWindowRenders {
             let window = RingMirrorBackdrop.window(showing: content)
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s25", state: name, appearance: appearance, size: RingMirrorBackdrop.size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             }
         }
 
@@ -144,7 +142,6 @@ struct CallWindowRenders {
 
     /// Two production invitation panels share the first list-pane anchor and keep the lower invitation visible.
     @Test func simultaneousMirrorsRenderWithSeparateResponses() throws {
-        let folder = try DesignRenders.folder(named: "simultaneous-rings")
         let size = DesignSize(width: 360, height: 320)
         let window = FixtureWindows.make(size: size)
         let backdrop = ListPaneSwatch(frame: CGRect(x: 0, y: 0, width: size.width, height: size.height))
@@ -168,7 +165,7 @@ struct CallWindowRenders {
         }
         let outputs = try SnapshotAppearance.allCases.map { appearance in
             let key = try RenderKey(surface: "s25", state: "ring-simultaneous", appearance: appearance, size: size)
-            return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+            return try WindowRenderer.render(window, RenderRequest(key: key))
         }
 
         let primary = try #require(frames.first)
@@ -183,7 +180,6 @@ struct CallWindowRenders {
 
     /// A refused camera change is rendered over the live video stage at entry, after its fade and after dismissal.
     @Test func aLiveFailureRevealsControlsAndPreservesTheCallIdentity() async throws {
-        let folder = try DesignRenders.folder(named: "call-live-failure")
         let time = ManualTimeSource()
         let streams = CallMediaFacts(negotiated: Self.offered, cameraTrack: true, remoteCamera: true)
         let shown = Shown(name: "video-connecting", facts: Self.facts(.connected(.good), streams: streams), controls: false)
@@ -214,7 +210,7 @@ struct CallWindowRenders {
             for appearance in SnapshotAppearance.allCases {
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
                 let key = try RenderKey(surface: "s25", state: state.name, appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             }
         }
 
@@ -226,7 +222,6 @@ struct CallWindowRenders {
 
     /// Shows the actual miniature call controls beside each of the four surfaces they open.
     @Test func miniCallKeypadAndDeviceMenuAnchorsRenderTogether() throws {
-        let folder = try DesignRenders.folder(named: "call-popovers")
         let facts = Self.facts(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered, keypad: .available))
         let devices = CallDeviceMenu(listing: NoCameras(), choice: CallDeviceChoice())
         let call = CallViewController(
@@ -271,7 +266,7 @@ struct CallWindowRenders {
             example.circle.setOpen(true, example.segment)
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s25", state: "mini-\(example.name)-menu-anchor", appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             }
             example.circle.setOpen(false, example.segment)
             stage.removeFromSuperview()
@@ -298,7 +293,7 @@ struct CallWindowRenders {
         more.setOpen(true, .main)
         for appearance in SnapshotAppearance.allCases {
             let key = try RenderKey(surface: "s25", state: "mini-keypad-anchor", appearance: appearance, size: size)
-            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
         }
 
         #expect(outputs.count == 8)

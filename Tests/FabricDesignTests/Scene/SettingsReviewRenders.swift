@@ -21,13 +21,12 @@ struct SettingsReviewRenders {
         let model = ThemeSettingsModel(actions: .inert)
         model.review(Array(source.utf8), file: "example.json")
         let view = ThemeReviewSheet(model: model)
-        let folder = try DesignRenders.folder(named: "settings-review")
         let host = NSHostingView(rootView: view)
         let window = Self.window(host)
 
         let size = host.fittingSize
         let scroll = try #require(TestViews.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
-        let outputs = try Self.render(view, state: "theme-diagnostics", in: folder)
+        let outputs = try Self.render(view, state: "theme-diagnostics")
         let allDiagnostics = if case .refused(_, let problems) = model.review { problems.count } else { 0 }
         let labels = SwiftUIElements.labels(in: host)
         let documentHeight = scroll.documentView?.bounds.height ?? 0
@@ -54,9 +53,8 @@ struct SettingsReviewRenders {
             }))
         model.review(Array(source.utf8), file: "low-tide.json")
         let view = ThemeReviewSheet(model: model)
-        let folder = try DesignRenders.folder(named: "settings-review")
 
-        let unresolved = try Self.render(view, state: "theme-review-unresolved", in: folder)
+        let unresolved = try Self.render(view, state: "theme-review-unresolved")
         for _ in 0..<50 {
             guard case .contrast(let review) = model.review, let failure = review.remaining.first(where: { $0.nearest != nil }) else { break }
             model.takeNearest(failure)
@@ -65,15 +63,15 @@ struct SettingsReviewRenders {
             Issue.record("The contrast review disappeared before it passed.")
             return
         }
-        let ready = try Self.render(view, state: "theme-review-ready", in: folder)
+        let ready = try Self.render(view, state: "theme-review-ready")
         model.addReviewed()
         model.closeReview()
         model.addReviewed()
-        let pending = try Self.render(view, state: "theme-review-saving", in: folder)
+        let pending = try Self.render(view, state: "theme-review-saving")
         let firstWrite = try #require(completions.first)
         firstWrite(false)
         let currentDraft = model.review
-        let failed = try Self.render(view, state: "theme-review-refused", in: folder)
+        let failed = try Self.render(view, state: "theme-review-refused")
         model.retryWrite()
         firstWrite(true)
         let whileRetrying = model.review
@@ -109,17 +107,16 @@ struct SettingsReviewRenders {
             }))
         model.show([listing], chosen: listing.id)
         let view = ThemeRows(model: model)
-        let folder = try DesignRenders.folder(named: "settings-review")
 
         model.choose(index: 0)
         model.removeChosen()
-        let choosing = try Self.render(view, state: "theme-choice-saving", in: folder)
+        let choosing = try Self.render(view, state: "theme-choice-saving")
         completions.last?(false)
-        let choiceRefused = try Self.render(view, state: "theme-choice-refused", in: folder)
+        let choiceRefused = try Self.render(view, state: "theme-choice-refused")
         model.removeChosen()
-        let removing = try Self.render(view, state: "theme-removal-saving", in: folder)
+        let removing = try Self.render(view, state: "theme-removal-saving")
         completions.last?(false)
-        let removeRefused = try Self.render(view, state: "theme-removal-refused", in: folder)
+        let removeRefused = try Self.render(view, state: "theme-removal-refused")
         model.retryWrite()
 
         #expect(changes == [.choose(nil), .remove(listing.id), .remove(listing.id)])
@@ -146,13 +143,12 @@ struct SettingsReviewRenders {
         var actions: [AgentsAction] = []
         let sending = AgentApprovalSheet(approval: approval, failed: false, saving: true, submitted: choice) { actions.append($0) }
         let failed = AgentApprovalSheet(approval: approval, failed: true, submitted: choice) { actions.append($0) }
-        let folder = try DesignRenders.folder(named: "settings-review")
         let host = NSHostingView(rootView: sending)
         let window = Self.window(host)
 
         let scroll = try #require(TestViews.descendants(of: host).compactMap { $0 as? NSScrollView }.first)
         let size = host.fittingSize
-        let outputs = try Self.render(sending, state: "approval-writing", in: folder)
+        let outputs = try Self.render(sending, state: "approval-writing")
         _ = SwiftUIElements.press("Close", in: host)
         _ = SwiftUIElements.press(AgentsCopy.dontAllow, in: host)
         _ = SwiftUIElements.press(AgentsCopy.allow, in: host)
@@ -186,12 +182,12 @@ struct SettingsReviewRenders {
     }
 
     /// The shipped view, in the four applicable appearances.
-    private static func render(_ view: some View, state: String, in folder: RenderRunFolder) throws -> [RenderOutput] {
+    private static func render(_ view: some View, state: String) throws -> [RenderOutput] {
         try DesignContrast.allCases.flatMap { contrast in
             try SnapshotAppearance.allCases.map { appearance in
                 try SecurityRender.render(
                     view.environment(\.fabricContrast, contrast == .high ? .increased : .standard),
-                    surface: "c-settings-review", state: state, appearance: appearance, contrast: contrast, into: folder)
+                    surface: "c-settings-review", state: state, appearance: appearance, contrast: contrast)
             }
         }
     }

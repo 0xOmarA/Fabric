@@ -33,7 +33,6 @@ struct ActionsRenders {
     /// on the card's own fill, as the popover draws it.
     /// Mistake: an empty sentence, or the two causes worded alike.
     @Test func whyPopoverRendersEachFix() async throws {
-        let folder = try DesignRenders.folder(named: "actions-why")
         let cases: [(String, UndecryptableReason, UndecryptableRemedies)] = [
             ("why-restore", .sentBeforeThisDevice, UndecryptableRemedies(thisMac: .verified, keyStorage: true)),
             ("why-not-received", .keyNotYetReceived, UndecryptableRemedies(thisMac: .unverified, keyStorage: false, noKeyStorage: true)),
@@ -62,7 +61,7 @@ struct ActionsRenders {
                     let key = try RenderKey(
                         surface: "s8", state: state, appearance: appearance,
                         size: DesignSize(width: Int(fitted.width.rounded()), height: Int(fitted.height.rounded())))
-                    outputs.append(try await scene.render(RenderRequest(key: key), of: host, into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key), of: host))
                 }
                 host.close()
             }
@@ -81,8 +80,6 @@ struct ActionsRenders {
     /// Reply in Thread, Forward, Reply and More on a solid floating bar. The
     /// thread card's sidecar shows the open root's 3 pt bar at its row's leading edge in `threadRootBar`.
     @Test func actionsRenderReactionsRepliesHoverBarAndThreadCard() async throws {
-        let folder = try DesignRenders.folder(named: "actions")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -97,7 +94,7 @@ struct ActionsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "reactions-and-replies", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
@@ -107,7 +104,7 @@ struct ActionsRenders {
                 }
                 try await scene.settle("the hover bar") { !window.timeline.hoverBar.isHidden }
                 let key = try RenderKey(surface: "s8", state: "hover-bar", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             await scene.operate("scene.unhover") {
                 Self.row(of: reacted, in: window.timeline)?.setHovering(false)
@@ -127,7 +124,7 @@ struct ActionsRenders {
                 let key = try RenderKey(
                     surface: "s8", state: "reactions-list", appearance: appearance,
                     size: DesignSize(width: Int(listSize.width.rounded()), height: Int(listSize.height.rounded())))
-                outputs.append(try await scene.render(RenderRequest(key: key), of: host, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: host))
             }
             host.close()
             window.timeline.presentReactions = nil
@@ -150,7 +147,7 @@ struct ActionsRenders {
                 let key = try RenderKey(
                     surface: "s8", state: "seen-by-sheet", appearance: appearance,
                     size: DesignSize(width: Int(sheetSize.width.rounded()), height: Int(sheetSize.height.rounded())))
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetHost, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetHost))
             }
             sheetHost.close()
             window.timeline.dismissSeenBy(sheet)
@@ -165,7 +162,7 @@ struct ActionsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s9", state: "thread-card", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             let threadRows = window.threadCard.timeline.displayed.count
             await scene.operate("scene.closeThread") {
@@ -175,7 +172,7 @@ struct ActionsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "rich-reply", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             let typingLine = window.pane.composerSurface.typingLine
             for (people, state) in [([CorpusPerson.ben], "typing-one"), ([.ben, .maya, .priya], "typing-several")] {
@@ -191,7 +188,7 @@ struct ActionsRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             return ActionsRun(outputs: outputs, threadRows: threadRows, storedRecentEmoji: stored)
@@ -204,7 +201,6 @@ struct ActionsRenders {
         let oneClick = stored.prefix(3).map(ReactionKey.outgoing)
         for output in run.value.outputs {
             let sidecar = output.sidecar
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             let parts = Set(sidecar.views.filter { $0.visibility == .shown }.compactMap(\.part))
             #expect(parts.contains(.repliesBar) || sidecar.render.state != "reactions-and-replies", "\(sidecar.render)")
             if sidecar.render.state == "hover-bar" {

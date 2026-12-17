@@ -27,7 +27,6 @@ struct NotificationPaneStateRenders {
     /// not yet allowed.
     @Test func everyStateBeforeThePaneSettlesRenders() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "settings-notifications")
         let release = ClockFreeLatch()
         defer { release.open() }
         let held = NotificationSettingsModel(snapshot: Self.snapshot, controller: HeldWrites(release: release), time: ManualTimeSource().timeSource)
@@ -56,14 +55,13 @@ struct NotificationPaneStateRenders {
             }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: state.name, appearance: appearance, size: state.size)
-                outputs.append(try WindowRenderer.render(window.window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window.window, RenderRequest(key: key)))
             }
             window.close()
         }
 
         #expect(savingLines == 2)
         #expect(outputs.count == states.count * SnapshotAppearance.allCases.count)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
     }
 }
 

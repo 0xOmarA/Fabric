@@ -20,8 +20,6 @@ import Testing
 struct ComposerRenders {
     /// Three or twenty answers leave the question, actions and at least 96 pt of transcript in the minimum window.
     @Test func compactPollKeepsTheConversationVisible() async throws {
-        let folder = try DesignRenders.folder(named: "composer-poll-compact")
-
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             let session = corpus.session
@@ -33,14 +31,14 @@ struct ComposerRenders {
                 window.pane.composer?.setPollChoice(1, "Wednesday")
             }
             await Self.type("Which day works for the crit?", in: scene, window: window)
-            let three = try await Self.renderBoth("poll-editor-compact-three", size: .small, in: scene, window: window, into: folder)
+            let three = try await Self.renderBoth("poll-editor-compact-three", size: .small, in: scene, window: window)
             let transcript = window.pane.timeline.view.frame.height
             await scene.operate("scene.maximumPoll") {
                 for index in 2..<20 {
                     window.pane.composer?.setPollChoice(index, "Option \(index + 1)")
                 }
             }
-            let twenty = try await Self.renderBoth("poll-editor-compact-twenty", size: .small, in: scene, window: window, into: folder)
+            let twenty = try await Self.renderBoth("poll-editor-compact-twenty", size: .small, in: scene, window: window)
             let maximumTranscript = window.pane.timeline.view.frame.height
             return (three + twenty, transcript, maximumTranscript)
         }
@@ -70,7 +68,6 @@ struct ComposerRenders {
     /// Glass-experiments' empty composer, whose placeholder ends "(not encrypted)", and the invite bar of Book Club in
     /// the composer's place, light and dark.
     @Test func composerRendersOtherConversations() async throws {
-        let folder = try DesignRenders.folder(named: "composer")
         let cases: [(CorpusRow, CorpusRoom, String)] = [(.glassExperiments, .glassExperiments, "not-encrypted"), (.invites, .bookClub, "invite-bar")]
 
         var renders: [ComposerRender] = []
@@ -85,7 +82,7 @@ struct ComposerRenders {
                 } else {
                     try await scene.settle("the placeholder's encryption") { window.pane.composerSurface.subject.notEncrypted }
                 }
-                let outputs = try await Self.renderBoth(state, hasRows: state != "invite-bar", in: scene, window: window, into: folder)
+                let outputs = try await Self.renderBoth(state, hasRows: state != "invite-bar", in: scene, window: window)
                 return outputs
             }
             renders += run.value
@@ -102,8 +99,6 @@ struct ComposerRenders {
     /// code takes the inline code role's size, as the sent message does, and its chip meets the space before it, so the
     /// chip stands one space from "of" and not two.
     @Test func composerRendersInlineCodeAsSent() async throws {
-        let folder = try DesignRenders.folder(named: "composer")
-
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let window = try #require(scene.composition.window)
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
@@ -111,7 +106,7 @@ struct ComposerRenders {
             for piece in ["Example of `this", "`", " done"] {
                 await Self.type(piece, in: scene, window: window)
             }
-            let outputs = try await Self.renderBoth("inline-code", in: scene, window: window, into: folder)
+            let outputs = try await Self.renderBoth("inline-code", in: scene, window: window)
             let view = try #require(window.pane.composer?.textView)
             let storage = try #require(view.storage)
             let chip = try #require(view.currentMarks().first { $0.kind == .inlineCode })
@@ -146,7 +141,6 @@ struct ComposerRenders {
 
     /// Four New Message states keep the title, recipient row and recovery line at the minimum window size.
     @Test func composerRendersNewMessageRecipients() async throws {
-        let folder = try DesignRenders.folder(named: "composer")
         let recipient = try UserId("@ava:example.org")
         let suspended = L10n.newMessageSuspendedLine(server: "example.org")
 
@@ -166,7 +160,7 @@ struct ComposerRenders {
                 await scene.operate("scene.newMessage") { window.perform(.newMessage) }
                 let pane = try #require(window.newMessage?.pane)
                 await scene.operate("scene.newMessageState") { prepare(pane) }
-                outputs += try await Self.renderBoth(state, size: .small, hasRows: false, in: scene, window: window, into: folder)
+                outputs += try await Self.renderBoth(state, size: .small, hasRows: false, in: scene, window: window)
                 let visibleNotice = state == "new-message-invalid" || state == "new-message-suspended"
                 #expect(pane.notice.isHidden != visibleNotice)
                 let height = pane.headerHeight
@@ -201,7 +195,6 @@ struct ComposerRenders {
 
     /// The attachment's Remove action draws at rest, hovered, held, released away and keyboard focused.
     @Test func composerRendersAttachmentRemoveStates() async throws {
-        let folder = try DesignRenders.folder(named: "composer")
         let attachment = try #require(Self.attachmentFiles().first)
 
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
@@ -210,7 +203,7 @@ struct ComposerRenders {
             try await scene.settle("the composer") { window.pane.composer != nil }
             await scene.operate("scene.attachForRemove") { window.pane.composer?.attach([.file(attachment)]) }
             let chip = try #require(window.pane.composerSurface.chips.first)
-            var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window, into: folder)
+            var outputs = try await Self.renderBoth("chip-remove-rest", in: scene, window: window)
             let inside = chip.convert(CGPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
             let remove = chip.remove.bounds
             let target = chip.remove.convert(CGPoint(x: remove.midX, y: remove.midY), to: nil)
@@ -222,18 +215,18 @@ struct ComposerRenders {
                 chip.mouseMoved(with: move)
             }
             let reached = chip.removeOverlay.alphaValue == 1
-            outputs += try await Self.renderBoth("chip-remove-hover", in: scene, window: window, into: folder)
+            outputs += try await Self.renderBoth("chip-remove-hover", in: scene, window: window)
             await scene.operate("scene.holdAttachmentRemove") { chip.remove.isHighlighted = true }
-            outputs += try await Self.renderBoth("chip-remove-held", in: scene, window: window, into: folder)
+            outputs += try await Self.renderBoth("chip-remove-held", in: scene, window: window)
             await scene.operate("scene.releaseAwayFromAttachment") {
                 chip.remove.isHighlighted = false
                 chip.mouseExited(with: exit)
             }
             let released = chip.removeOverlay.alphaValue == 0 && window.pane.composer?.attachments.count == 1
-            outputs += try await Self.renderBoth("chip-remove-release-away", in: scene, window: window, into: folder)
+            outputs += try await Self.renderBoth("chip-remove-release-away", in: scene, window: window)
             await scene.operate("scene.focusAttachmentRemove") { window.window?.makeFirstResponder(chip.remove) }
             let focused = chip.removeOverlay.alphaValue == 1 && window.window?.firstResponder === chip.remove
-            outputs += try await Self.renderBoth("chip-remove-focus", in: scene, window: window, into: folder)
+            outputs += try await Self.renderBoth("chip-remove-focus", in: scene, window: window)
             return (outputs, reached, released, focused)
         }
 
@@ -253,8 +246,6 @@ struct ComposerRenders {
 
     /// A visible file provides the single progress readout while its upload is held at 40 percent.
     @Test func composerRendersTheUploadRow() async throws {
-        let folder = try DesignRenders.folder(named: "composer")
-
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             let entry = try await corpus.enter(.pacedUpload)
             let window = try #require(scene.composition.window)
@@ -265,7 +256,7 @@ struct ComposerRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s11", state: "upload", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: entry.window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: entry.window))
             }
             try await entry.withdraw()
             return outputs
@@ -286,7 +277,6 @@ struct ComposerRenders {
     /// line on the box's edge and its halo outside with nothing of it inside the box, as the PNG shows them; and in the
     /// thread card, Noor's reply edited in place and the card's box replying to Ben's reply.
     @Test func composerRendersEditsAndTheFocusRing() async throws {
-        let folder = try DesignRenders.folder(named: "composer")
         let tab = try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
@@ -306,7 +296,7 @@ struct ComposerRenders {
             let own = try #require(window.pane.timeline.displayed.last { Self.editable($0) != nil })
             let key = try #require(window.pane.timeline.model?.key)
             await scene.operate("scene.edit") { window.pane.perform(.edit, on: own, in: key) }
-            outputs += try await Self.renderStates("edit", in: scene, window: window, into: folder)
+            outputs += try await Self.renderStates("edit", in: scene, window: window)
             await scene.operate("scene.cancelEdit") { window.pane.inlineEditor?.cancel() }
             await scene.operate("scene.tabIntoTheBox") {
                 window.pane.composerSurface.focusEvent = { tab }
@@ -315,7 +305,7 @@ struct ComposerRenders {
                     window.window?.makeFirstResponder(composer.textView)
                 }
             }
-            outputs += try await Self.renderStates("focus-ring", in: scene, window: window, into: folder)
+            outputs += try await Self.renderStates("focus-ring", in: scene, window: window)
             await scene.operate("scene.clickAway") { window.window?.makeFirstResponder(window.pane.timeline.table) }
             await scene.show(designReview, at: .around(root), in: session)
             try await scene.settle("design-review's composer") { window.pane.composer != nil }
@@ -326,7 +316,7 @@ struct ComposerRenders {
             }
             let reply = try #require(window.threadCard.timeline.displayed.compactMap(Self.editable).last)
             await scene.operate("scene.editInThread") { window.threadCard.editInPlace(reply) }
-            outputs += try await Self.renderStates("thread-edit", in: scene, window: window, into: folder)
+            outputs += try await Self.renderStates("thread-edit", in: scene, window: window)
             await scene.operate("scene.cancelThreadEdit") { window.threadCard.inlineEditor?.cancel() }
             let answered = try #require(window.threadCard.timeline.displayed.compactMap { item -> EventId? in
                 guard case .message(let message) = item.content, message.header.authorship != .own, let event = item.shownEvent, event != root else {
@@ -335,7 +325,7 @@ struct ComposerRenders {
                 return event
             }.first)
             await scene.operate("scene.replyInThread") { _ = window.threadCard.composer?.beginReply(to: answered, thread: .thread(root: root)) }
-            outputs += try await Self.renderStates("thread-box-reply", in: scene, window: window, into: folder)
+            outputs += try await Self.renderStates("thread-box-reply", in: scene, window: window)
             return outputs
         }
 
@@ -371,12 +361,12 @@ struct ComposerRenders {
     }
 
     /// Renders `state` light and dark, noting the edit, the box's draft, Send's tint and the focus ring.
-    static func renderStates(_ state: String, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder) async throws -> [ComposerStateRender] {
+    static func renderStates(_ state: String, in scene: DesignScene, window: MainWindowController) async throws -> [ComposerStateRender] {
         var outputs: [ComposerStateRender] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance)
-            let output = try await scene.render(RenderRequest(key: key), into: folder)
+            let output = try await scene.render(RenderRequest(key: key))
             let surface = window.pane.composerSurface
             let editor = window.pane.inlineEditor ?? window.threadCard.inlineEditor
             let responder = window.window?.firstResponder
@@ -395,7 +385,7 @@ struct ComposerRenders {
     /// rests, without waiting for rows it will never have (the scene's main-window render waits for the shown room's
     /// rows, so it is drawn through the renderer directly).
     static func renderBoth(
-        _ state: String, size: DesignSize = .standard, hasRows: Bool = true, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
+        _ state: String, size: DesignSize = .standard, hasRows: Bool = true, in scene: DesignScene, window: MainWindowController
     ) async throws -> [ComposerRender] {
         var outputs: [ComposerRender] = []
         for appearance in SnapshotAppearance.allCases {
@@ -403,11 +393,11 @@ struct ComposerRenders {
             let key = try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)
             let output =
                 if state == "poll-editor-maximum" {
-                    try await Self.renderFocusedPoll(RenderRequest(key: key), in: scene, window: window, into: folder)
+                    try await Self.renderFocusedPoll(RenderRequest(key: key), in: scene, window: window)
                 } else if hasRows {
-                    try await scene.render(RenderRequest(key: key), into: folder)
+                    try await scene.render(RenderRequest(key: key))
                 } else {
-                    try await Self.renderWithoutRows(RenderRequest(key: key), of: try #require(window.window), in: scene, into: folder)
+                    try await Self.renderWithoutRows(RenderRequest(key: key), of: try #require(window.window), in: scene)
                 }
             outputs.append(ComposerRender(state: state, output: output, tinted: window.pane.composerSurface.sendButton.isTinted))
         }
@@ -416,7 +406,7 @@ struct ComposerRenders {
 
     /// Sets native focus after the scene settles so the render captures the active choice on the same turn.
     private static func renderFocusedPoll(
-        _ request: RenderRequest, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
+        _ request: RenderRequest, in scene: DesignScene, window: MainWindowController
     ) async throws -> RenderOutput {
         let target = request.key.size
         let size = CGSize(width: CGFloat(target.width), height: CGFloat(target.height))
@@ -429,13 +419,13 @@ struct ComposerRenders {
         let first = try #require(window.pane.composerSurface.pollRow.fields.first as? ComposerPollChoiceField)
         try #require(pollWindow.makeFirstResponder(first))
         #expect(first.showsFocus && first.layer?.borderWidth == 1)
-        return try WindowRenderer.render(pollWindow, request, into: folder)
+        return try WindowRenderer.render(pollWindow, request)
     }
 
     /// Renders `window`, already in the request's appearance, once the scene rests.
-    static func renderWithoutRows(_ request: RenderRequest, of window: NSWindow, in scene: DesignScene, into folder: RenderRunFolder) async throws -> RenderOutput {
+    static func renderWithoutRows(_ request: RenderRequest, of window: NSWindow, in scene: DesignScene) async throws -> RenderOutput {
         await scene.rest()
-        return try WindowRenderer.render(window, request, into: folder)
+        return try WindowRenderer.render(window, request)
     }
 
     /// Types `text` at the end of the composer's text, as the keyboard would.
@@ -600,7 +590,7 @@ struct RingSample: CustomStringConvertible {
     /// The samples of `output`'s PNG round `box`, a view of `window`.
     @MainActor
     init(output: RenderOutput, box: NSView, window: NSWindow?) {
-        let pixels = output.criticPixels
+        let pixels = output.pixels
         let frame = box.convert(box.bounds, to: nil)
         let height = window?.frame.height ?? 0
         let scale = CGFloat(pixels.scale)

@@ -54,7 +54,6 @@ struct ThemeWindowRendersChild {
     /// Meadow's renders must leave the running theme selected by this window in place.
     /// The scene chooses its themes on the process's running theme; every later render of the process reads Aubergine.
     @Test(.enabled(if: RenderChild.theme.isRunning)) func twoMadeUpThemesDrawTheWholeWindow() async throws {
-        let folder = try DesignRenders.folder(named: "themes-whole")
         let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
         defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
@@ -63,20 +62,20 @@ struct ThemeWindowRendersChild {
             let controller = try #require(scene.composition.window)
             await scene.show(designReview, in: corpus.session)
             try await scene.settle("design-review's message box") { controller.pane.composer != nil }
-            var renders: [String: [String: RenderOutput]] = ["aubergine": try await Self.renderBoth("whole-aubergine", in: scene, into: folder)]
+            var renders: [String: [String: RenderOutput]] = ["aubergine": try await Self.renderBoth("whole-aubergine", in: scene)]
             var before: [String: RenderOutput] = [:]
             for (name, file) in files {
-                before[name] = try await Self.render("whole-before-\(name)", .light, in: scene, into: folder)
+                before[name] = try await Self.render("whole-before-\(name)", .light, in: scene)
                 await scene.operate("scene.importTheme") {
                     controller.themes.model.review(file, file: "\(name).json")
                 }
                 await scene.rest()
                 try #require(controller.themes.model.chosenListing?.theme.name.lowercased() == name, "\(name) was not kept and chosen")
-                let light = try await Self.render("whole-\(name)", .light, in: scene, into: folder)
+                let light = try await Self.render("whole-\(name)", .light, in: scene)
                 if name == "meadow" {
                     _ = try await DesignScene.run(cloning: .signedIn) { _, _ in }
                 }
-                renders[name] = ["light": light, "dark": try await Self.render("whole-\(name)", .dark, in: scene, into: folder)]
+                renders[name] = ["light": light, "dark": try await Self.render("whole-\(name)", .dark, in: scene)]
             }
             renders["before"] = before
             return renders
@@ -101,8 +100,8 @@ struct ThemeWindowRendersChild {
     }
 
     /// The main window in light and dark as state `state`, keyed "light" and "dark".
-    static func renderBoth(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [String: RenderOutput] {
-        ["light": try await render(state, .light, in: scene, into: folder), "dark": try await render(state, .dark, in: scene, into: folder)]
+    static func renderBoth(_ state: String, in scene: DesignScene) async throws -> [String: RenderOutput] {
+        ["light": try await render(state, .light, in: scene), "dark": try await render(state, .dark, in: scene)]
     }
 
     /// The colour of a render at `point`, in window points.
@@ -123,7 +122,6 @@ struct ThemeWindowRendersChild {
     /// A failure before the scene chooses Aubergine again must not leave Harbour to the process's later renders.
     /// The scene fixes the scroller style so AppKit's offscreen gutter changes cannot affect the palette comparison.
     @Test(.enabled(if: RenderChild.theme.isRunning)) func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
-        let folder = try DesignRenders.folder(named: "themes")
         let file = try Self.harbour
         defer { RunningTheme.shared.switchTo(.aubergine, windows: []) }
 
@@ -136,7 +134,7 @@ struct ThemeWindowRendersChild {
             let settings = try await SettingsRenders.open(.appearance, in: scene)
             let main = try #require(scene.window)
 
-            let aubergine = try await Self.renderStates("aubergine", in: scene, into: folder)
+            let aubergine = try await Self.renderStates("aubergine", in: scene)
             let before = Self.state(of: [main, settings], in: scene)
             await scene.operate("scene.importTheme") {
                 controller.themes.model.review(file, file: "harbour.json")
@@ -144,17 +142,17 @@ struct ThemeWindowRendersChild {
             await scene.rest()
             let chosen = controller.themes.model.chosenListing?.theme.name
             let during = Self.state(of: [main, settings], in: scene)
-            let harbour = try await Self.renderStates("harbour", in: scene, into: folder)
+            let harbour = try await Self.renderStates("harbour", in: scene)
             let settingsKey = try RenderKey(surface: "s24", state: "appearance-harbour", appearance: .light)
-            let settingsRender = try await scene.render(RenderRequest(key: settingsKey), of: settings, into: folder)
-            let harbourAgain = try await Self.render("harbour-again", .light, in: scene, into: folder)
+            let settingsRender = try await scene.render(RenderRequest(key: settingsKey), of: settings)
+            let harbourAgain = try await Self.render("harbour-again", .light, in: scene)
             let beforeAubergine = Self.state(of: [main, settings], in: scene)
             await scene.operate("scene.chooseAubergine") {
                 controller.themes.model.choose(index: 0)
             }
             await scene.rest()
             let after = Self.state(of: [main, settings], in: scene)
-            let aubergineAgain = try await Self.render("aubergine-again", .light, in: scene, into: folder)
+            let aubergineAgain = try await Self.render("aubergine-again", .light, in: scene)
             return ThemeWindowRun(
                 aubergine: aubergine, harbour: harbour, harbourAgain: harbourAgain, aubergineAgain: aubergineAgain, settings: settingsRender,
                 chosen: chosen, windows: [before, during, beforeAubergine, after])
@@ -182,7 +180,6 @@ struct ThemeWindowRendersChild {
         #expect(highDiffers.hasPrefix("0 pixels"), "Increase Contrast shows Harbour's colours instead of Fabric's own: \(highDiffers)")
         #expect(renders.harbourAgain.pixels == renders.harbour["light"]?.pixels, "Harbour did not come back unchanged after Increase Contrast")
         #expect(renders.aubergineAgain.pixels == renders.aubergine["light"]?.pixels, "choosing Aubergine again does not draw Aubergine's window")
-        #expect(FileManager.default.fileExists(atPath: renders.settings.png.path(percentEncoded: false)))
     }
 
     /// The main window and Settings, each by identity with its frame and whether the composition still holds it as the
@@ -261,22 +258,21 @@ struct ThemeWindowRendersChild {
     }
 
     /// The main window as `theme` draws it: light, dark and light under Increase Contrast, keyed by those names.
-    static func renderStates(_ theme: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [String: RenderOutput] {
+    static func renderStates(_ theme: String, in scene: DesignScene) async throws -> [String: RenderOutput] {
         [
-            "light": try await render(theme, .light, in: scene, into: folder),
-            "dark": try await render(theme, .dark, in: scene, into: folder),
-            "light-high": try await render(theme, .light, contrast: .high, in: scene, into: folder),
+            "light": try await render(theme, .light, in: scene),
+            "dark": try await render(theme, .dark, in: scene),
+            "light-high": try await render(theme, .light, contrast: .high, in: scene),
         ]
     }
 
     /// One render of the main window as state `theme`.
     static func render(
-        _ theme: String, _ appearance: SnapshotAppearance, contrast: DesignContrast = .standard, in scene: DesignScene,
-        into folder: RenderRunFolder
+        _ theme: String, _ appearance: SnapshotAppearance, contrast: DesignContrast = .standard, in scene: DesignScene
     ) async throws -> RenderOutput {
         try await ShellRenders.appear(appearance, contrast: contrast, in: scene)
         let key = try RenderKey(surface: "s3", state: "theme-\(theme)", appearance: appearance, contrast: contrast)
-        return try await scene.render(RenderRequest(key: key), into: folder)
+        return try await scene.render(RenderRequest(key: key))
     }
 }
 

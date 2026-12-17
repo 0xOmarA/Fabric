@@ -22,7 +22,6 @@ import Testing
 struct MessageLinkRenders {
     /// A message with two previewable links shows the first card while the second request is still pending.
     @Test func aPartlyLoadedPreviewRowKeepsTheResolvedCard() throws {
-        let folder = try DesignRenders.folder(named: "partial-link-previews")
         let url = try PreviewURL("https://example.org/first")
         let preview = try #require(LinkPreview(
             url: url, body: Data(#"{"og:title":"The final plan","og:site_name":"Example","og:description":"Review the schedule before the meeting."}"#.utf8)))
@@ -36,7 +35,7 @@ struct MessageLinkRenders {
             defer { window.close() }
             let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
             let key = try RenderKey(surface: "s8", state: "link-preview-partial", appearance: appearance, size: size)
-            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             #expect(view.previewCards.filter { !$0.isHidden }.count == 1)
         }
 
@@ -52,7 +51,6 @@ struct MessageLinkRenders {
 
     /// Each message renders in light and dark, drawing and reading the words and the pill, or the pill alone.
     @Test func aMessageLinkWithWordsAndABareOneRenderInLightAndDark() throws {
-        let folder = try DesignRenders.folder(named: "message-links")
         let rows: [(state: String, html: String, drawn: String, label: String)] = [
             (
                 "message-link-with-the-senders-words", "see <a href='\(Self.address)'>the first message of the big room</a> for the plan",
@@ -70,7 +68,7 @@ struct MessageLinkRenders {
                 let item = try Self.message(html: row.html)
                 let (window, view, prepared) = try Self.window(showing: item, dark: appearance == .dark, names: names)
                 let key = try RenderKey(surface: "s8", state: row.state, appearance: appearance)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
                 let pills = prepared.decorations.count { if case .pill = $0.kind { true } else { false } }
                 seen.append((Self.withoutIsolates(prepared.text(in: prepared.fullRange)), Self.withoutIsolates(view.accessibilityLabel() ?? ""), pills))
                 window.close()
@@ -78,7 +76,6 @@ struct MessageLinkRenders {
         }
 
         #expect(outputs.count == rows.count * SnapshotAppearance.allCases.count)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         for (index, row) in rows.enumerated() {
             for appearance in SnapshotAppearance.allCases.indices {
                 let drawn = seen[index * SnapshotAppearance.allCases.count + appearance]
@@ -92,7 +89,6 @@ struct MessageLinkRenders {
     /// A list row with a chip still draws the following word's glyphs in the body colour.
     @Test(arguments: [SnapshotAppearance.light, .dark])
     func aWordAfterInlineCodeRendersInTheBodyColour(_ appearance: SnapshotAppearance) throws {
-        let folder = try DesignRenders.folder(named: "message-inline-code")
         let item = try Self.message(html: "<ul><li>before <code>code</code> after</li></ul>")
         let (window, row, text) = try Self.window(showing: item, dark: appearance == .dark, names: TimelineMentionNames())
         defer { window.close() }
@@ -102,7 +98,7 @@ struct MessageLinkRenders {
         let body = FabricColor.resolved(.bodyText, in: appearance == .dark ? .dark : .light)
         let expected = SRGBColour(red: Double(body.red), green: Double(body.green), blue: Double(body.blue))
 
-        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        let output = try WindowRenderer.render(window, RenderRequest(key: key))
         let inWindow = row.textView.convert(rect.cgRect, to: nil)
         let frame = DesignRect(
             x: Double(inWindow.minX), y: Double(window.frame.height - inWindow.maxY), width: Double(inWindow.width), height: Double(inWindow.height))

@@ -49,8 +49,6 @@ struct SendStatesRenders {
     /// shows only the five actions. The modal's Cancel and Delete are Lato Bold 15.
     /// The failure line carries the server's refusal after its separator in one run (C-401).
     @Test func sendStatesRenderTheConversationTheThreadAndTheMenus() async throws {
-        let folder = try DesignRenders.folder(named: "send-states")
-
         let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -79,7 +77,7 @@ struct SendStatesRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "send-states", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
                 lines.append(RenderedTranscript.rowLines(in: try #require(scene.window)))
             }
             try await releaseMain()
@@ -97,7 +95,7 @@ struct SendStatesRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s9", state: "send-states-thread", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
                 lines.append(RenderedTranscript.rowLines(in: try #require(scene.window)))
             }
             try await releaseThread()
@@ -127,7 +125,7 @@ struct SendStatesRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
-                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    let output = try await scene.render(RenderRequest(key: key))
                     outputs.append(output)
                 }
                 if event == sent {
@@ -145,7 +143,7 @@ struct SendStatesRenders {
                     for appearance in SnapshotAppearance.allCases {
                         try await ShellRenders.appear(appearance, in: scene)
                         let key = try RenderKey(surface: "s8", state: "menu-own-keyboard", appearance: appearance)
-                        outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                        outputs.append(try await scene.render(RenderRequest(key: key)))
                     }
                 }
                 menus.append(MenuRun(menu: menu))
@@ -179,7 +177,7 @@ struct SendStatesRenders {
             let frequentlyUsed = layout.items.filter { $0.frame.minY < recentEnd }.map(\.entry.emoji)
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
-                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "emoji-picker", appearance: appearance)), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "emoji-picker", appearance: appearance))))
             }
             await scene.operate("scene.closeEmojiPicker") {
                 picker.close()
@@ -194,7 +192,7 @@ struct SendStatesRenders {
             let modal = try #require(DeleteMessageModal.showing(in: scene.window))
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
-                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "delete-modal", appearance: appearance)), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "delete-modal", appearance: appearance))))
             }
             await scene.operate("scene.closeDeleteModal") {
                 modal.close(confirmed: false)
@@ -208,9 +206,6 @@ struct SendStatesRenders {
         let unseenMenu = run.value.menus.count > 2 ? run.value.menus[2].lastSection : []
         #expect(unseenMenu.last?.title == L10n.actionsMenuNotSeenYet(), "\(unseenMenu.map(\.title))")
         #expect(run.value.menuUsedUp)
-        for output in run.value.outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
-        }
         let reactions = run.value.reactions
         #expect(reactions.offered == RecentReactions.list(of: reactions.stored), "\(reactions)")
         #expect(reactions.frequentlyUsed.map(ReactionKey.outgoing) == reactions.offered)

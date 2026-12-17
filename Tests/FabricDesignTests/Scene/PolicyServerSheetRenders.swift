@@ -1,6 +1,7 @@
 import AppKit
 import FabricStrings
 import FabricTestHarness
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -11,7 +12,6 @@ extension SettingsSheetRenders {
     /// members unread; and no policy server offered. Each render reads the words under the field, and only the offered
     /// key shows Use Server.
     @Test func policyServerSheetRendersEachAnswer() async throws {
-        let folder = try DesignRenders.folder(named: "policy-server")
         let key = "l8Hft5qXKn1vfHrg3p4+W8gELQVo8N13JkluMfmn2sQ"
         let cases: [(state: String, typed: String, answer: PolicyServerCheck?, words: [String], offersUse: Bool)] = [
             ("policy-checking", "policy.example.org", nil, [L10n.roomAdminPolicyChecking(server: "policy.example.org")], false),
@@ -25,11 +25,11 @@ extension SettingsSheetRenders {
 
         for entry in cases {
             for appearance in [SnapshotAppearance.light, .dark] {
-                let held = HeldReportCalls()
+                let held = ClockFreeLatch()
                 let sheet = PolicyServerSheet()
                 sheet.check = { _ in
                     guard let answer = entry.answer else {
-                        await held.hold()
+                        await held.pass()
                         return .waiting
                     }
                     return answer
@@ -38,7 +38,7 @@ extension SettingsSheetRenders {
                 window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
                 sheet.type(entry.typed)
                 if entry.answer == nil {
-                    await held.arrival()
+                    await held.untilHeld(atLeast: 1)
                 } else {
                     await sheet.checked()
                 }
@@ -48,11 +48,11 @@ extension SettingsSheetRenders {
                 let renderKey = try RenderKey(
                     surface: "s24-sheets", state: entry.state, appearance: appearance,
                     size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
-                let output = try WindowRenderer.render(window, RenderRequest(key: renderKey), into: folder)
+                let output = try WindowRenderer.render(window, RenderRequest(key: renderKey))
                 let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
                 outputs.append((entry.state, words, entry.words, sheet.offersUse, entry.offersUse, sheet.resultWords))
                 window.close()
-                await held.release()
+                held.open()
                 await sheet.checked()
             }
         }

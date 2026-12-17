@@ -18,7 +18,6 @@ struct LogExportSheetRenders {
     /// timed-out content above the same footer.
     @Test func exportLogOutcomesKeepTheExplanationAndClose() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         let name = "Weekly operations log for the entire support and moderation archive of the example.org workspace.txt"
         let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: name)
         let samples: [(String, LogExportState, String, Bool)] = [
@@ -39,7 +38,7 @@ struct LogExportSheetRenders {
                 let window = SheetWindow(fitting: sheet)
                 window.isReleasedWhenClosed = false
                 defer { window.close() }
-                let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize, into: folder)
+                let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize)
                 let accessibility = output.sidecar.views.compactMap { $0.accessibilityLabel }
                 renders.append((output, RenderedText.texts(in: output.sidecar) + accessibility, expected, chooseAnother))
             }
@@ -61,7 +60,6 @@ struct LogExportSheetRenders {
     /// the report with what to do next, Email Report… and Show in Finder, above the same footer, light and dark.
     @Test func reportAProblemSaysWhatToDoAndKeepsTheSavedReport() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: "Fabric report.txt")
         let samples: [(String, LogExportState, [String])] = [
             ("report-idle", .idle, [LogExportCopy.reportButton, "whoever helps you with Fabric"]),
@@ -80,7 +78,7 @@ struct LogExportSheetRenders {
                 let window = SheetWindow(fitting: sheet)
                 window.isReleasedWhenClosed = false
                 defer { window.close() }
-                let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize, into: folder)
+                let output = try render(window, state: state, appearance: appearance, size: sheet.sheetFittingSize)
                 let accessibility = output.sidecar.views.compactMap { $0.accessibilityLabel }
                 renders.append((output, RenderedText.texts(in: output.sidecar) + accessibility, expected))
             }
@@ -102,7 +100,6 @@ struct LogExportSheetRenders {
     /// (The render's window draws its own title beside the traffic lights; the sheet's own title starts at its rows' inset.)
     @Test func reportAProblemReadsTitleWordsThenItsButtonsTogether() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         let location = URL(filePath: "/Users/Shared/fabric-gallery").appending(path: "Fabric report.txt")
 
         var outputs: [RenderOutput] = []
@@ -114,7 +111,7 @@ struct LogExportSheetRenders {
             let window = SheetWindow(fitting: sheet)
             window.isReleasedWhenClosed = false
             defer { window.close() }
-            outputs.append(try render(window, state: "report-order", appearance: appearance, size: sheet.sheetFittingSize, into: folder))
+            outputs.append(try render(window, state: "report-order", appearance: appearance, size: sheet.sheetFittingSize))
         }
 
         for output in outputs {
@@ -134,7 +131,6 @@ struct LogExportSheetRenders {
     /// cannot be left draws no close control, in the same size (C-168).
     @Test func dialogRendersWithReachableAndDisabledClose() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         var renders: [(RenderOutput, [String])] = []
 
         for (allowsClose, state) in [(true, "close-available"), (false, "close-disabled")] {
@@ -148,7 +144,7 @@ struct LogExportSheetRenders {
             let window = SheetWindow(fitting: controller)
             window.isReleasedWhenClosed = false
             defer { window.close() }
-            let output = try render(window, state: state, appearance: .light, size: controller.sheetFittingSize, into: folder)
+            let output = try render(window, state: state, appearance: .light, size: controller.sheetFittingSize)
             renders.append((output, RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }))
         }
 
@@ -162,10 +158,10 @@ struct LogExportSheetRenders {
 
     /// Captures the fitted host without presenting a real log or file panel.
     private func render(
-        _ window: NSWindow, state: String, appearance: SnapshotAppearance, size: CGSize, into folder: RenderRunFolder
+        _ window: NSWindow, state: String, appearance: SnapshotAppearance, size: CGSize
     ) throws -> RenderOutput {
         let key = try RenderKey(surface: "c-export-logs", state: state, appearance: appearance,
                                 size: DesignSize(width: Int(size.width.rounded()), height: Int(size.height.rounded())))
-        return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        return try WindowRenderer.render(window, RenderRequest(key: key))
     }
 }

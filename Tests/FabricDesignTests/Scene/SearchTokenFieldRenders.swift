@@ -43,7 +43,6 @@ struct SearchTokenFieldRenders {
     /// The native field draws its tokens, plain query and placeholder in the supported appearances.
     /// An offscreen editor can be the first responder while its window remains inactive.
     @Test func tokenFieldRendersEveryState() throws {
-        let folder = try DesignRenders.folder(named: "search-token-field")
         let three = "budget from:@ava in:#design before:2026-11-01"
         let appearances: [(SnapshotAppearance, DesignContrast, NSAppearance.Name)] = [
             (.light, .standard, .aqua), (.dark, .standard, .darkAqua),
@@ -79,7 +78,7 @@ struct SearchTokenFieldRenders {
                 }
                 let size = DesignSize(width: Int(window.frame.width), height: Int(window.frame.height))
                 let key = try RenderKey(surface: "c63", state: state.name, appearance: appearance, contrast: contrast, size: size)
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key))
                 let editing = field.currentEditor().map { $0 === window.firstResponder } ?? false
                 outputs.append((state.name, output, field.tokenShapes, field.isEnabled, editing))
                 window.close()
@@ -106,6 +105,5 @@ struct SearchTokenFieldRenders {
         let plain = outputs.filter { $0.0.hasPrefix("plain-") }
         #expect(plain.count == 2 * appearances.count)
         #expect(plain.allSatisfy { RenderedText.contains("budget review", in: $0.1.sidecar) })
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.1.png.path(percentEncoded: false)) })
     }
 }

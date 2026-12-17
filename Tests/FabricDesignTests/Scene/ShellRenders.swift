@@ -24,7 +24,6 @@ struct ShellRenders {
 
     /// A freshly synced account with no rooms has both first-conversation actions in each empty region (C-15).
     @Test func theNewAccountRendersBothFirstConversationStates() async throws {
-        let folder = try DesignRenders.folder(named: "shell")
         let actions = [L10n.menuNewMessage(), L10n.menuBrowsePublicRooms()]
 
         let run = try await DesignScene.run { scene in
@@ -37,7 +36,7 @@ struct ShellRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await Self.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-new-account", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -64,15 +63,13 @@ struct ShellRenders {
     /// header; the rail and the list pane show. With no saved selection the launch opens no conversation (the lead's
     /// decision of 2026-11-23).
     @Test func shellRendersWithNothingSelected() async throws {
-        let folder = try DesignRenders.folder(named: "shell")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, _ in
             var outputs: [RenderOutput] = []
             for size in [DesignSize.standard, .small] {
                 for appearance in SnapshotAppearance.allCases {
                     try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-no-selection", appearance: appearance, size: size)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             return outputs
@@ -80,7 +77,6 @@ struct ShellRenders {
 
         #expect(run.value.count == 4)
         for output in run.value {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card]), "\(output.sidecar.render)")
             #expect(!Self.regions(of: output.sidecar).contains(.conversationHeader) || Self.headerHidden(in: output.sidecar), "\(output.sidecar.render)")
         }
@@ -93,8 +89,6 @@ struct ShellRenders {
     /// `cardsCarryTheirSeparation`), which a render that only names the high-contrast appearance never draws offscreen.
     /// In every render the header and the rail draw at the render's contrast (`expectShellFollowsTheContrast`).
     @Test func shellRendersTheConversationAcrossTheMatrix() async throws {
-        let folder = try DesignRenders.folder(named: "shell")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -104,13 +98,13 @@ struct ShellRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-design-review", appearance: appearance, size: size)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             for appearance in SnapshotAppearance.allCases {
                 try await Self.appear(appearance, contrast: .high, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-design-review", appearance: appearance, contrast: .high)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             let window = try #require(scene.composition.window)
             for size in [DesignSize.standard, DesignSize(width: 1099, height: 800)] {
@@ -125,7 +119,7 @@ struct ShellRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await Self.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-right-card", appearance: appearance, size: size)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             await scene.operate("scene.closeRightCard") {
@@ -135,7 +129,7 @@ struct ShellRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await Self.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s3", state: "shell-list-collapsed", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -143,7 +137,6 @@ struct ShellRenders {
         let outputs = run.value
         #expect(outputs.count == DesignSize.setB.count * 2 + 2 + 4 + 2)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(Self.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card, .conversationHeader]), "\(output.sidecar.render)")
         }
         let increased = outputs.filter { $0.sidecar.render.contrast == .high }

@@ -17,12 +17,11 @@ struct ProfileFieldsRenders {
     /// The rows' two states render, and Cancel writes nothing and takes Save and Cancel away; Save writes the draft.
     @Test func nameSavesOnlyWithSaveAndCancelPutsTheNameBack() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "profile-fields")
         let writes = Writes()
         let edited = { Self.nameRow(writes, draft: "Noor H") }
         var outputs: [RenderOutput] = []
         for appearance in [SnapshotAppearance.light, .dark] {
-            outputs.append(try SecurityRender.render(Self.column(edited()), surface: "s24", state: "name-or-status-edited-not-saved", appearance: appearance, into: folder))
+            outputs.append(try SecurityRender.render(Self.column(edited()), surface: "s24", state: "name-or-status-edited-not-saved", appearance: appearance))
         }
         let cancelling = Self.hosted(Self.column(edited()))
         let saving = Self.hosted(Self.column(edited()))
@@ -48,7 +47,6 @@ struct ProfileFieldsRenders {
     /// nothing; Remove writes the empty name; the question's Cancel writes nothing.
     @Test func anEmptiedNameAsksBeforeItIsRemoved() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "profile-fields")
         let writes = Writes()
         let row = Self.hosted(Self.column(Self.nameRow(writes, draft: "")))
         let declining = Self.hosted(Self.column(Self.nameRow(writes, draft: "")))
@@ -66,7 +64,7 @@ struct ProfileFieldsRenders {
             let key = try RenderKey(
                 surface: "s24", state: "removing-the-display-name", appearance: appearance,
                 size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
-            outputs.append(try WindowRenderer.render(row.window, RenderRequest(key: key), into: folder))
+            outputs.append(try WindowRenderer.render(row.window, RenderRequest(key: key)))
         }
         _ = SwiftUIElements.press(PrefsDraftCopy.save, in: declining.host)
         await SwiftUIElements.mainQueueTurn()

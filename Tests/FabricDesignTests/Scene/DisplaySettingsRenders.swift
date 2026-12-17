@@ -21,8 +21,6 @@ struct DisplaySettingsRenders {
 
     /// Six renders, each setting in light and dark, each with the shell's regions drawn and its own flag on alone.
     @Test func theWindowRendersUnderEachDisplaySetting() async throws {
-        let folder = try DesignRenders.folder(named: "display-settings")
-
         let run = try await DesignScene.run(seeding: ShellRenders.parts) { scene, corpus in
             await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: corpus.session)
             var outputs: [(name: String, output: RenderOutput)] = []
@@ -30,7 +28,7 @@ struct DisplaySettingsRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: "shell-\(setting.name)", appearance: appearance)
-                    outputs.append((setting.name, try await scene.render(RenderRequest(key: key, displayOptions: setting.options), into: folder)))
+                    outputs.append((setting.name, try await scene.render(RenderRequest(key: key, displayOptions: setting.options))))
                 }
             }
             return outputs
@@ -40,7 +38,6 @@ struct DisplaySettingsRenders {
         #expect(outputs.count == Self.settings.count * SnapshotAppearance.allCases.count)
         for (name, output) in outputs {
             let wanted = try #require(Self.settings.first { $0.name == name }).options
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(output.sidecar.displayOptions == wanted, "\(output.sidecar.render): \(output.sidecar.displayOptions)")
             #expect(ShellRenders.regions(of: output.sidecar).isSuperset(of: [.field, .rail, .listPane, .card, .conversationHeader]), "\(output.sidecar.render)")
         }

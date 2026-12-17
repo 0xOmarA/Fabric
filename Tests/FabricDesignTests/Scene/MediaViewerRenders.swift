@@ -26,7 +26,6 @@ import Testing
 struct MediaViewerRenders {
     /// Every state of the viewer renders in the assembled window in light and dark.
     @Test func mediaViewerRendersInTheWindowInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "media-viewer")
         let fixtures = try TestScratch.newFolder(named: "media-viewer-originals")
         let unreadableMovie = fixtures.appending(path: "unreadable.mp4")
         try Data("A deliberately unreadable movie".utf8).write(to: unreadableMovie)
@@ -50,7 +49,7 @@ struct MediaViewerRenders {
 
             await scene.operate("scene.openViewer") { window.pane.openRow(row, in: key) }
             try await scene.settle("the original shown") { MediaViewer.showing(in: nsWindow)?.view.showsOriginal == true }
-            outputs += try await Self.render("fitted", in: scene, into: folder)
+            outputs += try await Self.render("fitted", in: scene)
 
             let picture = try #require(MediaViewer.showing(in: nsWindow)?.view.picture)
             let fitted = picture.magnification
@@ -59,7 +58,7 @@ struct MediaViewerRenders {
             await scene.operate("scene.zoomIn") { MediaViewer.showing(in: nsWindow)?.perform(.zoomIn) }
             #expect(picture.magnification > fitted)
             #expect(picture.magnification == picture.zoom?.scale)
-            outputs += try await Self.render("zoomed", in: scene, into: folder)
+            outputs += try await Self.render("zoomed", in: scene)
             await scene.operate("scene.closeViewer") { MediaViewer.showing(in: nsWindow)?.close() }
 
             let preview = window.timeline.environment.media?.image(for: row.id)
@@ -69,12 +68,12 @@ struct MediaViewerRenders {
                 MediaViewer.show(sequence, in: nsWindow, source: source)
                 source.progress(.downloading(0.4))
             }
-            outputs += try await Self.render("loading", in: scene, into: folder)
+            outputs += try await Self.render("loading", in: scene)
             await scene.operate("scene.fail") {
                 source.answer(.failure(.unavailable(.network(.serverUnavailable(status: 503)))))
             }
             try await scene.settle("the failure shown") { MediaViewer.showing(in: nsWindow)?.view.phase.isFailure == true }
-            outputs += try await Self.render("failed", in: scene, into: folder)
+            outputs += try await Self.render("failed", in: scene)
             await scene.operate("scene.closeFailed") { MediaViewer.showing(in: nsWindow)?.close() }
 
             let previewBounds = CGRect(origin: .zero, size: CGSize(width: 720, height: 480))
@@ -95,7 +94,7 @@ struct MediaViewerRenders {
                 for appearance in SnapshotAppearance.allCases {
                     brightViewer.view.increasesContrast = contrast == .high
                     let key = try RenderKey(surface: "c71", state: "failed-bright-permanent", appearance: appearance, contrast: contrast, size: .small)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             await scene.operate("scene.closeBrightFailure") {
@@ -110,12 +109,12 @@ struct MediaViewerRenders {
                 MediaViewer.show(videoSequence, in: nsWindow, source: videoSource)
             }
             try await scene.settle("the video original requested") { videoSource.isWaiting }
-            outputs += try await Self.render("video-loading", in: scene, into: folder)
+            outputs += try await Self.render("video-loading", in: scene)
             let sample = DesignRepository.root.appending(path: "Tests/FabricDesignTests/Fixtures/Media/viewer-still.mp4")
             videoSource.answer(.success(OpenedFile(kind: .video, title: video.fileName, plaintext: .cacheFile(sample))))
             try #require(await videoSource.videoReadiness() == true)
             #expect(MediaViewer.showing(in: nsWindow)?.videoPlays == false)
-            outputs += try await Self.render("video", in: scene, into: folder)
+            outputs += try await Self.render("video", in: scene)
             await scene.operate("scene.closeVideo") {
                 MediaViewer.showing(in: nsWindow)?.close()
             }
@@ -128,7 +127,7 @@ struct MediaViewerRenders {
             failedVideo.answer(.success(OpenedFile(kind: .video, title: video.fileName, plaintext: .cacheFile(unreadableMovie))))
             try #require(await failedVideo.videoReadiness() == false)
             #expect(MediaViewer.showing(in: nsWindow)?.view.phase.isFailure == true)
-            outputs += try await Self.render("video-failed", in: scene, into: folder)
+            outputs += try await Self.render("video-failed", in: scene)
             await scene.operate("scene.closeUnreadableVideo") {
                 MediaViewer.showing(in: nsWindow)?.close()
             }
@@ -138,7 +137,6 @@ struct MediaViewerRenders {
         let outputs = run.value
         #expect(outputs.count == 9 * SnapshotAppearance.allCases.count)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             let views = output.sidecar.views
             let words = views.flatMap(\.textRuns).map(\.text).joined(separator: " ")
             #expect(words.contains("Ben"), "\(output.sidecar.render): the header names the sender")
@@ -184,11 +182,11 @@ struct MediaViewerRenders {
     private static let permanentReason = "This picture is too large to show here. Save it to open it in another app, where you can see it at its original size."
 
     /// Renders the window in each appearance of set A as `c71`'s `state`.
-    static func render(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+    static func render(_ state: String, in scene: DesignScene) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
-            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "c71", state: state, appearance: appearance)), into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "c71", state: state, appearance: appearance))))
         }
         return outputs
     }

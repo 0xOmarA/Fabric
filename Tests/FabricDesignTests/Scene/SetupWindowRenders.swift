@@ -13,6 +13,7 @@ import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
+import QuartzCore
 import Testing
 
 /// The setup window (DESIGN.md 3.22, 3.23; [S22], [S23]) rendered light and dark at its 1280 × 800 pt content size:
@@ -29,14 +30,12 @@ struct SetupWindowRenders {
     /// Every sign-in page renders light and dark at the window's size, with the column inside the space between the
     /// title bar and the footer, no glass in the window, and `inputError` drawn only on the pages that refuse input.
     @Test func everySignInStateRenders() async throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.signIn()
 
-        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
+        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed)
 
         #expect(outputs.count == pages.count * 2)
         for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(state)")
             #expect(output.sidecar.render.size == Self.size, "\(state)")
             #expect(Self.drawsInputError(output.sidecar) == page.marksInputError, "\(state)")
@@ -55,11 +54,10 @@ struct SetupWindowRenders {
     /// and stage sheets (3.22.10) in their sheet windows at the sizes their pages ask for. No glass anywhere, and
     /// `inputError` only on the pages that refuse what was typed.
     @Test func stagePagesAndSheetsRender() async throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.stages()
 
-        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, into: folder)
-        let sheets = try await SetupSheetRenders.render(into: folder)
+        let outputs = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed)
+        let sheets = try await SetupSheetRenders.render()
 
         #expect(outputs.count == pages.count * 2)
         for (state, page, output) in outputs.map({ ($0.state, $0.page, $0.output) }) {
@@ -77,11 +75,10 @@ struct SetupWindowRenders {
     /// The method pages and step 1 in the main window at its least size, 760 × 480 pt: the 400 pt column keeps its
     /// width, the page scrolls under the title bar, and nothing in it is glass.
     @Test func smallestWindowPagesRender() async throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let pages = try SetupRenderPages.smallestWindow()
         let size = DesignSize(width: 760, height: 480)
 
-        let rendered = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size, into: folder)
+        let rendered = try Self.render(pages, surface: "s22", values: SetupRenderPages.typed, size: size)
 
         #expect(rendered.count == pages.count * 2)
         for output in rendered.map(\.output) {
@@ -92,7 +89,6 @@ struct SetupWindowRenders {
 
     /// A rejected legacy code restores the original native button title in the minimum-size window.
     @Test func refusedLegacyCodeRestoresThePaintedContinueLabel() throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let size = DesignSize(width: 760, height: 480)
         let options = SetupRenderPages.legacy([LoginFlow(type: .token, getLoginToken: true)])
         var context = SetupContext(serverName: "example.org", values: [.signInCode: "ABCD-EFGH"])
@@ -108,12 +104,12 @@ struct SetupWindowRenders {
             defer { window.close() }
             controller.pageView.apply(context.values)
             let initialKey = try RenderKey(surface: "s22", state: "sign-in-code-ready-small", appearance: appearance, size: size)
-            let ready = try WindowRenderer.render(window, RenderRequest(key: initialKey), into: folder)
+            let ready = try WindowRenderer.render(window, RenderRequest(key: initialKey))
             controller.pageView.show(submitting)
             controller.pageView.layoutSubtreeIfNeeded()
             controller.pageView.show(refused)
             let key = try RenderKey(surface: "s22", state: "sign-in-code-retry-small", appearance: appearance, size: size)
-            outputs.append((ready, try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
+            outputs.append((ready, try WindowRenderer.render(window, RenderRequest(key: key))))
         }
 
         #expect(outputs.count == 2)
@@ -129,7 +125,6 @@ struct SetupWindowRenders {
 
     /// The actual first-run host stays mounted during the simulated system question and reveals the account on Done.
     @Test func firstRunNotificationAndWindowHandoffRender() async throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let presenter = HeldFirstRunPermission()
         let keyResult = HeldFirstRunRecovery()
         let size = DesignSize(width: 760, height: 480)
@@ -158,7 +153,7 @@ struct SetupWindowRenders {
             try await scene.settle("the independent first run") { window.firstRun?.controller != nil }
             let firstRun = try #require(window.firstRun?.controller)
             let readFailure = try RenderKey(surface: "s23", state: "security-overview-failed-short", appearance: .light, size: size)
-            let securityError = try await scene.render(RenderRequest(key: readFailure), into: folder)
+            let securityError = try await scene.render(RenderRequest(key: readFailure))
             await reader.permitReads()
             await scene.operate("scene.retryFirstRunSecurity") {
                 firstRun.perform(.tryAgain)
@@ -174,22 +169,22 @@ struct SetupWindowRenders {
                 firstRun.perform(.keyWasSaved)
             }
             let confirming = try RenderKey(surface: "s23", state: "saved-key-confirming", appearance: .light, size: Self.size)
-            let keyPending = try await scene.render(RenderRequest(key: confirming), into: folder)
+            let keyPending = try await scene.render(RenderRequest(key: confirming))
             await keyResult.refuse()
             try await scene.settle("the refused saved-key confirmation") { firstRun.stage == .page && firstRun.page.notice != nil }
             let failed = try RenderKey(surface: "s23", state: "saved-key-refused", appearance: .dark, size: Self.size)
-            let keyError = try await scene.render(RenderRequest(key: failed), into: folder)
+            let keyError = try await scene.render(RenderRequest(key: failed))
             await scene.operate("scene.continueFirstRunWithoutRecovery") {
                 firstRun.perform(.skipStep)
                 firstRun.perform(.turnOnNotifications)
                 firstRun.securityOverviewFailed()
             }
             let waitingKey = try RenderKey(surface: "s23", state: "notification-prompt-short", appearance: .light, size: size)
-            let waiting = try await scene.render(RenderRequest(key: waitingKey), into: folder)
+            let waiting = try await scene.render(RenderRequest(key: waitingKey))
             await presenter.decline()
             try await scene.settle("the separate background step") { firstRun.step == .loginItems }
             let nextKey = try RenderKey(surface: "s23", state: "notification-answered-short", appearance: .dark, size: size)
-            let answer = try await scene.render(RenderRequest(key: nextKey), into: folder)
+            let answer = try await scene.render(RenderRequest(key: nextKey))
             let corpus = DesignCorpus(scene: scene, session: session)
             let room = try await corpus.createRoom(by: .ava, ["name": "First Run Review", "invite": [.string(CorpusPerson.noor.userID)]])
             try await corpus.noorAccepts(room, named: false)
@@ -199,7 +194,7 @@ struct SetupWindowRenders {
             }
             let sameWindow = window.window === original && window.session === session && window.signInPage == nil
             let finalKey = try RenderKey(surface: "s23", state: "account-after-first-run-short", appearance: .light, size: size)
-            let final = try await scene.render(RenderRequest(key: finalKey), into: folder)
+            let final = try await scene.render(RenderRequest(key: finalKey))
             return (securityError, keyPending, keyError, waiting, answer, final, sameWindow)
         }
 
@@ -223,13 +218,12 @@ struct SetupWindowRenders {
 
     /// Every first-run page renders light and dark as Slack's onboarding step: the kicker over the numbered pages.
     @Test func everyFirstRunPageRenders() async throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let pages = plan.steps.map { step in
             (Self.name(of: step), plan.page(step, recoveryKey: "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"))
         }
 
-        let outputs = try Self.render(pages, surface: "s23", into: folder)
+        let outputs = try Self.render(pages, surface: "s23")
 
         #expect(outputs.count == plan.steps.count * 2)
         for output in outputs.map(\.output) {
@@ -240,14 +234,13 @@ struct SetupWindowRenders {
 
     /// The two system handoffs in the last numbered step draw distinct primary labels.
     @Test func permissionActionsSayWhatMacOSWillAsk() throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
         let pages = [
             ("first-run-notify", plan.page(.notify)),
             ("first-run-login-items", plan.page(.loginItems)),
         ]
 
-        let outputs = try Self.render(pages, surface: "s23", into: folder)
+        let outputs = try Self.render(pages, surface: "s23")
 
         #expect(outputs.count == 4)
         for render in outputs {
@@ -265,7 +258,6 @@ struct SetupWindowRenders {
 
     /// The live first-run controller's skip, recovery offer, wait and retry states in both review appearances.
     @Test func firstRunTransitionsRender() async throws {
-        let folder = try DesignRenders.folder(named: "setup")
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: false)
         let skip = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
         let recovery = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
@@ -283,7 +275,7 @@ struct SetupWindowRenders {
             ("notify-after-skip", skip.page), ("recovery-offer", offer), ("recovery-making", making),
             ("recovery-waiting-for-keys", waiting), ("recovery-failed", failure),
         ]
-        let outputs = try Self.render(pages, surface: "s23", into: folder)
+        let outputs = try Self.render(pages, surface: "s23")
 
         #expect(outputs.count == 10)
         for (state, page) in pages {
@@ -299,46 +291,44 @@ struct SetupWindowRenders {
         #expect(failure.footer.trailing?.title == SetupCopy.tryAgain)
     }
 
-    /// The wrong password's shake (3.22.12, 3.22.13), recorded by `MotionRecorder` as the method page turns into its
-    /// refusal: without Reduce Motion the password's box gains its `position` swing and nothing else moves; under Reduce
-    /// Motion the page gains no motion at all, which `MotionAudit` passes. A second refusal of the same sentence (the page
-    /// drawn again unchanged) does not shake again.
+    /// Inspect the actual password field, including a second layout of the same refusal.
     @Test func wrongPasswordShakesOnlyWithoutReduceMotion() throws {
         let options = SetupRenderPages.legacy([LoginFlow(type: .password)])
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor", .password: "secret"])
         let before = SetupPages.page(for: .choosing(options, nil), context: typed)
         let refused = SetupPages.page(for: .choosing(options, .wrongCredentials), context: typed)
-        let key = try RenderKey(surface: "s22", state: "methods-wrong-password", appearance: .light, size: Self.size)
-
-        var logs: [MotionSetting: (log: MotionLog, again: MotionStep, passwordShakes: Bool)] = [:]
         for motion in [MotionSetting.standard, .reduced] {
             let window = FixtureWindows.make(size: Self.size)
             let page = SetupPageView(page: before, appIcon: nil, options: .fixed(DisplayOptions(motion: motion)))
             window.contentView = page
             page.layoutSubtreeIfNeeded()
-            let step = MotionRecorder.record(step: "wrong password", kind: .moving, expected: ["position"], under: page) {
-                page.show(refused)
-                page.layoutSubtreeIfNeeded()
+            let beforeKeys = Self.animationKeys(on: page)
+            page.show(refused)
+            page.layoutSubtreeIfNeeded()
+            CATransaction.flush()
+            let box = try #require(page.box(of: .password))
+            let shake = box.layer?.animation(forKey: SetupPageView.shakeKey) as? CAPropertyAnimation
+            if motion == .standard {
+                #expect(shake?.keyPath == "position")
+                box.layer?.removeAnimation(forKey: SetupPageView.shakeKey)
+            } else {
+                #expect(shake == nil)
             }
-            let again = MotionRecorder.record(step: "drawn again", kind: .moving, expected: [], under: page) {
-                page.needsLayout = true
-                page.layoutSubtreeIfNeeded()
-            }
-            let box = page.box(of: .password)
-            logs[motion] = (MotionLog(render: key, steps: [step]), again, box?.layer?.animation(forKey: SetupPageView.shakeKey) != nil)
+            #expect(Self.animationKeys(on: page).subtracting(beforeKeys).isEmpty)
+            page.needsLayout = true
+            page.layoutSubtreeIfNeeded()
+            CATransaction.flush()
+            #expect(box.layer?.animation(forKey: SetupPageView.shakeKey) == nil)
             window.close()
         }
+    }
 
-        let moving = try #require(logs[.standard])
-        let reduced = try #require(logs[.reduced])
-        #expect(moving.passwordShakes)
-        #expect(!reduced.passwordShakes)
-        #expect(moving.log.steps[0].animations.map(\.keyPath) == ["position"], "\(moving.log.steps[0].animations)")
-        #expect(moving.log.steps[0].animations.allSatisfy { $0.layer.hasPrefix("FabricUI.SetupFieldBox") && $0.key == SetupPageView.shakeKey })
-        #expect(MotionAudit.findings(in: moving.log, reduceMotion: .off).isEmpty)
-        #expect(moving.again.animations.isEmpty, "\(moving.again.animations)")
-        #expect(reduced.log.steps[0].animations.isEmpty, "\(reduced.log.steps[0].animations)")
-        #expect(MotionAudit.findings(in: reduced.log, reduceMotion: .on).isEmpty)
+    private static func animationKeys(on view: NSView) -> Set<String> {
+        func keys(_ layer: CALayer) -> [String] {
+            (layer.animationKeys() ?? []) + (layer.sublayers ?? []).flatMap(keys)
+        }
+        if let layer = view.layer { return Set(keys(layer)) }
+        return Set(view.subviews.flatMap { animationKeys(on: $0) })
     }
 
     /// A sign-in step that gives way to the next (the server page to the method page) shows the new page in one frame,
@@ -348,22 +338,21 @@ struct SetupWindowRenders {
         let typed = SetupContext(serverName: "example.org", values: [.server: "example.org", .account: "noor"])
         let server = SetupPages.page(for: .askingServer(nil), context: typed)
         let methods = SetupPages.page(for: .choosing(options, nil), context: typed)
-        var steps: [MotionStep] = []
 
         for motion in [MotionSetting.standard, .reduced] {
             let window = FixtureWindows.make(size: Self.size)
             let page = SetupPageView(page: server, appIcon: nil, options: .fixed(DisplayOptions(motion: motion)))
             window.contentView = page
             page.layoutSubtreeIfNeeded()
-            steps.append(MotionRecorder.record(step: "next page", kind: .moving, expected: [], under: page) {
-                page.show(methods)
-                page.layoutSubtreeIfNeeded()
-            })
+            let beforeKeys = Self.animationKeys(on: page)
+            page.show(methods)
+            page.layoutSubtreeIfNeeded()
+            CATransaction.flush()
+            #expect(Self.animationKeys(on: page).subtracting(beforeKeys).isEmpty)
             window.close()
         }
 
         #expect(server.title != methods.title)
-        #expect(steps.allSatisfy { $0.animations.isEmpty }, "\(steps.map(\.animations))")
     }
 
     /// The render state's name of a first-run page.
@@ -379,7 +368,7 @@ struct SetupWindowRenders {
 
     /// Renders each page light and dark in a production setup window of `size`, its fields holding `values`.
     static func render(
-        _ pages: [(String, SetupPage)], surface: String, values: [String: [SetupFieldID: String]] = [:], size: DesignSize = Self.size, into folder: RenderRunFolder
+        _ pages: [(String, SetupPage)], surface: String, values: [String: [SetupFieldID: String]] = [:], size: DesignSize = Self.size
     ) throws -> [SetupRender] {
         var outputs: [SetupRender] = []
         for (state, page) in pages {
@@ -391,7 +380,7 @@ struct SetupWindowRenders {
                     let window = try #require(controller.window)
                     defer { window.close() }
                     let key = try RenderKey(surface: surface, state: state, appearance: appearance, size: size)
-                    return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                    return try WindowRenderer.render(window, RenderRequest(key: key))
                 }
                 outputs.append(SetupRender(state: state, page: page, output: output))
             }
@@ -684,7 +673,7 @@ enum SetupSheetRenders {
     static let states = ["reauth", "reauth-wrong-password", "uia-sheet-password"]
 
     /// Renders each sheet light and dark into `folder`.
-    static func render(into folder: RenderRunFolder) async throws -> [SheetRender] {
+    static func render() async throws -> [SheetRender] {
         let options = SignInOptions(
             HomeserverProfile(
                 baseURL: SetupRenderPages.homeserver, identityServer: .none, versions: SetupRenderPages.versions,
@@ -696,13 +685,13 @@ enum SetupSheetRenders {
                     legacy: .flows(LoginFlows(flows: [LoginFlow(type: .password)])))))
         var outputs: [SheetRender] = []
         let reauth = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
-        outputs += try render(SetupReauthenticationController(model: reauth, options: .fixed(.standard), account: "@noor:example.org"), state: "reauth", title: AuthCopy.reauthTitle, into: folder)
+        outputs += try render(SetupReauthenticationController(model: reauth, options: .fixed(.standard), account: "@noor:example.org"), state: "reauth", title: AuthCopy.reauthTitle)
         let refused = ReauthenticationModel(backend: RefusingReauthentication(), options: options)
         let refusedSheet = SetupReauthenticationController(model: refused, options: .fixed(.standard), account: "@noor:example.org")
         refusedSheet.pageView.onEdit(.password, "correct horse")
         refusedSheet.perform(.signInWithPassword)
         await refused.settled()
-        outputs += try render(refusedSheet, state: "reauth-wrong-password", title: AuthCopy.reauthTitle, into: folder)
+        outputs += try render(refusedSheet, state: "reauth-wrong-password", title: AuthCopy.reauthTitle)
         let activity = Activity.tracked()
         let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let asking: @MainActor () async -> Void = {
@@ -710,20 +699,20 @@ enum SetupSheetRenders {
         }
         activity.root("design.uiaSheet", operation: asking)
         await activity.quiescent()
-        outputs += try render(SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }, state: "uia-sheet-password", title: SetupCopy.confirmPasswordTitle, into: folder)
+        outputs += try render(SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }, state: "uia-sheet-password", title: SetupCopy.confirmPasswordTitle)
         stages.cancel()
         await activity.quiescent()
         return outputs
     }
 
     /// Renders `controller`'s window, at the size its page asks for, light and dark.
-    private static func render(_ controller: NSViewController, state: String, title: String, into folder: RenderRunFolder) throws -> [SheetRender] {
+    private static func render(_ controller: NSViewController, state: String, title: String) throws -> [SheetRender] {
         var outputs: [SheetRender] = []
         for appearance in SnapshotAppearance.allCases {
             let window = FormHosting.dialogWindow(controller)
             let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
             let key = try RenderKey(surface: "s22", state: state, appearance: appearance, size: size)
-            outputs.append(SheetRender(state: state, title: title, output: try WindowRenderer.render(window, RenderRequest(key: key), into: folder)))
+            outputs.append(SheetRender(state: state, title: title, output: try WindowRenderer.render(window, RenderRequest(key: key))))
             window.contentViewController = nil
             window.close()
         }

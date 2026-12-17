@@ -10,7 +10,6 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct AppKitFormSurfaceRenders {
     @Test func confirmationsKeepTheirMeasuredStates() throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let toasts: [(String, Toast, String)] = [
             ("link-copied", .linkCopied, "Link copied"), ("code-copied", .codeCopied, "Copied"),
             ("forwarded", .forwarded(destination: "design-review"), "Forwarded to design-review"),
@@ -33,7 +32,7 @@ struct AppKitFormSurfaceRenders {
                         view.setFrameOrigin(CGPoint(x: 12, y: 12))
                         backdrop.addSubview(view)
                         let key = try RenderKey(surface: "c-appkit-form-surfaces", state: state, appearance: lightOrDark, contrast: mode, size: size)
-                        _ = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                        _ = try WindowRenderer.render(window, RenderRequest(key: key))
 
                         #expect(view.frame.height == 28 && !view.acceptsFirstResponder)
                         #expect((view.capsule is NSGlassEffectView) != opaque)

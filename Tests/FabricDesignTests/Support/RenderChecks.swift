@@ -1,7 +1,6 @@
 import AppKit
 import CoreGraphics
 import FabricTestHarness
-import FabricTestScratch
 import Foundation
 
 /// What a render's pixels look like as a whole.
@@ -61,16 +60,5 @@ final class ScreenWatch {
         let listed = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
         onScreen += listed.filter { ($0[kCGWindowOwnerPID as String] as? Int) == pid }.compactMap { $0[kCGWindowNumber as String] as? Int }
         visible += NSApplication.shared.windows.filter(\.isVisible).map { "\(type(of: $0)) \($0.title)" }
-    }
-}
-
-/// Where a test's renders go: under `FABRIC_DESIGN_RENDERS` when `scripts/design-renders.sh` set it (the folder the
-/// critic reads), else in the test's scratch folder.
-enum DesignRenders {
-    static func folder(named name: String) throws -> RenderRunFolder {
-        if let root = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !root.isEmpty {
-            return RenderRunFolder(url: URL(filePath: root, directoryHint: .isDirectory))
-        }
-        return RenderRunFolder(url: try TestScratch.newFolder(named: "renders-\(name)"))
     }
 }

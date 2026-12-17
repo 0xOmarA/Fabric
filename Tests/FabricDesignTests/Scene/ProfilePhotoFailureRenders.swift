@@ -20,7 +20,6 @@ struct ProfilePhotoFailureRenders {
     /// `account-find-me-mixed`).
     @Test func accountInformationRendersItsFailuresAndMixedFindMe() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "settings")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@paper:example.org"), displayName: nil, access: .member)
         let base = AccountFormFacts(
             account: account, server: "example.org", displayName: "Paper Fox", nameEditable: true, showOnline: nil, shareTimeZone: nil, contacts: nil,
@@ -44,7 +43,7 @@ struct ProfilePhotoFailureRenders {
             for appearance in SnapshotAppearance.allCases {
                 let model = AccountFormModel(facts: facts) { _ in }
                 let view = SettingsColumn(title: "Account information") { AccountInformationTab(model: model, settings: nil) }
-                outputs.append((state, try SecurityRender.render(view, surface: "s24-account", state: state, appearance: appearance, into: folder)))
+                outputs.append((state, try SecurityRender.render(view, surface: "s24-account", state: state, appearance: appearance)))
             }
         }
 

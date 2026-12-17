@@ -25,7 +25,6 @@ struct VerificationIdentityRenders {
             ("person", VerificationSubject(peer: .person(user), name: "Mira"), "Verify Mira", user.rawValue),
             ("own-device", VerificationSubject(peer: .ownDevice(device), name: "Travel Laptop"), "Verify “Travel Laptop”", device.rawValue),
         ]
-        let folder = try DesignRenders.folder(named: "verification-identity")
 
         let renders = try subjects.flatMap { entry in
             let model = VerificationSheetModel(
@@ -35,7 +34,7 @@ struct VerificationIdentityRenders {
                 try SnapshotAppearance.allCases.map { appearance in
                     let result = try SecurityRender.render(
                         view.environment(\.fabricContrast, contrast == .high ? .increased : .standard),
-                        surface: "c-verification", state: entry.state, appearance: appearance, contrast: contrast, into: folder)
+                        surface: "c-verification", state: entry.state, appearance: appearance, contrast: contrast)
                     return (sidecar: result.sidecar, title: entry.title, identifier: entry.identifier)
                 }
             }

@@ -25,7 +25,6 @@ import Testing
 struct SecuritySettingsRenders {
     /// The live encryption pane renders each account's read, backup progress and guest capability state.
     @Test func encryptionCardRendersEachState() async throws {
-        let folder = try DesignRenders.folder(named: "security-settings")
         let states: [(String, EncryptionRead)] = [
             ("encryption-unverified", .read(Self.overview(.thisDeviceUnverified(Self.options), .noSecretStorage, .unset, .notBackingUp))),
             ("encryption-verified", .read(Self.overview(.verified, .consistent, .enabled, .upToDate))),
@@ -59,7 +58,7 @@ struct SecuritySettingsRenders {
                 let view = SettingsColumn(title: "Privacy & security") {
                     PrefsSection(PrivacyCopy.encryption) { card }
                 }
-                let output = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder)
+                let output = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance)
                 outputs.append(output)
                 drawn[state] = RenderedText.texts(in: output.sidecar)
             }
@@ -74,11 +73,10 @@ struct SecuritySettingsRenders {
             }
             .environment(\.fabricContrast, .increased)
             outputs.append(
-                try SecurityRender.render(view, surface: "s14-settings", state: "encryption-unverified", appearance: appearance, contrast: .high, into: folder))
+                try SecurityRender.render(view, surface: "s14-settings", state: "encryption-unverified", appearance: appearance, contrast: .high))
         }
 
         #expect(outputs.count == states.count * 2 + 2)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         #expect(drawn["encryption-unverified-every-way"].map { RenderedText.contains(PrivacyCopy.backupUnreadable, in: $0) } == true)
         #expect(drawn["encryption-backup-off-elsewhere"].map { RenderedText.contains(PrivacyCopy.backupOffElsewhere, in: $0) } == true)
         #expect(drawn["encryption-turning-on-backup"].map { RenderedText.contains(SecurityCopy.working, in: $0) } == true)
@@ -94,7 +92,6 @@ struct SecuritySettingsRenders {
 
     /// Every key storage verdict's line, fix and link (3.14.12), one Recovery row each in one card, light and dark.
     @Test func everyKeyStorageVerdictRendersItsLine() async throws {
-        let folder = try DesignRenders.folder(named: "security-settings")
         let lines = try Self.verdicts.map { verdict in
             EncryptionRows.recovery(Self.overview(.verified, verdict, .enabled, .notBackingUp))
         }
@@ -104,7 +101,7 @@ struct SecuritySettingsRenders {
             let view = SettingsColumn(title: "Privacy & security") {
                 PrefsSection("Recovery", description: "Each verdict of the key storage line.") { VerdictGallery(lines: lines) }
             }
-            outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: "key-storage-verdicts", appearance: appearance, into: folder))
+            outputs.append(try SecurityRender.render(view, surface: "s14-settings", state: "key-storage-verdicts", appearance: appearance))
         }
         let words = RenderedText.texts(in: outputs[0].sidecar)
 
@@ -117,7 +114,6 @@ struct SecuritySettingsRenders {
     /// The Devices pane shows listed, loading and failed states in light and dark. Injected SwiftUI control states
     /// verify reading order while the window stays offscreen.
     @Test func devicesListRendersSelectionAndLoading() async throws {
-        let folder = try DesignRenders.folder(named: "security-settings")
         let now: Int64 = 1_700_000_000
         let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: Double(now)))
         let time = ManualTimeSource(macStart: ServerInstant(milliseconds: now * 1_000)).timeSource
@@ -142,7 +138,7 @@ struct SecuritySettingsRenders {
                     SessionsView(model: model, open: { _ in })
                 }
                 .environment(\.controlActiveState, active)
-                let render = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance, into: folder)
+                let render = try SecurityRender.render(view, surface: "s14-settings", state: state, appearance: appearance)
                 outputs.append(render)
                 drawn[state] = RenderedText.texts(in: render.sidecar)
             }
@@ -162,7 +158,6 @@ struct SecuritySettingsRenders {
     /// Out…, the account page's link with the website it opens, the two lines that say why there is none, Remove… and Not
     /// Now, and the empty list's sentence.
     @Test func devicesRendersEachSignOutRouteAndTheOldSessions() async throws {
-        let folder = try DesignRenders.folder(named: "security-settings")
         let now: Int64 = 1_700_000_000
         let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: Double(now)))
         let old = DeviceSession(id: try DeviceId("OLDLAPTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false))
@@ -194,7 +189,7 @@ struct SecuritySettingsRenders {
                 let view = SettingsColumn(title: "Account") {
                     SessionsView(model: model, open: { _ in })
                 }
-                let render = try SecurityRender.render(view, surface: "s14-settings", state: item.state, appearance: appearance, into: folder)
+                let render = try SecurityRender.render(view, surface: "s14-settings", state: item.state, appearance: appearance)
                 outputs.append(render)
                 drawn[item.state] = RenderedText.texts(in: render.sidecar)
             }
@@ -220,7 +215,6 @@ struct SecuritySettingsRenders {
 
     /// The production card keeps a 52 pt slot and the persistent blue selection, even when Settings is inactive.
     @Test func devicesSelectionUsesTheSamePlateInsideSettings() async throws {
-        let folder = try DesignRenders.folder(named: "devices-selection")
         let clock = ManualTimeSource(macStart: ServerInstant(milliseconds: 1_700_000_000_000)).timeSource
         let sessions = try Self.deviceSessions(now: Date(timeIntervalSince1970: 1_700_000_000))
         let models = SessionsModel(manager: DeviceListFixture(listing: .listed(sessions)), stages: UIAStageModel(time: clock), time: clock)
@@ -232,7 +226,7 @@ struct SecuritySettingsRenders {
             let expected = try #require(SRGBColour(hex: appearance == .light ? "#1263A3" : "#004E76"))
             let view = SettingsColumn(title: "Account") { SessionsView(model: models, open: { _ in }) }
                 .environment(\.controlActiveState, .inactive)
-            let render = try SecurityRender.render(view, surface: "s14-settings", state: "selected-device", appearance: appearance, into: folder)
+            let render = try SecurityRender.render(view, surface: "s14-settings", state: "selected-device", appearance: appearance)
             let plate = try #require(render.sidecar.views.first { $0.className.contains("SettingsRowPlateView") })
             let scale = Double(render.pixels.scale)
             let y = Int((plate.frame.y + plate.frame.height / 2) * scale)
@@ -347,8 +341,7 @@ struct DeviceListFixture: DeviceManaging {
 enum SecurityRender {
     /// Renders `view` at its fitting size as `surface`/`state` in `appearance`.
     static func render(
-        _ view: some View, surface: String, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard,
-        into folder: RenderRunFolder
+        _ view: some View, surface: String, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard
     ) throws -> RenderOutput {
         let hosting = NSHostingView(rootView: view)
         hosting.safeAreaRegions = []
@@ -362,7 +355,7 @@ enum SecurityRender {
             view.removeFromSuperview()
         }
         let key = try RenderKey(surface: surface, state: state, appearance: appearance, contrast: contrast, size: size)
-        return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        return try WindowRenderer.render(window, RenderRequest(key: key))
     }
 }
 

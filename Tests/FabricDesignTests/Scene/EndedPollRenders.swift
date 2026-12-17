@@ -16,8 +16,6 @@ import Testing
 struct EndedPollRenders {
     /// Mistake: the ended poll left off screen, or drawn without its question.
     @Test func anEndedPollRendersItsResults() async throws {
-        let folder = try DesignRenders.folder(named: "ended-poll")
-
         let run = try await DesignScene.run(seeding: [.row(.polls)]) { scene, corpus in
             let room = try #require(corpus.manifest.rooms[.designReview])
             let ended = try corpus.event("poll-ended")
@@ -27,7 +25,7 @@ struct EndedPollRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "poll-ended", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
                 lines.append(RenderedTranscript.rowLines(in: try #require(scene.window)))
             }
             return (outputs, lines)

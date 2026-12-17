@@ -28,7 +28,6 @@ struct HeldSendRenders {
     /// in light and dark: a held row draws its line with its two controls in the row (Send Now or Try Again, and Delete);
     /// the waiting row draws no line and no control and says its wait to VoiceOver.
     @Test func theHeldRowsRenderInLightAndDark() throws {
-        let folder = try DesignRenders.folder(named: "sending-states")
         let rows: [HeldRender] = [
             HeldRender(state: Self.state, variant: nil, item: try Self.heldMessage(), line: "Not sent. There was no connection for over an hour.", fix: "Send Now"),
             HeldRender(
@@ -46,7 +45,7 @@ struct HeldSendRenders {
             for appearance in SnapshotAppearance.allCases {
                 let (window, view) = Self.window(showing: row.item)
                 let key = try RenderKey(surface: "s12", state: row.state, appearance: appearance, variant: row.variant)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
                 drawn.append(
                     (
                         view.drawnLines.map(\.text), view.inlineFixButton.flatMap { $0.isHidden ? nil : $0.title },
@@ -57,7 +56,6 @@ struct HeldSendRenders {
         }
 
         #expect(outputs.count == rows.count * SnapshotAppearance.allCases.count)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         for (index, row) in rows.enumerated() {
             for appearance in SnapshotAppearance.allCases.indices {
                 let seen = drawn[index * SnapshotAppearance.allCases.count + appearance]

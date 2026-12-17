@@ -19,7 +19,6 @@ import Testing
 struct ActivityLinesRenders {
     /// The section's states, the pane drawn whole at its fitting height.
     @Test func messagesAndMediaDrawsTheActivitySection() throws {
-        let folder = try DesignRenders.folder(named: "activity-lines")
         let states: [(String, ActivityLinesSectionFacts, [String])] = [
             ("settings-activity-default", .rows(.standard, refused: nil), [L10n.settingsActivityTitle(), L10n.settingsActivityDescription()] + Self.settingsTitles),
             (
@@ -37,7 +36,7 @@ struct ActivityLinesRenders {
                 let local = SettingsLocalModel(values: .standard, actions: .inert)
                 let view = MessagesAndMediaPane(model: local, activity: .account(.ready(section)), accountPicker: nil)
                 let window = Self.window(NSHostingController(rootView: view.frame(width: 560).padding(32)), appearance: appearance)
-                outputs.append((try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder), words, state))
+                outputs.append((try Self.render(window, surface: "s24-activity", state: state, appearance: appearance), words, state))
                 window.close()
             }
         }
@@ -53,7 +52,6 @@ struct ActivityLinesRenders {
 
     /// Both appearances keep the chosen account reachable while its activity settings open or fail.
     @Test func messagesAndMediaKeepsTheAccountDuringAnUnavailableRead() throws {
-        let folder = try DesignRenders.folder(named: "activity-lines")
         let selected = try AccountKey(String(repeating: "a", count: 32))
         let next = try AccountKey(String(repeating: "b", count: 32))
         let settings = SettingsModel()
@@ -75,7 +73,7 @@ struct ActivityLinesRenders {
             for appearance in [SnapshotAppearance.light, .dark] {
                 let body = MessagesAndMediaPane(model: local, activity: choice, accountPicker: .whenNeeded(for: settings))
                 let window = Self.window(NSHostingController(rootView: body.frame(width: 560).padding(32)), appearance: appearance)
-                let output = try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder)
+                let output = try Self.render(window, surface: "s24-activity", state: state, appearance: appearance)
                 let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
                 samples.append((words, message, hasPicker))
                 window.close()
@@ -91,7 +89,6 @@ struct ActivityLinesRenders {
     }
 
     @Test func activitySheetDrawsEachState() throws {
-        let folder = try DesignRenders.folder(named: "activity-lines")
         let hiding: [ActivityLineKind: ActivityLineSetting] = [.joinsAndLeaves: .hide, .profileChanges: .hide]
         let mixed = ConversationChoicesShown(settings: hiding, overrides: [.joinsAndLeaves: .alwaysShow, .pins: .alwaysHide], origin: .readable)
         let states: [(String, ConversationChoicesShown, Bool, [String])] = [
@@ -112,7 +109,7 @@ struct ActivityLinesRenders {
                 let window = FormsRenderFixtures.sheetWindow(FormHosting.activityLines(model) {})
                 window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
                 window.setContentSize(window.contentView?.fittingSize ?? .zero)
-                let output = try Self.render(window, surface: "s13-activity-sheet", state: state, appearance: appearance, into: folder)
+                let output = try Self.render(window, surface: "s13-activity-sheet", state: state, appearance: appearance)
                 outputs.append((output, words, state, TextFitAudit.findings(in: window)))
                 window.close()
             }
@@ -141,10 +138,10 @@ struct ActivityLinesRenders {
     }
 
     /// Renders `window` as `state` of `surface`, at its size.
-    static func render(_ window: NSWindow, surface: String, state: String, appearance: SnapshotAppearance, into folder: RenderRunFolder) throws -> RenderOutput {
+    static func render(_ window: NSWindow, surface: String, state: String, appearance: SnapshotAppearance) throws -> RenderOutput {
         let size = window.contentView?.fittingSize ?? .zero
         let key = try RenderKey(
             surface: surface, state: state, appearance: appearance, size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
-        return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        return try WindowRenderer.render(window, RenderRequest(key: key))
     }
 }

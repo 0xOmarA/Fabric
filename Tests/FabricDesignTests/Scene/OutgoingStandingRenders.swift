@@ -28,7 +28,6 @@ struct OutgoingStandingRenders {
     ///
     /// Mistake: the waiting message reads as failed, or as sent.
     @Test func aMessageTheServerRefusesAsSuspendedWaitsInItsTranscript() async throws {
-        let folder = try DesignRenders.folder(named: "outgoing")
         let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
 
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
@@ -57,7 +56,7 @@ struct OutgoingStandingRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "outgoing-waiting-suspended", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: renderKey), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: renderKey)))
             }
             return outputs
         }
@@ -76,7 +75,6 @@ struct OutgoingStandingRenders {
     /// The transcript once the server refused the removal of a sent message (403 M_FORBIDDEN, as after the power levels
     /// changed), light and dark: the message keeps its row and its words.
     @Test func aRemovalTheServerRefusesKeepsTheMessage() async throws {
-        let folder = try DesignRenders.folder(named: "outgoing")
         let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
 
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
@@ -101,7 +99,7 @@ struct OutgoingStandingRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "outgoing-removal-refused", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: renderKey), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: renderKey)))
             }
             return outputs
         }
@@ -119,7 +117,6 @@ struct OutgoingStandingRenders {
     /// A conversation holding a draft, light and dark: its list row while another conversation shows, then the draft put
     /// back into its composer once it opens again (the scene settles until the composer holds it).
     @Test func aDraftShowsInTheListAndComesBackWhenTheConversationOpens() async throws {
-        let folder = try DesignRenders.folder(named: "outgoing")
         let recipe = CorpusRecipe(parts: HealthRenders.parts, entering: false, skipping: [.catchUp])
 
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
@@ -144,7 +141,7 @@ struct OutgoingStandingRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "draft-in-the-list", appearance: appearance)
-                outputs.append((try await scene.render(RenderRequest(key: renderKey), into: folder), false))
+                outputs.append((try await scene.render(RenderRequest(key: renderKey)), false))
             }
             await scene.show(room, in: session)
             guard case .room(_, _, let reopened) = session.shown else {
@@ -154,7 +151,7 @@ struct OutgoingStandingRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let renderKey = try RenderKey(surface: "s8", state: "draft-restored", appearance: appearance)
-                outputs.append((try await scene.render(RenderRequest(key: renderKey), into: folder), true))
+                outputs.append((try await scene.render(RenderRequest(key: renderKey)), true))
             }
             return outputs
         }

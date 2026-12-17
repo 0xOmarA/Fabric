@@ -215,25 +215,20 @@ struct DesignSceneTests {
         #expect(run.value.answeredList == .live, "\(run.value)")
     }
 
-    /// The main window showing the DM with Alice, which her peer and Noor's own sends made over two days, renders as a
-    /// real picture in the file it writes (the critic pass): dozens of colours (a blank or one-colour render has one or
-    /// two), less than 95 percent of it one flat
-    /// fill, the transcript's own area drawn with its messages, and Alice's name among the text drawn.
+    /// Check the actual transcript area, as well as the window, for visible message text and ink.
     @Test
     func renderOfTodaysWindowIsNotBlank() async throws {
-        let folder = try DesignRenders.folder(named: "todays-window")
-
         let run = try await DesignScene.run(seeding: [.row(.aliceDirect)]) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
             let room = try #require(manifest.rooms[.aliceDirect])
             await scene.show(room, in: session)
-            return try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "alice-direct", appearance: .dark)), into: folder)
+            return try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "alice-direct", appearance: .dark)))
         }
 
-        let picture = PixelSummary(run.value.criticPixels)
+        let picture = PixelSummary(run.value.pixels)
         let transcript = try #require(run.value.sidecar.views.first { $0.className == "FabricUI.TimelineTableView" })
-        let messages = PixelSummary(run.value.criticPixels, in: transcript.frame)
+        let messages = PixelSummary(run.value.pixels, in: transcript.frame)
         #expect(picture.distinctColours > 64, "\(picture)")
         #expect(picture.shareOfMostCommonColour < 0.95, "\(picture)")
         #expect(messages.distinctColours > 16, "\(messages)")
@@ -242,12 +237,9 @@ struct DesignSceneTests {
         #expect(drawn.contains { $0.contains(CorpusPerson.alice.displayName) }, "\(drawn)")
     }
 
-    /// Renders are tagged sRGB and their pixels are sRGB values (a swatch of `systemBlue` reads as AppKit's own sRGB
-    /// conversion of it, not as the display's numbers), and from launch to quit no window of the process is on screen
-    /// or visible, the production window included.
+    /// The swatch matches AppKit’s sRGB conversion and neither window ever appears on screen.
     @Test
     func rendersAreSRGBAndWindowsNeverShow() async throws {
-        let folder = try DesignRenders.folder(named: "srgb")
         let watch = ScreenWatch()
         let swatchWindow = FixtureWindows.make()
         let content = try #require(swatchWindow.contentView)
@@ -256,15 +248,14 @@ struct DesignSceneTests {
 
         let run = try await DesignScene.run(cloning: .signedIn, beforeLaunch: { _ in watch.look() }) { scene, _ in
             watch.look()
-            let window = try await scene.render(RenderRequest(key: try RenderKey(surface: "s3", state: "signed-in", appearance: .light)), into: folder)
+            let window = try await scene.render(RenderRequest(key: try RenderKey(surface: "s3", state: "signed-in", appearance: .light)))
             watch.look()
-            let swatch = try WindowRenderer.render(swatchWindow, RenderRequest(key: try RenderKey(surface: "fixture", state: "system-blue", appearance: .light)), into: folder)
+            let swatch = try WindowRenderer.render(swatchWindow, RenderRequest(key: try RenderKey(surface: "fixture", state: "system-blue", appearance: .light)))
             watch.look()
             return [window, swatch]
         }
         watch.look()
 
-        #expect(run.value.allSatisfy { PNGPixels.isSRGB($0.png) })
         let centre = try #require(run.value.last?.pixels.colour(x: 1100, y: 720))
         #expect(centre.deltaE(to: expected) < 0.6, "\(centre.hex) against \(expected.hex)")
         #expect(watch.onScreen.isEmpty, "\(watch.onScreen)")
@@ -280,7 +271,6 @@ struct DesignSceneTests {
     /// plant the sampler ignored would leave the white case flagged too.
     @Test
     func contrastSamplerFlagsDarkTextOnTheDarkCard() async throws {
-        let folder = try DesignRenders.folder(named: "dark-text")
         let plantedText = CorpusText.aliceConversation.last?.text ?? ""
 
         let run = try await DesignScene.run(seeding: [.row(.aliceDirect)]) { scene, corpus in
@@ -290,7 +280,7 @@ struct DesignSceneTests {
             await scene.show(room, in: session)
             var outputs: [RenderOutput] = []
             for appearance in [SnapshotAppearance.dark, .light] {
-                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "dark-text", appearance: appearance)), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "dark-text", appearance: appearance))))
             }
             return outputs
         }

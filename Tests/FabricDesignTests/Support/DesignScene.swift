@@ -699,7 +699,7 @@ final class DesignScene {
     /// follows them (the transcript restyles for light and dark and prepares its rows again; a new width measures them
     /// again; Increase Contrast gives the cards their edge) is done before the wait, and the renderer then sets the same
     /// appearance and size and nothing changes while it draws.
-    func render(_ request: RenderRequest, into run: RenderRunFolder) async throws -> RenderOutput {
+    func render(_ request: RenderRequest) async throws -> RenderOutput {
         guard let window else {
             throw DesignSceneFailure.noWindow
         }
@@ -718,7 +718,7 @@ final class DesignScene {
             }
         }
         try await waitForRenderable()
-        return try WindowRenderer.render(window, request, into: run)
+        return try WindowRenderer.render(window, request)
     }
 
     /// Runs `body` as a tracked task of the scene's clock named `label`, as a menu command, a button or the window's Add
@@ -832,7 +832,7 @@ final class DesignScene {
     }
 
     /// Opens File › Join Room through the window's command, searches the directory form for `term` and settles until
-    /// its results list `room`; the form's window, which `render(_:of:into:)` draws, its model, and what the form offers
+    /// its results list `room`; the form's window, which `render(_:of:)` draws, its model, and what the form offers
     /// for the room. The directory is browsed, never synced (DESIGN.md 5.2): the form reads the world's directory
     /// through Fabric's production search.
     func presentDirectory(searching term: String, until room: RoomId) async throws -> PresentedDirectory {
@@ -849,11 +849,11 @@ final class DesignScene {
     }
 
     /// Renders `window` (the main window, or a form it presented) as `request` says into `run`, once the composition
-    /// rests: the main window as `render(_:into:)` does; another window takes the request's appearance inside a scene
+    /// rests: the main window as `render(_:)` does; another window takes the request's appearance inside a scene
     /// operation first, so what follows it is done before the wait, as for the main window.
-    func render(_ request: RenderRequest, of window: NSWindow, into run: RenderRunFolder) async throws -> RenderOutput {
+    func render(_ request: RenderRequest, of window: NSWindow) async throws -> RenderOutput {
         if window === self.window {
-            return try await render(request, into: run)
+            return try await render(request)
         }
         let appearance = NSAppearance(named: RenderAppearance.name(for: request.key.appearance, contrast: request.key.contrast))
         let options = Self.displayOptions(of: request)
@@ -866,7 +866,7 @@ final class DesignScene {
             }
         }
         await rest()
-        return try WindowRenderer.render(window, request, into: run)
+        return try WindowRenderer.render(window, request)
     }
 
     /// The display options Fabric's drawing takes for `request` (DESIGN.md 5.3): its flags, which an increased-contrast

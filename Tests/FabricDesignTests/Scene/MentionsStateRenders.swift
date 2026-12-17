@@ -12,7 +12,6 @@ import Testing
 struct MentionsStateRenders {
     @Test(arguments: [SnapshotAppearance.light, .dark])
     func mentionsListRendersItsStatesInLightAndDark(appearance: SnapshotAppearance) throws {
-        let folder = try DesignRenders.folder(named: "mentions-states")
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 540, height: 560), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
@@ -46,7 +45,7 @@ struct MentionsStateRenders {
         for (name, state, expected) in states {
             feed.show(state)
             let key = try RenderKey(surface: "mentions", state: name, appearance: appearance, size: DesignSize(width: 540, height: 560))
-            outputs.append((name, try WindowRenderer.render(window, RenderRequest(key: key), into: folder), expected))
+            outputs.append((name, try WindowRenderer.render(window, RenderRequest(key: key)), expected))
         }
 
         for (name, output, expected) in outputs {

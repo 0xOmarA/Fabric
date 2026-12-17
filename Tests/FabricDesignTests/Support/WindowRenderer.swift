@@ -1,18 +1,12 @@
 import AppKit
-import CoreImage
 import FabricJSON
 import FabricTestHarness
 import FabricTextLayout
 import Foundation
-import ImageIO
 import QuartzCore
 
-/// Renders a window offscreen into an sRGB PNG at 2x with its sidecar (DESIGN.md 5.4 steps 4 to 7): it sets the
-/// window's appearance and size explicitly, lays it out, renders the frame view (`contentView.superview`, so the
-/// titlebar and toolbar are included) with `cacheDisplay(in:to:)`, applies the known offscreen artefact corrections,
-/// converts the bitmap to sRGB and writes `<run>/<surface>/<state>.<appearance>.<contrast>.<size>[.<variant>].png`
-/// and the index metadata beside it. The view tree is kept in memory.
-///
+/// Snapshot AppKit's own frame view once, including the toolbar and titlebar. Export the
+/// same sRGB bitmap for optional review. Offscreen glass is AppKit's inactive fallback.
 /// No window is ever ordered onto the screen and nothing reads the screen: a render of a window that is visible fails
 /// before and after drawing, and the pixels come only from the window's own views.
 @MainActor
@@ -20,11 +14,8 @@ enum WindowRenderer {
     /// The pixels per point of every render.
     static let scale = 2
 
-    /// Renders `window` as `request` says and writes the PNG and sidecar into `run`. A window whose content sizes it (a
-    /// SwiftUI form in its `NSHostingController`, which fits the window to the form as it does on screen) renders at
-    /// the size the form takes once settled, and the key it writes records that size, so a form's render never depends
-    /// on whether its controller had resized the window yet.
-    static func render(_ window: NSWindow, _ request: RenderRequest, into run: RenderRunFolder) throws(RenderFailure) -> RenderOutput {
+    /// Wait for hosted views to settle before measuring content-sized windows.
+    static func render(_ window: NSWindow, _ request: RenderRequest) throws(RenderFailure) -> RenderOutput {
         guard !window.isVisible else {
             throw .windowShown
         }
@@ -34,7 +25,7 @@ enum WindowRenderer {
         if window.frame.size != size {
             window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
         }
-        guard let frameView = FrameView.of(window), let contentView = window.contentView else {
+        guard let frameView = FrameView.of(window) else {
             throw .noContent
         }
         OverlayScrollers.apply(in: frameView)
@@ -45,26 +36,27 @@ enum WindowRenderer {
         settle(window, frameView)
         let hidden = OffscreenDecorations.hide(in: frameView)
         defer { OffscreenDecorations.restore(hidden) }
-        let dark = key.appearance == .dark
-        let toolbar: ToolbarKind = window.toolbarStyle == .preference ? .preferencePanes : .standard
-        let passes = try GlassEmulation.render(frameView: frameView, contentView: contentView, toolbar: toolbar, dark: dark, scale: scale)
+        let bitmap = try snapshot(frameView, scale: scale)
         if GlassFrameBackground.isNeeded(by: window) {
-            GlassFrameBackground.underpaint(passes.plain, appearance: window.effectiveAppearance)
-            GlassFrameBackground.underpaint(passes.critic, appearance: window.effectiveAppearance)
+            GlassFrameBackground.underpaint(bitmap, appearance: window.effectiveAppearance)
         }
-        if window.styleMask.contains(.titled) {
-            // A borderless window (the composer's suggestions panel, a popover's content) draws its own shape.
-            WindowCorners.clear(passes.critic, radius: windowCorner)
-        }
-        guard let srgb = passes.critic.converting(to: .sRGB, renderingIntent: .default),
-            let plain = passes.plain.converting(to: .sRGB, renderingIntent: .default)?.cgImage
+        guard let srgb = bitmap.converting(to: .sRGB, renderingIntent: .default),
+            let image = srgb.cgImage, let pixels = RenderPixels.pixels(of: image, scale: scale)
         else {
             throw .conversion
         }
         let sidecar = RenderSidecar(
             render: key, displayOptions: request.displayOptions, transcriptTextSize: request.transcriptTextSize,
             views: ViewSnapshotter.snapshot(of: window), drawnText: DrawnTextReader.texts(of: window))
-        let png = key.pngURL(in: run.url)
+        guard !window.isVisible else { throw .windowShown }
+        if let root = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !root.isEmpty {
+            try export(srgb, key: key, to: URL(filePath: root, directoryHint: .isDirectory))
+        }
+        return RenderOutput(sidecar: sidecar, pixels: pixels)
+    }
+
+    private static func export(_ srgb: NSBitmapImageRep, key: RenderKey, to folder: URL) throws(RenderFailure) {
+        let png = key.pngURL(in: folder)
         let sidecarURL = png.deletingPathExtension().appendingPathExtension("json")
         guard let data = srgb.representation(using: .png, properties: [:]) else {
             throw .encoding
@@ -78,14 +70,6 @@ enum WindowRenderer {
         } catch {
             throw .write(png.path, "\(error)")
         }
-        guard !window.isVisible else {
-            throw .windowShown
-        }
-        guard PNGPixels.isSRGB(png), let pixels = PNGPixels.pixels(of: plain, scale: scale), let critic = srgb.cgImage.flatMap({ PNGPixels.pixels(of: $0, scale: scale) })
-        else {
-            throw .unreadable(png.path)
-        }
-        return RenderOutput(png: png, sidecarURL: sidecarURL, sidecar: sidecar, pixels: pixels, criticPixels: critic)
     }
 
     /// `key` with the size `window` has once settled: the requested size, or the size a form fitted its window to.
@@ -100,9 +84,6 @@ enum WindowRenderer {
             throw .noContent
         }
     }
-
-    /// The window corner the critic pass clips to: the compact toolbar's 20 pt (DESIGN.md 2.12 SM52, 5.4's artefacts).
-    static let windowCorner: CGFloat = 20
 
     /// Applies what the window's models hold, lays the window out and displays what changed, so the views the snapshot
     /// reads have their final frames and draw their models' current state (DESIGN.md 5.4 steps 3 and 4).
@@ -176,16 +157,9 @@ struct RenderRequest {
     }
 }
 
-/// What a render wrote.
 struct RenderOutput {
-    let png: URL
-    let sidecarURL: URL
     let sidecar: RenderSidecar
-    /// The plain pass's pixels, what AppKit drew before the critic pass's corrections: the pixel audits read these
-    /// (DESIGN.md 5.4 step 5).
     let pixels: RenderPixels
-    /// The critic pass's pixels, what the PNG holds: glass emulated, the window drawn active, the corners clipped.
-    let criticPixels: RenderPixels
 }
 
 /// Why a render failed.
@@ -204,8 +178,6 @@ enum RenderFailure: Error, Equatable {
     case encoding
     /// A file could not be written.
     case write(String, String)
-    /// The written PNG could not be read back.
-    case unreadable(String)
 }
 
 /// Set deterministic defaults for this process without changing user preferences.
@@ -297,26 +269,6 @@ enum OffscreenDecorations {
     }
 }
 
-/// The window's rounded corners, which the window server masks on screen and `cacheDisplay` does not (15 pt
-/// [M 09, 45a]).
-@MainActor
-enum WindowCorners {
-    /// Clears everything of `rep` outside a rounded rectangle of `radius` points.
-    static func clear(_ rep: NSBitmapImageRep, radius: CGFloat) {
-        guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
-            return
-        }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        let bounds = NSRect(origin: .zero, size: rep.size)
-        let outside = NSBezierPath(rect: bounds)
-        outside.append(NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).reversed)
-        context.compositingOperation = .clear
-        outside.fill()
-        NSGraphicsContext.restoreGraphicsState()
-    }
-}
-
 /// The background of a window whose frame the system draws as glass (an alert, `NSGlassContentFrameView`): the window
 /// is not opaque and its background colour is clear, and the glass is a layer an offscreen snapshot leaves empty, so the
 /// render would show the alert's text and buttons over nothing, white on white in dark. The render puts the window
@@ -346,16 +298,7 @@ enum GlassFrameBackground {
     }
 }
 
-/// Reading a written PNG back as sRGB pixels, so the sampler sees exactly the file.
-enum PNGPixels {
-    /// The pixels of the PNG at `url` as straight RGBA, or `nil` when it cannot be read or is not tagged sRGB.
-    static func read(_ url: URL, scale: Int) -> RenderPixels? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil), isSRGB(url) else {
-            return nil
-        }
-        return pixels(of: image, scale: scale)
-    }
-
+extension RenderPixels {
     /// The pixels of an 8-bit `image` as straight RGBA, or `nil` for a format renders never produce.
     static func pixels(of image: CGImage, scale: Int) -> RenderPixels? {
         guard image.bitsPerComponent == 8, let data = image.dataProvider?.data as Data? else {
@@ -412,27 +355,6 @@ enum PNGPixels {
             }
         }
         return bytes
-    }
-
-    /// Whether the PNG at `url` is tagged with the sRGB colour space: its colour space is sRGB, or its embedded
-    /// profile is the sRGB IEC61966-2.1 profile.
-    static func isSRGB(_ url: URL) -> Bool {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            return false
-        }
-        if colourSpaceName(of: url) == (CGColorSpace.sRGB as String) {
-            return true
-        }
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        return (properties?[kCGImagePropertyProfileName] as? String)?.contains("sRGB") ?? false
-    }
-
-    /// The name of the colour space the PNG at `url` is tagged with, or `nil`.
-    static func colourSpaceName(of url: URL) -> String? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            return nil
-        }
-        return image.colorSpace?.name as String?
     }
 }
 

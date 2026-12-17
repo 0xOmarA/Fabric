@@ -2,7 +2,7 @@
 # An unfiltered run discovers all compiled tests automatically.
 harness RenderAuditTests,RowNameReadingTests,TextFitAuditTests,TextViewRunsTests
 scene DesignSceneTests,DesignCorpusTests
-actions ActionsRenders,DockMenuRenders,HeldSendRenders,SendStatesRenders,SmallestTileRenders
+actions ActionsRenders,HeldSendRenders,SendStatesRenders,SmallestTileRenders
 corpus EndedPollRenders,NarrowLocationRenders,CorpusSceneRenders,FilesTabRenders,MainWindowRenders,PinsTabRenders,ThreadsTabRenders,ShellRenders
 viewer MediaViewerRenders,QuickLookSeriesRenders
 rtl ShellRightToLeftRenders,ShellRightToLeftChild

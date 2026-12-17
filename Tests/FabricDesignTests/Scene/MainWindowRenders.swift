@@ -38,8 +38,6 @@ struct MainWindowRenders {
     /// pane shows its rows.
     @Test(arguments: MainWindowRenders.conversations)
     func mainWindowRendersTheCorpus(_ conversation: MainWindowConversation) async throws {
-        let folder = try DesignRenders.folder(named: "main-window")
-
         let run = try await DesignScene.run(seeding: conversation.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -49,14 +47,13 @@ struct MainWindowRenders {
             }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: conversation.state, appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return MainWindowRun(outputs: outputs, manifest: manifest, mediaReads: scene.mediaReads(), interest: scene.mediaInterestReport())
         }
 
         let outputs = run.value.outputs
         #expect(outputs.count == SnapshotAppearance.allCases.count)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) && FileManager.default.fileExists(atPath: $0.sidecarURL.path) })
         #expect(run.value.mediaReads.allSatisfy { $0.answer == .answered(200) }, "\(run.value.mediaReads)")
         for output in outputs {
             let problems = conversation.shown.problems(of: output.sidecar, manifest: run.value.manifest, reads: run.value.mediaReads)

@@ -15,7 +15,6 @@ struct StoreFailureShellRenders {
     /// the same shard build, so it is a clone of that template rather than a corpus seeded for this test alone.
     @Test(arguments: [false, true])
     func storeFailuresReplaceTheOpenShell(newerVersion: Bool) async throws {
-        let folder = try DesignRenders.folder(named: "shell")
         let name = newerVersion ? "shell-store-newer-version" : "shell-store-unavailable"
         let reason = newerVersion ? AppCopy.olderVersion : AppCopy.storeUnavailable
         let action = newerVersion ? AppCopy.quit : AppCopy.openStorageSettings
@@ -48,7 +47,7 @@ struct StoreFailureShellRenders {
                 for appearance in SnapshotAppearance.allCases {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s3", state: name, appearance: appearance, size: size)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             return (outputs: outputs, accountCount: accounts, rightCardWasOpen: rightCardWasOpen, replaced: replaced, headline: headline, primary: primary)
@@ -61,7 +60,6 @@ struct StoreFailureShellRenders {
         for output in result.value.outputs {
             let shown = output.sidecar.views.filter { $0.visibility == .shown && $0.frame.width > 0 && $0.frame.height > 0 }
             let labels = shown.map { $0.textRuns.map(\.text).joined() }
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(labels.filter { $0 == reason }.count == 1, "\(output.sidecar.render)")
             #expect(labels.filter { $0 == result.value.headline }.count == 1, "\(output.sidecar.render)")
             #expect(shown.contains { $0.accessibilityLabel == action || $0.textRuns.map(\.text).joined() == action }, "\(output.sidecar.render)")

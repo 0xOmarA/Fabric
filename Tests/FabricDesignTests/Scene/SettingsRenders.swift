@@ -42,8 +42,6 @@ struct SettingsRenders {
     /// the chosen pane's name. `settingsHeaderReadsPreferences`: the modal header reads "Preferences", as Slack's does,
     /// and the pane list reads its panes in sentence case ("Messages & media", "Privacy & security").
     @Test func settingsRendersEveryPaneWithOneAccount() async throws {
-        let folder = try DesignRenders.folder(named: "settings")
-
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let key = session.surface.key
@@ -80,7 +78,7 @@ struct SettingsRenders {
                 for (name, size) in sizes {
                     for appearance in SnapshotAppearance.allCases {
                         let key = try RenderKey(surface: "s24", state: name, appearance: appearance, size: size)
-                        let output = try await scene.render(RenderRequest(key: key), of: window, into: folder)
+                        let output = try await scene.render(RenderRequest(key: key), of: window)
                         outputs.append((output, window.title))
                     }
                 }
@@ -90,7 +88,6 @@ struct SettingsRenders {
 
         #expect(run.value.count == 36)
         for render in run.value {
-            #expect(FileManager.default.fileExists(atPath: render.output.png.path))
             #expect(render.output.sidecar.render.size.width == Self.size.width, "\(render.output.sidecar.render)")
         }
         #expect(run.value.first?.title == "Notifications")
@@ -107,7 +104,6 @@ struct SettingsRenders {
     /// need an OAuth account and an earlier sign-in of this Mac, which no design world holds; `SecuritySettingsRenders`
     /// draws them in the same pane view.
     @Test func devicesPaneShowsAnotherDeviceChosenAndAnEmptyList() async throws {
-        let folder = try DesignRenders.folder(named: "settings")
         let devices = RequestPattern(.get, "/_matrix/client/v3/devices")
 
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
@@ -124,14 +120,14 @@ struct SettingsRenders {
             var outputs: [(state: String, output: RenderOutput)] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "devices-other-chosen", appearance: appearance, size: Self.size)
-                outputs.append(("chosen", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
+                outputs.append(("chosen", try await scene.render(RenderRequest(key: key), of: window)))
             }
             scene.worlds.org.server.enqueue(.response(.ok(["devices": []])), for: devices)
             await scene.operate("devices.load") { sessions.load() }
             try await scene.settle("the empty list") { sessions.state.listing == .listed([]) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "devices-empty", appearance: appearance, size: Self.size)
-                outputs.append(("empty", try await scene.render(RenderRequest(key: key), of: window, into: folder)))
+                outputs.append(("empty", try await scene.render(RenderRequest(key: key), of: window)))
             }
             return outputs
         }
@@ -148,8 +144,6 @@ struct SettingsRenders {
     /// once Fabric reads an identity that has not verified this Mac (Noor's first device published it before Fabric
     /// signed in), the row carries the dot; the render shows it, light and dark.
     @Test func privacyDotFollowsTheOpenAccountsVerification() async throws {
-        let folder = try DesignRenders.folder(named: "settings")
-
         let run = try await DesignScene.run(cloning: .unverifiedMac) { scene, corpus in
             let session = corpus.session
             await Self.answerAccountReads(of: session, in: scene)
@@ -159,7 +153,7 @@ struct SettingsRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "privacy-and-security-unverified-mac", appearance: appearance, size: Self.size)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: window))
             }
             return (model.badges.badge(of: .privacyAndSecurity), outputs)
         }
@@ -171,8 +165,6 @@ struct SettingsRenders {
     /// Account Information with Show when I'm online turned off (3.24.14's render of the state): the checkbox off, the
     /// Status field disabled and its help line under it, the whole form, light and dark.
     @Test func statusHelpShowsWhileOnlineIsOff() async throws {
-        let folder = try DesignRenders.folder(named: "settings")
-
         let run = try await DesignScene.run(cloning: .signedIn) { scene, corpus in
             let session = corpus.session
             let key = session.surface.key
@@ -188,7 +180,7 @@ struct SettingsRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let renderKey = try RenderKey(surface: "s24", state: "account-information-offline-whole", appearance: appearance, size: Self.wholeForm)
-                outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window))
             }
             return (outputs, form.facts.showOnline)
         }
@@ -199,14 +191,12 @@ struct SettingsRenders {
         let (outputs, showOnline) = run.value
         #expect(showOnline == false)
         #expect(outputs.count == 2)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
     }
 
     /// The keyboard resting on Add Account… (3.24's Keyboard): Down from Noor's account row moves the keyboard onto Add
     /// Account…, which draws Slack's focus look round its pill (a 1 pt `prefsNavFocusRing` line in a 3 pt
     /// `prefsNavFocusHalo` halo) while the selection stays on the account; the render shows the look, light and dark.
     @Test func keyboardRestsOnAddAccount() async throws {
-        let folder = try DesignRenders.folder(named: "settings")
         let down = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{F701}",
             charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125))
@@ -226,7 +216,7 @@ struct SettingsRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let renderKey = try RenderKey(surface: "s24", state: "add-account-keyboard", appearance: appearance, size: Self.size)
-                outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: renderKey), of: window))
             }
             return (rested: list.table.keyboardCommandRow, addAccount: list.rows.firstIndex(of: .addAccount), stayed: settings.model.pane == pane, outputs: outputs)
         }
@@ -242,7 +232,6 @@ struct SettingsRenders {
     /// and Show More. Each light and dark. The scene never shows the Settings window, so AppKit attaches no sheet to it
     /// (the approval sheet neither): the activity sheet is hosted in a window of its own over the pane's facts.
     @Test func agentsPaneShowsTheChosenAppAndItsActivity() async throws {
-        let folder = try DesignRenders.folder(named: "settings")
         let approved = Date(timeIntervalSince1970: 1_767_000_000)
         let app = AgentAppRow(
             id: "a4d08f90a75ea67ecdb546cecb2447bd", name: "Claude Code", status: AgentsCopy.canReadAndSend,
@@ -277,7 +266,7 @@ struct SettingsRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "agents-chosen-app-whole", appearance: appearance, size: Self.wholeForm)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: window))
             }
             facts.activity = AgentActivityFacts(filter: app.id, apps: [AgentActivityApp(id: app.id, name: app.name)], rows: .listed(rows, more: true))
             let sheetModel = AgentsPaneModel(facts: facts) { _ in }
@@ -291,14 +280,13 @@ struct SettingsRenders {
             defer { sheet.close() }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "agents-activity-sheet", appearance: appearance, size: Self.size)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheet, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheet))
             }
             return (outputs, sheet.frame.width)
         }
 
         let (outputs, sheetWidth) = run.value
         #expect(outputs.count == 4)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path(percentEncoded: false)) })
         #expect(sheetWidth == 720)
     }
 

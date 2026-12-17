@@ -28,7 +28,6 @@ struct SearchPageRenders {
     /// held answer of the loading state waits at a tracked gate (`ClockFreeLatch`), so the scene rests while it is held:
     /// an untracked wait there kept the scene busy for good, and the render never rested.
     @Test func resultsPageStates() async throws {
-        let folder = try DesignRenders.folder(named: "search-page")
         let calendar = Self.calendar
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let gate = ClockFreeLatch()
@@ -54,7 +53,7 @@ struct SearchPageRenders {
             await scene.operate("page.loading") { window.search?.search(for: "launch plan") }
             let page = try #require(window.search?.page)
             try await scene.settle("the skeleton cards") { page.skeletons.count == SkeletonPlaceholderRow.Placement.searchCards }
-            var outputs = try await SearchRenders.render("page-loading", in: scene, into: folder)
+            var outputs = try await SearchRenders.render("page-loading", in: scene)
             var words: [String: String] = [:]
             for (query, coverage, state) in [
                 ("zzqqxx", SearchCoverageFacts.complete, "page-empty"),
@@ -75,7 +74,7 @@ struct SearchPageRenders {
                 }
                 await scene.operate("page.refresh") { page.refresh() }
                 words[state] = Self.plain(page.emptyTitle.stringValue)
-                outputs += try await SearchRenders.render(state, in: scene, into: folder)
+                outputs += try await SearchRenders.render(state, in: scene)
             }
             gate.open()
             return (outputs, words)
@@ -91,7 +90,6 @@ struct SearchPageRenders {
 
     /// Records the active facet editor and its choices through short, pending, empty and reordered results.
     @Test func compactFacetAndInvalidDateScreens() async throws {
-        let folder = try DesignRenders.folder(named: "search-page")
         let calendar = Self.calendar
         let today = Date(timeIntervalSince1970: 1_700_000_000)
         let corpus = try SearchPageFixture.company(today: today, calendar: calendar)
@@ -112,7 +110,7 @@ struct SearchPageRenders {
             await scene.operate("page.compactIn") { page.openFacet(.conversations, under: inside) }
             let compact = try #require(page.popover)
             try await scene.settle("ten room choices") { compact.rows.count == SearchFacetPopover.mostRows }
-            var outputs = try await SearchRenders.render("facet-compact-in", in: scene, into: folder, size: Self.minimum)
+            var outputs = try await SearchRenders.render("facet-compact-in", in: scene, size: Self.minimum)
             let height = compact.choiceViewport.documentView?.bounds.height ?? 0
             let scrolls = compact.choiceViewport.documentVisibleRect.height < height
 
@@ -121,20 +119,20 @@ struct SearchPageRenders {
             let picker = try #require(page.popover)
             await Self.type("r", in: picker, scene: scene)
             try await scene.settle("the held facet answer") { delay.heldCount == 1 && picker.lookupStatus != nil }
-            outputs += try await SearchRenders.render("facet-lookup-pending", in: scene, into: folder, size: Self.minimum)
+            outputs += try await SearchRenders.render("facet-lookup-pending", in: scene, size: Self.minimum)
             let pending = picker.lookupStatus
 
             await Self.type("river", in: picker, scene: scene)
             try await scene.settle("the newer facet answer") { picker.rows.map(\.value.name) == ["River"] }
-            outputs += try await SearchRenders.render("facet-lookup-newer", in: scene, into: folder, size: Self.minimum)
+            outputs += try await SearchRenders.render("facet-lookup-newer", in: scene, size: Self.minimum)
             delay.open()
             await page.model.settled()
-            outputs += try await SearchRenders.render("facet-lookup-after-older-reply", in: scene, into: folder, size: Self.minimum)
+            outputs += try await SearchRenders.render("facet-lookup-after-older-reply", in: scene, size: Self.minimum)
             let afterOlder = picker.rows.map(\.value.name)
 
             await Self.type("missing", in: picker, scene: scene)
             try await scene.settle("the empty facet answer") { picker.lookupStatus == "Nothing turned up" }
-            outputs += try await SearchRenders.render("facet-lookup-empty", in: scene, into: folder, size: Self.minimum)
+            outputs += try await SearchRenders.render("facet-lookup-empty", in: scene, size: Self.minimum)
             let empty = picker.rows.isEmpty && picker.field.stringValue == "missing"
 
             let more = try #require(page.chips.first { $0.role == .more })
@@ -143,12 +141,12 @@ struct SearchPageRenders {
                 await scene.operate("page.moreFacet") { page.openFacet(.people, writing: modifier, under: more) }
                 let named = try #require(page.popover)
                 try await scene.settle("the named filter's choices") { !named.rows.isEmpty }
-                outputs += try await SearchRenders.render(state, in: scene, into: folder, size: Self.minimum)
+                outputs += try await SearchRenders.render(state, in: scene, size: Self.minimum)
                 opened.append(named.modifier)
             }
             let committed = page.model.text.text
             try await SearchRenders.type(invalidDate, in: window, scene: scene)
-            outputs += try await SearchRenders.render("field-invalid-date", in: scene, into: folder, size: Self.minimum)
+            outputs += try await SearchRenders.render("field-invalid-date", in: scene, size: Self.minimum)
             let toolbar = window.searchField.driver.panel.content
             let previousTitle = page.titleLabel.stringValue
             try await SearchRenders.type("on:2026-11-16", in: window, scene: scene)
@@ -158,7 +156,6 @@ struct SearchPageRenders {
 
         let (outputs, scrolls, pending, afterOlder, empty, opened, committed, toolbar, previousTitle, restoredTitle) = run.value
         #expect(outputs.count == 16)
-        #expect(outputs.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         #expect(scrolls && pending == "Looking up people…" && afterOlder == ["River"] && empty)
         #expect(opened == [.with, .mentions] && committed == "pricing")
         #expect(toolbar.rows.isEmpty && toolbar.sections.compactMap(\.notice) == [.unreadableDate("2026-99-99")])

@@ -21,7 +21,6 @@ struct AdministrationFormRenders {
     /// Without sessions a viewport shows only when the whole body scrolls in a narrow or short parent.
     @Test func administrationStatesAtBothWidths() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         let fixtures = Self.fixtures()
         let widths: [CGFloat] = [320, 480]
         var samples: [Sample] = []
@@ -43,7 +42,7 @@ struct AdministrationFormRenders {
                     let frame = window.frame.size
                     let key = try RenderKey(surface: "c-administration", state: fixture.state, appearance: appearance, contrast: .standard,
                                             size: DesignSize(width: Int(frame.width.rounded()), height: Int(frame.height.rounded())))
-                    let render = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                    let render = try WindowRenderer.render(window, RenderRequest(key: key))
                     let mounted = TestViews.all(in: sheet)
                     let switches = mounted.compactMap { $0 as? FormToggle }
                     let viewport = mounted.compactMap { $0 as? AppKitFormViewport }.first

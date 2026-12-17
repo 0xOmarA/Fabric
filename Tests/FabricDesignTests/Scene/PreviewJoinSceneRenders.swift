@@ -20,7 +20,6 @@ extension FormsRenders {
     /// asking it to try again shortly (429), its retry held again; then the server refusing it for an account limit with
     /// its page, said at the place Join was pressed, with Learn More and no Join, the sidebar and the account beside it.
     @Test func aPreviewJoinRendersThroughARetryToItsRefusal() async throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let join = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/join/")
         let limitLine = "You've reached a limit on example.org. This limit can be raised."
 
@@ -65,7 +64,7 @@ extension FormsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "preview-join-joining", appearance: appearance)
-                outputs.append(("joining", try await scene.render(RenderRequest(key: key), into: folder)))
+                outputs.append(("joining", try await scene.render(RenderRequest(key: key))))
             }
             let joins = world.server.exchanges(matching: join).count
             world.server.enqueue(
@@ -86,7 +85,7 @@ extension FormsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "preview-join-retrying", appearance: appearance)
-                outputs.append(("retrying", try await scene.render(RenderRequest(key: key), into: folder)))
+                outputs.append(("retrying", try await scene.render(RenderRequest(key: key))))
             }
             let refusal = ServerResponse.json(
                 status: 403,
@@ -102,7 +101,7 @@ extension FormsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s16", state: "preview-join-refused-limit", appearance: appearance)
-                outputs.append(("refused", try await scene.render(RenderRequest(key: key), into: folder)))
+                outputs.append(("refused", try await scene.render(RenderRequest(key: key))))
             }
             let joinOffered = !page.actionButton.isHiddenOrHasHiddenAncestor
             await scene.operate("scene.closeBrowse") { page.close?() }

@@ -25,7 +25,6 @@ struct AccessibilityRenders {
     @Test(arguments: [0, 1])
     func largestTextStepNeverClips(_ step: Int) async throws {
         let (variant, scale) = Self.steps[step]
-        let folder = try DesignRenders.folder(named: "a11y-text-\(variant)")
         let size = try TextSize(points: Double(scale.bodyPointSize))
 
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts, beforeLaunch: { scene in
@@ -38,7 +37,7 @@ struct AccessibilityRenders {
             var outputs: [RenderOutput] = []
             await scene.show(designReview, in: corpus.session)
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
-            outputs += try await Self.renderBoth("design-review", variant: variant, scale: scale, in: scene, into: folder)
+            outputs += try await Self.renderBoth("design-review", variant: variant, scale: scale, in: scene)
             await scene.show(designReview, at: .around(root), in: corpus.session)
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
             let timelineKey = try #require(window.timeline.model?.key)
@@ -46,7 +45,7 @@ struct AccessibilityRenders {
             try await scene.settle("the thread card's root and replies, each with its text") {
                 window.threadCard.timeline.displayed.count >= 5 && AssembledWindowRenders.messagesShowTheirText(in: window.threadCard.timeline)
             }
-            outputs += try await Self.renderBoth("design-review-thread", variant: variant, scale: scale, in: scene, into: folder)
+            outputs += try await Self.renderBoth("design-review-thread", variant: variant, scale: scale, in: scene)
             return (outputs, window.textLayout.style.textSize.points)
         }
 
@@ -94,14 +93,14 @@ struct AccessibilityRenders {
 
     /// Renders the window as `state` at `variant` in light and dark.
     static func renderBoth(
-        _ state: String, variant: String, scale: TranscriptScale, in scene: DesignScene, into folder: RenderRunFolder
+        _ state: String, variant: String, scale: TranscriptScale, in scene: DesignScene
     ) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s32", state: state, appearance: appearance, variant: variant)
             outputs.append(
-                try await scene.render(RenderRequest(key: key, transcriptTextSize: Double(scale.bodyPointSize)), into: folder))
+                try await scene.render(RenderRequest(key: key, transcriptTextSize: Double(scale.bodyPointSize))))
         }
         return outputs
     }

@@ -33,8 +33,6 @@ struct DetailsRenders {
     /// the space's sheet; Alice's profile panel. Every render is written and the sheet's header and tabs are as 3.13.2
     /// gives them for a room of eight joined members.
     @Test func detailsRenderPerKindAndTab() async throws {
-        let folder = try DesignRenders.folder(named: "details")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -51,23 +49,23 @@ struct DetailsRenders {
             tabs.append(sheet.content.tabs)
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-about", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow))
             }
             await scene.operate("scene.membersTab") { sheet.select(.members) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow))
             }
             await scene.operate("scene.memberHover") { sheet.members.showHover(atRow: 3) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members-hover", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow))
             }
             await scene.operate("scene.findMissingMember") { Self.find("Outside the fixture", in: sheet.members) }
             try await scene.settle("the completed member search") { sheet.members.noMatches != nil }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members-no-matches", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow))
             }
             await scene.operate("scene.resetMemberSearch") { Self.find("", in: sheet.members) }
             try await scene.settle("the full Members tab again") { (window.details.feed?.shown?.count ?? 0) >= 8 }
@@ -75,7 +73,7 @@ struct DetailsRenders {
             await scene.operate("scene.personPage") { sheet.handle(.member(bob)) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "person-page", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: sheetWindow))
             }
             await scene.operate("scene.closeDetails") { window.perform(.toggleInspector) }
             try await corpus.putState(
@@ -97,11 +95,11 @@ struct DetailsRenders {
             let adminWindow = try #require(window.details.sheetWindow)
             tabs.append(adminSheet.content.tabs)
             let aboutKey = try RenderKey(surface: "s13", state: "group-about-admin", appearance: .light, size: Self.sheetSize)
-            outputs.append(try await scene.render(RenderRequest(key: aboutKey), of: adminWindow, into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: aboutKey), of: adminWindow))
             await scene.operate("scene.settingsTab") { adminSheet.select(.settings) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow))
             }
             try await corpus.putState(as: .ava, in: room, type: "m.room.join_rules", content: ["join_rule": "knock"])
             try await corpus.call(
@@ -112,7 +110,7 @@ struct DetailsRenders {
             }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-members-request", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow))
             }
             try await corpus.putState(
                 as: .noor, in: room, type: "m.room.power_levels",
@@ -135,7 +133,7 @@ struct DetailsRenders {
                 await scene.operate("scene.scrollToAdminCard") { Self.scrollToTop(of: title, in: adminWindow.contentView) }
                 for appearance in SnapshotAppearance.allCases {
                     let key = try RenderKey(surface: "s13", state: state, appearance: appearance, size: Self.sheetSize)
-                    outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow, into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key), of: adminWindow))
                 }
             }
             await scene.operate("scene.closeAdmin") { window.perform(.toggleInspector) }
@@ -146,7 +144,7 @@ struct DetailsRenders {
             tabs.append(try #require(window.details.sheet).content.tabs)
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "space-about", appearance: appearance, size: Self.sheetSize)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: spaceWindow, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: spaceWindow))
             }
             await scene.operate("scene.closeSpace") { window.perform(.toggleInspector) }
             let alice = try #require(manifest.rooms[.aliceDirect])
@@ -157,7 +155,7 @@ struct DetailsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             let panel = try #require(window.details.panel)
             let press = { (command: DetailsCommand) in
@@ -167,7 +165,7 @@ struct DetailsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel-encryption", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             await scene.operate("scene.backToProfile") { panel.pop() }
             await scene.operate("scene.sharedConversations") { press(.sharedConversations) }
@@ -177,16 +175,13 @@ struct DetailsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel-shared", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
-            outputs += try await Self.drawSharingReadStates(in: panel, scene: scene, into: folder)
+            outputs += try await Self.drawSharingReadStates(in: panel, scene: scene)
             return DetailsRun(outputs: outputs, tabs: tabs)
         }
 
         #expect(run.value.outputs.count == 33)
-        for output in run.value.outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
-        }
         #expect(run.value.tabs.first == [.about, .members])
         #expect(run.value.tabs.dropFirst().first == [.about, .members, .settings])
         #expect(run.value.tabs.last?.contains(.members) == false)
@@ -225,7 +220,7 @@ struct DetailsRenders {
     }
 
     /// Renders the incomplete sharing states with the production plan in the regular right-card column.
-    private static func drawSharingReadStates(in panel: ProfilePanelController, scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+    private static func drawSharingReadStates(in panel: ProfilePanelController, scene: DesignScene) async throws -> [RenderOutput] {
         let page = DetailsPage.cards(title: L10n.detailsSharedConversations(), cards: []) { _ in }
         let cards = try #require(page.cards)
         await scene.operate("scene.openIncompleteSharing") {
@@ -248,7 +243,7 @@ struct DetailsRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s13", state: "person-panel-shared-\(state.name)", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
         }
         return outputs
@@ -270,7 +265,6 @@ extension DetailsRenders {
     /// "Unblocking…" with no Unblock; and a confirmed upgrade waiting for the server, its card saying so with no Upgrade. The
     /// other cards stay drawn.
     @Test func settingsAppendixRendersAFailedReadARetryAndAPendingUnblock() async throws {
-        let folder = try DesignRenders.folder(named: "details")
         let listing = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/directory/list/room/")
 
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
@@ -310,7 +304,7 @@ extension DetailsRenders {
             await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-directory-unreadable", appearance: appearance, size: Self.sheetSize)
-                outputs.append(("unreadable", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
+                outputs.append(("unreadable", try await scene.render(RenderRequest(key: key), of: sheetWindow)))
             }
             world.server.hold(listing)
             await scene.operate("scene.tryAgain") { Self.button(retry, in: sheetWindow.contentView)?.performClick(nil) }
@@ -321,7 +315,7 @@ extension DetailsRenders {
             await scene.operate("scene.scrollToDirectory") { Self.scrollToTop(of: title, in: sheetWindow.contentView) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-directory-reading", appearance: appearance, size: Self.sheetSize)
-                outputs.append(("reading", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
+                outputs.append(("reading", try await scene.render(RenderRequest(key: key), of: sheetWindow)))
             }
             let words = Self.texts(in: sheetWindow.contentView)
             let blocked = "spam.example.net"
@@ -340,7 +334,7 @@ extension DetailsRenders {
             await scene.operate("scene.scrollToBlocked") { Self.scrollToTop(of: L10n.roomAdminBlockedServersTitle(), in: sheetWindow.contentView) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-acl-unblocking", appearance: appearance, size: Self.sheetSize)
-                outputs.append(("unblocking", try await scene.render(RenderRequest(key: key), of: sheetWindow, into: folder)))
+                outputs.append(("unblocking", try await scene.render(RenderRequest(key: key), of: sheetWindow)))
             }
             let unblockOffered = Self.button(L10n.roomAdminUnblock(), in: sheetWindow.contentView) != nil
             _ = world.server.release(aclWrite)
@@ -382,7 +376,7 @@ extension DetailsRenders {
             await scene.operate("scene.scrollToUpgrade") { Self.scrollToTop(of: L10n.roomUpgradeTitle(), in: oldWindow.contentView) }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s13", state: "group-settings-upgrade-waiting", appearance: appearance, size: Self.sheetSize)
-                outputs.append(("upgrading", try await scene.render(RenderRequest(key: key), of: oldWindow, into: folder)))
+                outputs.append(("upgrading", try await scene.render(RenderRequest(key: key), of: oldWindow)))
             }
             let upgradeOffered = Self.button(L10n.roomUpgradeAction(), in: oldWindow.contentView) != nil
             _ = world.server.release(upgrade)

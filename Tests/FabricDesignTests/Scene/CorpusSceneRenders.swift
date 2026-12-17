@@ -36,8 +36,6 @@ struct CorpusSceneRenders {
     /// missing ("Loading messages…"), light and dark, with ink in its frame.
     @Test
     func rowSeventeenRendersTheGapRowAfterTheTransportFailure() async throws {
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
-
         let run = try await DesignScene.run(seeding: CorpusRecipe(parts: [.row(.delays)], entering: false)) { scene, corpus in
             var outputs: [RenderOutput] = []
             let entry = try await corpus.enterTransportFailure { room in
@@ -50,7 +48,7 @@ struct CorpusSceneRenders {
                     try await scene.waitForRenderable()
                     await scene.operate("scene.scrollToTheGap") { table.scrollRowToVisible(0) }
                     let key = try RenderKey(surface: "s8", state: "row-17-gap-row", appearance: appearance)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             try await entry.withdraw()
@@ -70,8 +68,6 @@ struct CorpusSceneRenders {
     /// verify this Mac) is drawn with ink in its frame.
     @Test
     func rowNineteenRendersThisMacIsNotVerified() async throws {
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
-
         let run = try await DesignScene.run(cloning: .unverifiedMac) { scene, corpus in
             await SettingsRenders.answerAccountReads(of: corpus.session, in: scene)
             let window = try await SettingsRenders.open(.privacyAndSecurity, in: scene)
@@ -80,7 +76,7 @@ struct CorpusSceneRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s24", state: "row-19-mac-not-verified", appearance: appearance, size: SettingsRenders.size)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: window))
             }
             return outputs
         }
@@ -97,7 +93,6 @@ struct CorpusSceneRenders {
     /// The list pane draws the permission explanation and its remedy in both appearances.
     @Test
     func rowNineteenRendersTheNotificationsLine() async throws {
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
         let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
 
         let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
@@ -117,7 +112,7 @@ struct CorpusSceneRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "row-19-notifications-line", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return (outputs, [line.text, remedy])
         }
@@ -140,14 +135,13 @@ struct CorpusSceneRenders {
     /// inside the window, each tile with ink in its frame.
     @Test
     func rowTwentyRendersTheListAndRailAtScale() async throws {
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
         let template = try await DesignCorpusTemplate.template(.largeAccount)
 
         let run = try await DesignScene.run(cloning: template) { scene, _ in
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s4", state: "row-20-large-account", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -166,7 +160,6 @@ struct CorpusSceneRenders {
     /// ends at the footer's top line, so no room's name is drawn under a line (`SidebarLook.footerCoverProblems`).
     @Test
     func rowTwentyRendersTheSkeletonSegments() async throws {
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
         let template = try await DesignCorpusTemplate.template(.largeAccount)
         let image = try #require(template.skeletonImage)
 
@@ -180,7 +173,7 @@ struct CorpusSceneRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s4", state: "row-20-skeleton-segments", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -217,7 +210,7 @@ struct CorpusSceneRenders {
         if tiles.count < atScale {
             problems.append("\(tiles.count) space tiles whole in the space region \(region)")
         }
-        for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
+        for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.pixels) <= 2 {
             problems.append("the space tile at \(tile.frame) is blank")
         }
         return problems
@@ -230,7 +223,6 @@ struct CorpusSceneRenders {
     /// signed in.
     @Test(arguments: SignInVariant.allCases)
     func rowTwentyOneRendersEachSignInVariant(_ variant: SignInVariant) async throws {
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
         let state = "row-21-\(Self.stateName(of: variant))"
 
         let run = try await DesignScene.run { scene in
@@ -238,7 +230,7 @@ struct CorpusSceneRenders {
             _ = try await scene.signIn(variant) { _ in
                 for appearance in SnapshotAppearance.allCases {
                     let key = try RenderKey(surface: "s22", state: state, appearance: appearance)
-                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    outputs.append(try await scene.render(RenderRequest(key: key)))
                 }
             }
             return (outputs, scene.shownSession() != nil)
@@ -250,7 +242,7 @@ struct CorpusSceneRenders {
         for output in outputs {
             var problems = Self.drawn(Self.words(of: variant), in: output)
             if variant == .singleSignOn {
-                let ink = Self.pixels(near: DesignScene.providerColours[1], in: output.criticPixels)
+                let ink = Self.pixels(near: DesignScene.providerColours[1], in: output.pixels)
                 if ink < Self.pictureInk {
                     problems.append("GitLab's picture is not drawn: \(ink) pixels of its colour")
                 }
@@ -287,7 +279,7 @@ struct CorpusSceneRenders {
             if frames.isEmpty {
                 problems.append("\(word) not drawn in \(RenderedText.texts(in: output.sidecar))")
             }
-            for frame in frames where InkMeasure.colours(in: frame, of: output.criticPixels) <= 2 {
+            for frame in frames where InkMeasure.colours(in: frame, of: output.pixels) <= 2 {
                 problems.append("\(word) at \(frame) is blank")
             }
         }

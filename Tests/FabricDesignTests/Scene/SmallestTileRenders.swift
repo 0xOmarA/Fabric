@@ -32,8 +32,6 @@ struct SmallestTileRenders {
 
     /// The three tiles at 48 × 48 pt, in light and dark.
     @Test func picturesAtTheSmallestTileSize() async throws {
-        let folder = try DesignRenders.folder(named: "smallest-tile")
-
         let run = try await DesignScene.run(seeding: [.designReview(.relations)]) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -53,7 +51,7 @@ struct SmallestTileRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s8", state: "smallest-tile", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             var tiles: [Tiny: SmallestTile] = [:]
             for tiny in Tiny.allCases {

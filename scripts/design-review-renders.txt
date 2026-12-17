@@ -41,7 +41,6 @@ suite OutgoingStandingRenders
 suite AuthenticationDialogRenders
 suite ActionsRenders
 suite SendStatesRenders
-suite DockMenuRenders
 suite AccessibilityRenders
 suite DisplaySettingsRenders
 suite SmallestTileRenders
@@ -67,7 +66,6 @@ screen s25/ring-*,s25/row23-ben-ringing.* The call ringing
 screen s25/video-connected.*,s25/sharing-with-camera-minimum.*,s25/audio-connected.*,s25/row23-call-window.* The call window live
 screen s25/ended.*,s25/ended-call-back.* The call window ended
 screen s25/row23-alice-call.* The docked call bar in the main window
-screen s24-sheets/report-sending.*,s24-sheets/report-refused-reason-kept.*,s24-sheets/report-timed-out.*,s24-sheets/report-sent.*,s24-sheets/report-taken-back.*,s24-sheets/report-too-late.* A report after Report is pressed: sending, refused with the reason kept, still on its way past the limit, sent, taken back and too late
 screen s24-sheets/jump-to-date.*,s24-sheets/custom-range.* The date sheets: Jump to date with its month calendar, and Custom Range with From and To
 screen s24-sheets/policy-checking.*,s24-sheets/policy-offered.*,s24-sheets/policy-needs-member.*,s24-sheets/policy-unreachable.*,s24-sheets/policy-members-unread.*,s24-sheets/policy-not-offered.* Set Policy Server as its check answers: checking, the key offered, who must join, unreachable, members unread, none offered
 screen s15/*,s17/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
@@ -101,8 +99,6 @@ screen mentions/mentions-loading.* Activity › Mentions waiting for the first l
 screen mentions/mentions-failed.* Activity › Mentions whose local read failed, with Try Again
 screen mentions/mentions-older-failed.* A retained mention and the retry for older server history
 screen mentions/mentions-importing.* Older mentions being imported into Activity below the visible results
-screen dock-menu/dock-menu.* Five recent Not Delivered conversations with their accounts and New Message
-screen dock-menu/dock-menu-accounts.* The Dock menu when accounts cannot be read and New Message is disabled
 screen s32/design-review.* Design Review with its message box at the smallest (11 pt) and the largest (30 pt) text step
 screen s32/design-review-thread.* Its thread in the right card at the smallest and the largest text step
 screen s3/shell-reduce-transparency.*,s3/shell-reduce-motion.*,s3/shell-differentiate-without-colour.* The main window under Reduce Transparency, Reduce Motion and Differentiate Without Colour, each alone

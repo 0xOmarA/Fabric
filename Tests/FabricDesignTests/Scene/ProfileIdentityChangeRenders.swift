@@ -20,7 +20,6 @@ import Testing
 struct ProfileIdentityChangeRenders {
     /// Mistake: the panel redrawn for the changed identity drops or moves its action row, or keeps the Verified row.
     @Test func anIdentityChangeInPlaceKeepsTheActionRow() throws {
-        let folder = try DesignRenders.folder(named: "details")
         let size = DesignSize(width: 320, height: 680)
         let user = try UserId("@mara:example.org")
         let own = try UserId("@me:example.org")
@@ -40,11 +39,11 @@ struct ProfileIdentityChangeRenders {
         for appearance in SnapshotAppearance.allCases {
             panel.show(page(.verified))
             let verified = try WindowRenderer.render(
-                window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-verified", appearance: appearance, size: size)), into: folder)
+                window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-verified", appearance: appearance, size: size)))
             let verifiedSlots = panel.body.actionSlots.map { $0.view.frame }
             panel.show(page(.changed))
             let changed = try WindowRenderer.render(
-                window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-identity-changed", appearance: appearance, size: size)), into: folder)
+                window, RenderRequest(key: try RenderKey(surface: "s13", state: "person-panel-identity-changed", appearance: appearance, size: size)))
             let changedSlots = panel.body.actionSlots.map { $0.view.frame }
             outputs.append((verified, changed))
             slots.append((verifiedSlots, changedSlots))
@@ -58,7 +57,6 @@ struct ProfileIdentityChangeRenders {
             #expect(!RenderedText.contains(L10n.detailsVerified(), in: after))
             #expect(RenderedText.contains(L10n.detailsVerifyPerson(name: UserText("Mara Avery")), in: after))
             #expect(RenderedText.contains(L10n.detailsMessage(), in: before) && RenderedText.contains(L10n.detailsMessage(), in: after))
-            #expect(FileManager.default.fileExists(atPath: verified.png.path) && FileManager.default.fileExists(atPath: changed.png.path))
         }
         for (verified, changed) in slots {
             #expect(verified.count == 2)

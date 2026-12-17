@@ -19,7 +19,6 @@ import Testing
 struct MembersInvitationRenders {
     /// Mistake: an invitation row drops its inviter or its Cancel Invitation, or a group header miscounts its rows.
     @Test func joinedInvitedAndEmailInvitationsReadSideBySide() throws {
-        let folder = try DesignRenders.folder(named: "details")
         let content = try Self.content()
         let sizes = [DesignSize(width: 420, height: 680), DesignSize(width: 320, height: 680)]
 
@@ -33,7 +32,7 @@ struct MembersInvitationRenders {
             for appearance in SnapshotAppearance.allCases {
                 let state = size.width == 320 ? "group-members-with-invitations-narrowest" : "group-members-with-invitations"
                 outputs.append(try WindowRenderer.render(
-                    window, RenderRequest(key: try RenderKey(surface: "s13", state: state, appearance: appearance, size: size)), into: folder))
+                    window, RenderRequest(key: try RenderKey(surface: "s13", state: state, appearance: appearance, size: size))))
             }
             rows.append(content.rows)
         }
@@ -43,7 +42,6 @@ struct MembersInvitationRenders {
             let texts = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains("Ada Admin", in: texts) && RenderedText.contains("Ivo Invited", in: texts))
             #expect(RenderedText.contains("pat@example.com", in: texts) && RenderedText.contains("sam@example.com", in: texts))
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
         let headers = try checked(0, of: rows, "the first render's Members rows").compactMap { row -> String? in
             if case .header(let kind, let count) = row { return "\(kind) \(count)" }
@@ -57,7 +55,6 @@ struct MembersInvitationRenders {
     /// (`askWithReason`: the question's words over a reason box), drawn light and dark.
     /// Mistake: the prompt loses its reason field or its Keep Invitation.
     @Test func cancelInvitationAsksForAnOptionalReason() throws {
-        let folder = try DesignRenders.folder(named: "details")
         let question = MainWindowController.question(
             .kick, name: UserText("Ivo Invited"), room: UserText("Design review"), invitation: true,
             reasonLine: MainWindowController.reasonLine(nil))
@@ -74,8 +71,7 @@ struct MembersInvitationRenders {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             outputs.append(try WindowRenderer.render(
-                window, RenderRequest(key: try RenderKey(surface: "s13", state: "group-members-cancel-invitation", appearance: appearance, size: size)),
-                into: folder))
+                window, RenderRequest(key: try RenderKey(surface: "s13", state: "group-members-cancel-invitation", appearance: appearance, size: size))))
         }
 
         #expect(outputs.count == 2)
@@ -92,7 +88,6 @@ struct MembersInvitationRenders {
     /// same words as a refused cancellation of a Matrix ID's invitation), drawn light and dark. Mistake: the refusal names
     /// no invitation, or gives no reason.
     @Test func aRefusedRevokeSaysWhichInvitationStays() throws {
-        let folder = try DesignRenders.folder(named: "details")
         let said = L10n.moderationRefusedCancelInvitation(name: UserText("pat@example.com"))
         let reason = RoomAdminCopy.failure(.connection(.refused(.forbidden))) + " " + L10n.moderationRefusedNextStep()
         let sheet = PromptSheet(alert: said, detail: reason, ok: AppCopy.ok, other: nil)
@@ -108,8 +103,7 @@ struct MembersInvitationRenders {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             outputs.append(try WindowRenderer.render(
-                window, RenderRequest(key: try RenderKey(surface: "s13", state: "group-members-revoke-refused", appearance: appearance, size: size)),
-                into: folder))
+                window, RenderRequest(key: try RenderKey(surface: "s13", state: "group-members-revoke-refused", appearance: appearance, size: size))))
         }
 
         #expect(outputs.count == 2)

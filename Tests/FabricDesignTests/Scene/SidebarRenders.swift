@@ -33,8 +33,6 @@ struct SidebarRenders {
     /// near-black chip of the plain row, which would show as a square on the pill. The row is found by the start of what VoiceOver reads for it (its
     /// press target's label), its name; its preview ("You joined": the group has no message yet) follows.
     @Test func selectedGroupConversationRendersInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "sidebar")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -43,7 +41,7 @@ struct SidebarRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s4", state: "home-group-selected", appearance: appearance, size: .standard)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -81,8 +79,6 @@ struct SidebarRenders {
     /// render shows both long-named rooms in the list's visible rows, the narrowest renders draw the list pane at
     /// `listMinimum`, and no long-named row reaches past the pane's trailing edge.
     @Test func longNamesRenderAtTheDefaultAndTheNarrowestListWidth() async throws {
-        let folder = try DesignRenders.folder(named: "sidebar")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -117,7 +113,7 @@ struct SidebarRenders {
                         }
                     }
                     let key = try RenderKey(surface: "s4", state: state, appearance: appearance, size: size)
-                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    let output = try await scene.render(RenderRequest(key: key))
                     outputs.append(output)
                     widths["\(state).\(size.token).\(appearance.rawValue)"] = window.split.listItem.viewController.view.frame.width
                 }
@@ -155,8 +151,6 @@ struct SidebarRenders {
     /// the DMs view with Unread off and on. The native Filter menu cannot be drawn, so its model is read instead: the
     /// account's tags listed and the chosen one checked, in Home and in the space.
     @Test func filtersAndScopesRenderSideBySide() async throws {
-        let folder = try DesignRenders.folder(named: "sidebar")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -191,7 +185,7 @@ struct SidebarRenders {
                     for appearance in SnapshotAppearance.allCases {
                         try await ShellRenders.appear(appearance, in: scene)
                         let key = try RenderKey(surface: "s4", state: name, appearance: appearance, size: .standard)
-                        outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                        outputs.append(try await scene.render(RenderRequest(key: key)))
                     }
                     shown[name] = list.shownRooms
                     emptyStates[name] = list.view.subviews.contains { $0 is SidebarEmptyFilterView }
@@ -207,7 +201,6 @@ struct SidebarRenders {
         let (outputs, shown, menus, emptyStates, normal) = run.value
         #expect(outputs.count == 18)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(GlassAudit.findings(in: output.sidecar).isEmpty, "\(output.sidecar.render): \(GlassAudit.findings(in: output.sidecar))")
         }
         #expect(normal > MainSplitViewController.listMinimum)

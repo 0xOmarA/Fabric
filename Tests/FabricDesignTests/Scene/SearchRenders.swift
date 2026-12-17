@@ -22,8 +22,6 @@ struct SearchRenders {
     /// Every search state renders light and dark, each drawing the field and the card; the results renders draw the
     /// page's header and the kind chooser, and the typing renders the suggestions panel.
     @Test func searchRendersEveryState() async throws {
-        let folder = try DesignRenders.folder(named: "search")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -33,7 +31,7 @@ struct SearchRenders {
             await scene.show(glass, in: session)
             await scene.show(review, in: session)
             var outputs: [RenderOutput] = []
-            outputs += try await Self.render("field-idle", in: scene, into: folder)
+            outputs += try await Self.render("field-idle", in: scene)
 
             await scene.operate("scene.focusSearch") {
                 window.perform(.search)
@@ -41,23 +39,23 @@ struct SearchRenders {
             try await scene.settle("the recent conversations") {
                 window.searchField.driver.panel.headerViews.contains { $0.header == .recentConversations }
             }
-            outputs += try await Self.render("field-focused", in: scene, into: folder)
+            outputs += try await Self.render("field-focused", in: scene)
 
             try await Self.type("glass", in: window, scene: scene)
             try await scene.settle("the conversations matching glass") {
                 window.searchField.driver.panel.headerViews.contains { $0.header == .conversations }
             }
-            outputs += try await Self.render("field-typing", in: scene, into: folder)
+            outputs += try await Self.render("field-typing", in: scene)
 
             try await Self.type("#glass-experiments:example.org", in: window, scene: scene)
-            outputs += try await Self.render("field-address", in: scene, into: folder)
+            outputs += try await Self.render("field-address", in: scene)
 
             await scene.operate("scene.clearSearch") {
                 window.searchField.escape()
                 window.findInConversation()
             }
             try await Self.type(window.searchField.field.stringValue + "glass", in: window, scene: scene)
-            outputs += try await Self.render("field-scoped", in: scene, into: folder)
+            outputs += try await Self.render("field-scoped", in: scene)
 
             await scene.operate("scene.searchGlass") {
                 window.searchField.escape()
@@ -65,7 +63,7 @@ struct SearchRenders {
             }
             let page = try #require(window.search?.page)
             try await scene.settle("the glass results") { !page.cards.isEmpty }
-            outputs += try await Self.render("results-messages", in: scene, into: folder)
+            outputs += try await Self.render("results-messages", in: scene)
             let card = try #require(page.cards.first)
             let first = card.result.record.event
             await scene.operate("scene.chooseResult") {
@@ -73,40 +71,39 @@ struct SearchRenders {
             }
             try await scene.settle("the chosen result's conversation") { session.shownRoom == card.result.record.room }
             try await scene.settle("the chosen result's flash on its row") { Self.flashes(first, in: window.timeline) }
-            outputs += try await Self.render("results-chosen", in: scene, into: folder)
+            outputs += try await Self.render("results-chosen", in: scene)
             await scene.operate("scene.chooseConversations") {
                 page.model.choose(SearchResultKind.conversations)
             }
             try await scene.settle("the conversations") { Self.shows(.conversations, in: page) }
-            outputs += try await Self.render("results-conversations", in: scene, into: folder)
+            outputs += try await Self.render("results-conversations", in: scene)
             await scene.operate("scene.searchHeaderFiles") {
                 page.model.choose(SearchResultKind.files)
                 window.search?.search(for: "header")
             }
             try await scene.settle("the header files") { Self.shows(.files, in: page) }
-            outputs += try await Self.render("results-files", in: scene, into: folder)
+            outputs += try await Self.render("results-files", in: scene)
             await scene.operate("scene.searchNothing") {
                 page.model.choose(SearchResultKind.messages)
                 window.search?.search(for: "zzqqxx")
             }
             try await scene.settle("no results") { !page.emptyTitle.isHidden && page.cards.isEmpty && Self.shows(.messages, in: page) }
-            outputs += try await Self.render("results-none", in: scene, into: folder)
+            outputs += try await Self.render("results-none", in: scene)
             await scene.operate("scene.searchGlassAgain") {
                 window.search?.search(for: "glass")
             }
             try await scene.settle("the glass results again") { !page.cards.isEmpty }
-            outputs += try await Self.render("results-stack", in: scene, into: folder, size: Self.narrow)
+            outputs += try await Self.render("results-stack", in: scene, size: Self.narrow)
             await scene.operate("scene.chooseNarrow") {
                 page.choose(first)
             }
-            outputs += try await Self.render("results-stack-chosen", in: scene, into: folder, size: Self.narrow)
+            outputs += try await Self.render("results-stack-chosen", in: scene, size: Self.narrow)
             return outputs
         }
 
         let outputs = run.value
         #expect(outputs.count == 24)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
             #expect(ShellRenders.regions(of: output.sidecar).isSuperset(of: [.field, .card]), "\(output.sidecar.render)")
         }
     }
@@ -137,13 +134,13 @@ struct SearchRenders {
 
     /// Renders the window in light and dark at the supplied size and contrast.
     static func render(
-        _ state: String, in scene: DesignScene, into folder: RenderRunFolder, size: DesignSize = .standard, contrast: DesignContrast = .standard
+        _ state: String, in scene: DesignScene, size: DesignSize = .standard, contrast: DesignContrast = .standard
     ) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, contrast: contrast, in: scene)
             let key = try RenderKey(surface: "s4-search", state: state, appearance: appearance, contrast: contrast, size: size)
-            outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: key)))
         }
         return outputs
     }

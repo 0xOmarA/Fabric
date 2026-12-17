@@ -26,7 +26,6 @@ struct AuthenticationDialogRenders {
     /// The stages, each as a Settings sheet (V1N-2): the password, the password the server refused, the terms and a
     /// browser step.
     @Test func authenticationStagesRenderAsSettingsSheets() async throws {
-        let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
         let terms = try Self.termsPolicies()
         let stages: [(state: String, request: UIAStageRequest, title: String, said: String)] = [
@@ -57,7 +56,7 @@ struct AuthenticationDialogRenders {
                 activity.root("test.uiaExchange", operation: asking)
                 await activity.quiescent()
                 let controller = FormHosting.authenticationStage(model, server: "example.org", options: .fixed(.standard))
-                let render = try Self.render(controller, state: entry.state, title: entry.title, said: entry.said, appearance: appearance, into: folder)
+                let render = try Self.render(controller, state: entry.state, title: entry.title, said: entry.said, appearance: appearance)
                 written.append(render)
                 render.close()
                 model.cancel()
@@ -72,7 +71,6 @@ struct AuthenticationDialogRenders {
     /// Sign In Again with the server's browser method and the password, and after the server refused the password. Its
     /// Cancel, pressed while no attempt runs, closes the sheet once.
     @Test func signInAgainRendersAsASignInPageInTheSheet() async throws {
-        let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let options = try SetupRenderPages.oauth(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password)])
         let states: [(state: String, refused: Bool, said: String)] = [
             ("sign-in-again", false, AuthCopy.reauthExplanation(for: "@noor:example.org")),
@@ -92,7 +90,7 @@ struct AuthenticationDialogRenders {
                     page.perform(.signInWithPassword)
                     await model.settled()
                 }
-                let render = try Self.render(controller, state: entry.state, title: AuthCopy.reauthTitle, said: entry.said, appearance: appearance, into: folder)
+                let render = try Self.render(controller, state: entry.state, title: AuthCopy.reauthTitle, said: entry.said, appearance: appearance)
                 written.append(render)
                 if closedOnce == nil {
                     page.pageView.leadingButton?.performClick(nil)
@@ -111,7 +109,6 @@ struct AuthenticationDialogRenders {
     /// Both composed Add Account routes render their own Cancel and restore the conversation it covered.
     @Test(arguments: [false, true])
     func addAccountRendersThroughItsInitiatingWindow(fromSettings: Bool) async throws {
-        let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let route = fromSettings ? "settings" : "account-menu"
 
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
@@ -135,14 +132,14 @@ struct AuthenticationDialogRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s22-dialogs", state: "add-account-\(route)", appearance: appearance, size: size)
-                outputs.append(try await scene.render(RenderRequest(key: key), of: form.window, into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key), of: form.window))
             }
             await scene.operate("scene.cancelAddAccountReview") {
                 page.cancelOperation(nil)
             }
             let restored = controller.form == nil && controller.session === corpus.session && corpus.session.shownRoom == room
             let key = try RenderKey(surface: "s22-dialogs", state: "add-account-\(route)-returned", appearance: .light)
-            let returned = try await scene.render(RenderRequest(key: key), into: folder)
+            let returned = try await scene.render(RenderRequest(key: key))
             return (outputs, onParent, restored, returned)
         }
 
@@ -156,7 +153,6 @@ struct AuthenticationDialogRenders {
 
     /// A composed Sign In Again sheet holds the continuity wait, replacement explanation and unsupported methods.
     @Test func reauthenticationContinuityAndNoMethodRenderInTheHost() async throws {
-        let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let result = ReviewedContinuity()
 
         let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
@@ -174,17 +170,17 @@ struct AuthenticationDialogRenders {
                 page.perform(.signInWithPassword)
             }
             try await scene.settle("the continuity retry") { model.state == .checking(.retrying) }
-            let retry = try await Self.authReviewFrame("continuity-retry", in: sheet, scene: scene, into: folder)
+            let retry = try await Self.authReviewFrame("continuity-retry", in: sheet, scene: scene)
             await result.replaceDevice()
             try await scene.settle("the replaced device explanation") { model.state == .deviceReplaced }
-            let replaced = try await Self.authReviewFrame("device-replaced", in: sheet, scene: scene, into: folder)
+            let replaced = try await Self.authReviewFrame("device-replaced", in: sheet, scene: scene)
             await scene.operate("scene.acknowledgeReplacedDevice") { page.perform(.finish) }
             let noMethod = ReauthenticationModel(backend: result, options: SetupRenderPages.legacy([]))
             window.reauthenticationPreparation = { _, _ in .ready(noMethod) }
             await scene.operate("scene.showNoCredentialMethod") { window.presentReauthentication() }
             try await scene.settle("the reauthentication sheet without a method") { window.form != nil }
             let unsupported = try #require(window.form?.window)
-            let noMethods = try await Self.authReviewFrame("reauthentication-no-method", in: unsupported, scene: scene, into: folder)
+            let noMethods = try await Self.authReviewFrame("reauthentication-no-method", in: unsupported, scene: scene)
             await scene.operate("scene.closeNoCredentialMethod") { window.closeForm() }
             return (retry, replaced, noMethods, account.userId.rawValue)
         }
@@ -199,7 +195,6 @@ struct AuthenticationDialogRenders {
 
     /// A late discovery answer cannot open the previous account's password sheet after a switch.
     @Test func switchingAccountsDuringAuthenticationDiscoveryRendersTheSelectedAccount() async throws {
-        let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let reply = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
         let run = try await DesignScene.run(seeding: [.row(.cast)]) { scene, corpus in
@@ -219,7 +214,7 @@ struct AuthenticationDialogRenders {
             }
             await scene.operate("scene.holdAuthenticationDiscovery") { window.presentReauthentication() }
             try await scene.settle("the first account's held discovery") { discoveryWaiting }
-            let waiting = try await Self.authReviewFrame("reauthentication-before-account-switch", in: main, scene: scene, into: folder)
+            let waiting = try await Self.authReviewFrame("reauthentication-before-account-switch", in: main, scene: scene)
             let item = try #require(window.accountMenu().items.first { $0.representedObject as? String == second.key.rawValue })
             let action = try #require(item.action)
             await scene.operate("scene.switchDuringAuthentication") {
@@ -228,7 +223,7 @@ struct AuthenticationDialogRenders {
             try await scene.settle("the selected account after a switch") { window.shownAccount == second.key }
             reply.continuation.yield(())
             await scene.rest()
-            let selected = try await Self.authReviewFrame("reauthentication-after-account-switch", in: main, scene: scene, into: folder)
+            let selected = try await Self.authReviewFrame("reauthentication-after-account-switch", in: main, scene: scene)
             return (waiting, selected, window.form == nil, window.shownAccount == second.key)
         }
 
@@ -239,15 +234,14 @@ struct AuthenticationDialogRenders {
     }
 
     /// Captures an app-owned authentication or main window after the composition has settled.
-    private static func authReviewFrame(_ state: String, in window: NSWindow, scene: DesignScene, into folder: RenderRunFolder) async throws -> RenderOutput {
+    private static func authReviewFrame(_ state: String, in window: NSWindow, scene: DesignScene) async throws -> RenderOutput {
         let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
         let key = try RenderKey(surface: "s22-dialogs", state: state, appearance: .light, size: size)
-        return try await scene.render(RenderRequest(key: key), of: window, into: folder)
+        return try await scene.render(RenderRequest(key: key), of: window)
     }
 
     /// The in-app stage shows Done, waits on the server, and offers Continue in Browser only after an unconfirmed answer.
     @Test func browserDoneAndReturnRenderWithoutOpeningAnExternalPage() async throws {
-        let folder = try DesignRenders.folder(named: "authentication-dialogs")
         let clock = ManualTimeSource()
         let activity = clock.timeSource.activity
         let model = UIAStageModel(time: clock.timeSource)
@@ -262,19 +256,19 @@ struct AuthenticationDialogRenders {
         let page = SetupStageController(model: model, server: "example.org", options: .fixed(.standard)) { _ in opened += 1 }
         let returned = try Self.render(
             page, state: "browser-returned", title: SetupCopy.browserStepTitle, said: AuthCopy.stage(request),
-            appearance: .light, into: folder)
+            appearance: .light)
         page.perform(.submitStage)
         let answer = await initial.value
         let checked = model.state
         let checkingKey = try RenderKey(surface: "s22-dialogs", state: "browser-return-checking", appearance: .light)
-        let checking = try WindowRenderer.render(returned.window, RenderRequest(key: checkingKey), into: folder)
+        let checking = try WindowRenderer.render(returned.window, RenderRequest(key: checkingKey))
         returned.close()
         let followUp = request.with(browser: .unconfirmed)
         let next = activity.root("review.browserUnconfirmed") { await responder.respond(to: followUp) }
         await activity.quiescent()
         let retry = try Self.render(
             page, state: "browser-return-unconfirmed", title: SetupCopy.browserStepTitle, said: AuthCopy.stage(followUp),
-            appearance: .dark, into: folder)
+            appearance: .dark)
         retry.close()
         model.cancel()
         _ = await next.value
@@ -289,15 +283,14 @@ struct AuthenticationDialogRenders {
     /// Renders `controller` in the sheet window the app begins (`FormHosting.dialogWindow`) in `appearance` and reads
     /// what the checks need.
     private static func render(
-        _ controller: NSViewController, state: String, title: String, said: String, appearance: SnapshotAppearance,
-        into folder: RenderRunFolder
+        _ controller: NSViewController, state: String, title: String, said: String, appearance: SnapshotAppearance
     ) throws -> DialogSheetRender {
         let window = FormHosting.dialogWindow(controller)
         window.appearance = NSAppearance(named: appearance == .light ? .aqua : .darkAqua)
         let pageView = try #require(controller.view as? SetupPageView)
         pageView.layoutSubtreeIfNeeded()
         let key = try RenderKey(surface: "s22-dialogs", state: state, appearance: appearance)
-        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        let output = try WindowRenderer.render(window, RenderRequest(key: key))
         return DialogSheetRender(
             window: window, output: output, title: title, said: said, asked: controller.preferredContentSize, primary: pageView.trailingButton?.frame)
     }
@@ -306,7 +299,7 @@ struct AuthenticationDialogRenders {
     /// height, its title, sentence and Cancel, the 28 pt compact primary narrower than half the sheet, and no glass.
     private static func expectSettingsSheet(_ render: DialogSheetRender) {
         let sidecar = render.output.sidecar
-        let name = render.output.png.lastPathComponent
+        let name = render.output.sidecar.render.fileName
         #expect(Double(sidecar.render.size.width) == Double(SetupStageController.sheetWidth), "\(name) is \(sidecar.render.size.width) pt wide")
         #expect(Double(sidecar.render.size.height) == Double(render.asked.height), "\(name) is \(sidecar.render.size.height) pt tall, its page asks \(render.asked.height)")
         #expect(!RenderedText.frames(of: render.title, in: sidecar).isEmpty, "\(name) does not draw its title")
@@ -320,7 +313,7 @@ struct AuthenticationDialogRenders {
     /// sentence and Cancel, the 400 by 44 pt primary, and no glass.
     private static func expectSignInPageInTheSheet(_ render: DialogSheetRender) {
         let sidecar = render.output.sidecar
-        let name = render.output.png.lastPathComponent
+        let name = render.output.sidecar.render.fileName
         #expect(Double(sidecar.render.size.width) == Double(SetupStageController.width), "\(name) is \(sidecar.render.size.width) pt wide")
         #expect(Double(sidecar.render.size.height) == Double(render.asked.height), "\(name) is \(sidecar.render.size.height) pt tall, its page asks \(render.asked.height)")
         #expect(!RenderedText.frames(of: render.title, in: sidecar).isEmpty, "\(name) does not draw its title")
@@ -369,7 +362,6 @@ private final class CloseCount {
     /// The closes so far.
     var count = 0
 }
-
 
 /// Holds the device check while the authentication window paints its retry state.
 private actor ReviewedContinuity: ReauthenticationBackend {

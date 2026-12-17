@@ -45,7 +45,6 @@ struct InvitationBarRenders {
     /// The session puts the room's own invitation back on a later turn whenever what it observes changes, so each
     /// caption is shown and rendered in one turn after the scene rests.
     @Test func invitationBarNamesItsSender() async throws {
-        let folder = try DesignRenders.folder(named: "invitation-bar")
         let states = try Self.states()
 
         let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in
@@ -59,7 +58,7 @@ struct InvitationBarRenders {
                     await scene.rest()
                     window.pane.showStanding(.bar(StandingBarContent(invitation: caption, buttons: [.accept, .decline])))
                     let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
-                    let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key), into: folder)
+                    let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key))
                     outputs.append((output, words, window.pane.standingBar?.frame.height ?? 0))
                 }
             }
@@ -70,18 +69,17 @@ struct InvitationBarRenders {
         for (output, words, height) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
-            #expect(height >= 44, "\(output.png.lastPathComponent)")
+            #expect(height >= 44, "\(output.sidecar.render.fileName)")
             if words.count > 3 || words.contains("You have no conversations with this person.") {
-                #expect(height >= 64, "\(output.png.lastPathComponent): \(height)")
+                #expect(height >= 64, "\(output.sidecar.render.fileName): \(height)")
             }
         }
     }
 
     /// The actual invitation host fits a translated recovery instruction above its response at the window minimum.
     @Test func aLongInvitationInstructionKeepsDeclineInView() async throws {
-        let folder = try DesignRenders.folder(named: "invitation-bar")
         let instruction = "Für diese Unterhaltung ist eine Einladung erforderlich. Bitten Sie ein Mitglied, Ihnen vor dem Beitritt eine neue Einladung zu senden."
         let size = DesignSize(width: 470, height: 480)
 
@@ -99,7 +97,7 @@ struct InvitationBarRenders {
                 window.pane.showStanding(.bar(StandingBarContent(line: instruction, buttons: [.decline])))
                 native.contentView?.layoutSubtreeIfNeeded()
                 let key = try RenderKey(surface: "s15", state: "invitation-recovery-long", appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(native, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(native, RenderRequest(key: key)))
                 let bar = try #require(window.pane.standingBar)
                 placedBelow = placedBelow && bar.line.maximumNumberOfLines == 0 && !bar.declineButton.isHidden
                     && bar.declineButton.frame.minY >= bar.line.frame.maxY
@@ -118,7 +116,6 @@ struct InvitationBarRenders {
     /// Club's real invitation bar after Join is pressed with the server holding the join, "Joining…" in the bar's line
     /// in place of the inviter's caption and Accept disabled; the join request held at the server.
     @Test func anInvitationBeingJoinedSaysSo() async throws {
-        let folder = try DesignRenders.folder(named: "invitation-bar")
         let join = RequestPattern(.post, pathPrefix: "/_matrix/client/v3/")
 
         let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in
@@ -136,7 +133,7 @@ struct InvitationBarRenders {
             for appearance in SnapshotAppearance.allCases {
                 try await ShellRenders.appear(appearance, in: scene)
                 let key = try RenderKey(surface: "s15", state: "invitation-joining", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             let acceptEnabled = window.pane.standingBar?.acceptButton.isEnabled ?? true
             _ = world.server.release(join)
@@ -148,7 +145,7 @@ struct InvitationBarRenders {
         #expect(!acceptEnabled, "Join still enabled while the join waits")
         for output in outputs {
             let lines = RenderedText.texts(in: output.sidecar)
-            #expect(RenderedText.contains(L10n.timelineWaitingJoin(), in: lines), "\(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(L10n.timelineWaitingJoin(), in: lines), "\(output.sidecar.render.fileName): \(lines)")
         }
     }
 
@@ -156,7 +153,6 @@ struct InvitationBarRenders {
     /// light and dark: its removal with the remover, the reason and Rejoin, and its replacement with Go to New Room, each
     /// bar as tall as its line and its words drawn.
     @Test func aHeldRoomsBarsSayWhyAndOfferTheWayBack() async throws {
-        let folder = try DesignRenders.folder(named: "invitation-bar")
         let removedBy = try UserId("@sam:example.org")
         let successor = try RoomId("!new-book-club:example.org")
         let held: [(state: String, pane: PaneStanding, words: [String])] = [
@@ -184,7 +180,7 @@ struct InvitationBarRenders {
                     await scene.rest()
                     window.pane.showStanding(pane)
                     let key = try RenderKey(surface: "s15", state: state, appearance: appearance)
-                    let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key), into: folder)
+                    let output = try WindowRenderer.render(try #require(window.window), RenderRequest(key: key))
                     outputs.append((output, words, window.pane.standingBar?.frame.height ?? 0))
                 }
             }
@@ -195,9 +191,9 @@ struct InvitationBarRenders {
         for (output, words, height) in run.value {
             let lines = RenderedText.texts(in: output.sidecar)
             for word in words {
-                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.png.lastPathComponent): \(lines)")
+                #expect(RenderedText.contains(word, in: lines), "\(word) not drawn in \(output.sidecar.render.fileName): \(lines)")
             }
-            #expect(height >= 44, "\(output.png.lastPathComponent)")
+            #expect(height >= 44, "\(output.sidecar.render.fileName)")
         }
     }
 }

@@ -50,8 +50,6 @@ struct PinsTabRenders {
     /// Each appearance of set A renders the window with the Pins tab chosen, each PNG beside its sidecar; the sidecar
     /// draws the two pinned messages' words, Ben's above Priya's, inside the cards, and the Pins tab's label with its count.
     @Test func pinsTabRendersInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "pins-tab")
-
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -66,7 +64,7 @@ struct PinsTabRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-pins", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -74,7 +72,6 @@ struct PinsTabRenders {
         let outputs = run.value
         #expect(outputs.count == SnapshotAppearance.allCases.count)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
             try Self.checkCards(output.sidecar, loading: false)
             let views = output.sidecar.views.filter { $0.visibility == .shown }
             let pinsLabel = views.first { $0.className.hasSuffix(".HeaderTabButton") && $0.textRuns.map(\.text).joined().hasPrefix("Pins") }
@@ -87,7 +84,6 @@ struct PinsTabRenders {
     /// card for the pin being fetched, then Priya's card; the skeleton is part of the second card and reads nothing to
     /// VoiceOver. Answered 404 afterwards, the pin leaves the list.
     @Test func pinsTabRendersWhileAPinLoads() async throws {
-        let folder = try DesignRenders.folder(named: "pins-tab")
         let pending = try EventId(Self.pendingPin)
 
         let run = try await DesignScene.run(seeding: Self.recipe) { scene, corpus in
@@ -110,7 +106,7 @@ struct PinsTabRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-pins-loading", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             world.server.answerAlways(Self.eventFetch, with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Event not found.")))
             world.server.release(Self.eventFetch)

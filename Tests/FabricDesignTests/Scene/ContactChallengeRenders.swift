@@ -14,7 +14,6 @@ import Testing
 struct ContactChallengeRenders {
     /// A code failure and a link failure show their own instructions and have different retry actions.
     @Test func contactFailuresKeepTheirOwnChallengeContext() throws {
-        let folder = try DesignRenders.folder(named: "contact-challenge")
         let account = SettingsAccount(
             key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
@@ -40,7 +39,7 @@ struct ContactChallengeRenders {
                     form.showContactSheet(sheet)
                     let render = try SecurityRender.render(
                         AddContactSheet(model: form, server: facts.server), surface: "s24-sheets", state: state, appearance: appearance,
-                        contrast: contrast, into: folder)
+                        contrast: contrast)
                     let actual = RenderedText.texts(in: render.sidecar) + render.sidecar.views.compactMap { $0.accessibilityLabel }
                     samples.append((actual, words, retry, !state.hasSuffix("-link")))
                 }

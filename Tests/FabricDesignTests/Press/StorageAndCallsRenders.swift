@@ -21,7 +21,6 @@ struct StorageAndCallsRenders {
     /// keeps is listed by its name (`storage-two-accounts`, `storage-unmeasured`, `storage-damaged-file`).
     @Test func storageRendersTwoAccountsAFailedMeasureAndADamagedFile() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "settings")
         let ava = StoragePanePressTests.ava
         let ben = StoragePanePressTests.ben
         let measuredAva = StorageAccountFigures(account: ava, store: .measured(StorageRetentionFacts(usedBytes: 48_234_496, encryptedBytes: 12_582_912)))
@@ -41,7 +40,7 @@ struct StorageAndCallsRenders {
             await model.settled()
             let window = SettingsPressWindow(account: ava, pane: .storage) { _ in SettingsPaneBody.storage(model, accounts: accounts) }
             for appearance in SnapshotAppearance.allCases {
-                outputs.append(try Self.render(window, state: state, appearance: appearance, into: folder))
+                outputs.append(try Self.render(window, state: state, appearance: appearance))
             }
             drawn[state] = window.labels()
             window.close()
@@ -61,7 +60,6 @@ struct StorageAndCallsRenders {
     /// `calls-not-asked`). Nothing here asks macOS for either; the facts are given.
     @Test func callsRendersAllowedAndNotYetAskedPermissions() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "settings")
         let states: [(String, CapturePermissionState)] = [("calls-allowed", .allowed), ("calls-not-asked", .notAsked)]
 
         var drawn: [String: [String]] = [:]
@@ -71,7 +69,7 @@ struct StorageAndCallsRenders {
             model.show(SettingsMachineFacts(cameras: [], camera: permission, microphone: permission, mediaCache: .measuring))
             let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .calls) { _ in SettingsPaneBody.calls(model) }
             for appearance in SnapshotAppearance.allCases {
-                outputs.append(try Self.render(window, state: state, appearance: appearance, into: folder))
+                outputs.append(try Self.render(window, state: state, appearance: appearance))
             }
             drawn[state] = window.labels()
             window.close()
@@ -93,13 +91,13 @@ struct StorageAndCallsRenders {
 
     /// `window` in `appearance`, laid out again, rendered as `state` of the Settings surface.
     static func render(
-        _ window: SettingsPressWindow, state: String, appearance: SnapshotAppearance, into folder: RenderRunFolder
+        _ window: SettingsPressWindow, state: String, appearance: SnapshotAppearance
     ) throws -> RenderOutput {
         window.window.appearance = NSAppearance(named: RenderAppearance.name(for: appearance, contrast: .standard))
         window.layout()
         let size = DesignSize(width: Int(window.window.frame.width), height: Int(window.window.frame.height))
         let key = try RenderKey(surface: "s24", state: state, appearance: appearance, size: size)
-        return try WindowRenderer.render(window.window, RenderRequest(key: key), into: folder)
+        return try WindowRenderer.render(window.window, RenderRequest(key: key))
     }
 }
 

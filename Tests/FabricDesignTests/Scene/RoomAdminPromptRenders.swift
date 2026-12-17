@@ -33,7 +33,6 @@ struct RoomAdminPromptRenders {
         var responses: [NSApplication.ModalResponse] = []
         sheet.onEnd = { responses.append($0) }
         field.onReturn = { confirm.performClick(nil) }
-        let folder = try DesignRenders.folder(named: "room-admin")
         let state = person ? "person" : "address"
         let before = confirm.isEnabled
 
@@ -42,12 +41,12 @@ struct RoomAdminPromptRenders {
         field.onReturn?()
         let invalidEnabled = confirm.isEnabled
         let afterReturn = responses
-        let invalidRenders = try Self.render(window, to: folder, state: "\(state)-invalid")
+        let invalidRenders = try Self.render(window, state: "\(state)-invalid")
         let textBeforeCorrection = field.text
         let order = picker.body.arrangedSubviews
         field.text = valid
         field.onChange?(field.text)
-        let validRenders = try Self.render(window, to: folder, state: "\(state)-valid")
+        let validRenders = try Self.render(window, state: "\(state)-valid")
         field.onReturn?()
 
         #expect(!before && !invalidEnabled && afterReturn.isEmpty)
@@ -67,11 +66,11 @@ struct RoomAdminPromptRenders {
     }
 
     /// Draws the same AppKit sheet in light and dark at both contrast levels.
-    private static func render(_ window: NSWindow, to folder: RenderRunFolder, state: String) throws -> [RenderOutput] {
+    private static func render(_ window: NSWindow, state: String) throws -> [RenderOutput] {
         try DesignContrast.allCases.flatMap { contrast in
             try SnapshotAppearance.allCases.map { appearance in
                 let key = try RenderKey(surface: "c-room-admin-prompts", state: state, appearance: appearance, contrast: contrast)
-                return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                return try WindowRenderer.render(window, RenderRequest(key: key))
             }
         }
     }

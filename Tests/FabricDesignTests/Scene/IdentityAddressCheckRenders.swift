@@ -25,7 +25,6 @@ struct IdentityAddressCheckRenders {
         let server = "id.example.org"
         let pending = IdentityServerSection(model: form, facts: IdentityServerFacts(current: .server(server), suggestion: nil, addressCheck: .checking))
         let failed = IdentityServerSection(model: form, facts: IdentityServerFacts(current: .server(server), suggestion: nil, addressCheck: .unreadable))
-        let folder = try DesignRenders.folder(named: "identity-address-check")
         let host = NSHostingView(rootView: failed.frame(width: 496))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 496, height: 420), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -36,9 +35,9 @@ struct IdentityAddressCheckRenders {
         let outputs = try DesignContrast.allCases.flatMap { contrast in
             try SnapshotAppearance.allCases.map { appearance in
                 let check = try SecurityRender.render(
-                    pending.frame(width: 496), surface: "c-identity-check", state: "reading", appearance: appearance, contrast: contrast, into: folder)
+                    pending.frame(width: 496), surface: "c-identity-check", state: "reading", appearance: appearance, contrast: contrast)
                 let failure = try SecurityRender.render(
-                    failed.frame(width: 496), surface: "c-identity-check", state: "read-failed", appearance: appearance, contrast: contrast, into: folder)
+                    failed.frame(width: 496), surface: "c-identity-check", state: "read-failed", appearance: appearance, contrast: contrast)
                 return (RenderedText.texts(in: check.sidecar), RenderedText.texts(in: failure.sidecar))
             }
         }

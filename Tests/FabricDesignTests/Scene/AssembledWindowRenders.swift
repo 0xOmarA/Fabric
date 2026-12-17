@@ -34,8 +34,6 @@ struct AssembledWindowRenders {
     /// The window's states, each rendered in light and dark into one folder, each render showing the real list, the
     /// real conversation and the real message box (the thread's with the side card's rows as well).
     @Test func assembledWindowRendersItsStatesWithTheRealParts() async throws {
-        let folder = try DesignRenders.folder(named: "window-int")
-
         let run = try await DesignScene.run(seeding: Self.parts, beforeLaunch: { scene in
             Self.present([(CorpusPerson.alice.userID, "online")], on: scene.worlds.org.server)
         }) { scene, corpus in
@@ -49,11 +47,11 @@ struct AssembledWindowRenders {
 
             await scene.show(designReview, in: session)
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
-            renders += try await Self.renderBoth("design-review", room: .designReview, in: scene, window: window, into: folder)
+            renders += try await Self.renderBoth("design-review", room: .designReview, in: scene, window: window)
 
             await scene.show(alice, in: session)
             try await scene.settle("alice's message box") { window.pane.composer != nil }
-            renders += try await Self.renderBoth("alice-direct", room: .aliceDirect, in: scene, window: window, into: folder)
+            renders += try await Self.renderBoth("alice-direct", room: .aliceDirect, in: scene, window: window)
 
             await scene.show(designReview, at: .around(root), in: session)
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
@@ -63,13 +61,13 @@ struct AssembledWindowRenders {
                 TimelineItem.contains(row: .item(.event(root)), in: window.threadCard.timeline.displayed) && window.threadCard.timeline.displayed.count >= 5
                     && Self.messagesShowTheirText(in: window.threadCard.timeline)
             }
-            renders += try await Self.renderBoth("design-review-thread", room: .designReview, in: scene, window: window, into: folder)
+            renders += try await Self.renderBoth("design-review-thread", room: .designReview, in: scene, window: window)
             await scene.operate("scene.closeThread") { window.closeThread() }
 
             await scene.show(designReview, in: session)
             try await scene.settle("design-review's message box") { window.pane.composer != nil }
             await ComposerRenders.type(Self.typed, in: scene, window: window)
-            renders += try await Self.renderBoth("composer-text", room: .designReview, in: scene, window: window, into: folder)
+            renders += try await Self.renderBoth("composer-text", room: .designReview, in: scene, window: window)
             return AssembledWindowRun(renders: renders, manifest: manifest)
         }
 
@@ -105,13 +103,13 @@ struct AssembledWindowRenders {
 
     /// Renders the window in light and dark as `state`, noting what the message box and the side card held.
     static func renderBoth(
-        _ state: String, room: CorpusRoom, in scene: DesignScene, window: MainWindowController, into folder: RenderRunFolder
+        _ state: String, room: CorpusRoom, in scene: DesignScene, window: MainWindowController
     ) async throws -> [AssembledWindowRender] {
         var renders: [AssembledWindowRender] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s3", state: "assembled-\(state)", appearance: appearance)
-            let output = try await scene.render(RenderRequest(key: key), into: folder)
+            let output = try await scene.render(RenderRequest(key: key))
             renders.append(
                 AssembledWindowRender(
                     state: state, room: room, output: output, typed: window.pane.composer?.textView.string ?? "",

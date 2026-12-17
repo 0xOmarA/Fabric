@@ -36,8 +36,6 @@ struct HealthRenders {
     /// shows the list pane's and the pane's views exactly as they were before the lock (an idle status label or an
     /// empty composer notice stays hidden).
     @Test func healthRendersTheNoticeTheSuspensionAndTheLock() async throws {
-        let folder = try DesignRenders.folder(named: "health")
-
         let recipe = CorpusRecipe(parts: Self.parts + [.row(.health)], entering: false, skipping: [.catchUp])
         let run = try await DesignScene.run(seeding: recipe) { scene, corpus in
             let session = corpus.session
@@ -53,7 +51,7 @@ struct HealthRenders {
             try await scene.settle("the notice's card") { health.card.card != nil }
             cards.append(health.card.card)
             lines.append(Self.healthLines(of: health))
-            outputs += try await Self.renders("notice", in: scene, into: folder)
+            outputs += try await Self.renders("notice", in: scene)
 
             process.restrictions.apply(.restricted(key, .suspended, reason: UserText(Self.reason)))
             await process.environment.board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
@@ -61,7 +59,7 @@ struct HealthRenders {
             try await scene.settle("the suspension's card") { health.card.card?.fact == .health(.session(.restricted(.suspended))) && Self.healthLines(of: health).count == 2 }
             cards.append(health.card.card)
             lines.append(Self.healthLines(of: health))
-            outputs += try await Self.renders("suspended-with-lines", in: scene, into: folder)
+            outputs += try await Self.renders("suspended-with-lines", in: scene)
 
             let space = try #require(manifest.rooms[.fabricDesign])
             let spaces = try #require(window.session?.rail)
@@ -84,7 +82,7 @@ struct HealthRenders {
             #expect(window.shell.rail.chosenTab == nil)
             let tile = try #require(spaces.tiles.first { $0.kind == .space(space) })
             #expect(!tile.isChosen && !tile.isEnabled && tile.alphaValue == RailView.lockedAlpha)
-            outputs += try await Self.renders("locked", in: scene, into: folder)
+            outputs += try await Self.renders("locked", in: scene)
 
             process.restrictions.apply(.lifted(key))
             try await scene.settle("the lock lifted") { window.lockedSlots.state == .active }
@@ -98,17 +96,12 @@ struct HealthRenders {
         #expect(run.value.cards.first??.buttons.map(BannerCopy.label(of:)) == ["Contact Administrator…", "Show Notice"])
         let notify = "Fabric can't notify you while it's closed"
         #expect(run.value.lines == [[], ["Message from example.org", notify], [notify]])
-        for output in run.value.outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
-        }
     }
 
     /// Without a notice: the resource limit's card with a `mailto:` contact and its close button; then with a contact
     /// shown as text while the sync engine's retry waits (no close); then the footer with two lines, with three ("2
     /// more…") and the migration line at 42 percent.
     @Test func healthRendersTheResourceLimitAndTheFooter() async throws {
-        let folder = try DesignRenders.folder(named: "health")
-
         let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
             let session = corpus.session
             let manifest = corpus.manifest
@@ -126,14 +119,14 @@ struct HealthRenders {
             await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the resource limit's card") { health.card.card?.dismissible == true }
             cards.append(health.card.card)
-            outputs += try await Self.renders("resource-limit", in: scene, into: folder)
+            outputs += try await Self.renders("resource-limit", in: scene)
 
             let text = ResourceLimit(adminContact: UserText("@administrator:example.org"), message: nil)
             await board.report(.problem(.resourceLimited(text, retry: .syncRetrying)), from: .requests, account: key)
             await scene.advance(by: DeliveryNoticeHold.minimumShown)
             try await scene.settle("the resource limit's card without a close button") { health.card.card?.dismissible == false }
             cards.append(health.card.card)
-            outputs += try await Self.renders("resource-limit-text-contact", in: scene, into: folder)
+            outputs += try await Self.renders("resource-limit-text-contact", in: scene)
 
             await board.report(.clear, from: .requests, account: key)
             await scene.advance(by: DeliveryNoticeHold.minimumShown)
@@ -154,7 +147,7 @@ struct HealthRenders {
                 await scene.operate("health.footer") {
                     health.footer.show(lines)
                 }
-                outputs += try await Self.renders(state, in: scene, into: folder)
+                outputs += try await Self.renders(state, in: scene)
             }
             return HealthRun(outputs: outputs, cards: cards, lines: [health.footer.lines.map(\.text)])
         }
@@ -162,9 +155,6 @@ struct HealthRenders {
         #expect(run.value.outputs.count == 10)
         #expect(run.value.cards.map { $0?.buttons.count } == [1, 0])
         #expect(run.value.cards.last??.administrator == "Administrator: @administrator:example.org")
-        for output in run.value.outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
-        }
     }
 
     /// The quit dialog [S30] in Slack's confirm anatomy with one reason (its sentence, Slack's "Don't ask
@@ -173,7 +163,6 @@ struct HealthRenders {
     /// Bold, the dialog's fill `cardBackground` (white in light, dark in dark), and Quit Anyway in Slack's red as the
     /// default.
     @Test func quitAlertRendersOneAndSeveralReasons() async throws {
-        let folder = try DesignRenders.folder(named: "health")
         let loginItem = QuitConcern(account: try AccountKey(String(repeating: "1", count: 32)), name: "@noor:example.org", state: .onlyWhileOpen(.loginItemNeedsApproval))
         let agent = QuitConcern(
             account: try AccountKey(String(repeating: "2", count: 32)), name: "@noor:example.org", state: .onlyWhileOpen(.agentNotRunning(.noLiveAgent)))
@@ -193,20 +182,19 @@ struct HealthRenders {
                 window.contentView?.layoutSubtreeIfNeeded()
                 let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
                 let key = try RenderKey(surface: "s30", state: state, appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             }
         }
 
         #expect(buttons == [["Cancel", "Quit Anyway"], ["Cancel", "Quit Anyway"]])
         #expect(outputs.count == 4)
         for output in outputs {
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
-            #expect(!output.sidecar.views.contains { $0.className.contains("NSAlert") }, "\(output.png.lastPathComponent) draws a system alert")
-            let pixels = output.criticPixels
+            #expect(!output.sidecar.views.contains { $0.className.contains("NSAlert") }, "\(output.sidecar.render.fileName) draws a system alert")
+            let pixels = output.pixels
             let margin = pixels.colour(x: pixels.width / 2, y: pixels.height - 8 * pixels.scale)
-            #expect(margin?.alpha == 1, "\(output.png.lastPathComponent): the margin under the buttons is not opaque")
+            #expect(margin?.alpha == 1, "\(output.sidecar.render.fileName): the margin under the buttons is not opaque")
             let luminance = margin?.relativeLuminance ?? .nan
-            #expect(output.sidecar.render.appearance == .dark ? luminance < 0.15 : luminance > 0.6, "\(output.png.lastPathComponent): luminance \(luminance)")
+            #expect(output.sidecar.render.appearance == .dark ? luminance < 0.15 : luminance > 0.6, "\(output.sidecar.render.fileName): luminance \(luminance)")
         }
     }
 
@@ -216,7 +204,6 @@ struct HealthRenders {
     /// rendered light and dark at the size it lays itself out at. Every word
     /// is drawn with ink in Lato, no run is in the system font, and no `NSAlert` view is drawn.
     @Test func promptSheetsRenderAsSlacksConfirmDialogs() async throws {
-        let folder = try DesignRenders.folder(named: "health")
         let cases: [(state: String, sheet: PromptSheet)] = [
             ("prompt-leave", PromptSheet(question: PromptQuestion(title: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirm: AppCopy.leaveConfirm, cancel: AppCopy.cancel))),
             (
@@ -243,17 +230,17 @@ struct HealthRenders {
                 window.contentView?.layoutSubtreeIfNeeded()
                 let size = DesignSize(width: Int(window.frame.width.rounded()), height: Int(window.frame.height.rounded()))
                 let key = try RenderKey(surface: "s30", state: entry.state, appearance: appearance, size: size)
-                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
+                outputs.append(try WindowRenderer.render(window, RenderRequest(key: key)))
             }
         }
 
         #expect(outputs.count == 6)
         for (index, output) in outputs.enumerated() {
             let problems = CorpusSceneRenders.drawn(words[index / 2], in: output)
-            #expect(problems.isEmpty, "\(output.png.lastPathComponent): \(problems)")
-            #expect(!output.sidecar.views.contains { $0.className.contains("NSAlert") }, "\(output.png.lastPathComponent) draws a system alert")
+            #expect(problems.isEmpty, "\(output.sidecar.render.fileName): \(problems)")
+            #expect(!output.sidecar.views.contains { $0.className.contains("NSAlert") }, "\(output.sidecar.render.fileName) draws a system alert")
             let fonts = Set(output.sidecar.views.filter { $0.visibility == .shown }.flatMap(\.textRuns).map(\.font))
-            #expect(fonts.allSatisfy { $0.hasPrefix("Lato") }, "\(output.png.lastPathComponent): \(fonts)")
+            #expect(fonts.allSatisfy { $0.hasPrefix("Lato") }, "\(output.sidecar.render.fileName): \(fonts)")
         }
     }
 
@@ -263,12 +250,12 @@ struct HealthRenders {
     }
 
     /// The window rendered light and dark as `state` of [S20].
-    static func renders(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+    static func renders(_ state: String, in scene: DesignScene) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             try await ShellRenders.appear(appearance, in: scene)
             let key = try RenderKey(surface: "s20", state: state, appearance: appearance)
-            outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: key)))
         }
         return outputs
     }

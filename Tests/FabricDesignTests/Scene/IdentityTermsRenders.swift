@@ -20,7 +20,6 @@ struct IdentityTermsRenders {
         let terms = IdentityTermsShown(server: server, policies: ["privacy", "community"].map {
             IdentityTermsPolicyShown(id: IdentityTermsPolicyKey(server: server, policy: $0, version: "2"), name: shared, url: link)
         })
-        let folder = try DesignRenders.folder(named: "identity-terms")
         var agreements = 0
         let view = IdentityTermsViews.sheet(terms, agree: { agreements += 1 }, decline: {})
         let host = NSHostingView(rootView: view)
@@ -32,7 +31,7 @@ struct IdentityTermsRenders {
 
         let outputs = try DesignContrast.allCases.flatMap { contrast in
             try SnapshotAppearance.allCases.map { appearance in
-                try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: contrast, into: folder)
+                try SecurityRender.render(view, surface: "c-identity-terms", state: "same-translation", appearance: appearance, contrast: contrast)
             }
         }
         let first = try #require(TestViews.descendants(NSButton.self, of: host).first { $0.accessibilityLabel() == "\(shared) (privacy, v2)" })

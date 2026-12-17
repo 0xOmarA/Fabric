@@ -19,8 +19,6 @@ struct FilesTabRenders {
     /// PNG beside its sidecar: the tiles are drawn in the card below the header's four tabs, Files the chosen one, and the
     /// Documents render draws both file names.
     @Test func filesTabRendersInLightAndDark() async throws {
-        let folder = try DesignRenders.folder(named: "files-tab")
-
         let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
             let session = corpus.session
             let room = try #require(corpus.manifest.rooms[.designReview])
@@ -41,13 +39,13 @@ struct FilesTabRenders {
             var outputs: [RenderOutput] = []
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-files-photos", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             window.filesTab?.choose(FilesTabSegment.documents)
             try await scene.settle("the two documents listed") { window.filesTab?.shownEntries.count == 2 }
             for appearance in SnapshotAppearance.allCases {
                 let key = try RenderKey(surface: "s3", state: "design-review-files-documents", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                outputs.append(try await scene.render(RenderRequest(key: key)))
             }
             return outputs
         }
@@ -55,7 +53,6 @@ struct FilesTabRenders {
         let outputs = run.value
         #expect(outputs.count == 2 * SnapshotAppearance.allCases.count)
         for (index, output) in outputs.enumerated() {
-            #expect(FileManager.default.fileExists(atPath: output.png.path) && FileManager.default.fileExists(atPath: output.sidecarURL.path))
             let views = output.sidecar.views
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }.map { $0.textRuns.map(\.text).joined() }
             #expect(tabs.contains { $0.hasPrefix("Messages") } && tabs.contains { $0.hasPrefix("Threads") } && tabs.contains { $0.hasPrefix("Pins") }, "\(tabs)")

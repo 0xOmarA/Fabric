@@ -13,7 +13,6 @@ struct SettingsRowTextRenders {
     /// Permission and cache actions stay beside their own status at the standard width.
     @Test func permissionAndCacheActionsStayBesideTheirStatus() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         let account = StoragePanePressTests.ava
         let facts = SettingsMachineFacts(cameras: [], camera: .notAllowed, microphone: .notAllowed, mediaCache: .measured(2048))
         let model = SettingsLocalModel(values: .standard, facts: facts, actions: .inert)
@@ -22,7 +21,7 @@ struct SettingsRowTextRenders {
         for appearance in SnapshotAppearance.allCases {
             let calls = SettingsPressWindow(account: account, pane: .calls) { _ in SettingsPaneBody.calls(model) }
             defer { calls.close() }
-            let callPicture = try render(calls.window, state: "permission-actions", appearance: appearance, into: folder)
+            let callPicture = try render(calls.window, state: "permission-actions", appearance: appearance)
             for permission in [CapturePrivacyPane.camera, .microphone] {
                 samples.append((callPicture, LocalPaneCopy.permission(permission, .notAllowed), LocalPaneCopy.privacyAction(permission)))
             }
@@ -30,7 +29,7 @@ struct SettingsRowTextRenders {
                 SettingsPaneBody.messagesAndMedia(model, activity: .notOffered, settings: $0)
             }
             defer { messages.close() }
-            let cachePicture = try render(messages.window, state: "cache-action", appearance: appearance, into: folder)
+            let cachePicture = try render(messages.window, state: "cache-action", appearance: appearance)
             samples.append((cachePicture, LocalPaneCopy.mediaCache(facts.mediaCache), LocalPaneCopy.clearMediaCache))
         }
 
@@ -51,12 +50,11 @@ struct SettingsRowTextRenders {
 
     /// Captures the mounted form at its current width.
     private func render(
-        _ window: NSWindow, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard,
-        into folder: RenderRunFolder
+        _ window: NSWindow, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard
     ) throws -> RenderOutput {
         let size = window.frame.size
         let key = try RenderKey(surface: "c-settings-row-text", state: state, appearance: appearance, contrast: contrast,
                                 size: DesignSize(width: Int(size.width), height: Int(size.height)))
-        return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        return try WindowRenderer.render(window, RenderRequest(key: key))
     }
 }

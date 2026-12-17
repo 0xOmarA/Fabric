@@ -15,7 +15,6 @@ import Testing
 extension MessageLinkRenders {
     /// The real conversation keeps a resolved card while a retry waits, then clears the height on edit or denial.
     @Test func holdingAndRevokingALinkPreviewRendersFromTheRunningTranscript() async throws {
-        let folder = try DesignRenders.folder(named: "live-link-previews")
         let run = try await DesignScene.run(seeding: [.row(.glassExperiments)]) { scene, corpus in
             let room = try corpus.room(.glassExperiments)
             let window = try #require(scene.composition.window)
@@ -38,10 +37,10 @@ extension MessageLinkRenders {
             await scene.advance(by: .seconds(2))
             try await scene.settle("the second preview request is held") { source.isHeld }
 
-            var outputs = try await Self.captureLinkState("link-preview-retry-held", in: scene, anchor: anchor, timeline: timeline, into: folder)
+            var outputs = try await Self.captureLinkState("link-preview-retry-held", in: scene, anchor: anchor, timeline: timeline)
             source.release()
             try await scene.settle("the second preview finished") { Self.cards(for: post, in: timeline).count == 2 }
-            outputs += try await Self.captureLinkState("link-preview-retry-ready", in: scene, anchor: anchor, timeline: timeline, into: folder)
+            outputs += try await Self.captureLinkState("link-preview-retry-ready", in: scene, anchor: anchor, timeline: timeline)
 
             let replacement: JSONValue = [
                 "msgtype": "m.text", "body": "* Replaced with a message without links.",
@@ -55,7 +54,7 @@ extension MessageLinkRenders {
                 else { return false }
                 return message.header.edit != .unedited && Self.cards(for: post, in: timeline).isEmpty
             }
-            outputs += try await Self.captureLinkState("link-preview-edited-away", in: scene, anchor: anchor, timeline: timeline, into: folder)
+            outputs += try await Self.captureLinkState("link-preview-edited-away", in: scene, anchor: anchor, timeline: timeline)
 
             let denied = try await corpus.peerSends("See \(source.first.text)", from: .ben, in: room)
             try await scene.settle("a later message has a ready card") { Self.cards(for: denied, in: timeline).count == 1 }
@@ -64,12 +63,11 @@ extension MessageLinkRenders {
             try await scene.settle("the room now denies link previews") {
                 timeline.rowContext.room.previewSetting == .turnedOff && Self.cards(for: denied, in: timeline).isEmpty
             }
-            outputs += try await Self.captureLinkState("link-preview-policy-denied", in: scene, anchor: anchor, timeline: timeline, into: folder)
+            outputs += try await Self.captureLinkState("link-preview-policy-denied", in: scene, anchor: anchor, timeline: timeline)
             return outputs
         }
 
         #expect(run.value.count == 8)
-        #expect(run.value.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
         for (held, ready) in zip(run.value.prefix(2), run.value.dropFirst(2).prefix(2)) {
             #expect(held.pixels != ready.pixels)
             #expect(!RenderedText.contains("The updated schedule", in: RenderedText.texts(in: held.sidecar)))
@@ -79,12 +77,12 @@ extension MessageLinkRenders {
 
     /// Renders a real transcript state in both appearances with the same visible reader's row below it.
     private static func captureLinkState(
-        _ state: String, in scene: DesignScene, anchor: EventId, timeline: TimelineViewController, into folder: RenderRunFolder
+        _ state: String, in scene: DesignScene, anchor: EventId, timeline: TimelineViewController
     ) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in SnapshotAppearance.allCases {
             let key = try RenderKey(surface: "s8", state: state, appearance: appearance)
-            outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: key)))
             #expect(isVisible(anchor, in: timeline))
         }
         return outputs

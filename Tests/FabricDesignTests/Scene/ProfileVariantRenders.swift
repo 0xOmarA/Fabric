@@ -17,7 +17,6 @@ struct ProfileVariantRenders {
     /// The profile fits long identity text with a generated portrait and retains any Message action during a clock tick.
     @Test(arguments: [false, true])
     func narrowProfileRendersBeforeAndAfterTheClockUpdates(offersMessage: Bool) throws {
-        let folder = try DesignRenders.folder(named: "details")
         let size = DesignSize(width: 320, height: 680)
         let user = try UserId("@mara-avery-montgomery-mara-avery-montgomery:example.org")
         let buttons: [ProfileButton] = offersMessage ? [.message, .overflow] : [.overflow]
@@ -36,10 +35,10 @@ struct ProfileVariantRenders {
         for appearance in SnapshotAppearance.allCases {
             panel.show(content)
             let before = try RenderKey(surface: "s13", state: state, appearance: appearance, size: size)
-            outputs.append(try WindowRenderer.render(window, RenderRequest(key: before), into: folder))
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: before)))
             panel.show(content.with(presence: .away, status: content.status, localTime: ProfileLocalTime(time: "4:26 PM")))
             let after = try RenderKey(surface: "s13", state: state + "-updated", appearance: appearance, size: size)
-            outputs.append(try WindowRenderer.render(window, RenderRequest(key: after), into: folder))
+            outputs.append(try WindowRenderer.render(window, RenderRequest(key: after)))
         }
 
         #expect(outputs.count == 4)
@@ -48,7 +47,6 @@ struct ProfileVariantRenders {
             let text = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains("Mara Avery", in: text))
             #expect(RenderedText.contains(L10n.detailsMessage(), in: text) == offersMessage)
-            #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
         #expect(panel.body.status.frame.height > panel.body.presence.frame.height)
         #expect(panel.body.localTime.stringValue.contains("4:26 PM"))
@@ -56,8 +54,6 @@ struct ProfileVariantRenders {
 
     /// The live guest sees an own card and can inspect a member, whose adjacent menu has the same Message availability.
     @Test func guestCardAndMemberMenuRenderTogether() async throws {
-        let folder = try DesignRenders.folder(named: "details")
-
         let run = try await DesignScene.run(cloning: .guest) { scene, corpus in
             let session = corpus.session
             let window = try #require(scene.composition.window)
@@ -81,12 +77,12 @@ struct ProfileVariantRenders {
             }
             let other = try await openCard(member)
             let own = try await openCard(session.surface.account.userId)
-            let results = try Self.renderCard(other, menu: menu, state: "person-guest-card-and-member-menu", into: folder)
-                + Self.renderCard(own, menu: nil, state: "person-guest-own-card", into: folder)
+            let results = try Self.renderCard(other, menu: menu, state: "person-guest-card-and-member-menu")
+                + Self.renderCard(own, menu: nil, state: "person-guest-own-card")
             return (results, own, other, menu.items.map(\.title))
         }
 
-        #expect(run.value.0.count == 4 && run.value.0.allSatisfy { FileManager.default.fileExists(atPath: $0.png.path) })
+        #expect(run.value.0.count == 4)
         #expect(run.value.1.isYou && !run.value.1.offersMessage)
         #expect(!run.value.2.isYou && !run.value.2.offersMessage)
         #expect(!run.value.3.contains(L10n.detailsMessage()))
@@ -97,7 +93,6 @@ struct ProfileVariantRenders {
     /// keep one size.
     /// Mistake: the long ID wrapping or widening the card.
     @Test func aLongMatrixIDKeepsTheCardsSize() throws {
-        let folder = try DesignRenders.folder(named: "details")
         let ids = ["@ava:example.org", "@ava-chen-design-systems-and-review-lead:matrix.example-university-of-long-names.example.org"]
         let cards = try ids.map { id in
             ProfileCardContent(
@@ -105,15 +100,15 @@ struct ProfileVariantRenders {
                 status: nil, localTime: nil, offersMessage: true, isYou: false, role: nil)
         }
 
-        let short = try Self.renderCard(cards[0], menu: nil, state: "person-card-short-id", into: folder)
-        let long = try Self.renderCard(cards[1], menu: nil, state: "person-card-long-id", into: folder)
+        let short = try Self.renderCard(cards[0], menu: nil, state: "person-card-short-id")
+        let long = try Self.renderCard(cards[1], menu: nil, state: "person-card-long-id")
 
         #expect(short.count == 2 && long.count == 2)
         #expect(short.map(\.sidecar.render.size) == long.map(\.sidecar.render.size), "\(short.map(\.sidecar.render.size)) against \(long.map(\.sidecar.render.size))")
     }
 
     /// Places the same app card beside a picture of its native member menu, when present.
-    private static func renderCard(_ content: ProfileCardContent, menu: NSMenu?, state: String, into folder: RenderRunFolder) throws
+    private static func renderCard(_ content: ProfileCardContent, menu: NSMenu?, state: String) throws
         -> [RenderOutput]
     {
         let controller = ProfileCardController(content: content) { _ in }
@@ -135,7 +130,7 @@ struct ProfileVariantRenders {
         }
         return try SnapshotAppearance.allCases.map { appearance in
             let key = try RenderKey(surface: "s13", state: state, appearance: appearance, size: size)
-            return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+            return try WindowRenderer.render(window, RenderRequest(key: key))
         }
     }
 

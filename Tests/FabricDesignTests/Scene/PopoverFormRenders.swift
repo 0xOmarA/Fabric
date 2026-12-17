@@ -13,7 +13,6 @@ struct PopoverFormRenders {
     /// appearance never reports Increase Contrast, so set C gives the card the display options' contrast, as a host does.
     @Test func cardRetainsItsSurfaceInEveryAppearance() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         var renders: [(RenderOutput, CGSize, Bool)] = []
 
         for contrast in DesignContrast.allCases {
@@ -23,7 +22,7 @@ struct PopoverFormRenders {
                 popover.contrast = contrast == .high ? .increased : .standard
                 let window = FormsRenderFixtures.cardWindow(popover)
                 defer { window.close() }
-                let output = try render(window, state: "card", appearance: appearance, contrast: contrast, size: popover.size, into: folder)
+                let output = try render(window, state: "card", appearance: appearance, contrast: contrast, size: popover.size)
                 renders.append((output, popover.frame.card.frame.size, popover.frame.layer?.shadowOpacity == 1))
             }
         }
@@ -41,7 +40,6 @@ struct PopoverFormRenders {
     /// Groups with no people, timed and untimed entries, and overflow keep the title and row pitch.
     @Test func listKeepsItsTitleAboveLongGroups() throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "forms")
         let short = [
             PopoverListRow(user: "@river:example.org", name: "River", detail: "10:20 AM"),
             PopoverListRow(user: "@lake:example.org", name: "Lake"),
@@ -63,7 +61,7 @@ struct PopoverFormRenders {
                 let backdrop = FixtureWindows.swatch(frame: list.frame, colour: FabricColor.color(.cardBackground))
                 backdrop.addSubview(list)
                 window.contentView = backdrop
-                let output = try render(window, state: state, appearance: appearance, size: size, into: folder)
+                let output = try render(window, state: state, appearance: appearance, size: size)
                 renders.append((output, list, rows.count))
             }
         }
@@ -89,7 +87,6 @@ struct PopoverFormRenders {
 
     /// Receipt growth in the 1280 by 800 window keeps the whole selected Edit action below Search.
     @Test func actionCardGrowsBelowTheToolbar() throws {
-        let folder = try DesignRenders.folder(named: "forms")
         let size = CGSize(width: 1280, height: 800)
         let window = ShellWindow(size: size)
         window.isReleasedWhenClosed = false
@@ -119,7 +116,7 @@ struct PopoverFormRenders {
         defer { card.close(.cancelled) }
         card.view.highlight(0, opening: false)
         let opened = card.view.frame
-        let first = try render(window, state: "menu-before-growth", appearance: .light, size: size, into: folder)
+        let first = try render(window, state: "menu-before-growth", appearance: .light, size: size)
         for number in 1...28 {
             let receipt = menu.insertItem(withTitle: "Device \(number)", action: nil, keyEquivalent: "", at: number)
             if number == 1 { receipt.subtitle = "Delivered at 10:20" }
@@ -127,7 +124,7 @@ struct PopoverFormRenders {
         card.menuChanged()
         let grown = card.view.frame
         let selected = card.view.drawnFrame(ofItem: menu.index(of: edit))
-        let after = try render(window, state: "menu-after-growth", appearance: .light, size: size, into: folder)
+        let after = try render(window, state: "menu-after-growth", appearance: .light, size: size)
 
         #expect(first.sidecar.render.size == after.sidecar.render.size)
         #expect(grown.height > opened.height)
@@ -141,10 +138,10 @@ struct PopoverFormRenders {
     /// Captures the popover as seen over the host palette, without opening a real popover.
     private func render(
         _ window: NSWindow, state: String, appearance: SnapshotAppearance, contrast: DesignContrast = .standard,
-        size: CGSize, into folder: RenderRunFolder
+        size: CGSize
     ) throws -> RenderOutput {
         let key = try RenderKey(surface: "c-popover-forms", state: state, appearance: appearance, contrast: contrast,
                                 size: DesignSize(width: Int(size.width), height: Int(size.height)))
-        return try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        return try WindowRenderer.render(window, RenderRequest(key: key))
     }
 }

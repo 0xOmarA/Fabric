@@ -22,7 +22,6 @@ import Testing
 struct SettingsSheetRenders {
     /// The Change Password sheet's three states, in both appearances.
     @Test func changePasswordSheetRendersEachState() throws {
-        let folder = try DesignRenders.folder(named: "settings-sheets")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = AccountFormFacts(
             account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
@@ -32,7 +31,6 @@ struct SettingsSheetRenders {
             ("change-password-weak", .editing(newPassword: AccountFormCopy.passwordNeeds(["a number", "a symbol"]), other: nil)),
             ("change-password-changed", .changed),
         ]
-        var written: [URL] = []
 
         for (state, sheet) in states {
             for appearance in [SnapshotAppearance.light, .dark] {
@@ -44,17 +42,15 @@ struct SettingsSheetRenders {
                 let fitting = host.sizeThatFits(in: CGSize(width: 520, height: 900))
                 let size = DesignSize(width: Int(fitting.width.rounded(.up)), height: Int(fitting.height.rounded(.up)))
                 let key = try RenderKey(surface: "s24-sheets", state: state, appearance: appearance, size: size)
-                written.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder).png)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key))
+                #expect(!output.sidecar.views.isEmpty)
+                #expect(PixelSummary(output.pixels).distinctColours > 8)
             }
         }
-
-        #expect(written.count == states.count * 2)
-        #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
     }
 
     /// The report identifies its real target and actual destination at both shipped widths.
     @Test func reportsShowTheirExactTargetAndReceivingServer() throws {
-        let folder = try DesignRenders.folder(named: "report-target")
         let room = try RoomId("!plans:example.org")
         let server = try ServerName("reports.example.org")
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Travel plans for Tuesday")
@@ -75,7 +71,7 @@ struct SettingsSheetRenders {
                 let size = controller.view.fittingSize
                 window.setContentSize(size)
                 let key = try RenderKey(surface: "s24-sheets", state: state, appearance: appearance, size: DesignSize(width: Int(size.width), height: Int(size.height.rounded(.up))))
-                let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+                let output = try WindowRenderer.render(window, RenderRequest(key: key))
                 let words = RenderedText.texts(in: output.sidecar) + output.sidecar.views.compactMap { $0.accessibilityLabel }
                 outputs.append((controller.title, Int(size.width), words, title, identifyingWords, width))
                 window.close()
@@ -99,7 +95,6 @@ struct SettingsSheetRenders {
     /// bezel or push button: the radios are Slack's marks on `NSButton`s with no title, and every button is a hosted
     /// SwiftUI button in Slack's style.
     @Test func securitySheetsAndReportRenderInSlacksDialog() throws {
-        let folder = try DesignRenders.folder(named: "settings-sheets")
         let account = try AccountKey(String(repeating: "a", count: 32))
         let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let report = ReportModel(target: .room(try RoomId("!plans:example.org")), reporter: QuietReporter(), time: ManualTimeSource().timeSource)
@@ -123,7 +118,7 @@ struct SettingsSheetRenders {
                 let size = window.contentView?.fittingSize ?? .zero
                 let key = try RenderKey(
                     surface: "s24-sheets", state: state, appearance: appearance, size: DesignSize(width: Int(size.width.rounded(.up)), height: Int(size.height.rounded(.up))))
-                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key), into: folder), words, state))
+                outputs.append((try WindowRenderer.render(window, RenderRequest(key: key)), words, state))
             }
         }
 
@@ -146,7 +141,6 @@ struct SettingsSheetRenders {
     /// online and the Status field under their rows; the failed block and unblock under the Blocked people card; and the
     /// encryption card whose overview could not be read, with Try Again in place of its rows.
     @Test func failureLinesRenderInBothAppearances() async throws {
-        let folder = try DesignRenders.folder(named: "settings-failures")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let failures: [(String, AccountFormFailure)] = [
             ("name-write-failed", AccountFormFailure(row: .name, sentence: AccountFormCopy.nameFailed, retry: .setName("Noor H"), attempt: 1)),
@@ -167,21 +161,21 @@ struct SettingsSheetRenders {
                     account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
                     contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failures: [failure.row: failure])
                 let view = FailurePane { AccountInformationTab(model: AccountFormModel(facts: facts) { _ in }, settings: nil) }
-                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure.sentence))
+                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance), failure.sentence))
             }
             for (state, failure, read) in privacy {
                 let facts = PrivacyFacts(
                     account: account, server: "example.org", allowInvitations: nil, blocked: .listed(people), blockFailure: failure, sharingPolicy: nil)
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: read) { _ in }
                 let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
-                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure?.sentence ?? PrivacyCopy.encryptionUnreadable))
+                written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance), failure?.sentence ?? PrivacyCopy.encryptionUnreadable))
             }
         }
 
         #expect(written.count == (failures.count + privacy.count) * 2)
         for (output, sentence) in written {
             let lines = RenderedText.texts(in: output.sidecar)
-            #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.sidecar.render.fileName): \(lines)")
         }
     }
 
@@ -189,7 +183,6 @@ struct SettingsSheetRenders {
     /// your cross-signing identity…" with the progress mark and no Create Identity; past the bound the plain row with
     /// Create Identity; once published, the verified line.
     @Test func thisMacRowRendersWhileItsIdentityIsPublished() async throws {
-        let folder = try DesignRenders.folder(named: "settings-this-mac")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let states: [(String, SecurityOverview, String, Bool)] = [
@@ -203,15 +196,15 @@ struct SettingsSheetRenders {
             for (state, overview, line, offersCreate) in states {
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .read(overview)) { _ in }
                 let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
-                written.append((try SecurityRender.render(view, surface: "s24-this-mac", state: state, appearance: appearance, into: folder), line, offersCreate))
+                written.append((try SecurityRender.render(view, surface: "s24-this-mac", state: state, appearance: appearance), line, offersCreate))
             }
         }
 
         #expect(written.count == states.count * 2)
         for (output, line, offersCreate) in written {
             let lines = RenderedText.texts(in: output.sidecar)
-            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
-            #expect(RenderedText.contains(SecurityPaneCopy.createIdentity, in: lines) == offersCreate, "\(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.sidecar.render.fileName): \(lines)")
+            #expect(RenderedText.contains(SecurityPaneCopy.createIdentity, in: lines) == offersCreate, "\(output.sidecar.render.fileName): \(lines)")
         }
     }
 
@@ -224,7 +217,6 @@ struct SettingsSheetRenders {
     /// the line under it is the risk of the most open choice, every device, and the general help under the others, each
     /// followed by what widening the choice opens: the last week's messages.
     @Test func sendKeysToRendersEachChoiceWithItsLine() async throws {
-        let folder = try DesignRenders.folder(named: "settings-send-keys")
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         var written: [(RenderOutput, SharingPolicy)] = []
 
@@ -234,7 +226,7 @@ struct SettingsSheetRenders {
                 let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .loading) { _ in }
                 let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
                 let state = policy.name.reduce(into: "") { $0 += $1.isUppercase ? "-" + $1.lowercased() : String($1) }
-                written.append((try SecurityRender.render(view, surface: "s24-send-keys", state: state, appearance: appearance, into: folder), policy))
+                written.append((try SecurityRender.render(view, surface: "s24-send-keys", state: state, appearance: appearance), policy))
             }
         }
 
@@ -244,10 +236,10 @@ struct SettingsSheetRenders {
             let title = PrivacyCopy.sharingPolicies.first { $0.policy == policy }?.title ?? ""
             let line = policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp
             let other = policy == .allDevices ? PrivacyCopy.sendKeysHelp : PrivacyCopy.sendKeysEveryoneHelp
-            #expect(RenderedText.contains(title, in: lines), "\(title) not drawn in \(output.png.lastPathComponent): \(lines)")
-            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
-            #expect(!RenderedText.contains(other, in: lines), "\(other) drawn in \(output.png.lastPathComponent): \(lines)")
-            #expect(RenderedText.contains(PrivacyCopy.sendKeysWidening, in: lines), "the widening line not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(title, in: lines), "\(title) not drawn in \(output.sidecar.render.fileName): \(lines)")
+            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.sidecar.render.fileName): \(lines)")
+            #expect(!RenderedText.contains(other, in: lines), "\(other) drawn in \(output.sidecar.render.fileName): \(lines)")
+            #expect(RenderedText.contains(PrivacyCopy.sendKeysWidening, in: lines), "the widening line not drawn in \(output.sidecar.render.fileName): \(lines)")
         }
     }
 }
@@ -259,7 +251,6 @@ extension SettingsSheetRenders {
     /// green at 4× covers at least eight times its area at 1× (about sixteen in the geometry); a sheet that ignored the
     /// zoom draws it the same.
     @Test func photoCropRendersAtItsZoomBounds() throws {
-        let folder = try DesignRenders.folder(named: "settings-sheets")
         let context = try #require(ViewTreeIsland.bitmapContext(width: 40, height: 40))
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
@@ -275,9 +266,9 @@ extension SettingsSheetRenders {
         for (state, frame) in [("photo-crop-1x", ProfilePhotoFrame?.none), ("photo-crop-4x", zoomed)] {
             for appearance in SnapshotAppearance.allCases {
                 let view = ProfilePhotoSheet(draft: draft, frame: frame) { _ in }
-                let output = try SecurityRender.render(view, surface: "s24-sheets", state: state, appearance: appearance, into: folder)
+                let output = try SecurityRender.render(view, surface: "s24-sheets", state: state, appearance: appearance)
                 outputs.append(output)
-                green[state, default: 0] += Self.greenPixels(in: try #require(PNGPixels.read(output.png, scale: 2)))
+                green[state, default: 0] += Self.greenPixels(in: output.pixels)
             }
         }
 
@@ -597,7 +588,6 @@ extension SettingsSheetRenders {
     /// fills it; a wrong group leaves it off. Then it asks to forget exactly the key shown.
     @Test func keptRecoveryKeyIsConfirmedOnlyWithItsLastGroup() async throws {
         DrawnTextReader.enable()
-        let folder = try DesignRenders.folder(named: "settings-recovery-key")
         let shown = "EsTc LW2K PGiF wKEo 5mQn Abcd Efgh Jkmn Pqrs Tuvw Xyz2 3456"
         let calls = SecurityCalls()
         let gateway = KeptKeySecurity(key: RecoveryKeyText(shown), calls: calls)
@@ -611,7 +601,7 @@ extension SettingsSheetRenders {
         let view = FailurePane { PrivacyPane(model: model, accountPicker: nil, chooser: PanelFileChooser(), avatars: nil, presentTransfer: nil) }
         var outputs: [RenderOutput] = []
         for appearance in [SnapshotAppearance.light, .dark] {
-            outputs.append(try SecurityRender.render(view, surface: "s24", state: "recovery-key-not-saved", appearance: appearance, into: folder))
+            outputs.append(try SecurityRender.render(view, surface: "s24", state: "recovery-key-not-saved", appearance: appearance))
         }
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
