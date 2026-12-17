@@ -54,8 +54,7 @@ let buildIdentityDefines: [SwiftSetting] = {
     case "development": [.define("FABRIC_CHANNEL_DEVELOPMENT")]
     default: []
     }
-    let benchmarks: [SwiftSetting] = Context.environment["FABRIC_BUILD_BENCHMARKS"] == "included" ? [.define("FABRIC_BENCHMARKS_INCLUDED")] : []
-    return channel + benchmarks
+    return channel
 }()
 
 let swift = strict + debugBuildSettings

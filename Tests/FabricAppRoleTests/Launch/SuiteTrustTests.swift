@@ -16,7 +16,7 @@ struct SuiteTrustTests {
     @Test func productionBundleNeverTrustsATestAuthority() throws {
         let environment = ["FABRIC_DATA_ROOT": Self.root, "FABRIC_KEYCHAIN_RUN": "suite", SuiteTrust.variable: Self.root + "/trust/authority.pem"]
 
-        let options = try AppLaunchOptions.read(bundle: Bundle(for: TrustMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let options = try AppLaunchOptions.read(bundle: Bundle(for: TrustMarker.self), arguments: ["Fabric"], environment: environment)
 
         #expect(options.trust == .system)
         #expect(options == .production)

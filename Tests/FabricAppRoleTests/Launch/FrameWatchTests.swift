@@ -42,9 +42,9 @@ struct FrameWatchTests {
         let watched = [SuiteFramesChoice.variable: "watched", "FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "suite"]
         let near = watched.merging([SuiteFramesChoice.variable: "Watched"]) { _, new in new }
 
-        let production = try AppLaunchOptions.read(bundle: Bundle(for: WatchBundleMarker.self), arguments: ["Fabric"], environment: watched, benchmarks: .included)
-        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: watched, benchmarks: .excluded)
-        let other = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: near, benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: WatchBundleMarker.self), arguments: ["Fabric"], environment: watched)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: watched)
+        let other = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: near)
         let sources = suite.frames.sources(time: ManualTimeSource().timeSource)
 
         #expect(production.frames == .display)

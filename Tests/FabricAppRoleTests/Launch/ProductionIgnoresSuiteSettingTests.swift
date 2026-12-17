@@ -10,8 +10,6 @@ import Testing
 /// options. Each case also shows the setting is live, since a test copy given the same setting reads something else, so
 /// a case cannot pass on a setting nothing reads.
 struct ProductionIgnoresSuiteSettingTests {
-    /// One test setting: what it adds to the environment and arguments, and the arguments it is compared against in a
-    /// test copy (a setting that only acts beside another, such as `--perf-owner-present` beside a scenario).
     struct Setting: Sendable, CustomTestStringConvertible {
         /// Its name.
         let name: String
@@ -19,22 +17,16 @@ struct ProductionIgnoresSuiteSettingTests {
         let environment: [String: String]
         /// What it adds to the arguments.
         let arguments: [String]
-        /// The arguments of both the copy with it and the copy without it.
-        let base: [String]
 
-        init(_ name: String, environment: [String: String] = [:], arguments: [String] = [], base: [String] = []) {
+        init(_ name: String, environment: [String: String] = [:], arguments: [String] = []) {
             self.name = name
             self.environment = environment
             self.arguments = arguments
-            self.base = base
         }
 
         /// The name the test report shows.
         var testDescription: String { name }
     }
-
-    /// The scenario arguments `--perf-owner-present` acts beside.
-    static let scenario = ["--perf-scenario", "app.idleCPU", "--perf-root", "/Volumes/Scratch/suite/seeded"]
 
     /// Every setting `AppLaunchOptions` reads in a test copy.
     static let settings: [Setting] = [
@@ -54,8 +46,6 @@ struct ProductionIgnoresSuiteSettingTests {
         Setting("--no-agent-registration", arguments: [AppLaunchOptions.noAgentRegistration]),
         Setting("--self-test webrtc", arguments: ["--self-test", "webrtc"]),
         Setting("--self-test media", arguments: ["--self-test", "media"]),
-        Setting("--perf-scenario", arguments: scenario),
-        Setting("--perf-owner-present", arguments: [PerfAttendance.ownerPresentArgument], base: scenario),
     ]
 
     /// A production bundle given `setting` alone reads the production options; a test copy given it reads other options
@@ -64,12 +54,12 @@ struct ProductionIgnoresSuiteSettingTests {
     func productionBundleIgnoresTheSetting(_ setting: Setting) throws {
         let production = Bundle(for: ProductionMarker.self)
         let own = AppLaunchOptionsTests.isolated([:])
-        let arguments = ["Fabric"] + setting.base + setting.arguments
+        let arguments = ["Fabric"] + setting.arguments
 
-        let real = try AppLaunchOptions.read(bundle: production, arguments: arguments, environment: setting.environment, benchmarks: .included)
+        let real = try AppLaunchOptions.read(bundle: production, arguments: arguments, environment: setting.environment)
         let copyWith = try AppLaunchOptions.suite(
-            arguments: arguments, environment: own.merging(setting.environment) { _, setting in setting }, benchmarks: .included)
-        let copyWithout = try AppLaunchOptions.suite(arguments: ["Fabric"] + setting.base, environment: own, benchmarks: .included)
+            arguments: arguments, environment: own.merging(setting.environment) { _, setting in setting })
+        let copyWithout = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: own)
 
         #expect(real == .production)
         #expect(copyWith != copyWithout)

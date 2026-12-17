@@ -67,12 +67,14 @@ nonisolated package enum SelfTestOutcome: Sendable, Equatable {
     case failed(String)
 }
 
-/// `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`: the clock ES 1.10 measures cold launch on, read by the launcher before it
-/// starts the app and by the app at its first frame, so the difference covers process start. `now()` reads it in
-/// `SystemPerfReadings.swift`, the one clock adapter of the bench's readings.
+/// The process uptime of a launch milestone.
 nonisolated package struct UptimeInstant: Sendable, Hashable, Comparable {
     /// Nanoseconds of uptime, excluding sleep.
     package let nanoseconds: UInt64
+
+    package static func now() -> UptimeInstant {
+        UptimeInstant(nanoseconds: clock_gettime_nsec_np(CLOCK_UPTIME_RAW))
+    }
 
     /// An instant from its nanoseconds.
     package init(nanoseconds: UInt64) {

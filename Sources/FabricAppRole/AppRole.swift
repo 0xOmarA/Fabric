@@ -145,12 +145,7 @@ package enum AppRole {
             Log.launch.fault("the app role runs outside an application bundle: \(cases: error)")
             exit(EX_CONFIG)
         }
-        let scenario = scenarioRun(of: recording, attendance: options.attendance)
-        let frames: any FrameSourceMaking =
-            switch scenario {
-            case .drive(_, _, let meter, _, _, _): meter
-            case .none: options.frames.sources(time: time)
-            }
+        let frames = options.frames.sources(time: time)
         if case .loopback = options.browser {
             recording.record(.suiteBrowser("loopback"))
         }
@@ -163,8 +158,7 @@ package enum AppRole {
                 storedRowCap: options.windowCap, windowSize: options.windowSize),
             interval: interval,
             signIn: options.signIn,
-            call: options.call,
-            scenario: scenario)
+            call: options.call)
         composition.updateSession = updateSession
         composition.softwareUpdates = updateSession.flatMap { $0.canSchedule ? try? $0.coordinator() : nil }
             ?? UpdateCoordinator.production(root: paths.root, time: time)
@@ -216,34 +210,11 @@ package enum AppRole {
         }
     }
 
-    /// The suite report of a suite bundle, or logged milestones; in a bench bundle running a scenario, the scenario's
-    /// result writer over them, which quits the app once the result is written.
     private static func recording(of options: AppLaunchOptions) -> any LaunchRecording {
-        let base: any LaunchRecording =
-            switch options.report {
-            case .file(let url): SuiteReportFile(url: url)
-            case .none: LoggedLaunchRecording()
-            }
-        guard case .scenario(let name, let root) = options.scenario else {
-            return base
+        switch options.report {
+        case .file(let url): SuiteReportFile(url: url)
+        case .none: LoggedLaunchRecording()
         }
-        return PerfScenarioRecording(base: base, name: name, root: root) {
-            RunLoopQuitTurn().start {
-                NSApplication.shared.terminate(nil)
-            }
-        }
-    }
-
-    /// The scenario the window drives when `recording` runs one the composition drives (every `app.*` scenario but the
-    /// cold launch, which ends at the first frame), with the display link timed for it and the owner at the Mac as
-    /// `attendance` says.
-    private static func scenarioRun(of recording: any LaunchRecording, attendance: PerfAttendance) -> PerfScenarioRun {
-        guard let scenario = recording as? PerfScenarioRecording, let name = scenario.scenario, name != .coldLaunch else {
-            return .none
-        }
-        return .drive(
-            name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames(), pace: .displayLink), pacing: .bench, readings: SystemPerfReadings(),
-            attendance: attendance)
     }
 
     /// Logs which activation request a launch by the relay names (PN 1.8.7 step 2); a malformed argument is a fault and

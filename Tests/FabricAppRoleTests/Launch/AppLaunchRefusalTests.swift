@@ -52,7 +52,7 @@ struct AppLaunchRefusalTests {
     static func read(_ environment: [String: String], arguments: [String] = ["Fabric"], in library: Library) throws -> Result<AppLaunchOptions, SuiteRefusal> {
         let suite = try bundle(suite: "gui")
         return Result { () throws(SuiteRefusal) in
-            try AppLaunchOptions.read(bundle: suite, arguments: arguments, environment: environment, benchmarks: .included, locations: library.locations)
+            try AppLaunchOptions.read(bundle: suite, arguments: arguments, environment: environment, locations: library.locations)
         }
     }
 
@@ -74,7 +74,7 @@ struct AppLaunchRefusalTests {
         let runOnly = Self.refusal(try Self.read(["FABRIC_KEYCHAIN_RUN": "run"], in: library))
         let relative = Self.refusal(try Self.read(["FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "run"], in: library))
         let production = try AppLaunchOptions.read(
-            bundle: try Self.bundle(suite: nil), arguments: ["Fabric"], environment: [:], benchmarks: .included, locations: library.locations)
+            bundle: try Self.bundle(suite: nil), arguments: ["Fabric"], environment: [:], locations: library.locations)
 
         #expect(empty == .noDataRoot)
         #expect(runOnly == .noDataRoot)
@@ -129,18 +129,6 @@ struct AppLaunchRefusalTests {
 
         #expect(none == .noKeychainRun)
         #expect(empty == .noKeychainRun)
-    }
-
-    /// A bench copy whose scenario root is the channel's folder is refused even on a data root of its own, because the
-    /// scenario root becomes the data root.
-    @Test func benchRootOnTheChannelFolderIsRefused() throws {
-        let library = try Library.make()
-        let arguments = ["Fabric", "--perf-scenario", "app.coldLaunch", "--perf-root", library.channelData]
-        let environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "run"]
-
-        let refusal = Self.refusal(try Self.read(environment, arguments: arguments, in: library))
-
-        #expect(refusal == .channelFolder(.development, .data))
     }
 
     /// A test copy on a data root and keychain run of its own reads them, and nothing of the channel's.

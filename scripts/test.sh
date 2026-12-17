@@ -7,7 +7,7 @@
 # to limit concurrent bundles. Use --no-parallel after -- to serialize cases inside a bundle.
 set -eo pipefail
 fail() { echo "test.sh: $*" >&2; exit 1; }
-[[ -z "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]] || fail "unset FABRIC_BUILD_CHANNEL and FABRIC_BUILD_BENCHMARKS because only scripts/bundle.sh sets them and a test build must be the tests channel"
+[[ -z "${FABRIC_BUILD_CHANNEL+set}" ]] || fail "unset FABRIC_BUILD_CHANNEL because only scripts/bundle.sh sets it and a test build must be the tests channel"
 unset FABRIC_OPT_IN_SUITE FABRIC_GUI_BUNDLE FABRIC_TEST_DRIVER_CHANNEL SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"

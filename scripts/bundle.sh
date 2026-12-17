@@ -22,7 +22,7 @@
 #                                  Identity.plist's `tests` entry (app.fabric.mac.tests), or `platform` for
 #                                  --suite platform, so no test copy shares a name with a real identity
 #   --configuration debug|release  SwiftPM configuration (default release)
-#   --suite gui|platform|keychain|bench
+#   --suite gui|platform|keychain
 #                                  assemble for an opt-in test suite: Info.plist gains FabricTestSuite, which is
 #                                  what lets the roles honour the test-suite arguments of backbone 1.4.1, and claims no
 #                                  URL scheme (not even the sign-in callback) and no document type, so LaunchServices
@@ -122,7 +122,7 @@ NAMED_CHANNEL="$CHANNEL"
 [[ -n "$CHANNEL" ]] || CHANNEL=development
 case "$CHANNEL" in release | development) ;; *) usage "unknown channel $CHANNEL" ;; esac
 case "$CONFIGURATION" in debug | release) ;; *) usage "unknown configuration $CONFIGURATION" ;; esac
-case "$SUITE" in "" | gui | platform | keychain | bench) ;; *) usage "unknown suite $SUITE" ;; esac
+case "$SUITE" in "" | gui | platform | keychain) ;; *) usage "unknown suite $SUITE" ;; esac
 case "$SIGN_MODE" in identity | adhoc) ;; *) usage "unknown signing mode $SIGN_MODE" ;; esac
 [[ -f "$IDENTITY_PLIST" ]] || usage "no Identity.plist at $IDENTITY_PLIST"
 # The entry of Identity.plist's `Bundles` the bundle is named by: the channel's for a real bundle, `tests` for a suite
@@ -201,30 +201,11 @@ build_channel() {
     fi
 }
 
-# check_checked_in_identity FILE: BuildIdentity.swift names the tests channel and excludes the benchmarks by default,
-# as checked in. No script rewrites it any more; a file an older bundle.sh left switched when it was stopped is refused
-# rather than compiled into a bundle of the wrong channel.
+# Check that an unconfigured build runs in the isolated tests channel.
 check_checked_in_identity() {
     local file="$1"
     [[ "$(grep -c '^    package static let channel: Channel = \.tests$' "$file")" == 1 ]] \
         || fail "$file does not name the checked-in tests channel; restore it (git checkout -- $file) before assembling"
-    [[ "$(grep -c '^    package static let benchmarks: BenchmarkSupport = \.excluded$' "$file")" == 1 ]] \
-        || fail "$file does not exclude the benchmarks as checked in; restore it before assembling"
-}
-
-# build_environment SUITE CHANNEL: the variables this script's own `swift build` commands run with, one per line:
-# FABRIC_BUILD_CHANNEL is `build_channel`'s answer, which Package.swift compiles into FabricCore as BuildIdentity's
-# channel, and FABRIC_BUILD_BENCHMARKS is `included` for the bench suite only. They are given to each command alone
-# (`env`), never exported, so nothing else this script starts and nothing after it is built with them.
-build_environment() {
-    local suite="$1" channel="$2"
-    case "$channel" in release | development | tests) ;; *) fail "unknown build channel $channel" ;; esac
-    echo "FABRIC_BUILD_CHANNEL=$channel"
-    if [[ "$suite" == bench ]]; then
-        echo "FABRIC_BUILD_BENCHMARKS=included"
-    else
-        echo "FABRIC_BUILD_BENCHMARKS=excluded"
-    fi
 }
 
 # check_compiled_channel EXECUTABLE CHANNEL: the executable's BuildIdentity.channel getter returns CHANNEL's case, read
@@ -424,7 +405,7 @@ esac
 # 2. Build (ES 1.12 steps 1 and 2). A real bundle is compiled with BuildIdentity's channel set to its own (`build_channel`),
 # so its logging subsystem, signal names, Keychain prefix and data root are the channel's; a suite bundle is compiled
 # as the tests channel. The channel reaches the compiler through the environment of the build commands alone
-# (`build_environment`), so a build that is stopped leaves no file changed.
+# so a build that is stopped leaves no file changed.
 STAGING=""
 # Runs on every exit: removes a half-built or refused bundle.
 clean_up() {
@@ -437,9 +418,7 @@ trap clean_up EXIT
 
 BUILD_CHANNEL="$(build_channel)"
 check_checked_in_identity "$BUILD_IDENTITY"
-BUILD_ENV=()
-while IFS= read -r variable; do BUILD_ENV+=("$variable"); done < <(build_environment "$SUITE" "$BUILD_CHANNEL")
-[[ ${#BUILD_ENV[@]} -eq 2 ]] || fail "cannot name the build channel"
+BUILD_ENV=("FABRIC_BUILD_CHANNEL=$BUILD_CHANNEL")
 
 SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
 [[ -n "$SCRATCH_PATH" ]] && SWIFT_FLAGS+=(--scratch-path "$SCRATCH_PATH")

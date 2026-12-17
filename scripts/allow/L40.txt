@@ -6,7 +6,6 @@
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuit  # owned: the quit alert, which names accounts by user ID and fixes a reason for them; registered with the scope of every account it names before it shows, and taken down and asked again when one of them leaves
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuitLosingActs  # app: Quit's question about acts still being saved, which names no account and shows nothing of one; the app quits or stays after it
 Sources/FabricAppRole/Dock/MainWindowController+Dock.swift:bringForward  # app: the main window, brought forward by a Dock item
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:idle  # app: the benchmark driver's own main window and cover window
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:confirmDamagedStoreRemoval  # app: the shared UI store's damaged files belong to this Mac and the question names no account
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:clearMediaCache  # app: Clear Media Cache asks about every opened account's cache and names none of them
 Sources/FabricAppRole/Window/AccountUIScope.swift:open  # scope: the account's windows, registered before they show and closed when it leaves

@@ -5,15 +5,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// ES-B18's headless companion `host.firstSyncLargeAccount` (ES 1.10, backbone 9.1; attacks R2-PERFORMANCE-09,
-/// R3-PERFORMANCE-05; PLAN W13.2): the first sign-in to a large account, the measurement the owner's sliding-sync decision
-/// depends on, without a window. ES-B18 itself, `app.firstSyncLargeAccount`, is the bundle's window on the same account
-/// (`AppGuiReportTests/appFirstSyncLargeAccountReport`, `gui`), which times the room list's rows on screen. A reporting row
-/// (owner decision 18, docs/TESTING.md rule 4): its times go into the release report beside their targets and never
-/// fail a run; a miss is reported to the owner as that decision's trigger, never tuned away. Its main-thread clause is
-/// ES-B16's count, which gates in the normal suites (`CatchUpRoomListTests/catchUpAppliesAtMostOnceToTheUIPerFrame`,
-/// `CatchUpRoomListTests/firstFrameShowsExactlyOnePageOfRoomsFromOneRead`).
-///
+/// First sign-in to a large account from the app-role host.
 /// An app-role host signs in to the seeded large account (`LargeAccount`: 3,000 rooms, 200 encrypted rooms of 300
 /// members, a recent message in every room) on a tuwunel of its own (`OwnedServerProcessRig`, loopback, real server
 /// compute, no synthetic delay), and the clock starts when the host has the account's token. Reported: the time until

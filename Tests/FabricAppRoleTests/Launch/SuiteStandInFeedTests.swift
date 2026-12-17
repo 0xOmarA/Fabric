@@ -16,8 +16,8 @@ struct SuiteStandInFeedTests {
     @Test func theFeedSwitchGivesACopyTheStandInCameraAndScreen() throws {
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "stand-in"]
 
-        let standIn = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment.merging(["FABRIC_SUITE_FEED": "stand-in"]) { $1 }, benchmarks: .excluded)
-        let silent = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let standIn = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment.merging(["FABRIC_SUITE_FEED": "stand-in"]) { $1 })
+        let silent = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment)
         let capture = standIn.devices.capture()
 
         #expect(standIn.devices == .standInFeed)

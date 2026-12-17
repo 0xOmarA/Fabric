@@ -1,12 +1,7 @@
 /// The identity of this build (backbone 1.4, 7.1; PN 1.2.1).
 ///
-/// A build is the tests channel, build number 1, benchmarks excluded, unless its compiler settings say otherwise, so
-/// every test executable and every suite bundle is compiled under names neither real identity uses. The settings come
-/// from `Package.swift`, which reads them from the environment of the build: `scripts/bundle.sh` sets
-/// `FABRIC_BUILD_CHANNEL` to release or development only for the `swift build` of a real bundle of that channel (one
-/// without `--suite`), and `FABRIC_BUILD_BENCHMARKS=included` only for the bench suite's. No script ever rewrites this
-/// file, so a build that is stopped leaves nothing behind for the next one. Being a constant rather than
-/// `Bundle.main`, the subsystem is the same for the app, the agent, the test host and unit tests.
+/// The default channel keeps tests separate from installed applications. Only a build
+/// of a real bundle selects a development or release identity through Package.swift.
 package enum BuildIdentity {
     #if FABRIC_CHANNEL_RELEASE
     /// The channel this build belongs to: a real bundle of the release channel.
@@ -22,13 +17,6 @@ package enum BuildIdentity {
     package static let bundleIdentifier: String = channel.bundleIdentifier
     /// The build number compared with `min_reader_build` and `min_writer_build` (backbone 3.8).
     package static let buildNumber = BuildNumber.initial
-    #if FABRIC_BENCHMARKS_INCLUDED
-    /// Whether the debug-only benchmark arguments are compiled in (ES 1.10): the bench suite's bundle.
-    package static let benchmarks: BenchmarkSupport = .included
-    #else
-    /// Whether the debug-only benchmark arguments are compiled in (ES 1.10).
-    package static let benchmarks: BenchmarkSupport = .excluded
-    #endif
 }
 
 /// A channel: it selects the bundle identifier (which is also the log and signpost subsystem, the sign-in redirect
@@ -104,12 +92,4 @@ package struct BuildNumber: Sendable, Hashable, Comparable {
     private init(validated value: Int64) {
         self.value = value
     }
-}
-
-/// Whether a build carries the benchmark arguments.
-package enum BenchmarkSupport: Sendable, Equatable {
-    /// `--perf-scenario` and `--perf-root` are honoured (bench builds).
-    case included
-    /// They are ignored.
-    case excluded
 }

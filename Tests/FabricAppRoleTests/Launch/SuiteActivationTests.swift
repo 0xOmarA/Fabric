@@ -29,8 +29,8 @@ struct SuiteActivationTests {
     /// attention, through the activator the app's parts are built with; without the request it activates as shipped.
     @Test func aCopyThatAsksForTheBuiltInDisplayNeverActivatesForADestination() throws {
         let asked = AppLaunchOptionsTests.isolated([WindowScreenRequest.variable: WindowScreenRequest.builtin])
-        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: asked, benchmarks: .excluded)
-        let unasked = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([:]), benchmarks: .excluded)
+        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: asked)
+        let unasked = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([:]))
         let time = ManualTimeSource().timeSource
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "activation"))
         let parts = InterfaceParts.production(
@@ -69,7 +69,7 @@ struct SuiteActivationTests {
     /// The app's parts start their quits on the main run loop's own turn.
     @Test func theAppsActivatorStartsItsQuitsOnTheRunLoop() throws {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "quit-turn"))
-        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([:]), benchmarks: .excluded)
+        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([:]))
 
         let parts = InterfaceParts.production(
             recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: ManualTimeSource().timeSource, devices: options.devices,

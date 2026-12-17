@@ -34,9 +34,9 @@ struct SuiteFileChoiceTests {
             try Data(name.utf8).write(to: folder.appending(path: name))
         }
         let environment = [FileChoiceSource.variable: folder.path(percentEncoded: false)]
-        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated(environment), benchmarks: .excluded)
+        let options = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated(environment))
         let relative = try AppLaunchOptions.suite(
-            arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([FileChoiceSource.variable: "choose"]), benchmarks: .excluded)
+            arguments: ["Fabric"], environment: AppLaunchOptionsTests.isolated([FileChoiceSource.variable: "choose"]))
         try #require(options.files == .folder(URL(filePath: folder.path(percentEncoded: false), directoryHint: .isDirectory)))
         let scene = try AppScene()
         var sceneParts = scene.parts

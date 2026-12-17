@@ -3,8 +3,8 @@
 # --root selects a source fixture for the textual checks. L49 checks the actual build.
 set -euo pipefail
 
-if [[ -n "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]]; then
-    echo "lint: FABRIC_BUILD_CHANNEL or FABRIC_BUILD_BENCHMARKS is set in the environment; only scripts/bundle.sh sets them, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again" >&2
+if [[ -n "${FABRIC_BUILD_CHANNEL+set}" ]]; then
+    echo "lint: FABRIC_BUILD_CHANNEL is set in the environment; only scripts/bundle.sh sets it, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again" >&2
     exit 70
 fi
 

@@ -15,7 +15,7 @@ struct ExternalLinksTests {
     @Test func everyTestCopyRecordsLinksAndTheShippingAppOpensThem() throws {
         let environment = AppLaunchOptionsTests.isolated([:])
 
-        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment)
 
         #expect(suite.links == .recorded(URL(filePath: "/Volumes/Scratch/suite/root/opened-links.txt")))
         #expect(AppLaunchOptions.production.links == .system)

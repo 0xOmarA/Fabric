@@ -165,7 +165,7 @@ struct InstanceStartupTests {
     @Test func shippingLaunchPreservesTheRegularPolicyThroughWindowCreation() async throws {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "shipping-instance"))
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
-        let shipping = try AppLaunchOptions.read(bundle: Bundle(for: ShippingBundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let shipping = try AppLaunchOptions.read(bundle: Bundle(for: ShippingBundleMarker.self), arguments: ["Fabric"], environment: environment)
         let policy = RecordedPolicy(initial: .regular)
         var policiesWhenBuilt: [NSApplication.ActivationPolicy] = []
 

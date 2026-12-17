@@ -301,23 +301,6 @@ final class AppScene {
         return AppComposition(parts: own, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
-    /// A composition driving `scenario` at `pacing` over refreshes timed by a meter of the scene's frames, which dates
-    /// them at `pace`, writing its result into `root`; the driver's pauses sleep on the scene's clock.
-    func composition(scenario: PerfScenarioName, root: URL, pacing: PerfScenarioPacing, pace: RefreshPace) -> ScenarioLaunch {
-        let meter = FrameMeter(base: frames, pace: pace)
-        let parts = InterfaceParts(
-            frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
-            timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking, links: links, sharing: sharing)
-        let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
-        let composition = AppComposition(
-            parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
-            scenario: .drive(scenario, recording: recording, meter: meter, pacing: pacing, readings: SceneClockReadings(time.continuous)))
-        return ScenarioLaunch(composition: composition, recording: recording, meter: meter)
-    }
-
     /// Opens the stores alongside the launch window and starts the composition's run as a tracked task of
     /// the scene's clock, so the scene sees the launch's work as the composition's.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
@@ -1259,16 +1242,6 @@ final class SceneOutcome<Value: Sendable> {
     init() {}
 }
 
-/// A composition driving a benchmark scenario.
-@MainActor
-struct ScenarioLaunch {
-    let composition: AppComposition
-    /// Where its result goes.
-    let recording: PerfScenarioRecording
-    /// The meter timing its refreshes.
-    let meter: FrameMeter
-}
-
 /// The kinds of every intent, oldest first.
 let allIntentKindsQuery: some StoreQuery<NoBindings, String> = WorkModule.query("SELECT kind FROM intent ORDER BY created_commit")
 
@@ -1464,29 +1437,6 @@ struct OpenCustody: OutboundCustody {
     /// Every watermark is mirrored.
     func awaitMirrored(_ watermark: CustodyWatermark) async -> MirrorReadiness {
         .mirrored
-    }
-}
-
-/// The bench readings of a scene's scenario run: uptime is the scene's continuous clock, read as the time since its
-/// start, and the process's CPU time never moves, so a result's figures are fixed by the clock time the driver's pauses
-/// take, never by how fast the machine is (a phase that pauses 300 ms lasts exactly 300 ms).
-final class SceneClockReadings: PerfReadings {
-    /// The scene's continuous clock.
-    private let clock: ManualClock
-
-    init(_ clock: ManualClock) {
-        self.clock = clock
-    }
-
-    /// The clock's time since its start.
-    func uptime() -> UptimeInstant {
-        let offset = clock.now.offset.components
-        return UptimeInstant(nanoseconds: UInt64(clamping: offset.seconds) * 1_000_000_000 + UInt64(clamping: offset.attoseconds / 1_000_000_000))
-    }
-
-    /// No CPU time.
-    func processCPU() -> UInt64 {
-        0
     }
 }
 

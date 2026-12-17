@@ -19,8 +19,6 @@ package import Foundation
 /// | `FABRIC_APP_REPORT=<file>` (environment) | the suite report: one JSON line per launch milestone (`AppSuiteReport`) |
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
 /// | `FABRIC_AGENT_LABEL=<label>` (environment, with `FABRIC_DATA_ROOT`) | the registrar runs the agent as a launchd job of that label with its plist in the data root (`AgentJobChoice`), never the bundle's Login Items entry |
-/// | `--perf-scenario <name> --perf-root <folder>` (arguments, ES 1.10) | an `app.*` benchmark scenario over the seeded data root `<folder>`; bench bundles only (`BuildIdentity.benchmarks`) |
-/// | `--perf-owner-present` (argument, ES-B11) | the owner is at the Mac: `app.idleCPU` may bring the app to the front and send its window to the Dock; without it the scenario refuses to run on screen |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `--self-test delivered-notifications` (argument) | report every notification Notification Center holds for the bundle, with its text, and exit |
@@ -72,8 +70,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let agentJob: AgentJobChoice
     /// Where launch milestones are reported.
     package let report: SuiteReportChoice
-    /// The benchmark scenario to run, if any.
-    package let scenario: PerfScenarioChoice
     /// The self-test to run instead of the UI, if any.
     package let selfTest: SelfTestChoice
     /// The sign-in the form starts by itself, if any.
@@ -82,8 +78,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let call: SuiteCallChoice
     /// The Mac's devices in the shipping app, silent stand-ins in a suite bundle.
     package let devices: AppDevices
-    /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
-    package let attendance: PerfAttendance
     /// The browser session that sign-in and re-authentication open: the system's, or a suite's loopback browser.
     package let browser: AppBrowser
     /// Where the window's frames come from.
@@ -116,17 +110,17 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// The size the main window opens at (`FABRIC_SUITE_WINDOW_SIZE`); nil keeps the default.
     package let windowSize: CGSize?
 
-    /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
+    /// The production options: the channel's root and namespace, registration on, no report, no self-test,
     /// no sign-in started by itself, the Mac's devices.
     package static let production = AppLaunchOptions(
-        root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none,
+        root: .channel, keychain: .channel, registration: .reconcile, report: .none, selfTest: .none, signIn: .none, call: .none,
         devices: .system, browser: .system, historyFetch: .shipped)
 
     /// Options from their parts.
     package init(
-        root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
+        root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
+        agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
         attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
         trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none,
@@ -148,12 +142,10 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.registration = registration
         self.agentJob = agentJob
         self.report = report
-        self.scenario = scenario
         self.selfTest = selfTest
         self.signIn = signIn
         self.call = call
         self.devices = devices
-        self.attendance = attendance
         self.browser = browser
         self.frames = frames
         self.driver = driver
@@ -161,34 +153,24 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
-    /// was assembled for a test suite; the benchmark scenario also needs a build that compiled the benchmark arguments
-    /// in (`benchmarks`). A suite bundle without a data root and keychain run of its own is refused (`SuiteIsolation`),
-    /// never put on the channel's folder or keychain items; `locations` are the channels' real folders it is compared with.
+    /// was assembled for a suite, which requires an isolated root and keychain namespace.
     package static func read(
-        bundle: Bundle, arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport = BuildIdentity.benchmarks,
+        bundle: Bundle, arguments: [String], environment: [String: String],
         locations: ChannelLocations = .user
     ) throws(SuiteRefusal) -> AppLaunchOptions {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             return .production
         }
-        return try suite(arguments: arguments, environment: environment, benchmarks: benchmarks, locations: locations)
+        return try suite(arguments: arguments, environment: environment, locations: locations)
     }
 
     /// The options a suite bundle reads from `arguments` and `environment`; refused without a data root and keychain run
-    /// of its own, or with a data root or benchmark root that reaches a channel's real folder under `locations`.
+    /// of its own, or with a data root that reaches a channel's real folder under `locations`.
     package static func suite(
-        arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport, locations: ChannelLocations = .user
+        arguments: [String], environment: [String: String], locations: ChannelLocations = .user
     ) throws(SuiteRefusal) -> AppLaunchOptions {
         let isolation = try SuiteIsolation.check(environment: environment, locations: locations)
-        let scenario = scenario(in: arguments, benchmarks: benchmarks)
-        let root: AppDataRoot
-        switch scenario {
-        case .scenario(_, let seeded):
-            try SuiteIsolation.admit(seeded.path(percentEncoded: false), locations: locations)
-            root = .folder(seeded)
-        case .none:
-            root = .folder(isolation.root)
-        }
+        let root = AppDataRoot.folder(isolation.root)
         let keychain = AppKeychainChoice.testRun(isolation.keychainRun)
         let report: SuiteReportChoice =
             switch environment["FABRIC_APP_REPORT"] {
@@ -206,11 +188,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .some(let room): .voice(room: room)
             case .none: .none
             }
-        let attendance: PerfAttendance =
-            switch scenario {
-            case .scenario where arguments.dropFirst().contains(PerfAttendance.ownerPresentArgument): .ownerPresent
-            case .scenario, .none: .unattended
-            }
         let browser: AppBrowser =
             switch environment["FABRIC_SUITE_BROWSER"] {
             case "loopback": .loopback(account: environment["FABRIC_SUITE_BROWSER_ACCOUNT"] ?? "")
@@ -225,8 +202,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         // The stand-in feed is a suite bundle's choice alone, read here on the suite path (never by the shipping app).
         let devices: AppDevices = environment[AppDevices.feedVariable] == "stand-in" ? .standInFeed : .silent
         return AppLaunchOptions(
-            root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: devices, attendance: attendance, agentJob: agentJob, browser: browser,
+            root: root, keychain: keychain, registration: registration, report: report, selfTest: selfTest(in: arguments),
+            signIn: signIn, call: call, devices: devices, agentJob: agentJob, browser: browser,
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
             files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root),
             activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),
@@ -278,16 +255,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         case .channel: DistributedProcessSignals.namespace(root: nil)
         case .folder(let folder): DistributedProcessSignals.namespace(root: folder)
         }
-    }
-
-    /// The scenario `--perf-scenario <name> --perf-root <folder>` names, in a build with the benchmark arguments.
-    private static func scenario(in arguments: [String], benchmarks: BenchmarkSupport) -> PerfScenarioChoice {
-        guard case .included = benchmarks, let name = value(after: "--perf-scenario", in: arguments),
-            let root = value(after: "--perf-root", in: arguments), root.hasPrefix("/")
-        else {
-            return .none
-        }
-        return .scenario(name: name, root: URL(filePath: root, directoryHint: .isDirectory))
     }
 
     /// Where a suite bundle's requests for a file are answered: the absolute folder `FABRIC_SUITE_CHOOSE` names, else the
@@ -352,27 +319,6 @@ nonisolated package enum SuiteReportChoice: Sendable, Equatable {
     case none
     /// One JSON line per milestone appended to this file.
     case file(URL)
-}
-
-/// The `app.*` benchmark scenario a bench bundle runs (ES 1.10).
-nonisolated package enum PerfScenarioChoice: Sendable, Equatable {
-    /// None: the app runs normally.
-    case none
-    /// The scenario of this name over the data root at `root`, whose results are written beside it.
-    case scenario(name: String, root: URL)
-}
-
-/// Whether the owner is at the Mac for a bench scenario that takes the focus: `app.idleCPU` brings the app to the front,
-/// floats a window over it and sends it to the Dock, which no unattended run may do (the owner works on another display
-/// and keeps the focus). Only the launcher the owner starts by hand passes `--perf-owner-present`.
-nonisolated package enum PerfAttendance: Sendable, Equatable {
-    /// Nobody said the owner is there: a scenario that would take the focus refuses to run on screen.
-    case unattended
-    /// The owner is at the Mac.
-    case ownerPresent
-
-    /// The argument that says the owner is at the Mac.
-    package static let ownerPresentArgument = "--perf-owner-present"
 }
 
 /// The sign-in a suite bundle's form starts by itself (ES-S1), so the `gui` check needs the owner only in the system

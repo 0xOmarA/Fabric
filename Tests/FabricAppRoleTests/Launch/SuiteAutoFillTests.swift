@@ -24,7 +24,7 @@ struct SuiteAutoFillTests {
     @Test func aTestCopyTurnsAutoFillOffAndTheShippingAppLeavesIt() throws {
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "autofill"]
 
-        let copy = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let copy = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment)
         let shipping = try AppLaunchOptions.read(bundle: Bundle(for: AutoFillBundleMarker.self), arguments: ["Fabric"], environment: environment)
 
         #expect(copy.autoFill == .off)
