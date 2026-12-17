@@ -1034,7 +1034,7 @@ private final class DraftsSelectAllBar: FlippedProgrammaticView {
         super.init(frame: .zero)
         label.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
         label.textColor = FabricColor.color(.bodyText)
-        label.setAccessibilityElement(false)
+        label.hideFromVoiceOver()
         addSubview(box)
         addSubview(label)
         isHidden = true
@@ -1090,7 +1090,7 @@ private final class DraftsPageDayRowView: NSTableRowView {
         identifier = Self.reuse
         label.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
         label.textColor = FabricColor.color(.bodyText)
-        label.setAccessibilityRole(.staticText)
+        label.setVoiceOverRole(.staticText)
         addSubview(label)
     }
 
@@ -1194,7 +1194,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         for label in [threadIn, name, words, time] {
             label.lineBreakMode = .byTruncatingTail
             label.maximumNumberOfLines = 1
-            label.setAccessibilityElement(false)
+            label.hideFromVoiceOver()
         }
         for glyph in [tileGlyph, nameGlyph] {
             glyph.contentTintColor = FabricColor.color(.bodyText)

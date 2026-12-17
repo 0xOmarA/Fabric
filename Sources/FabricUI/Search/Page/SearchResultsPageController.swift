@@ -250,7 +250,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         countLine.textColor = FabricColor.color(.searchSecondaryText)
         sortPrefix.textColor = FabricColor.color(.searchQuietText)
         sortPrefix.stringValue = L10n.searchPageSortedBy()
-        sortPrefix.setAccessibilityElement(false)
+        sortPrefix.hideFromVoiceOver()
         olderMentionNote.textColor = FabricColor.color(.metaText)
         olderMentionNote.stringValue = L10n.searchPageOlderMention()
         olderMentionNote.isHidden = true

@@ -82,7 +82,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         super.init(metrics: metrics, heading: title, more: more, close: close)
         title.setVoiceOverHeading()
         room.lineBreakMode = .byTruncatingTail
-        room.setAccessibilityElement(false)
+        room.hideFromVoiceOver()
         for view in [back, room] as [NSView] {
             view.isHidden = true
             addSubview(view)

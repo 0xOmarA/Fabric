@@ -529,7 +529,7 @@ package final class ForwardRecipientInput: FlippedProgrammaticView {
         field.textColor = FabricColor.color(.nameText)
         field.cell?.isScrollable = true
         field.cell?.wraps = false
-        field.setAccessibilityLabel(L10n.forwardModalSearch())
+        field.setVoiceOverLabel(L10n.forwardModalSearch())
         showPlaceholder(true)
         addSubview(field)
     }
