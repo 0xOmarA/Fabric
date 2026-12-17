@@ -39,7 +39,7 @@ package enum KnockRefusals {
     }
 
     /// Whether ingest recorded a refusal of the account's request to join the room `nid`.
-    package static func recorded<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    package static func recorded<T: ReadableTransaction & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
         try txn.query(refusedKnockQuery, nid).first != nil
     }
 

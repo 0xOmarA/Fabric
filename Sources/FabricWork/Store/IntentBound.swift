@@ -182,13 +182,8 @@ package struct BoundReading: Sendable, Equatable {
 /// Reads and writes `intent_bound`.
 enum IntentBound {
     /// The mark of `id`, `nil` when it has no row.
-    static func mark(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentBoundMark? {
-        try snapshot.query(intentBoundQuery, id.bytes).first?.mark
-    }
-
-    /// The mark of `id`, `nil` when it has no row.
-    static func mark(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentBoundMark? {
-        try txn.query(intentBoundQuery, id.bytes).first?.mark
+    static func mark<Store: ReadableTransaction & ~Copyable>(of id: IntentID, in store: borrowing Store) throws(StoreFailure) -> IntentBoundMark? {
+        try store.query(intentBoundQuery, id.bytes).first?.mark
     }
 
     /// Writes `mark` as the mark of `id`.

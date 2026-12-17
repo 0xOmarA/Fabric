@@ -22,7 +22,7 @@ struct UnreadPushContext: Sendable {
     let creators: Knowledge<RoomCreators>
 
     /// Reads the facts of `room` for `account`, whose metadata the caller read as `presence`.
-    static func read<Store: UnreadReading & ~Copyable>(
+    static func read<Store: RelationsReading & ~Copyable>(
         room: RoomNid, account: UserId, own: UserNid?, presence: RoomPresence, in store: borrowing Store
     ) throws(StoreFailure) -> UnreadPushContext {
         let coverage: Completeness =
@@ -61,7 +61,7 @@ struct UnreadPushContext: Sendable {
 
     /// The user's display name: the member row's name, confirmed absent when the row has none or the
     /// complete member list has no row.
-    private static func displayName<Store: UnreadReading & ~Copyable>(
+    private static func displayName<Store: RelationsReading & ~Copyable>(
         room: RoomNid, own: UserNid?, coverage: Completeness, in store: borrowing Store
     ) throws(StoreFailure) -> Knowledge<UserText> {
         let row = try own.flatMap { user throws(StoreFailure) in try store.query(ownMemberNameQuery, Parameters(room, user)).first }
@@ -74,7 +74,7 @@ struct UnreadPushContext: Sendable {
 
     /// The joined member count: counted from a complete member list, else the server's
     /// `m.joined_member_count`.
-    private static func joinedCount<Store: UnreadReading & ~Copyable>(
+    private static func joinedCount<Store: RelationsReading & ~Copyable>(
         room: RoomNid, coverage: Completeness, in store: borrowing Store
     ) throws(StoreFailure) -> Knowledge<Int> {
         switch coverage {
@@ -89,7 +89,7 @@ struct UnreadPushContext: Sendable {
     }
 
     /// The version rules and creators of the room's create event, read from its stored bytes in one parse.
-    private static func creation<Store: UnreadReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    private static func creation<Store: RelationsReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> Knowledge<RoomCreation>
     {
         guard let event = try StoredStateEvent.read(StateTypes.create, room: room, in: store),
@@ -108,7 +108,7 @@ struct UnreadPushContext: Sendable {
 
     /// The power levels of the room, or the defaults of a room whose state coverage proves it has none
     /// (the rule of `RoomFacts.state`, read without looking the room up again).
-    private static func levels<Store: UnreadReading & ~Copyable>(
+    private static func levels<Store: RelationsReading & ~Copyable>(
         room: RoomNid, presence: RoomPresence, creation: Knowledge<RoomCreation>, in store: borrowing Store
     ) throws(StoreFailure) -> Knowledge<RoomPowerLevels> {
         guard case .known(let creation) = creation else {
@@ -135,7 +135,7 @@ struct StoredStateEvent {
 
     /// The room's state event of `type` with an empty state key, when its content is valid; stored bytes that
     /// no longer parse are `corruptRow` (as `StateContentRow` reads them).
-    static func read<Store: UnreadReading & ~Copyable>(_ type: String, room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    static func read<Store: RelationsReading & ~Copyable>(_ type: String, room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> StoredStateEvent?
     {
         guard let row = try store.query(RoomStateSQL.contentByKey, Parameters(room, type, "")).first, row.validity == .valid else {

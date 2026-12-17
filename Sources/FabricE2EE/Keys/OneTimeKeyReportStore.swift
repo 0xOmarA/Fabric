@@ -6,7 +6,7 @@ package import FabricStore
 /// responses that omit the count.
 package enum OneTimeKeyReportStore {
     /// The report as `source` sees it.
-    package static func report<Source: CryptoStateSource & ~Copyable>(
+    package static func report<Source: ReadableTransaction & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> OneTimeKeyReportRead {
         guard let row = try source.query(reportQuery, NoBindings()).first else {

@@ -11,7 +11,7 @@ extension RoomFacts {
     /// ```swift
     /// if try facts.historySharing(of: room, in: snapshot) == .sharedWithNewMembers { ... }   // the details' subtitle
     /// ```
-    package func historySharing<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+    package func historySharing<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> HistorySharingDisplay
     {
         let encryption: HistorySharingEncryption =

@@ -19,7 +19,7 @@ internal import FabricStore
 /// ```
 enum DeviceCrossSigning {
     /// Whether `device` of `owner` carries a valid signature by `owner`'s stored, valid self-signing key.
-    static func verdict<Source: CryptoStateSource & ~Copyable>(
+    static func verdict<Source: ReadableTransaction & ~Copyable>(
         for device: StoredDevice, owner: UserId, in source: borrowing Source
     ) throws(StoreFailure) -> CrossSigningVerdict {
         guard case .found(let key) = try CrossSigningKeys.key(.selfSigning, of: device.user, in: source), key.validity == .valid,

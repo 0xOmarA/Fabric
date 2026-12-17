@@ -14,10 +14,10 @@ package enum IntentRecords {
         try IntentTransmission.state(of: id, in: snapshot) == .clear
     }
 
-    package static func header(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    package static func header<Store: ReadableTransaction & ~Copyable>(of id: IntentID, in store: borrowing Store) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
     {
-        IntentLookup(try snapshot.query(IntentSQL.byID, id.bytes).first?.header)
+        IntentLookup(try store.query(IntentSQL.byID, id.bytes).first?.header)
     }
 
     /// The failure class the last failed attempt of an intent's current step recorded, if it has one: what the window says
@@ -42,43 +42,19 @@ package enum IntentRecords {
         try (snapshot.query(WorkSQL.tombstoneCount, id.bytes).first ?? 0) > 0
     }
 
-    /// The source of an intent in a snapshot, readable whatever the row's payload version.
-    package static func source(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    /// The source of an intent, readable whatever the row's payload version.
+    package static func source<Store: ReadableTransaction & ~Copyable>(of id: IntentID, in store: borrowing Store) throws(StoreFailure)
         -> IntentLookup<IntentSource>
     {
-        guard let record = try snapshot.query(IntentSQL.byID, id.bytes).first else {
-            return .noRow
-        }
-        let plaintext = try snapshot.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
-        return .found(try envelope(plaintext).source)
+        guard let loaded = try load(id, in: store) else { return .noRow }
+        return .found(loaded.source)
     }
 
-    /// The decoded payload of an intent of `Kind` in a snapshot (repositories render queued items from it).
-    package static func payload<Kind: IntentKind>(
-        of id: IntentID, as kind: Kind.Type, in snapshot: borrowing ReadTransaction
+    /// The decoded payload of an intent of `Kind` (repositories render queued items from it).
+    package static func payload<Kind: IntentKind, Store: ReadableTransaction & ~Copyable>(
+        of id: IntentID, as kind: Kind.Type, in store: borrowing Store
     ) throws(StoreFailure) -> IntentPayloadLookup<Kind.Payload> {
-        guard let loaded = try load(id, in: snapshot) else {
-            return .noRow
-        }
-        guard loaded.header.kind == Kind.id else {
-            return .otherKind(loaded.header.kind)
-        }
-        let readable = (try? PayloadVersionRange(Kind.payloadVersions))?.reads(loaded.header.payloadVersion) ?? false
-        guard readable else {
-            return .unreadableVersion(loaded.header.payloadVersion)
-        }
-        do {
-            return .found(try Kind.decodePayload(loaded.state, version: loaded.header.payloadVersion))
-        } catch {
-            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
-        }
-    }
-
-    /// The decoded payload of an intent of `Kind` inside a write transaction (a command handler deciding from it).
-    package static func payload<Kind: IntentKind>(
-        of id: IntentID, as kind: Kind.Type, in txn: borrowing WriteTransaction
-    ) throws(StoreFailure) -> IntentPayloadLookup<Kind.Payload> {
-        guard let loaded = try load(id, in: txn) else {
+        guard let loaded = try load(id, in: store) else {
             return .noRow
         }
         guard loaded.header.kind == Kind.id else {
@@ -108,12 +84,9 @@ package enum IntentRecords {
         }
     }
 
-    /// The intent holding `key` in a snapshot: the row with the key that is neither failed nor cancelled, as
-    /// `liveHolder(of:in:)` reads it inside a write transaction; `nil` when none holds it. A subsystem that waits on
-    /// another's work by its key (EI 1.12: an identity operation's device signature on `e2ee.uploadKeys`) reads here
-    /// whether that work can still land.
-    package static func liveHolder(of key: IdempotencyKey, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentID? {
-        guard let bytes = try snapshot.query(IntentSQL.keyHolder, key.bytes).first else {
+    /// The nonterminal intent holding this idempotency key, if any.
+    package static func liveHolder<Store: ReadableTransaction & ~Copyable>(of key: IdempotencyKey, in store: borrowing Store) throws(StoreFailure) -> IntentID? {
+        guard let bytes = try store.query(IntentSQL.keyHolder, key.bytes).first else {
             return nil
         }
         do {
@@ -123,53 +96,12 @@ package enum IntentRecords {
         }
     }
 
-    /// The header of an intent inside a write transaction.
-    package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> IntentLookup<IntentHeader>
-    {
-        IntentLookup(try txn.query(IntentSQL.byID, id.bytes).first?.header)
-    }
-
-    /// The source of an intent inside a write transaction.
-    package static func source(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> IntentLookup<IntentSource>
-    {
-        guard let loaded = try load(id, in: txn) else {
-            return .noRow
-        }
-        return .found(loaded.source)
-    }
-
-    /// The intent holding `key` inside a write transaction: the row with the key that is neither failed nor cancelled
-    /// (the `intent_live_key` index, so at most one), which `IntentCreator.insert` answers `alreadyLive` with; `nil` when
-    /// none holds it.
-    package static func liveHolder(of key: IdempotencyKey, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
-        guard let bytes = try txn.query(IntentSQL.keyHolder, key.bytes).first else {
+    /// The record of an intent, unsealed; `nil` when no row exists.
+    static func load<Store: ReadableTransaction & ~Copyable>(_ id: IntentID, in store: borrowing Store) throws(StoreFailure) -> LoadedIntent? {
+        guard let record = try store.query(IntentSQL.byID, id.bytes).first else {
             return nil
         }
-        do {
-            return try IntentID(bytes: bytes)
-        } catch {
-            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
-        }
-    }
-
-    /// The record of an intent inside a write transaction, unsealed; `nil` when no row exists.
-    static func load(_ id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LoadedIntent? {
-        guard let record = try txn.query(IntentSQL.byID, id.bytes).first else {
-            return nil
-        }
-        let plaintext = try txn.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
-        let decoded = try envelope(plaintext)
-        return LoadedIntent(header: record.header, source: decoded.source, state: decoded.state)
-    }
-
-    /// The record of an intent in a snapshot, unsealed; `nil` when no row exists.
-    static func load(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LoadedIntent? {
-        guard let record = try snapshot.query(IntentSQL.byID, id.bytes).first else {
-            return nil
-        }
-        let plaintext = try snapshot.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
+        let plaintext = try store.unseal(record.payload, column: WorkModule.payloadColumn, rowKey: id.bytes)
         let decoded = try envelope(plaintext)
         return LoadedIntent(header: record.header, source: decoded.source, state: decoded.state)
     }

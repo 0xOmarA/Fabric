@@ -27,13 +27,8 @@ package enum DeviceBootstrap {
     }
 
     /// The checklist as stored: every item with its state and recorded intent.
-    package static func rows(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [BootstrapRow] {
-        try snapshot.query(bootstrapQuery, NoBindings())
-    }
-
-    /// The checklist as the owner's transaction sees it (its own writes included).
-    package static func rows(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [BootstrapRow] {
-        try txn.query(bootstrapQuery, NoBindings())
+    package static func rows<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [BootstrapRow] {
+        try store.query(bootstrapQuery, NoBindings())
     }
 
     /// Records `state` for `item` (the user declined it, PN reports its own item done, the old-sessions offer was

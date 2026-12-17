@@ -77,11 +77,11 @@ enum TargetState: Sendable, Equatable {
 /// Whether the key-share intents an encrypted event waits for have settled (EI 1.17): settled when every one
 /// succeeded or is gone; one that failed sends the event back to `prepareShares`, which shares again.
 enum ShareSettlement {
-    /// The settlement of `dependencies` inside the writer's transaction.
-    static func of(_ dependencies: [IntentID], in txn: borrowing WriteTransaction) throws(StoreFailure) -> ShareProgress {
+    /// The settlement of `dependencies`.
+    static func of<Store: ReadableTransaction & ~Copyable>(_ dependencies: [IntentID], in store: borrowing Store) throws(StoreFailure) -> ShareProgress {
         var progress = ShareProgress.settled
         for dependency in dependencies {
-            guard case .found(let header) = try IntentRecords.header(of: dependency, in: txn) else {
+            guard case .found(let header) = try IntentRecords.header(of: dependency, in: store) else {
                 continue
             }
             switch header.state {
@@ -101,21 +101,6 @@ enum ShareSettlement {
         case .failed: .prepareAgain
         case .pending: waited < bound ? .wait : .giveUp
         }
-    }
-
-    static func of(_ dependencies: [IntentID], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ShareProgress {
-        var progress = ShareProgress.settled
-        for dependency in dependencies {
-            guard case .found(let header) = try IntentRecords.header(of: dependency, in: snapshot) else {
-                continue
-            }
-            switch header.state {
-            case .succeeded, .cancelled: continue
-            case .failed: return .failed
-            case .pending, .awaitingObservation, .parked: progress = .pending
-            }
-        }
-        return progress
     }
 }
 

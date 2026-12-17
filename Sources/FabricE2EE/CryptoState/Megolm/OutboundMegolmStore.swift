@@ -18,7 +18,7 @@ package import FabricStore
 /// let watermark = try OutboundMegolmStore.storeEncrypted(encryption.successor, room: room, in: &txn)
 /// ```
 package enum OutboundMegolmStore {
-    package static func session<Source: CryptoStateSource & ~Copyable>(
+    package static func session<Source: ReadableTransaction & ~Copyable>(
         for room: RoomNid, in source: borrowing Source
     ) throws(StoreFailure) -> OutboundSessionLookup {
         guard let row = try source.query(outboundByRoomQuery, room).first else {

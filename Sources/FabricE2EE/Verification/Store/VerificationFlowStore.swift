@@ -15,7 +15,7 @@ package import FabricStore
 /// try VerificationFlowStore.save(flow, own: own, in: &txn)
 /// ```
 package enum VerificationFlowStore {
-    package static func flow<Source: TrustSource & ~Copyable>(_ id: FlowID, own: OwnDevice, in source: borrowing Source)
+    package static func flow<Source: ReadableTransaction & ~Copyable>(_ id: FlowID, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> FlowLookup
     {
         guard let row = try source.query(flowRead, id.rawValue).first else {
@@ -25,7 +25,7 @@ package enum VerificationFlowStore {
     }
 
     /// The open flows whose deadline is at or before `instant`, oldest deadline first.
-    package static func due<Source: TrustSource & ~Copyable>(at instant: ServerInstant, in source: borrowing Source)
+    package static func due<Source: ReadableTransaction & ~Copyable>(at instant: ServerInstant, in source: borrowing Source)
         throws(StoreFailure) -> [FlowID]
     {
         try source.query(flowDue, instant.milliseconds).compactMap { try? FlowID($0) }
@@ -35,14 +35,14 @@ package enum VerificationFlowStore {
     /// until once every flow due at `instant` had its deadline applied. A flow whose deadline passed but whose
     /// phase waits for something else (a signature read-back) is not named again; its next phase change re-arms
     /// the timer through the `trust` mark every flow write makes.
-    package static func nextDeadline<Source: TrustSource & ~Copyable>(after instant: ServerInstant, in source: borrowing Source)
+    package static func nextDeadline<Source: ReadableTransaction & ~Copyable>(after instant: ServerInstant, in source: borrowing Source)
         throws(StoreFailure) -> ServerInstant?
     {
         try source.query(flowNextDeadline, instant.milliseconds).first.map(ServerInstant.init(milliseconds:))
     }
 
     /// Every flow, newest deadline first (readers list them; there are only ever a handful).
-    package static func all<Source: TrustSource & ~Copyable>(own: OwnDevice, in source: borrowing Source) throws(StoreFailure)
+    package static func all<Source: ReadableTransaction & ~Copyable>(own: OwnDevice, in source: borrowing Source) throws(StoreFailure)
         -> [StoredFlow]
     {
         var flows: [StoredFlow] = []
@@ -54,7 +54,7 @@ package enum VerificationFlowStore {
 
     /// The open flows with `peer`, the user `nid` names: the flows a change of that user's device list can concern,
     /// read without opening any other flow's sealed state.
-    package static func open<Source: TrustSource & ~Copyable>(with peer: UserNid, own: OwnDevice, in source: borrowing Source)
+    package static func open<Source: ReadableTransaction & ~Copyable>(with peer: UserNid, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> [StoredFlow]
     {
         var flows: [StoredFlow] = []
@@ -99,12 +99,12 @@ package enum VerificationFlowStore {
     }
 
     /// Decodes one row.
-    private static func decode<Source: TrustSource & ~Copyable>(_ row: FlowRow, own: OwnDevice, in source: borrowing Source)
+    private static func decode<Source: ReadableTransaction & ~Copyable>(_ row: FlowRow, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> StoredFlow
     {
         let location = sealedLocation(of: row.id)
         let sealed = try CryptoStateCodec.open(row.phase, as: SealedFlow.self, at: location, in: source)
-        guard case .interned(let peerUser) = try source.identifierOfUser(row.peer) else {
+        guard case .interned(let peerUser) = try source.identifier(of: row.peer) else {
             throw location.corrupt()
         }
         let pinned: PinnedKeys?
@@ -193,17 +193,6 @@ extension FlowTransport {
         case .toDevice: nil
         case .inRoom(let room): room.jsonValue()
         }
-    }
-}
-
-/// The user-ID lookup by integer the flow decoder needs from either transaction kind.
-extension TrustSource where Self: ~Copyable {
-    /// The user ID behind `nid`.
-    func identifierOfUser(_ nid: UserNid) throws(StoreFailure) -> InternLookup<UserId> {
-        guard let text = try query(userTextRead, nid).first, let user = try? UserId(text) else {
-            return .notInterned
-        }
-        return .interned(user)
     }
 }
 
@@ -310,7 +299,3 @@ private let flowWrite: some StoreStatement<
       pinned_keys = ?7, expires_at = ?8, outcome = ?9, outcome_detail = ?10
     """
 )
-
-/// The user ID text behind an integer.
-/// Binds the integer.
-private let userTextRead: some StoreQuery<UserNid, String> = DataCoreModule.query("SELECT user_id FROM user_ref WHERE user_nid = ?")

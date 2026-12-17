@@ -122,7 +122,7 @@ package struct UnreadCounts: Projection {
     /// The rows of `room` counted from primary data: none for a room the user is not joined to; otherwise the
     /// main row, a row for every thread that counts something, the total, and the followed threads' row while it counts
     /// something.
-    func computedRows<Store: UnreadReading & ~Copyable>(room: RoomId, nid: RoomNid, facts: AccountCountingFacts, in store: borrowing Store)
+    func computedRows<Store: RelationsReading & ~Copyable>(room: RoomId, nid: RoomNid, facts: AccountCountingFacts, in store: borrowing Store)
         throws(StoreFailure) -> [UnreadRow]
     {
         guard let meta = try store.query(UnreadScopeSQL.roomMeta, nid).first, meta.membership == .joined else {

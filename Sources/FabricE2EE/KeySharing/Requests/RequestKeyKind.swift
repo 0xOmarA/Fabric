@@ -181,21 +181,21 @@ package struct RequestKeyKind: IndependentIntentKind {
     }
 
     /// Whether this intent's request is still pending.
-    private func isPending<Source: CryptoStateSource & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source)
+    private func isPending<Source: ReadableTransaction & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
         try isIn(.pending, payload, in: source)
     }
 
     /// Whether this intent's request went out and is still unanswered.
-    private func isSent<Source: CryptoStateSource & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source)
+    private func isSent<Source: ReadableTransaction & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
         try isIn(.sent, payload, in: source)
     }
 
     /// Whether the session's request is still this intent's and in `state`.
-    private func isIn<Source: CryptoStateSource & ~Copyable>(
+    private func isIn<Source: ReadableTransaction & ~Copyable>(
         _ state: RequestState, _ payload: RequestKeyPayload, in source: borrowing Source
     ) throws(StoreFailure) -> Bool {
         guard case .found(let request) = try KeyRequestStore.request(for: payload.session, in: source) else {

@@ -27,7 +27,7 @@ package enum BackupUploadStanding: Sendable {
     case paused(BackupUploadPause)
 
     /// The standing of `state` for `own`'s account, the trust evaluated over `source`.
-    package static func of<Source: TrustSource & ~Copyable>(_ state: BackupState, own: OwnDevice, in source: borrowing Source)
+    package static func of<Source: ReadableTransaction & ~Copyable>(_ state: BackupState, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> BackupUploadStanding
     {
         guard let version = state.known else {

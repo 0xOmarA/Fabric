@@ -71,7 +71,7 @@ package struct ChannelRepair: Sendable {
     }
 
     /// The last repair of `peer`.
-    package static func lastRepair<Source: CryptoStateSource & ~Copyable>(
+    package static func lastRepair<Source: ReadableTransaction & ~Copyable>(
         of peer: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> RepairRecordLookup {
         guard let row = try source.query(repairQuery, peer.bytes).first else {

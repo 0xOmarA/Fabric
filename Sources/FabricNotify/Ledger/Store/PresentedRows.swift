@@ -282,20 +282,12 @@ package enum PresentedPayload {
     /// `notify.notify_presented.payload`.
     package static let column = SealedColumn(module: .notify, table: "notify_presented", column: "payload")
 
-    /// Opens and decodes a row's payload in a snapshot; a payload that does not read back is `corruptRow`.
-    package static func request(of row: PresentedRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PresentationRequest? {
+    /// Opens and decodes a row's payload; a payload that does not read back is `corruptRow`.
+    package static func request<Store: ReadableTransaction & ~Copyable>(of row: PresentedRow, in store: borrowing Store) throws(StoreFailure) -> PresentationRequest? {
         guard let payload = row.payload else {
             return nil
         }
-        return try decode(try snapshot.unseal(payload, column: column, rowKey: Array(row.identifier.rawValue.utf8)))
-    }
-
-    /// Opens and decodes a row's payload inside a write transaction.
-    static func request(of row: PresentedRow, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PresentationRequest? {
-        guard let payload = row.payload else {
-            return nil
-        }
-        return try decode(try txn.unseal(payload, column: column, rowKey: Array(row.identifier.rawValue.utf8)))
+        return try decode(try store.unseal(payload, column: column, rowKey: Array(row.identifier.rawValue.utf8)))
     }
 
     /// Decodes payload bytes.

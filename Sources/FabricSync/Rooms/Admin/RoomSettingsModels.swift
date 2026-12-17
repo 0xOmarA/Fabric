@@ -14,7 +14,7 @@ package enum InvitePermissionSetting: Sendable, Equatable {
     case unrecognised(String)
 
     /// The setting the account stores; an account without the document allows invitations.
-    package static func read<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> InvitePermissionSetting {
+    package static func read<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> InvitePermissionSetting {
         guard let document = try RoomSettingsReading.globalContent("m.invite_permission_config", in: store),
             let content = try? InvitePermissionConfigContent(json: document.root)
         else {
@@ -113,7 +113,7 @@ package struct RecentEmojiOrder: Sendable, Equatable {
 
     /// The orders the account's document gives; without one, or with a `recent_emoji` that is not an array, both are
     /// empty. Elements are judged one by one, so a non-conforming element is skipped rather than emptying the list.
-    package static func read<Store: RoomStateQuerying & SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure)
+    package static func read<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure)
         -> RecentEmojiOrder
     {
         let own = try OwnEmojiUses.read(in: store)
@@ -139,7 +139,7 @@ package enum RoomGuestAccess: Sendable, Equatable {
     /// The room's setting in a snapshot. A room without the event forbids guests, but only a room whose state the
     /// store holds completely can say so: while only the skeleton's types are loaded the answer is unknown, and the
     /// settings form first asks for the room's full state (`RefreshRoomStateKind`).
-    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func read<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> Knowledge<RoomGuestAccess>
     {
         guard case .interned(let nid) = try store.lookup(room) else {
@@ -205,7 +205,7 @@ package struct ServerACLDisplay: Sendable, Equatable {
 
     /// The room's ACL in a snapshot: confirmed absent for a room without one (which is not an ACL that allows nothing),
     /// unknown while the room's state coverage cannot tell.
-    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func read<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> Knowledge<ServerACLDisplay>
     {
         guard case .interned(let nid) = try store.lookup(room) else {

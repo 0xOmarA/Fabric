@@ -15,13 +15,13 @@ package import FabricStore
 /// ```
 package enum DeviceStore {
     /// Every stored device of `user`, listed or deleted, in device ID order.
-    package static func devices<Source: CryptoStateSource & ~Copyable>(
+    package static func devices<Source: ReadableTransaction & ~Copyable>(
         of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> [StoredDevice] {
         try source.query(deviceByUserQuery, user).map(\.device)
     }
 
-    package static func device<Source: CryptoStateSource & ~Copyable>(
+    package static func device<Source: ReadableTransaction & ~Copyable>(
         _ id: DeviceId, of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> DeviceLookup {
         guard let row = try source.query(deviceByIdQuery, Parameters(user, id.rawValue)).first else {
@@ -32,7 +32,7 @@ package enum DeviceStore {
 
     /// Every stored device whose identity key is `curve`, of any user (several users may claim one key; the
     /// caller matches the sender).
-    package static func devices<Source: CryptoStateSource & ~Copyable>(
+    package static func devices<Source: ReadableTransaction & ~Copyable>(
         withCurve curve: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> [StoredDevice] {
         try source.query(deviceByCurveQuery, curve.bytes).map(\.device)

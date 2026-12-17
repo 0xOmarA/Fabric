@@ -25,7 +25,7 @@ package import FabricStore
 /// Rotation leaves the rows: they describe messages already sent.
 package enum WithheldShareRecord {
     /// Every device `session`'s key was withheld from and that has not received it since, in user and device order.
-    package static func devices<Source: CryptoStateSource & ~Copyable>(
+    package static func devices<Source: ReadableTransaction & ~Copyable>(
         of session: FabricCore.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> [WithheldShare] {
         try source.query(withheldShareQuery, session.rawValue)

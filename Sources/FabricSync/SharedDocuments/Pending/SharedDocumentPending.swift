@@ -37,7 +37,7 @@ package enum SharedDocumentPending {
     }
 
     /// The edits of `key`'s live intents, in lane order (the order the server will receive them).
-    package static func edits<Store: SharedDocumentReading & ~Copyable>(for key: SharedDocumentKey, in store: borrowing Store)
+    package static func edits<Store: ReadableTransaction & ~Copyable>(for key: SharedDocumentKey, in store: borrowing Store)
         throws(StoreFailure) -> [SharedDocumentEdit]
     {
         try store.query(pendingQuery, Self.document(key)).map { row throws(StoreFailure) in
@@ -51,7 +51,7 @@ package enum SharedDocumentPending {
     }
 
     /// The documents that have live edits, each once.
-    package static func liveDocuments<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [SharedDocumentKey] {
+    package static func liveDocuments<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [SharedDocumentKey] {
         try store.query(pendingDocumentsQuery, NoBindings()).compactMap { text in
             guard let root = try? JSONDocument.parse(Array(text.utf8)).root else {
                 return nil
@@ -62,7 +62,7 @@ package enum SharedDocumentPending {
 
     /// The document as the user will see it once the pending edits land: the synced copy with every live
     /// edit of `key` applied in lane order (DC 13.2).
-    package static func overlaid<Store: SharedDocumentReading & ~Copyable>(
+    package static func overlaid<Store: ReadableTransaction & ~Copyable>(
         _ key: SharedDocumentKey, synced: LatestDocument, in store: borrowing Store
     ) throws(StoreFailure) -> LatestDocument {
         SharedDocumentMerge.overlay(try edits(for: key, in: store), onto: synced)
@@ -83,21 +83,6 @@ package enum SharedDocumentPending {
         }
     }
 }
-
-/// A transaction the pending echo can be read in: a reader snapshot, or the writer's transaction, which sees
-/// its own writes (an import and its echo read back in one transaction).
-package protocol SharedDocumentReading: ~Copyable {
-    /// Runs a query.
-    func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
-    /// Opens a sealed value of one row.
-    func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8]
-}
-
-/// Reader snapshots read the echo.
-extension ReadTransaction: SharedDocumentReading {}
-
-/// The writer's transaction reads the echo, its own writes included.
-extension WriteTransaction: SharedDocumentReading {}
 
 /// Inserts one echo row.
 /// Binds the intent ID, the document key text and the sealed patch.

@@ -15,7 +15,7 @@ package import FabricStore
 /// ```
 package enum SharingPolicyStore {
     /// The account's choice and `room`'s override, as stored.
-    package static func settings<Source: CryptoStateSource & ~Copyable>(of room: RoomId, in source: borrowing Source) throws(StoreFailure)
+    package static func settings<Source: ReadableTransaction & ~Copyable>(of room: RoomId, in source: borrowing Source) throws(StoreFailure)
         -> SharingPolicySettings
     {
         let roomOverride: RoomSharingPolicy
@@ -28,7 +28,7 @@ package enum SharingPolicyStore {
     }
 
     /// The account's choice, as stored.
-    package static func account<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> AccountSharingPolicy {
+    package static func account<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> AccountSharingPolicy {
         guard let stored = try source.query(accountPolicyQuery, NoBindings()).first else {
             return .notChosen
         }

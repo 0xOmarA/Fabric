@@ -18,7 +18,7 @@ package enum BackupTrustEvaluation {
     package static let algorithm = "m.megolm_backup.v1.curve25519-aes-sha2"
 
     /// The trust of `knowledge` for `own`'s account.
-    package static func evaluate<Source: TrustSource & ~Copyable>(
+    package static func evaluate<Source: ReadableTransaction & ~Copyable>(
         _ knowledge: BackupVersionKnowledge, own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> BackupTrust {
         guard case .known(let version) = knowledge else {
@@ -28,7 +28,7 @@ package enum BackupTrustEvaluation {
     }
 
     /// The trust of a known version.
-    package static func evaluate<Source: TrustSource & ~Copyable>(
+    package static func evaluate<Source: ReadableTransaction & ~Copyable>(
         _ version: KnownBackupVersion, own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> BackupTrust {
         guard let publicKey = try? Curve25519PublicKey(base64: version.authData.publicKey) else {
@@ -49,7 +49,7 @@ package enum BackupTrustEvaluation {
     }
 
     /// The trust of a version whose algorithm is `algorithm`: any other algorithm is never trusted.
-    package static func evaluate<Source: TrustSource & ~Copyable>(
+    package static func evaluate<Source: ReadableTransaction & ~Copyable>(
         _ version: KnownBackupVersion, algorithm name: String, own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> BackupTrust {
         guard name == algorithm else {
@@ -59,7 +59,7 @@ package enum BackupTrustEvaluation {
     }
 
     /// Whether the own master key this device trusts signed the `auth_data`.
-    private static func signedByMaster<Source: TrustSource & ~Copyable>(
+    private static func signedByMaster<Source: ReadableTransaction & ~Copyable>(
         _ signatures: Signatures, covered: [UInt8], own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> Bool {
         guard case .trusted(let master) = try TrustGraph.ownMaster(of: own, in: source),
@@ -71,7 +71,7 @@ package enum BackupTrustEvaluation {
     }
 
     /// Whether an own device this Mac trusts signed the `auth_data`.
-    private static func signedByTrustedDevice<Source: TrustSource & ~Copyable>(
+    private static func signedByTrustedDevice<Source: ReadableTransaction & ~Copyable>(
         _ signatures: Signatures, covered: [UInt8], own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> Bool {
         guard case .interned(let user) = try source.lookup(own.user),

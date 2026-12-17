@@ -126,7 +126,7 @@ enum CommittedFetch: Sendable, Equatable {
 /// The loaded form of a stored event.
 extension LoadedEvent {
     /// The stored event `reference` of `event`, with where it is placed; `nil` when it has no `event` row.
-    static func read<T: RoomStateQuerying & ~Copyable>(_ event: EventId, reference: EventReference, in store: borrowing T)
+    static func read<T: ReadableTransaction & ~Copyable>(_ event: EventId, reference: EventReference, in store: borrowing T)
         throws(StoreFailure) -> LoadedEvent?
     {
         guard try store.query(eventRowQuery, reference.nid).first != nil else {

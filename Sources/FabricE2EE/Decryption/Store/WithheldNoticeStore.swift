@@ -27,7 +27,7 @@ package enum WithheldNoticeStore {
 
     /// The code of `user`'s notice about `session`: the one over the creating device's Olm channel when there is one,
     /// else the newest in clear.
-    static func notice<Source: CryptoStateSource & ~Copyable>(
+    static func notice<Source: ReadableTransaction & ~Copyable>(
         for session: FabricCore.MegolmSessionId, sentBy user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> WithheldLookup {
         guard let code = try source.query(noticeQuery, Parameters(session.rawValue, user)).first else {

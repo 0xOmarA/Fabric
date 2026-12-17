@@ -18,7 +18,7 @@ internal import os
 /// ```
 package enum RoomEncryptionStore {
     /// The room's encryption in this transaction or snapshot.
-    package static func encryption<T: RoomStateQuerying & ~Copyable>(of room: RoomNid, in txn: borrowing T)
+    package static func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomNid, in txn: borrowing T)
         throws(StoreFailure) -> RoomEncryption
     {
         try txn.query(RoomMetaSQL.encryption, Parameters(room)).first.map { row throws(StoreFailure) in try decode(row) }

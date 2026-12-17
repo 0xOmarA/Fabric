@@ -25,23 +25,13 @@ enum DeviceKeysUpload: Sendable, Equatable {
     /// The store holds no Olm account.
     case noAccount
 
-    /// The standing inside the step's transaction.
-    static func standing(in txn: borrowing WriteTransaction) throws(StoreFailure) -> DeviceKeysUpload {
-        switch try OlmAccountStore.deviceKeysState(in: txn) {
+    /// The standing.
+    static func standing<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> DeviceKeysUpload {
+        switch try OlmAccountStore.deviceKeysState(in: store) {
         case .confirmedAbsent: .noAccount
         case .found(.published): .published
         case .found(.unpublished), .found(.uploading):
-            try IntentRecords.liveHolder(of: UploadKeysPayload.key, in: txn) == nil ? .stalled : .inFlight
-        }
-    }
-
-    /// The standing on a reader snapshot.
-    static func standing(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> DeviceKeysUpload {
-        switch try OlmAccountStore.deviceKeysState(in: snapshot) {
-        case .confirmedAbsent: .noAccount
-        case .found(.published): .published
-        case .found(.unpublished), .found(.uploading):
-            try IntentRecords.liveHolder(of: UploadKeysPayload.key, in: snapshot) == nil ? .stalled : .inFlight
+            try IntentRecords.liveHolder(of: UploadKeysPayload.key, in: store) == nil ? .stalled : .inFlight
         }
     }
 }

@@ -19,7 +19,7 @@ struct ThreadGapTarget: Sendable, Equatable {
     let key: OrderKey
 
     /// The gap in a snapshot or transaction; `nil` when it no longer exists.
-    static func read<T: RoomStateQuerying & ~Copyable>(_ gap: ThreadGapID, in store: borrowing T) throws(StoreFailure) -> ThreadGapTarget? {
+    static func read<T: ReadableTransaction & ~Copyable>(_ gap: ThreadGapID, in store: borrowing T) throws(StoreFailure) -> ThreadGapTarget? {
         guard let row = try store.query(threadGapRowQuery, gap.value).first, let key = try store.query(threadGapKeyQuery, Parameters(row.root, gap.value)).first,
             let root = try store.query(eventIDQuery, row.root).first, let room = try store.query(eventRoomQuery, row.root).first
         else {

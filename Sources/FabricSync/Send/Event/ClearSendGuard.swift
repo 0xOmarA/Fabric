@@ -33,7 +33,7 @@ struct ClearSendGuard {
 
     /// Whether the store, as `txn` reads it, says bytes in clear for `room` must not leave: the room is encrypted or
     /// expected encrypted.
-    static func storeRefuses<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    static func storeRefuses<T: ReadableTransaction & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return false
         }

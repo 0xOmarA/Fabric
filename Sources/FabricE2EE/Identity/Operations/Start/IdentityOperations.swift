@@ -123,7 +123,7 @@ package struct IdentityOperations: Sendable {
     /// has not confirmed they saved it (`IdentityJournal.end`). Only a key that opens the account's current default key
     /// is offered: one replaced since, here or on another device, opens nothing and is never shown again; a key whose
     /// default has not come back with a sync batch yet waits.
-    package static func keptRecoveryKey<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func keptRecoveryKey<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> KeptRecoveryKey
     {
         guard let kept = try IdentityJournal.keptKeys(in: source).last else {
@@ -158,7 +158,7 @@ package struct IdentityOperations: Sendable {
     /// Whether an operation of this store has uploaded, or is about to upload, a new cross-signing identity it has not
     /// confirmed yet (the silent bootstrap, a reset): until it confirms, the identity on the server may be this Mac's own
     /// in a moment, and starting another identity operation would upload a second one over it.
-    package static func identityBeingPublished<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
+    package static func identityBeingPublished<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
         if case .pending = try IdentityJournal.unpublishedIdentity(in: source) {
             return true
         }
@@ -185,7 +185,7 @@ package struct IdentityOperations: Sendable {
 
     /// The operation publishing a new identity this store has not confirmed yet (`identityBeingPublished`), which a
     /// press that waits for it may ask to try again at once; nil while none does.
-    package static func operationPublishingIdentity<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func operationPublishingIdentity<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> IntentID?
     {
         if case .pending(let id) = try IdentityJournal.unpublishedIdentity(in: source) {
@@ -195,7 +195,7 @@ package struct IdentityOperations: Sendable {
     }
 
     /// Where `operation` stands, as its journal row says.
-    package static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+    package static func status<Source: ReadableTransaction & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> IdentityOperationStatus
     {
         switch try IdentityJournal.status(of: operation, in: source) {
@@ -207,7 +207,7 @@ package struct IdentityOperations: Sendable {
     }
 
     /// The silent bootstrap that already published this store's identity, if one did (EI 1.12, 1.28).
-    package static func succeededBootstrap<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func succeededBootstrap<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> BootstrapHistory
     {
         try IdentityJournal.succeededBootstrap(in: source)
@@ -215,7 +215,7 @@ package struct IdentityOperations: Sendable {
 
     /// The consent `operation` asks for once it ended `consentRequired`: the server's key count the user must accept
     /// to lose before `resetBackup(.acceptedLoss(keysAtRisk:))` replaces the backup (EI 1.27, C73).
-    package static func consentRequest<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+    package static func consentRequest<Source: ReadableTransaction & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> BackupConsentRequest
     {
         try IdentityJournal.consentRequest(of: operation, in: source)

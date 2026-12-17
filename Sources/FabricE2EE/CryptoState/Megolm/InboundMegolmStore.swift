@@ -17,7 +17,7 @@ package import FabricStore
 /// }
 /// ```
 package enum InboundMegolmStore {
-    package static func session<Source: CryptoStateSource & ~Copyable>(
+    package static func session<Source: ReadableTransaction & ~Copyable>(
         _ id: FabricCrypto.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> InboundSessionLookup {
         guard let row = try source.query(inboundByIdQuery, id.value).first else {

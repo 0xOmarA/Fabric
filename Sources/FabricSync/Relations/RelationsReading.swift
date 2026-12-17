@@ -12,19 +12,7 @@ package import FabricStore
 /// ```swift
 /// func count<Store: RelationsReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> Int { ... }
 /// ```
-package protocol RelationsReading: ~Copyable {
-    /// Runs a query.
-    func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
-    /// Opens a value sealed for this row of this column.
-    func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8]
-    /// The event ID behind an integer.
-    func identifier(of event: EventNid) throws(StoreFailure) -> InternLookup<EventId>
-    /// The room ID behind an integer.
-    func identifier(of room: RoomNid) throws(StoreFailure) -> InternLookup<RoomId>
-    /// Whether the user ID is interned.
-    func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid>
-    /// Whether the event ID is interned, with its container room.
-    func lookup(_ event: EventId) throws(StoreFailure) -> InternLookup<EventReference>
+package protocol RelationsReading: ReadableTransaction, ~Copyable {
     /// The relation target `target` named by an event of `room`: interned with `room` as its container when
     /// the store may write, looked up otherwise.
     func target(_ target: EventId, from room: RoomNid) throws(StoreFailure) -> RelationTargetReference

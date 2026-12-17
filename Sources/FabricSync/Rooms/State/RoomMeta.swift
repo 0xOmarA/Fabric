@@ -68,7 +68,7 @@ package enum RoomPresence: Sendable, Equatable {
 /// Reading and writing the membership machine's columns of `room_meta`.
 package enum RoomMetaStore {
     /// The room's metadata in this transaction or snapshot.
-    package static func presence<T: RoomStateQuerying & ~Copyable>(of room: RoomNid, in txn: borrowing T) throws(StoreFailure)
+    package static func presence<T: ReadableTransaction & ~Copyable>(of room: RoomNid, in txn: borrowing T) throws(StoreFailure)
         -> RoomPresence
     {
         try txn.query(RoomMetaSQL.byRoom, Parameters(room)).first.map { RoomPresence.known($0.meta) } ?? .unseen

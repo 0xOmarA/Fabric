@@ -30,7 +30,7 @@ package struct RoomUpgradeLinks: Sendable, Equatable {
     }
 
     /// The links of `room` as the store holds its state, the memberships read for `account`.
-    package static func read<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, account: UserId, in txn: borrowing T) throws(StoreFailure)
+    package static func read<T: ReadableTransaction & ~Copyable>(_ room: RoomId, account: UserId, in txn: borrowing T) throws(StoreFailure)
         -> RoomUpgradeLinks
     {
         guard case .interned(let nid) = try txn.lookup(room) else {
@@ -59,7 +59,7 @@ package struct RoomUpgradeLinks: Sendable, Equatable {
     /// Where opening the predecessor lands: `predecessor.event_id` when the create event names it; otherwise, as
     /// `m.room.create` asks ("If not set, clients SHOULD search for the `m.room.tombstone` state event to navigate
     /// to"), the old room's tombstone in the state the store holds for it; failing both, its live end.
-    private static func target<T: RoomStateQuerying & ~Copyable>(of predecessor: RoomPredecessor, in txn: borrowing T) throws(StoreFailure)
+    private static func target<T: ReadableTransaction & ~Copyable>(of predecessor: RoomPredecessor, in txn: borrowing T) throws(StoreFailure)
         -> PredecessorTarget
     {
         if let event = predecessor.eventId {
@@ -162,7 +162,7 @@ struct StateEventRead: Sendable {
     let id: EventId?
 
     /// The event in effect at `type` with state key `""` in `room`, or nil when there is none or it is invalid.
-    static func event<T: RoomStateQuerying & ~Copyable>(_ type: String, of room: RoomNid, in txn: borrowing T) throws(StoreFailure) -> StateEventRead? {
+    static func event<T: ReadableTransaction & ~Copyable>(_ type: String, of room: RoomNid, in txn: borrowing T) throws(StoreFailure) -> StateEventRead? {
         guard let row = try txn.query(RoomStateSQL.contentByKey, Parameters(room, type, "")).first, let content = try row.validContent() else {
             return nil
         }

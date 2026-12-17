@@ -26,7 +26,7 @@ struct ScopeWalk: Sendable {
 
     /// Reads the terms known before walking: the main sequence, the own receipts and the own join term, and the boundary
     /// of a room marked unread from a message when `markedUnread` is `.honoured`.
-    static func prepare<Store: UnreadReading & ~Copyable>(
+    static func prepare<Store: RelationsReading & ~Copyable>(
         room: RoomNid, account: UserId, markedUnread: MarkedUnreadReading = .ignored, in store: borrowing Store
     ) throws(StoreFailure) -> ScopeWalk {
         let main = try store.query(TimelineReadSQL.mainSequence, room).first?.sequence
@@ -48,7 +48,7 @@ struct ScopeWalk: Sendable {
 
     /// The position just before the message the room is marked unread from: the key of the item before it in main, or
     /// the start of the sequence when it is the oldest stored; nil without a boundary placed in main.
-    private static func markedPosition<Store: UnreadReading & ~Copyable>(room: RoomNid, main: SequenceID, in store: borrowing Store)
+    private static func markedPosition<Store: RelationsReading & ~Copyable>(room: RoomNid, main: SequenceID, in store: borrowing Store)
         throws(StoreFailure) -> EffectiveReadPosition?
     {
         guard let boundary = try MarkedUnreadFlag.boundary(room: room, in: store), case .interned(let reference) = try store.lookup(boundary),
@@ -90,7 +90,7 @@ struct ScopeWalk: Sendable {
     }
 
     /// Walks `scope` newest first, handing every event after the read position to `visit`.
-    func walk<Store: UnreadReading & ~Copyable>(
+    func walk<Store: RelationsReading & ~Copyable>(
         _ scope: TimelineScope, in store: borrowing Store, visit: (ScopeEvent) throws(StoreFailure) -> WalkStep
     ) throws(StoreFailure) -> WalkEnd {
         let bound = bound(for: scope)

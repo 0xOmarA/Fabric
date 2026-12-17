@@ -18,7 +18,7 @@ enum SenderVerdict {
     }
 
     /// The evidence of the device that created a session.
-    static func evidence<Source: CryptoStateSource & ~Copyable>(of sender: InboundSender, in source: borrowing Source)
+    static func evidence<Source: ReadableTransaction & ~Copyable>(of sender: InboundSender, in source: borrowing Source)
         throws(StoreFailure) -> SenderEvidence
     {
         guard let device = try creatingDevice(of: sender, in: source) else {
@@ -28,7 +28,7 @@ enum SenderVerdict {
     }
 
     /// The stored device of the session's owner with the session's identity and claimed signing keys.
-    private static func creatingDevice<Source: CryptoStateSource & ~Copyable>(of sender: InboundSender, in source: borrowing Source)
+    private static func creatingDevice<Source: ReadableTransaction & ~Copyable>(of sender: InboundSender, in source: borrowing Source)
         throws(StoreFailure) -> StoredDevice?
     {
         try DeviceStore.devices(withCurve: sender.curve, in: source).first {

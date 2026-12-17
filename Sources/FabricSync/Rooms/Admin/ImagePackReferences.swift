@@ -23,7 +23,7 @@ package struct ImagePackReference: Sendable, Equatable {
 /// ```
 package enum ImagePackReferences {
     /// The account's references in document order, each resolved or with the reason it is not.
-    package static func list<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [ImagePackReference] {
+    package static func list<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [ImagePackReference] {
         var references: [ImagePackReference] = []
         for id in try ImagePacks.enabled(in: store) {
             references.append(ImagePackReference(id: id, resolution: try ImagePacks.resolve(id, as: .enabledGlobally, in: store)))
@@ -32,7 +32,7 @@ package enum ImagePackReferences {
     }
 
     /// Whether the account's `m.image_pack.rooms` references the pack `id`, resolved or not.
-    package static func contains<Store: RoomStateQuerying & ~Copyable>(_ id: ImagePackID, in store: borrowing Store) throws(StoreFailure) -> Bool {
+    package static func contains<Store: ReadableTransaction & ~Copyable>(_ id: ImagePackID, in store: borrowing Store) throws(StoreFailure) -> Bool {
         try ImagePacks.enabled(in: store).contains(id)
     }
 }

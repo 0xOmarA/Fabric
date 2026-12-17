@@ -41,14 +41,9 @@ package enum HistoryKeyRequests {
         Array(session.rawValue.utf8)
     }
 
-    /// Whether `event`'s session waits in the queue (a snapshot's view).
-    static func queued(_ event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(queuedQuery, event).isEmpty
-    }
-
-    /// Whether `event`'s session waits in the queue (a transaction's view).
-    static func queued(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try !txn.query(queuedQuery, event).isEmpty
+    /// Whether `event`'s session waits in the queue.
+    static func queued<Store: ReadableTransaction & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure) -> Bool {
+        try !store.query(queuedQuery, event).isEmpty
     }
 }
 

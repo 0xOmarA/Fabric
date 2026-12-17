@@ -82,7 +82,7 @@ package enum BackupProgressRows {
     /// wait that read it as not started would never end (`resetBackup` restoring first on an account with no rooms
     /// yet). A room the store learns of before the wait reads makes the job seed the version, and the wait then goes on
     /// until that room is fetched.
-    package static func restoreProgress<Source: CryptoStateSource & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
+    package static func restoreProgress<Source: ReadableTransaction & ~Copyable>(of version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> RestoreProgress
     {
         guard try isCurrent(version, in: source) else {
@@ -103,7 +103,7 @@ package enum BackupProgressRows {
     /// Either way the job changes no row of those sessions, so a wait that read them as waiting would never end
     /// (`resetBackup` would hold the account-security lane for good). A stored trust the job is about to
     /// rewrite still reads as `waiting`: the rewrite is a commit, after which the next read decides.
-    package static func uploadDrain<Source: TrustSource & ~Copyable>(to version: BackupVersionID, own: OwnDevice, in source: borrowing Source)
+    package static func uploadDrain<Source: ReadableTransaction & ~Copyable>(to version: BackupVersionID, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> UploadDrain
     {
         guard try isCurrent(version, in: source) else {
@@ -123,13 +123,13 @@ package enum BackupProgressRows {
 
     /// How many stored sessions wait for upload: `backed_up_gen IS NULL OR backed_up_gen < generation` (EI 1.27
     /// "What needs upload"); with no known version nothing waits.
-    package static func eligibleSessions<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
+    package static func eligibleSessions<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
         try source.query(eligibleCount, NoBindings()).first ?? 0
     }
 
     /// Whether `backup_state` knows `version` as the current version, the one the restore job restores and the upload
     /// job uploads to.
-    package static func isCurrent<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersionID, in source: borrowing Source)
+    package static func isCurrent<Source: ReadableTransaction & ~Copyable>(_ version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
         try source.query(currentVersionProbe, version.rawValue).first ?? 0 > 0
@@ -138,7 +138,7 @@ package enum BackupProgressRows {
     /// How many stored sessions are known to be in `version` (EI 1.27, C73): while it is the current version, the
     /// sessions whose `backed_up_gen` is the current generation, which the upload job set after the server took them
     /// or the restore set when it stored them from that version. Another version holds none that this store knows of.
-    package static func sessionsHeld<Source: CryptoStateSource & ~Copyable>(in version: BackupVersionID, in source: borrowing Source)
+    package static func sessionsHeld<Source: ReadableTransaction & ~Copyable>(in version: BackupVersionID, in source: borrowing Source)
         throws(StoreFailure) -> Int64
     {
         try source.query(heldInVersionCount, version.rawValue).first ?? 0

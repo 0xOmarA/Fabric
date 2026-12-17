@@ -26,7 +26,7 @@ package enum DecryptedEventStore {
     }
 
     /// The decryption of `event`.
-    package static func event<Source: CryptoStateSource & ~Copyable>(_ event: EventNid, in source: borrowing Source)
+    package static func event<Source: ReadableTransaction & ~Copyable>(_ event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> DecryptedEventLookup
     {
         guard let row = try source.query(decryptedByEvent, event).first else {
@@ -41,14 +41,14 @@ package enum DecryptedEventStore {
     }
 
     /// Whether `event` has a decryption row, without opening its payload.
-    static func presence<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
+    static func presence<Source: ReadableTransaction & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> RowPresence
     {
         try source.query(decryptedExists, event).isEmpty ? .absent : .present
     }
 
     /// The session and index `event` used, without opening its payload.
-    static func indexUse<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
+    static func indexUse<Source: ReadableTransaction & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> [SessionIndex]
     {
         try source.query(decryptedIndexUse, event)
@@ -60,7 +60,7 @@ package enum DecryptedEventStore {
     }
 
     /// The recorded senders of the session's rows, by event.
-    static func senders<Source: CryptoStateSource & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
+    static func senders<Source: ReadableTransaction & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> [EventSender]
     {
         try source.query(sendersQuery, session.rawValue)

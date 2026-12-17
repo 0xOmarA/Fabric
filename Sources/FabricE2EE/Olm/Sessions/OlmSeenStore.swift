@@ -19,7 +19,7 @@ package enum OlmSeenStore {
     package static let retentionCommits: Int64 = 100_000
 
     /// Whether `digest` was seen.
-    package static func lookup<Source: CryptoStateSource & ~Copyable>(
+    package static func lookup<Source: ReadableTransaction & ~Copyable>(
         _ digest: OlmMessageDigest, in source: borrowing Source
     ) throws(StoreFailure) -> SeenLookup {
         try source.query(seenQuery, digest.bytes).isEmpty ? .new : .seen

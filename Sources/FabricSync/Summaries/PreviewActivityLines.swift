@@ -21,7 +21,7 @@ enum PreviewActivityLines {
     static let candidateKinds: Set<ActivityLineKind> = [.joinsAndLeaves, .unsupported]
 
     /// What `room` leaves out under the stored documents; a newer build's document hides nothing, as it reads as absent.
-    static func of<Store: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    static func of<Store: ReadableTransaction & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> ActivityLineVisibility
     {
         let global = try store.query(PreviewActivityLinesQuery.global, ActivityLinesDocument.type).first

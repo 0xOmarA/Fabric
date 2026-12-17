@@ -31,7 +31,7 @@ package enum ForgottenRooms {
     /// removes it in its own transaction. Between the two, a reader sees any partial state of the deletion, so a check
     /// that compares the room's placements with rows kept apart from them (the notification ledger's audit, PN 1.7.11)
     /// asks this instead of guessing from what is left.
-    package static func isScheduled<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func isScheduled<Store: ReadableTransaction & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> Bool
     {
         !(try store.query(forgottenMarkQuery, Parameters(CompactionJob.name.rawValue, Array(room.rawValue.utf8)))).isEmpty

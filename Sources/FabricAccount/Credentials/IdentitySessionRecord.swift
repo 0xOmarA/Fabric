@@ -15,7 +15,7 @@ package import FabricStore
 /// ```
 package enum IdentitySessionRecord {
     /// The token Fabric holds for `server`.
-    package static func token<Store: IdentitySessionReading & ~Copyable>(for server: IdentityServerURL, in store: borrowing Store)
+    package static func token<Store: ReadableTransaction & ~Copyable>(for server: IdentityServerURL, in store: borrowing Store)
         throws(StoreFailure) -> StoredIdentityToken
     {
         guard let row = try store.query(identitySessionQuery, server.baseText).first, let sealed = row.token else {
@@ -38,7 +38,7 @@ package enum IdentitySessionRecord {
 
     /// Every token Fabric holds for a server other than `kept`, the ones to log out when the user moves to `kept` or
     /// to none; a row whose server text no longer validates is returned for forgetting with no token to log out.
-    package static func tokens<Store: IdentitySessionReading & ~Copyable>(otherThan kept: IdentityServerURL?, in txn: borrowing Store)
+    package static func tokens<Store: ReadableTransaction & ~Copyable>(otherThan kept: IdentityServerURL?, in txn: borrowing Store)
         throws(StoreFailure) -> [HeldIdentityToken]
     {
         var held: [HeldIdentityToken] = []
@@ -58,7 +58,7 @@ package enum IdentitySessionRecord {
     }
 
     /// Whether the user agreed to clear-text lookups at `server`.
-    package static func unhashedConsent<Store: IdentitySessionReading & ~Copyable>(for server: IdentityServerURL, in store: borrowing Store)
+    package static func unhashedConsent<Store: ReadableTransaction & ~Copyable>(for server: IdentityServerURL, in store: borrowing Store)
         throws(StoreFailure) -> UnhashedLookupConsent
     {
         try store.query(identitySessionQuery, server.baseText).first?.consent ?? .notGiven
@@ -93,21 +93,6 @@ package struct HeldIdentityToken: Sendable, Equatable {
         try? IdentityServerURL(validating: serverText)
     }
 }
-
-/// A transaction `identity_session` can be read in: a reader snapshot (whose pool holds the sealing key) or the writer's
-/// transaction.
-package protocol IdentitySessionReading: ~Copyable {
-    /// Runs a query.
-    func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
-    /// Opens a sealed value of one row.
-    func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8]
-}
-
-/// Reader snapshots read the session.
-extension ReadTransaction: IdentitySessionReading {}
-
-/// The writer's transaction reads the session it is about to change.
-extension WriteTransaction: IdentitySessionReading {}
 
 /// One `identity_session` row.
 private struct IdentitySessionRow: SQLRowDecodable, Sendable {

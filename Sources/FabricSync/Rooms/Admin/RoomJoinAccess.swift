@@ -197,7 +197,7 @@ package struct RoomJoinAccess: Sendable, Equatable {
 extension RoomFacts {
     /// The join access of `room` in a snapshot (`RoomJoinAccess`). A room whose create event is not stored is unknown;
     /// a room without a join rules event is invite-only (only its creator may join, `rooms/v1.md` auth rules).
-    package func joinAccess<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package func joinAccess<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> Knowledge<RoomJoinAccess>
     {
         let version: RoomVersion

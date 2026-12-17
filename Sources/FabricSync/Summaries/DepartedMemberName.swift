@@ -30,7 +30,7 @@ package enum DepartedMemberName {
 
     /// The display name of the newest of `user`'s stored member events in `room` that names one (its content's, else its
     /// previous content's), whatever their membership now; nil when none of the newest `searched` names them.
-    static func lastName<Store: RoomStateQuerying & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing Store)
+    static func lastName<Store: ReadableTransaction & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing Store)
         throws(StoreFailure) -> String?
     {
         for raw in try store.query(DepartedMemberSQL.newestEvents, Parameters(room, user.rawValue, searched)) {

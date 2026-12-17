@@ -52,14 +52,9 @@ package enum StoredServerFacts: Sendable, Equatable {
 /// repository.useEndpointGeneration(stored.mediaEndpointGeneration)
 /// ```
 package enum ServerFactsRecord {
-    /// The facts as a snapshot holds them.
-    package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredServerFacts {
-        try decode(try snapshot.query(serverFactsQuery, NoBindings()).first)
-    }
-
-    /// The facts as the writer's transaction holds them.
-    package static func read(in txn: borrowing WriteTransaction) throws(StoreFailure) -> StoredServerFacts {
-        try decode(try txn.query(serverFactsQuery, NoBindings()).first)
+    /// The facts.
+    package static func read<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> StoredServerFacts {
+        try decode(try store.query(serverFactsQuery, NoBindings()).first)
     }
 
     /// Replaces the row with `facts`, marking `serverFacts` at account scope.

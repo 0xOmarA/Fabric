@@ -15,7 +15,7 @@ package import FabricStore
 /// ```
 package enum SecretStorageReading {
     /// The default pointer, the held secrets' maps and every description they refer to.
-    package static func contents<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func contents<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> SecretStorageContents
     {
         let pointer: DefaultKeyRead =
@@ -46,7 +46,7 @@ package enum SecretStorageReading {
     }
 
     /// `m.key_backup` as synced: absent (never set), enabled or disabled; anything else reads as unset.
-    package static func backupPreference<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func backupPreference<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> BackupPreferenceRead
     {
         guard case .object(let object) = try stored(SecretStorageDocument.keyBackup.eventType, in: source) else {
@@ -60,7 +60,7 @@ package enum SecretStorageReading {
     }
 
     /// One global account-data document as the store holds it.
-    static func stored<Source: CryptoStateSource & ~Copyable>(_ type: String, in source: borrowing Source) throws(StoreFailure)
+    static func stored<Source: ReadableTransaction & ~Copyable>(_ type: String, in source: borrowing Source) throws(StoreFailure)
         -> StoredDocument
     {
         guard let bytes = try source.query(globalAccountDataRead, type).first else {

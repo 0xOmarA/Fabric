@@ -15,34 +15,15 @@ package enum FailedEncryptionChange {
     /// The failed change of `room`'s encryption that still holds it: the newest failed `sync.setState` of the room's
     /// `m.room.encryption`, while the room is expected encrypted by that change and not seen encrypted. The change runs on
     /// no lane (`SetStateKind.lane(for:)`); one queued by a build before 2026-11-17 is on the room's lane.
-    package static func failure(in room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentID? {
-        guard case .interned(let nid) = try snapshot.lookup(room), try ExpectedEncryption.isTurnedOnHere(nid, in: snapshot) else {
+    package static func failure<Store: ReadableTransaction & ~Copyable>(in room: RoomId, in store: borrowing Store) throws(StoreFailure) -> IntentID? {
+        guard case .interned(let nid) = try store.lookup(room), try ExpectedEncryption.isTurnedOnHere(nid, in: store) else {
             return nil
         }
-        if case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: snapshot) {
+        if case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: store) {
             return nil
         }
-        for bytes in try snapshot.query(failedStateChangeQuery, LaneKey.room(room).encoded) {
-            guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: snapshot),
-                payload.command.room == room, SetStateKind.changesEncryption(payload.command)
-            else {
-                continue
-            }
-            return id
-        }
-        return nil
-    }
-
-    /// `failure(in:in:)` inside the writer's transaction.
-    static func failure(in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
-        guard case .interned(let nid) = try txn.lookup(room), try ExpectedEncryption.isTurnedOnHere(nid, in: txn) else {
-            return nil
-        }
-        if case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: txn) {
-            return nil
-        }
-        for bytes in try txn.query(failedStateChangeQuery, LaneKey.room(room).encoded) {
-            guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: txn),
+        for bytes in try store.query(failedStateChangeQuery, LaneKey.room(room).encoded) {
+            guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: store),
                 payload.command.room == room, SetStateKind.changesEncryption(payload.command)
             else {
                 continue

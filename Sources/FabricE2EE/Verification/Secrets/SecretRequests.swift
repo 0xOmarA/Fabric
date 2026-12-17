@@ -55,7 +55,7 @@ package struct SecretRequests: Sendable {
     }
 
     /// The outstanding request with `requestID`, if this device sent it and no secret answered it yet.
-    package static func outstanding<Source: CryptoStateSource & ~Copyable>(
+    package static func outstanding<Source: ReadableTransaction & ~Copyable>(
         _ requestID: String, in source: borrowing Source
     ) throws(StoreFailure) -> OutstandingLookup {
         guard let row = try source.query(secretRequestRead, requestID).first, row.state == .sent else {
@@ -143,7 +143,6 @@ private let secretRequestRead: some StoreQuery<String, OutstandingSecretRequest>
 private let secretRequestFulfil: some StoreStatement<String> = E2EEModule.statement(
     "UPDATE secret_request SET state = 3, intent_id = NULL WHERE secret_name = ?"
 )
-
 
 /// Closes an unanswered backup request.
 /// Binds the backup secret name.

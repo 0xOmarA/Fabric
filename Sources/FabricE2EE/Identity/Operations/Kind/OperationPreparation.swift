@@ -131,7 +131,7 @@ struct OperationPreparation {
 
     /// The master key's seed the operation may sign with: the one it generated, or a held one that derives the
     /// published master key.
-    static func masterSeed<Source: CryptoStateSource & ~Copyable>(of payload: IdentityOperationPayload, in source: borrowing Source)
+    static func masterSeed<Source: ReadableTransaction & ~Copyable>(of payload: IdentityOperationPayload, in source: borrowing Source)
         throws(StoreFailure) -> PrivateKeyMaterial?
     {
         switch try IdentityJournal.material(of: payload.operation, in: source) {

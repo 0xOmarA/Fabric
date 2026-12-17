@@ -28,7 +28,7 @@ struct RoomCounter: Sendable {
     static let cap = 1_000
 
     /// Reads everything counting `room` needs.
-    static func prepare<Store: UnreadReading & ~Copyable>(
+    static func prepare<Store: RelationsReading & ~Copyable>(
         room: RoomNid, roomId: RoomId, account: UserId, facts: AccountCountingFacts, plaintext: any RelationPlaintextSource,
         bootstrap: RoomBootstrap, in store: borrowing Store
     ) throws(StoreFailure) -> RoomCounter {
@@ -42,7 +42,7 @@ struct RoomCounter: Sendable {
 
     /// The server's counts of `room` when they may floor its main scope: the room is confirmed unencrypted and the
     /// server sent them (U1, Law 17).
-    static func floor<Store: UnreadReading & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    static func floor<Store: RelationsReading & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> ServerCountHint?
     {
         switch try RoomEncryptionStore.encryption(of: room, in: store) {
@@ -52,7 +52,7 @@ struct RoomCounter: Sendable {
     }
 
     /// The row of `scope`, counted from primary data.
-    func count<Store: UnreadReading & ~Copyable>(_ scope: TimelineScope, marked: MarkedUnread, in store: borrowing Store)
+    func count<Store: RelationsReading & ~Copyable>(_ scope: TimelineScope, marked: MarkedUnread, in store: borrowing Store)
         throws(StoreFailure) -> UnreadRow
     {
         var tally = ScopeTally.zero

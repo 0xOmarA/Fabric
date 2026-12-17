@@ -55,7 +55,7 @@ package enum PermalinkServers {
     /// shows it joined, so a partial member list still names the account's own server), their effective power under the
     /// room version's rules when the create event and power levels are known, and the room's ACL when it is known (an
     /// ACL the store cannot read yet excludes nothing).
-    package static func read<Store: UnreadReading & ~Copyable>(of room: RoomId, facts: RoomFacts, in snapshot: borrowing Store) throws(StoreFailure)
+    package static func read<Store: RelationsReading & ~Copyable>(of room: RoomId, facts: RoomFacts, in snapshot: borrowing Store) throws(StoreFailure)
         -> [ServerName]
     {
         var joined = try facts.members(of: room, in: snapshot).members.filter { $0.membership == .join }.map(\.user)

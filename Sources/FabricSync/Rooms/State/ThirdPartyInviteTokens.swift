@@ -61,7 +61,7 @@ package struct RoomThirdPartyInvites: Sendable, Equatable {
     }
 
     /// Reads `room`'s third-party invitations and accepted tokens; a room the store never interned has neither.
-    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func read<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> RoomThirdPartyInvites
     {
         guard case .interned(let nid) = try store.lookup(room) else {

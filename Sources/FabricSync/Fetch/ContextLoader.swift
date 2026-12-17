@@ -164,7 +164,7 @@ package actor ContextLoader {
 
     /// What the store holds of `event` in `room`: the original it edits when `edits` resolves and the event is an
     /// `m.replace` of an event of the room, else its placement, else nothing placed.
-    private static func stored<T: RoomStateQuerying & ~Copyable>(_ event: EventId, in room: RoomId, edits: EditResolution, _ store: borrowing T)
+    private static func stored<T: ReadableTransaction & ~Copyable>(_ event: EventId, in room: RoomId, edits: EditResolution, _ store: borrowing T)
         throws(StoreFailure) -> StoredFocus
     {
         if case .resolve = edits, let original = try original(of: event, in: room, store) {
@@ -174,7 +174,7 @@ package actor ContextLoader {
     }
 
     /// The event `event` edits, when the relations index holds its cleartext `m.replace` relation to an event of `room`.
-    package static func original<T: RoomStateQuerying & ~Copyable>(of event: EventId, in room: RoomId, _ store: borrowing T)
+    package static func original<T: ReadableTransaction & ~Copyable>(of event: EventId, in room: RoomId, _ store: borrowing T)
         throws(StoreFailure) -> EventId?
     {
         guard case .interned(let roomNid) = try store.lookup(room), case .interned(let reference) = try lookupEvent(event, in: store),
@@ -189,7 +189,7 @@ package actor ContextLoader {
     }
 
     /// Where `event` sits in `room`, if it is placed.
-    private static func placement<T: RoomStateQuerying & ~Copyable>(of event: EventId, in room: RoomId, _ store: borrowing T)
+    private static func placement<T: ReadableTransaction & ~Copyable>(of event: EventId, in room: RoomId, _ store: borrowing T)
         throws(StoreFailure) -> FocusPlacement?
     {
         guard case .interned(let roomNid) = try store.lookup(room), case .interned(let reference) = try lookupEvent(event, in: store),
@@ -201,7 +201,7 @@ package actor ContextLoader {
     }
 
     /// An event's interning in a snapshot or a transaction.
-    private static func lookupEvent<T: RoomStateQuerying & ~Copyable>(_ event: EventId, in store: borrowing T) throws(StoreFailure)
+    private static func lookupEvent<T: ReadableTransaction & ~Copyable>(_ event: EventId, in store: borrowing T) throws(StoreFailure)
         -> InternLookup<EventReference>
     {
         guard let row = try store.query(eventReferenceQuery, event.rawValue).first else {

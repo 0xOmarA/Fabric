@@ -111,7 +111,7 @@ enum RoomLevelMark: Sendable, Hashable {
 /// The room's `m.marked_unread` flag from room account data (U13).
 enum MarkedUnreadFlag {
     /// The flag of `room`: `yes` only when the document decodes and says `unread: true`.
-    static func read<Store: UnreadReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> MarkedUnread {
+    static func read<Store: RelationsReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> MarkedUnread {
         guard let bytes = try store.query(accountDataQuery, Parameters(AccountDataScopeKind.room, room.value, AccountDataTypes.markedUnread)).first,
             let root = try? JSONDocument.parse(bytes).root, let content = try? MarkedUnreadContent(json: root)
         else {
@@ -121,7 +121,7 @@ enum MarkedUnreadFlag {
     }
 
     /// The message `room` is unread from (Mark Unread from Here): set only while the flag is, from the same document.
-    static func boundary<Store: UnreadReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> EventId? {
+    static func boundary<Store: RelationsReading & ~Copyable>(room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> EventId? {
         guard let bytes = try store.query(accountDataQuery, Parameters(AccountDataScopeKind.room, room.value, AccountDataTypes.markedUnread)).first,
             let root = try? JSONDocument.parse(bytes).root, let content = try? MarkedUnreadContent(json: root)
         else {

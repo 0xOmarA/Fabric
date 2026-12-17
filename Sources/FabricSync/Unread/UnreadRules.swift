@@ -42,7 +42,7 @@ struct UnreadRules: Sendable {
 
     /// The classification of `room`'s events for `account` (`own` when interned), reading the room's push
     /// context; `presence` is the room's metadata as the caller read it.
-    static func prepare<Store: UnreadReading & ~Copyable>(
+    static func prepare<Store: RelationsReading & ~Copyable>(
         room: RoomNid, roomId: RoomId, account: UserId, own: UserNid?, presence: RoomPresence, facts: AccountCountingFacts,
         plaintext: any RelationPlaintextSource, in store: borrowing Store
     ) throws(StoreFailure) -> UnreadRules {
@@ -52,13 +52,13 @@ struct UnreadRules: Sendable {
     }
 
     /// Whether the placed `event` counts, and what its decision adds when it does.
-    func counts<Store: UnreadReading & ~Copyable>(_ event: ScopeEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
+    func counts<Store: RelationsReading & ~Copyable>(_ event: ScopeEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
         try counts(event.countable, in: store)
     }
 
     /// Whether `event` counts, and what its decision adds when it does: the one decision counts, PN's ledger and the
     /// timeline's mention mark (`EventHighlights`) share.
-    func counts<Store: UnreadReading & ~Copyable>(_ event: CountableEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
+    func counts<Store: RelationsReading & ~Copyable>(_ event: CountableEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
         guard event.decode != .malformed, event.sender != own, !account.ignoredNids.contains(event.sender), event.redaction == .none,
             event.category == .message || event.type == Self.tombstone, !Self.neverCounting.contains(event.type)
         else {
@@ -91,7 +91,7 @@ struct UnreadRules: Sendable {
 
     /// The event as the evaluator reads it: decrypted when the payload is available, the envelope otherwise;
     /// `nil` for an event that does not parse or that the room ignores (a server notice outside the notices room).
-    private func pushable<Store: UnreadReading & ~Copyable>(_ event: CountableEvent, envelope: JSONView, in store: borrowing Store)
+    private func pushable<Store: RelationsReading & ~Copyable>(_ event: CountableEvent, envelope: JSONView, in store: borrowing Store)
         throws(StoreFailure) -> PushableRead?
     {
         guard event.type == EventTypeNames.encrypted else {
@@ -162,7 +162,7 @@ struct AccountCountingFacts: Sendable {
     /// Ignored users, by integer for the column check.
     let ignoredNids: Set<UserNid>
 
-    static func read<Store: UnreadReading & ~Copyable>(
+    static func read<Store: RelationsReading & ~Copyable>(
         account: UserId, in store: borrowing Store, decoder: StoredPushRules = StoredPushRules()
     ) throws(StoreFailure) -> AccountCountingFacts {
         let bytes = try store.query(accountDataQuery, Parameters(AccountDataScopeKind.global, Int64(-1), "m.push_rules")).first

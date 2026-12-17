@@ -239,7 +239,7 @@ package struct CancelKeyRequestKind: IndependentIntentKind {
     }
 
     /// Whether the session's row still owes this request's cancellation.
-    private func isOwed<Source: CryptoStateSource & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source) throws(StoreFailure) -> Bool {
+    private func isOwed<Source: ReadableTransaction & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source) throws(StoreFailure) -> Bool {
         guard case .found(let request) = try KeyRequestStore.request(for: payload.session, in: source) else {
             return false
         }

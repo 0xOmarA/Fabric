@@ -17,7 +17,7 @@ package import FabricStore
 /// ```
 package enum BackupStateStore {
     /// The stored state; a store whose row does not exist yet has never read a version.
-    package static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func current<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> BackupState
     {
         try source.query(backupStateQuery, NoBindings()).first ?? BackupState.initial
@@ -83,7 +83,7 @@ package enum BackupStateStore {
     }
 
     /// The mark the last version read that named a version left, absent before the first.
-    package static func keysMark<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupKeysMark? {
+    package static func keysMark<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupKeysMark? {
         try source.query(markQuery, NoBindings()).first
     }
 

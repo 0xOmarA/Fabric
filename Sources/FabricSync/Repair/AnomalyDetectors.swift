@@ -30,7 +30,7 @@ package enum AnomalyDetectors {
 
     /// The anomaly the room's stored state shows: a joined room with full state coverage and no
     /// `m.room.create`, or an encrypted room whose encryption state went missing or invalid.
-    package static func storedStateAnomaly<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure)
+    package static func storedStateAnomaly<T: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure)
         -> RoomAnomaly?
     {
         guard case .interned(let nid) = try store.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store) else {

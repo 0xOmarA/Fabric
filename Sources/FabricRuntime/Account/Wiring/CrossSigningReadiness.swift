@@ -25,7 +25,7 @@ enum OwnCrossSigning: Sendable, Equatable, CaseIterable {
     case needsUser
 
     /// The standing of `own`'s account in `source` (the owner's transaction or a reader snapshot).
-    static func standing<Source: TrustSource & ~Copyable>(of own: OwnDevice, in source: borrowing Source) throws(StoreFailure) -> OwnCrossSigning {
+    static func standing<Source: ReadableTransaction & ~Copyable>(of own: OwnDevice, in source: borrowing Source) throws(StoreFailure) -> OwnCrossSigning {
         guard case .interned(let nid) = try source.lookup(own.user), case .found(let tracked) = try TrackedUserStore.user(nid, in: source),
             tracked.listState != .neverQueried
         else {
@@ -51,7 +51,7 @@ enum OwnDeviceKeys: Sendable, Equatable, CaseIterable {
     case unpublished
 
     /// The standing in `source` (the owner's transaction or a reader snapshot).
-    static func standing<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> OwnDeviceKeys {
+    static func standing<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> OwnDeviceKeys {
         switch try OlmAccountStore.deviceKeysState(in: source) {
         case .found(.published): .published
         case .found(.unpublished), .found(.uploading), .confirmedAbsent: .unpublished
@@ -310,5 +310,4 @@ enum BootstrapRecord: Sendable, CaseIterable {
         }
     }
 }
-
 

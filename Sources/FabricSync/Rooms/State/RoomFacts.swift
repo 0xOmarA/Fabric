@@ -28,7 +28,7 @@ package struct RoomFacts: Sendable {
     }
 
     /// The room's sticky encryption state; a room the store has never seen is `unknown`.
-    package func encryption<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+    package func encryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> RoomEncryption
     {
         guard case .interned(let nid) = try txn.lookup(room) else {
@@ -38,7 +38,7 @@ package struct RoomFacts: Sendable {
     }
 
     /// The room's member index with its completeness (DC 9.3).
-    package func members<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> MemberSet {
+    package func members<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> MemberSet {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
             return MemberSet(members: [], completeness: .partial(.notYetLoaded))
         }
@@ -52,7 +52,7 @@ package struct RoomFacts: Sendable {
     ///
     /// While the visibility is not known the invited members are left out, which can only withhold keys from
     /// someone the room may not want to read history, never share with them.
-    package func recipients<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+    package func recipients<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<RecipientSet>
     {
         if try awaitsStateRefresh(of: room, in: txn) {
@@ -76,7 +76,7 @@ package struct RoomFacts: Sendable {
     /// applies (`history_visibility.md`). `unknown` while the room awaits a state refresh (DC 6.10): a `state_after`
     /// lagged its own timeline, which may carry a newer visibility, so the `shared_history` flag of a new session, the
     /// rotation on a visibility change and a history share on invite (EI 1.19, 1.30) never act on the old one.
-    package func historyVisibility<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+    package func historyVisibility<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<HistoryVisibility>
     {
         if try awaitsStateRefresh(of: room, in: txn) {
@@ -96,7 +96,7 @@ package struct RoomFacts: Sendable {
     /// Whether the room's encryption waits for a state refresh: a stream delta's `state_after` lacked a later event its
     /// own timeline carries for a member or the history visibility, and no complete snapshot fetched after it has landed
     /// (`RoomStateCoverage.awaitsRefresh`, DC 6.10). An encrypted send waits instead of reading the members itself.
-    package func awaitsStateRefresh<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    package func awaitsStateRefresh<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
             return false
         }
@@ -116,7 +116,7 @@ package struct RoomFacts: Sendable {
     /// Whether the stripped state of `room`'s invite or knock shows `m.room.encryption` (agent access 4.10): an invited
     /// room has no current state yet, so its stripped state is all that tells a grant without encrypted conversations
     /// to hide it. `false` when the store holds no invite or knock row for the room.
-    package func strippedStateShowsEncryption<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    package func strippedStateShowsEncryption<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first else {
             return false
         }
@@ -125,7 +125,7 @@ package struct RoomFacts: Sendable {
 
     /// What the current state's `m.room.join_rules` says (DESIGN.md C34's row glyph): `.absent` when the room's
     /// state is known to hold no readable rule, `.notKnown` while its state has not loaded the rule.
-    package func joinRule<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
+    package func joinRule<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
         switch try state(StateTypes.joinRules, of: room, in: txn) {
         case .content(let content): (try? content["join_rule"]?.string()).map(JoinRuleReading.rule) ?? .absent
         case .absent(.confirmed): .absent
@@ -136,7 +136,7 @@ package struct RoomFacts: Sendable {
     /// Who created `room` and when, as its intro says it ("You created this room yesterday."): the sender of its current
     /// state's `m.room.create`, the room's creator in every room version, and that event's `origin_server_ts`; nil while
     /// the store holds no readable create event for the room.
-    package func creation<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomCreationEvent? {
+    package func creation<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomCreationEvent? {
         guard case .interned(let nid) = try txn.lookup(room), let row = try txn.query(RoomStateSQL.contentByKey, Parameters(nid, StateTypes.create, "")).first,
             try row.validContent() != nil
         else {
@@ -152,7 +152,7 @@ package struct RoomFacts: Sendable {
     /// What the stripped state of `room`'s invite or knock says of its `m.room.join_rules` (DESIGN.md C34's row glyph
     /// for an invitation, which has no current state yet): `.notKnown` when it leaves the rule out, or when the store
     /// holds no invite or knock row for the room.
-    package func strippedJoinRule<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
+    package func strippedJoinRule<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> JoinRuleReading {
         guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first else {
             return .notKnown
         }
@@ -163,7 +163,7 @@ package struct RoomFacts: Sendable {
     /// The name of whoever invited the account to `room`, as an invitation's row previews it ("Sam Taylor invited you",
     /// DESIGN.md C34): the display name the stripped state's member event gives them, else their user ID (DC 9.2's
     /// fallbacks); nil for a room that is no pending invitation or whose invite names no inviter.
-    package func inviterName<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> String? {
+    package func inviterName<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> String? {
         guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first, invite.kind == .invite,
             let inviter = try txn.query(RoomMetaSQL.inviter, Parameters(nid)).first?.inviter
         else {
@@ -175,7 +175,7 @@ package struct RoomFacts: Sendable {
     }
 
     /// The user's own membership, with the inviter of an invite (DC 9.1, 9.2).
-    package func ownMembership<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+    package func ownMembership<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<OwnMembershipFact>
     {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
@@ -194,7 +194,7 @@ package struct RoomFacts: Sendable {
     }
 
     /// Whether the account's request to join `room` was refused (`knockRefusal(of:in:)` names someone).
-    package func knockRefused<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    package func knockRefused<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
         try knockRefusal(of: room, in: txn) != nil
     }
 
@@ -206,7 +206,7 @@ package struct RoomFacts: Sendable {
     /// row and [C60]'s bar read it as "Your request to join wasn't accepted". A leave the user sent (a withdrawn
     /// request), a leave over an invite (a rescinded invitation) or a removal are not refusals; a room the store never
     /// saw was never refused.
-    package func knockRefusal<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> UserId? {
+    package func knockRefusal<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> UserId? {
         guard case .known(.left) = try ownMembership(of: room, in: txn), case .interned(let nid) = try txn.lookup(room),
             let row = try txn.query(RoomStateSQL.contentByKey, Parameters(nid, StateTypes.member, account.rawValue)).first,
             let content = try row.validContent(), let member = try? MemberContent(json: content), member.membership == .leave
@@ -227,7 +227,7 @@ package struct RoomFacts: Sendable {
     /// Whether the room list holds the room after the user was removed or banned (DC 10.5), with the kind, the
     /// membership event's sender and its stated reason: the fact beside `ownMembership` that the Conversation menu,
     /// Details and the composer bar read for a `left` or `banned` room. A room the store has never seen is not held.
-    package func hold<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomHold {
+    package func hold<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomHold {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return .notHeld
         }
@@ -235,7 +235,7 @@ package struct RoomFacts: Sendable {
     }
 
     /// The room version named by the room's `m.room.create` (version 1 when it names none).
-    package func roomVersion<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
+    package func roomVersion<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<RoomVersion>
     {
         switch try state(StateTypes.create, of: room, in: txn) {
@@ -248,7 +248,7 @@ package struct RoomFacts: Sendable {
 
     /// The content of the room's state key `type` with state key `""`, or what its absence means; stored bytes
     /// that no longer parse are `corruptRow`, not an absent key.
-    package func state<T: RoomStateQuerying & ~Copyable>(_ type: String, stateKey: String = "", of room: RoomId, in txn: borrowing T)
+    package func state<T: ReadableTransaction & ~Copyable>(_ type: String, stateKey: String = "", of room: RoomId, in txn: borrowing T)
         throws(StoreFailure) -> StateKeyReading
     {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {

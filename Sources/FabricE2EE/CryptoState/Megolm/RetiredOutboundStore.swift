@@ -33,7 +33,7 @@ package enum RetiredOutboundStore {
     }
 
     /// The retired session `session`, as an outbound session marked `retiring`.
-    static func session<Source: CryptoStateSource & ~Copyable>(
+    static func session<Source: ReadableTransaction & ~Copyable>(
         _ session: FabricCore.MegolmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> OutboundSessionLookup {
         guard let row = try source.query(retiredBySession, session.rawValue).first else {
@@ -51,7 +51,7 @@ package enum RetiredOutboundStore {
     }
 
     /// The IDs of `room`'s retired sessions, each with its replacement instant, oldest first.
-    static func sessions<Source: CryptoStateSource & ~Copyable>(
+    static func sessions<Source: ReadableTransaction & ~Copyable>(
         of room: RoomNid, in source: borrowing Source
     ) throws(StoreFailure) -> [RetiredSession] {
         try source.query(retiredByRoom, room)

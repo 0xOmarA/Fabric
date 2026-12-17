@@ -20,7 +20,7 @@ package import FabricStore
 package enum ConversationMenuReads {
     /// The room's stored tags (its `m.tag` room account data); none when it has no such document or one that does not
     /// parse.
-    package static func tags<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> StoredRoomTags {
+    package static func tags<Store: RelationsReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> StoredRoomTags {
         guard case .interned(let nid) = try store.lookup(room), let bytes = try store.query(SummaryInputSQL.accountData, Parameters(nid, "m.tag")).first,
             let content = try? TagContent(json: JSONDocument.parse(bytes).root)
         else {
@@ -31,7 +31,7 @@ package enum ConversationMenuReads {
 
     /// The orders `rooms` carry under `tag`, as numbers, read from each room's stored `m.tag`; a room without the tag or
     /// without an order adds nothing. Pin places a room after these (`PinOrder.appending(after:)`).
-    package static func orders<Store: UnreadReading & ~Copyable>(under tag: TagName, of rooms: [RoomId], in store: borrowing Store) throws(StoreFailure)
+    package static func orders<Store: RelationsReading & ~Copyable>(under tag: TagName, of rooms: [RoomId], in store: borrowing Store) throws(StoreFailure)
         -> [Double]
     {
         var orders: [Double] = []
@@ -49,7 +49,7 @@ package enum ConversationMenuReads {
 
     /// `rooms` with the order each carries under `tag`, in the tag's order: rooms with an order by it, then those
     /// without, as `room_tagging.md` sorts them. A room's place is kept when two rooms share an order.
-    package static func ordered<Store: UnreadReading & ~Copyable>(under tag: TagName, of rooms: [RoomId], in store: borrowing Store) throws(StoreFailure)
+    package static func ordered<Store: RelationsReading & ~Copyable>(under tag: TagName, of rooms: [RoomId], in store: borrowing Store) throws(StoreFailure)
         -> [OrderedTaggedRoom]
     {
         var found: [OrderedTaggedRoom] = []
@@ -79,7 +79,7 @@ package enum ConversationMenuReads {
     ///
     /// The count is the server's `m.joined_member_count` while the member list is partial (lazily loaded members), and
     /// the members counted once the list is complete, so it is the room's whole count either way (3.7.2).
-    package static func header<Store: UnreadReading & ~Copyable>(of room: RoomId, for user: UserId, in store: borrowing Store) throws(StoreFailure)
+    package static func header<Store: RelationsReading & ~Copyable>(of room: RoomId, for user: UserId, in store: borrowing Store) throws(StoreFailure)
         -> StoredHeaderFacts
     {
         let facts = RoomFacts(account: user)
@@ -131,7 +131,7 @@ package enum ConversationMenuReads {
     }
 
     /// The display name and picture `user`'s current member event in `room` states.
-    private static func profile<Store: UnreadReading & ~Copyable>(of user: UserId, in room: RoomId, facts: RoomFacts, store: borrowing Store)
+    private static func profile<Store: RelationsReading & ~Copyable>(of user: UserId, in room: RoomId, facts: RoomFacts, store: borrowing Store)
         throws(StoreFailure) -> StoredHeaderMember
     {
         guard case .content(let content) = try facts.state(StateTypes.member, stateKey: user.rawValue, of: room, in: store) else {
@@ -144,7 +144,7 @@ package enum ConversationMenuReads {
 
     /// The room's joined member count, counted without reading the member index's rows: the index's joined members, or
     /// the server's `m.joined_member_count` while the index is partial (lazily loaded) and the server counted more.
-    package static func joinedCount<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Int {
+    package static func joinedCount<Store: RelationsReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Int {
         guard case .interned(let nid) = try store.lookup(room) else {
             return 0
         }
@@ -159,7 +159,7 @@ package enum ConversationMenuReads {
     }
 
     /// Every room the account is joined to, whatever the list shows (Add Conversations… offers them all, 3.13.2).
-    package static func joinedRooms<Store: UnreadReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
+    package static func joinedRooms<Store: RelationsReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
         try store.query(joinedRoomIDsQuery, NoBindings()).compactMap { try? RoomId($0) }
     }
 
@@ -178,7 +178,7 @@ package enum ConversationMenuReads {
     /// conversation the user left is the one from when they were in it. The person is then the index's one other
     /// joined member, or, where the index holds none, the one person `m.heroes` names besides `user`. A partial list the
     /// server never counted falls back to the index.
-    package static func soleOtherJoined<Store: UnreadReading & ~Copyable>(in room: RoomId, besides user: UserId, in store: borrowing Store) throws(StoreFailure)
+    package static func soleOtherJoined<Store: RelationsReading & ~Copyable>(in room: RoomId, besides user: UserId, in store: borrowing Store) throws(StoreFailure)
         -> UserId?
     {
         guard case .interned(let nid) = try store.lookup(room) else {
@@ -207,7 +207,7 @@ package enum ConversationMenuReads {
 
     /// The rooms of the account tagged `tag`, from every room's stored `m.tag`, whatever the list shows: Pin places a
     /// new favourite after all of them, hidden by the list's view or scope or beyond its first page included (3.4.5).
-    package static func rooms<Store: UnreadReading & ~Copyable>(taggedWith tag: TagName, in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
+    package static func rooms<Store: RelationsReading & ~Copyable>(taggedWith tag: TagName, in store: borrowing Store) throws(StoreFailure) -> [RoomId] {
         var found: [RoomId] = []
         for bytes in try store.query(tagDocumentsQuery, NoBindings()) {
             guard let content = try? TagContent(json: JSONDocument.parse(bytes.content).root), content.tags?.contains(where: { $0.name == tag }) == true,
@@ -221,7 +221,7 @@ package enum ConversationMenuReads {
     }
 
     /// Whether `user` could place a call in `room` now, by 3.29's placing fact.
-    package static func callPlacing<Store: UnreadReading & ~Copyable>(by user: UserId, in room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func callPlacing<Store: RelationsReading & ~Copyable>(by user: UserId, in room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> CallPlacing
     {
         let facts = RoomFacts(account: user)

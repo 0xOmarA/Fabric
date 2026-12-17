@@ -18,7 +18,7 @@ enum HeldDirectChats {
         try txn.execute(heldDirectWrite, Parameters(room, inviter), effect: .changes([.accountData: [.room(roomId)]]))
     }
 
-    static func isHeld<Store: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> Bool {
+    static func isHeld<Store: ReadableTransaction & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> Bool {
         try !store.query(heldDirectQuery, room).isEmpty
     }
 

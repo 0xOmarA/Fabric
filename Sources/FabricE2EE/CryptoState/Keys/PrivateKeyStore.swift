@@ -13,7 +13,7 @@ package import FabricStore
 /// ```
 package enum PrivateKeyStore {
     /// The key held for `usage`.
-    package static func key<Source: CryptoStateSource & ~Copyable>(
+    package static func key<Source: ReadableTransaction & ~Copyable>(
         _ usage: PrivateKeyUsage, in source: borrowing Source
     ) throws(StoreFailure) -> PrivateKeyLookup {
         guard let row = try source.query(privateKeyQuery, usage).first else {

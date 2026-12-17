@@ -17,7 +17,7 @@ enum SuccessorJoinState: Sendable, Hashable {
 /// The user's own membership of a successor room.
 enum SuccessorJoin {
     /// The state of the user's membership of `room` in a snapshot or the writer's transaction.
-    static func state<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> SuccessorJoinState {
+    static func state<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> SuccessorJoinState {
         guard case .interned(let nid) = try store.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store) else {
             return .notYet
         }
@@ -40,7 +40,7 @@ enum SuccessorJoin {
 ///
 /// A setting the store cannot read (a malformed document) is left behind rather than guessed.
 enum RoomSettingsToCarry {
-    static func read<Store: RoomStateQuerying & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
+    static func read<Store: ReadableTransaction & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
         throws(StoreFailure) -> [KeyedDocumentEdit]
     {
         var edits = try tags(from: predecessor, to: successor, in: store)
@@ -50,7 +50,7 @@ enum RoomSettingsToCarry {
     }
 
     /// One `roomTags` add per tag of the old room.
-    private static func tags<Store: RoomStateQuerying & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
+    private static func tags<Store: ReadableTransaction & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
         throws(StoreFailure) -> [KeyedDocumentEdit]
     {
         guard case .interned(let nid) = try store.lookup(predecessor),
@@ -66,7 +66,7 @@ enum RoomSettingsToCarry {
     }
 
     /// One `pushRule` add per user-defined `override` or `room` rule named by the old room ID.
-    private static func rules<Store: RoomStateQuerying & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
+    private static func rules<Store: ReadableTransaction & ~Copyable>(from predecessor: RoomId, to successor: RoomId, in store: borrowing Store)
         throws(StoreFailure) -> [KeyedDocumentEdit]
     {
         guard let document = try RoomSettingsReading.globalContent("m.push_rules", in: store), let root = try? document.root.value(),
@@ -125,7 +125,7 @@ enum RoomSettingsToCarry {
     }
 
     /// One `direct` add per user whose `m.direct` entry lists the old room.
-    private static func directEntries<Store: RoomStateQuerying & ~Copyable>(
+    private static func directEntries<Store: ReadableTransaction & ~Copyable>(
         from predecessor: RoomId, to successor: RoomId, in store: borrowing Store
     ) throws(StoreFailure) -> [KeyedDocumentEdit] {
         try store.query(directUsersOfRoomQuery, predecessor.rawValue).compactMap { key in

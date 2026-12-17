@@ -35,7 +35,7 @@ package enum IdentityServerSelection: Sendable, Equatable {
     case misconfigured
 
     /// The selection a snapshot (or the writer's transaction) holds.
-    package static func read<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> IdentityServerSelection {
+    package static func read<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> IdentityServerSelection {
         guard try store.query(streamingPosition, NoBindings()).first == 1 else {
             return .notYetKnown
         }
@@ -101,7 +101,7 @@ private let identityServerDocument: some StoreQuery<NoBindings, [UInt8]> = SyncM
 package enum AcceptedTermsDocument {
     /// The accepted URLs a snapshot (or the writer's transaction) holds; none when the event is absent or its
     /// `accepted` is not a list of strings.
-    package static func accepted<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [String] {
+    package static func accepted<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [String] {
         let synced: LatestDocument
         switch try store.query(acceptedTermsContentQuery, NoBindings()).first {
         case .none: synced = .absent

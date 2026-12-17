@@ -26,7 +26,7 @@ package enum KeyRequestStore {
             effect: try waitingRows(of: session, in: txn))
     }
 
-    package static func request<Source: CryptoStateSource & ~Copyable>(for session: MegolmSessionId, in source: borrowing Source)
+    package static func request<Source: ReadableTransaction & ~Copyable>(for session: MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> KeyRequestLookup
     {
         guard let row = try source.query(requestQuery, session.rawValue).first else {
@@ -36,7 +36,7 @@ package enum KeyRequestStore {
     }
 
     /// Every request row, in request ID order (the security pane's diagnostics and tests).
-    package static func all<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [StoredKeyRequest] {
+    package static func all<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [StoredKeyRequest] {
         try source.query(everyRequestQuery, NoBindings())
     }
 
@@ -60,25 +60,13 @@ package enum KeyRequestStore {
         try txn.query(shownProbe, session.rawValue).first != nil
     }
 
-    /// Whether `event`'s key is being asked for now (the snapshot's view): its session's first request is under way, or
+    /// Whether `event`'s key is being asked for now: its session's first request is under way, or
     /// its session waits its turn in the bounded queue of fetched history (`HistoryKeyRequests`).
-    package static func asking(for event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard let request = try snapshot.query(askingQuery, event).first, let intent = request.intent else {
-            return try HistoryKeyRequests.queued(event, in: snapshot)
+    package static func asking<Store: ReadableTransaction & ~Copyable>(for event: EventNid, in store: borrowing Store) throws(StoreFailure) -> Bool {
+        guard let request = try store.query(askingQuery, event).first, let intent = request.intent else {
+            return try HistoryKeyRequests.queued(event, in: store)
         }
-        guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
-            return false
-        }
-        return request.asks(while: header.state)
-    }
-
-    /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction), as the snapshot's
-    /// view says.
-    package static func asking(for event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard let request = try txn.query(askingQuery, event).first, let intent = request.intent else {
-            return try HistoryKeyRequests.queued(event, in: txn)
-        }
-        guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
+        guard case .found(let header) = try IntentRecords.header(of: intent, in: store) else {
             return false
         }
         return request.asks(while: header.state)

@@ -17,7 +17,7 @@ package import FabricStore
 /// ```
 extension RoomFacts {
     /// One page of `room`'s banned members from `position`, at most `size` of them.
-    package func bannedMembers<T: RoomStateQuerying & ~Copyable>(
+    package func bannedMembers<T: ReadableTransaction & ~Copyable>(
         of room: RoomId, from position: BannedPagePosition, size: BannedPageSize, in txn: borrowing T
     ) throws(StoreFailure) -> BannedMembersPage {
         guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {

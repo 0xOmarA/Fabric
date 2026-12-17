@@ -101,7 +101,7 @@ nonisolated package enum ActivityLinesOrigin: Sendable, Hashable {
 
 /// Reads the account's activity line choices from the store, pending edits included (DC 13.2's overlay).
 nonisolated package enum ActivityLineChoices {
-    package static func settings<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(in store: borrowing Store)
+    package static func settings<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store)
         throws(StoreFailure) -> ActivityLineSettings
     {
         let synced = try document(try store.query(accountDocumentQuery, ActivityLinesDocument.type).first)
@@ -112,12 +112,12 @@ nonisolated package enum ActivityLineChoices {
 
     /// The commit that last stored the account's global document as sync delivered it; nil while none is stored. A
     /// change made after a commit is the server's answer to it once a later commit stored the document.
-    package static func settingsStored<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> Int64? {
+    package static func settingsStored<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> Int64? {
         try store.query(activityLinesStoredQuery, ActivityLinesDocument.type).first
     }
 
     /// `room`'s overrides.
-    package static func conversation<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store)
+    package static func conversation<Store: ReadableTransaction & ~Copyable>(_ room: RoomId, in store: borrowing Store)
         throws(StoreFailure) -> ConversationActivityLines
     {
         let synced: LatestDocument
@@ -132,7 +132,7 @@ nonisolated package enum ActivityLineChoices {
     }
 
     /// Every conversation that has choices, stored or pending, with them; a conversation absent follows Settings.
-    package static func everyConversation<Store: SharedDocumentReading & RoomStateQuerying & ~Copyable>(in store: borrowing Store)
+    package static func everyConversation<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store)
         throws(StoreFailure) -> [RoomId: ConversationActivityLines]
     {
         var rooms = Set(try store.query(activityLinesRoomsQuery, ActivityLinesDocument.type).compactMap { try? RoomId($0) })

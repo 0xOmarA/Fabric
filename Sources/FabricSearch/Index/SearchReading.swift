@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricJSON
 package import FabricStore
 
@@ -7,19 +7,7 @@ package import FabricStore
 ///
 /// One classification and one text extraction serve every path, so `apply`, `rebuild`, the back-fill job and the
 /// audit cannot disagree about what an event's indexed text is.
-package protocol SearchReading: ~Copyable {
-    /// Runs a query.
-    func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
-    /// Opens a value sealed for this row of this column.
-    func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8]
-    /// The event ID behind an integer.
-    func identifier(of event: EventNid) throws(StoreFailure) -> InternLookup<EventId>
-    /// The room ID behind an integer.
-    func identifier(of room: RoomNid) throws(StoreFailure) -> InternLookup<RoomId>
-    /// Whether the event ID is interned, with its container room.
-    func lookup(_ event: EventId) throws(StoreFailure) -> InternLookup<EventReference>
-    /// Whether the room ID is interned.
-    func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid>
+package protocol SearchReading: ReadableTransaction, ~Copyable {
     /// The key derived from the store's sealing key for `purpose`.
     func derivedKey(_ purpose: DerivedKeyPurpose) throws(StoreFailure) -> DerivedKey
     /// The plaintext of an encrypted event from `source`, through the overload that matches this reader.

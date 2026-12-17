@@ -32,7 +32,7 @@ package enum CryptoStateCodec {
     }
 
     /// Opens a blob sealed for this row of this column and decodes it by its own codec version.
-    static func open<Value: CryptoStateValue, Source: CryptoStateSource & ~Copyable>(
+    static func open<Value: CryptoStateValue, Source: ReadableTransaction & ~Copyable>(
         _ blob: SealedBlob, as type: Value.Type, at location: SealedLocation, in source: borrowing Source
     ) throws(StoreFailure) -> Value {
         var plaintext = try source.unseal(blob, column: location.column, rowKey: location.rowKey)

@@ -44,20 +44,12 @@ package struct StoreSpace: Sendable, Equatable {
         freePages > 0 && freePages.multipliedReportingOverflow(by: 10).partialValue > pages
     }
 
-    /// The store's size in a snapshot.
-    package static func measure(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoreSpace {
+    /// The store's size.
+    package static func measure<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> StoreSpace {
         StoreSpace(
-            pages: try snapshot.query(StoreSpaceQuery.pageCount, NoBindings()).first ?? 0,
-            freePages: try snapshot.query(StoreSpaceQuery.freelistCount, NoBindings()).first ?? 0,
-            pageSize: try snapshot.query(StoreSpaceQuery.pageSize, NoBindings()).first ?? 0)
-    }
-
-    /// The store's size as the writing transaction sees it, its own deletions included.
-    package static func measure(in txn: borrowing WriteTransaction) throws(StoreFailure) -> StoreSpace {
-        StoreSpace(
-            pages: try txn.query(StoreSpaceQuery.pageCount, NoBindings()).first ?? 0,
-            freePages: try txn.query(StoreSpaceQuery.freelistCount, NoBindings()).first ?? 0,
-            pageSize: try txn.query(StoreSpaceQuery.pageSize, NoBindings()).first ?? 0)
+            pages: try store.query(StoreSpaceQuery.pageCount, NoBindings()).first ?? 0,
+            freePages: try store.query(StoreSpaceQuery.freelistCount, NoBindings()).first ?? 0,
+            pageSize: try store.query(StoreSpaceQuery.pageSize, NoBindings()).first ?? 0)
     }
 
     /// Returns up to 2,000 free pages to the file system (DC 16 "Free pages"); runs inside a compaction chunk, which

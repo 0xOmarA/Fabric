@@ -46,7 +46,7 @@ package enum ConversationFace: Sendable, Hashable {
 package enum ConversationFaces {
     /// An unnamed, invite-only room with one known peer can be listed as a DM even when account data omits it.
     /// Once the peer leaves, the empty title and member state must both point to a one-to-one conversation.
-    package static func unmarkedDirectPeer<Store: UnreadReading & ~Copyable>(
+    package static func unmarkedDirectPeer<Store: RelationsReading & ~Copyable>(
         of room: RoomId, own: UserId, summary: RoomSummaryRecord, joinRule: JoinRuleReading, in store: borrowing Store
     ) throws(StoreFailure) -> UserId? {
         guard summary.kind == .room, joinRule == .rule("invite") else { return nil }
@@ -72,7 +72,7 @@ package enum ConversationFaces {
     /// Who `room` is drawn as for the account `own`, read with its `summary`: whether the account's data marks it direct,
     /// and whether it has a name, an address or a picture of its own (the summary's name source and avatar, so a room
     /// with its own identity costs no read at all: the sidebar's first frame runs no statement more for it).
-    package static func face<Store: UnreadReading & ~Copyable>(of room: RoomId, own: UserId, summary: RoomSummaryRecord, in store: borrowing Store)
+    package static func face<Store: RelationsReading & ~Copyable>(of room: RoomId, own: UserId, summary: RoomSummaryRecord, in store: borrowing Store)
         throws(StoreFailure) -> ConversationFace
     {
         let direct = summary.directness == .direct
@@ -114,7 +114,7 @@ package enum ConversationFaces {
     /// The room's people besides `own`: its current members (joined or invited); with none, the one who left (a person
     /// who left a one-to-one conversation is still its person). While the member index is partial, the server's counts
     /// and heroes decide.
-    private static func otherPeople<Store: UnreadReading & ~Copyable>(
+    private static func otherPeople<Store: RelationsReading & ~Copyable>(
         of room: RoomId, own: UserId, facts: RoomFacts, requiringKnownCount: Bool = false, in store: borrowing Store
     ) throws(StoreFailure) -> OtherPeople
     {
@@ -163,7 +163,7 @@ package enum ConversationFaces {
     }
 
     /// The server's last summary of the room.
-    private static func summary<Store: UnreadReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> ServerSummary? {
+    private static func summary<Store: RelationsReading & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> ServerSummary? {
         guard case .interned(let nid) = try store.lookup(room), let row = try store.query(serverSummaryQuery, nid).first else {
             return nil
         }

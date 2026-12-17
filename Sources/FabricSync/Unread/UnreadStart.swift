@@ -199,7 +199,7 @@ private let eventOriginQuery: some StoreQuery<EventNid, Int64> = SyncModule.quer
 extension ReadPosition {
     /// The same boundary as a count's scope walk. A receipt or join wins ties
     /// with an own message. The New line can also honor an explicit unread mark.
-    static func indexed<Store: UnreadReading & ~Copyable>(
+    static func indexed<Store: RelationsReading & ~Copyable>(
         _ walk: ScopeWalk, scope: TimelineScope = .main, in snapshot: borrowing Store
     ) throws(StoreFailure) -> ReadPositionResult {
         let bound = walk.bound(for: scope)

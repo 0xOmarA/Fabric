@@ -20,7 +20,7 @@ package import FabricStore
 /// ```
 package enum BackupVersionReading {
     /// The version `backup_state` records.
-    package static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> HeldBackupVersionRead {
+    package static func current<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> HeldBackupVersionRead {
         guard let row = try source.query(backupStateRead, NoBindings()).first else {
             return .notRead
         }
@@ -90,7 +90,7 @@ package enum BackupVersionStanding: Sendable, Equatable {
 
 /// Evaluates a version's standing from its auth data, the own identity and the held backup key.
 enum BackupStandingEvaluation {
-    static func standing<Source: TrustSource & ~Copyable>(
+    static func standing<Source: ReadableTransaction & ~Copyable>(
         of authData: BackupAuthData, own: OwnDevice, heldBackupKey: HeldKey, in source: borrowing Source
     ) throws(StoreFailure) -> BackupVersionStanding {
         guard let signed = try? authData.signedBytes() else {

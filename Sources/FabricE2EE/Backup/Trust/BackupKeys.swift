@@ -21,7 +21,7 @@ internal import os
 /// ```
 package enum BackupKeys {
     /// The held key that opens `version`, if this device holds it.
-    package static func openingKey<Source: CryptoStateSource & ~Copyable>(for version: KnownBackupVersion, in source: borrowing Source)
+    package static func openingKey<Source: ReadableTransaction & ~Copyable>(for version: KnownBackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> BackupPrivateKey?
     {
         guard case .found(let held) = try PrivateKeyStore.key(.backupDecryption, in: source),

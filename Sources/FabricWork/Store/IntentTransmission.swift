@@ -25,14 +25,9 @@ enum IntentTransmission {
         case armed = 1
     }
 
-    /// The row of `id` in a snapshot, `nil` when it has none.
-    static func state(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> State? {
-        try state(rows: snapshot.query(intentTransmissionQuery, id.bytes))
-    }
-
     /// The row of `id`, `nil` when it has none.
-    static func state(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> State? {
-        try state(rows: txn.query(intentTransmissionQuery, id.bytes))
+    static func state<Store: ReadableTransaction & ~Copyable>(of id: IntentID, in store: borrowing Store) throws(StoreFailure) -> State? {
+        try state(rows: store.query(intentTransmissionQuery, id.bytes))
     }
 
     /// Writes `state` for `id`.

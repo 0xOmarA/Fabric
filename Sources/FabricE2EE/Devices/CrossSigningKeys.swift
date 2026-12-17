@@ -93,7 +93,7 @@ package enum CrossSigningKeys {
     }
 
     /// The stored key of `role` for `user`.
-    package static func key<Source: CryptoStateSource & ~Copyable>(
+    package static func key<Source: ReadableTransaction & ~Copyable>(
         _ role: CrossSigningRole, of user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> CrossSigningKeyLookup {
         guard let row = try source.query(crossSigningQuery, Parameters(user, role)).first else {

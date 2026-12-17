@@ -120,7 +120,7 @@ struct KeyRequests: Sendable {
 
     /// The room of the outstanding request for `session`, if one is outstanding (forwards are accepted only
     /// then, EI 1.16).
-    static func outstanding<Source: CryptoStateSource & ~Copyable>(_ session: MegolmSessionId, in source: borrowing Source)
+    static func outstanding<Source: ReadableTransaction & ~Copyable>(_ session: MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> RoomNid?
     {
         guard case .found(let request) = try KeyRequestStore.request(for: session, in: source), request.state.isOutstanding else {

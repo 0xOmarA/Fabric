@@ -27,7 +27,7 @@ enum JoinTerm: Sendable, Equatable {
     private static let maximumSteps = 64
 
     /// The term for `account` in `room`, whose main sequence is `main`.
-    static func resolve<Store: UnreadReading & ~Copyable>(
+    static func resolve<Store: RelationsReading & ~Copyable>(
         room: RoomNid, account: UserId, main: SequenceID, in store: borrowing Store
     ) throws(StoreFailure) -> JoinTerm {
         guard let current = try store.query(RoomStateSQL.contentByKey, Parameters(room, StateTypes.member, account.rawValue)).first else {
@@ -42,7 +42,7 @@ enum JoinTerm: Sendable, Equatable {
     }
 
     /// Follows `replaces_state` from `current` through profile changes to the join it started from.
-    private static func followChain<Store: UnreadReading & ~Copyable>(
+    private static func followChain<Store: RelationsReading & ~Copyable>(
         from current: OwnMemberEvent, room: RoomNid, account: UserId, main: SequenceID, in store: borrowing Store
     ) throws(StoreFailure) -> ChainEnd {
         var event = current
@@ -67,7 +67,7 @@ enum JoinTerm: Sendable, Equatable {
 
     /// The newest own join event placed in main that classifies as a transition, skipping profile changes and
     /// joins that cannot be classified.
-    private static func newestPlacedTransition<Store: UnreadReading & ~Copyable>(
+    private static func newestPlacedTransition<Store: RelationsReading & ~Copyable>(
         room: RoomNid, account: UserId, main: SequenceID, in store: borrowing Store
     ) throws(StoreFailure) -> JoinTerm {
         for row in try store.query(ownPlacedMemberQuery, Parameters(room, account.rawValue, main)) {
@@ -111,7 +111,7 @@ private struct OwnMemberEvent {
     }
 
     /// Whether this join is a transition, a profile change (with the previous own member event), or neither.
-    func classify<Store: UnreadReading & ~Copyable>(room: RoomNid, account: UserId, in store: borrowing Store) throws(StoreFailure) -> JoinKind {
+    func classify<Store: RelationsReading & ~Copyable>(room: RoomNid, account: UserId, in store: borrowing Store) throws(StoreFailure) -> JoinKind {
         switch previousMembership {
         case .some(.other):
             return .transition
@@ -128,7 +128,7 @@ private struct OwnMemberEvent {
     /// The own member event this one replaced: the one `replaces_state` names when the store holds it, else the one
     /// placed right before it with no gap between (`AdjacentOwnMember`), else its batch's legacy state block's
     /// (`BatchStartOwnMember`).
-    private func previous<Store: UnreadReading & ~Copyable>(room: RoomNid, account: UserId, in store: borrowing Store) throws(StoreFailure)
+    private func previous<Store: RelationsReading & ~Copyable>(room: RoomNid, account: UserId, in store: borrowing Store) throws(StoreFailure)
         -> OwnMemberEvent?
     {
         if let replaces, case .interned(let reference) = try store.lookup(replaces),

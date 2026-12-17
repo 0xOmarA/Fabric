@@ -41,7 +41,7 @@ package enum ExpectedEncryption {
     }
 
     /// Whether the room is expected encrypted because the account turned its encryption on (`turnedOnHere`).
-    package static func isTurnedOnHere<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    package static func isTurnedOnHere<T: ReadableTransaction & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
         (try txn.query(expectationQuery, Parameters(nid))).first == ExpectedEncryptionSource.turnedOnHere.rawValue
     }
 
@@ -57,13 +57,13 @@ package enum ExpectedEncryption {
     }
 
     /// Whether the room is expected encrypted.
-    package static func isExpected<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    package static func isExpected<T: ReadableTransaction & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
         !(try txn.query(expectationQuery, Parameters(nid))).isEmpty
     }
 
     /// What an expected room still lacks before a message may be planned into it; nil when it is not expected or lacks
     /// nothing.
-    package static func pending<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> PendingEncryption? {
+    package static func pending<T: ReadableTransaction & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> PendingEncryption? {
         guard case .interned(let nid) = try txn.lookup(room), try isExpected(nid, in: txn) else {
             return nil
         }

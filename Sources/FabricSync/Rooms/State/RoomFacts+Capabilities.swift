@@ -15,14 +15,14 @@ extension RoomFacts {
     /// read: an invalid power-levels event (string levels in version 10 or later, a version 12 creator in `users`), a
     /// create event of a version this build does not know. A room whose complete state proves it has no power levels
     /// reads the version's defaults.
-    package func capabilities<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomCapabilities {
+    package func capabilities<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomCapabilities {
         try capabilities(of: room, in: txn, memo: RoomPowerMemo())
     }
 
     /// The account's capabilities in `room` now, reusing what `memo` parsed when the create and power-levels rows are
     /// the ones it saw, byte for byte (DC 9.7: memoised by the state rows' versions). The membership and encryption are
     /// read every time; they are single rows.
-    package func capabilities<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T, memo: RoomPowerMemo) throws(StoreFailure)
+    package func capabilities<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T, memo: RoomPowerMemo) throws(StoreFailure)
         -> RoomCapabilities
     {
         let membership = CapabilityMembership(try ownMembership(of: room, in: txn))
@@ -126,7 +126,7 @@ enum PowerRowVersion: Sendable, Equatable {
     case absent(StateKeyAbsence)
 
     /// The row of `type` (state key `""`) in `room`.
-    static func read<T: RoomStateQuerying & ~Copyable>(_ type: String, of room: RoomNid, coverage: RoomStateCoverage, in txn: borrowing T)
+    static func read<T: ReadableTransaction & ~Copyable>(_ type: String, of room: RoomNid, coverage: RoomStateCoverage, in txn: borrowing T)
         throws(StoreFailure) -> PowerRowVersion
     {
         if let row = try txn.query(RoomStateSQL.contentByKey, Parameters(room, type, "")).first {

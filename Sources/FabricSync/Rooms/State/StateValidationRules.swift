@@ -34,7 +34,7 @@ package struct StateValidationRules: Sendable, Hashable {
 
     /// The rules of the room's stored create event in this transaction or snapshot; stored bytes that no longer
     /// parse are `corruptRow`.
-    static func stored<T: RoomStateQuerying & ~Copyable>(room: RoomNid, in txn: borrowing T) throws(StoreFailure)
+    static func stored<T: ReadableTransaction & ~Copyable>(room: RoomNid, in txn: borrowing T) throws(StoreFailure)
         -> StateValidationRules
     {
         guard let content = try txn.query(RoomStateSQL.contentByKey, Parameters(room, StateTypes.create, "")).first?.validContent(),

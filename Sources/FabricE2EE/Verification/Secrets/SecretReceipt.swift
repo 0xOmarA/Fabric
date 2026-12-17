@@ -89,7 +89,7 @@ package enum SecretRefusal: Sendable, Equatable {
 /// Checks a private key against the key the account publishes for its role.
 enum SecretValidation {
     /// The derived public key bytes when `material` derives the published key for `usage` of `owner`, else `nil`.
-    static func publicKey<Source: TrustSource & ~Copyable>(
+    static func publicKey<Source: ReadableTransaction & ~Copyable>(
         of material: PrivateKeyMaterial, for usage: PrivateKeyUsage, owner: UserId, in source: borrowing Source
     ) throws(StoreFailure) -> [UInt8]? {
         switch usage {

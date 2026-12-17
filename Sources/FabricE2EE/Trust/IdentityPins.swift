@@ -54,7 +54,7 @@ package enum IdentityPins {
     }
 
     /// The pin held for `user`.
-    package static func pin<Source: CryptoStateSource & ~Copyable>(of user: UserNid, in source: borrowing Source)
+    package static func pin<Source: ReadableTransaction & ~Copyable>(of user: UserNid, in source: borrowing Source)
         throws(StoreFailure) -> PinLookup
     {
         guard let row = try source.query(pinRead, user).first else {

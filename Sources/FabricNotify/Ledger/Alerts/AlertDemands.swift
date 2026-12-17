@@ -8,7 +8,7 @@ internal import FabricWork
 /// responder of, and the notification responses that did not go out.
 ///
 /// The same reads serve the writer's transaction (the incremental run and the repair) and a reader snapshot (the
-/// audit), through `AlertSourceReading`, so the audit compares the stored alerts with exactly what a run
+/// audit), through `ReadableTransaction`, so the audit compares the stored alerts with exactly what a run
 /// would decide.
 struct AlertDemands {
     let device: OwnDevice
@@ -19,7 +19,7 @@ struct AlertDemands {
 
     /// The alerts `kinds`' sources call for in `store`, in source order (flows newest deadline first, then intents in
     /// row order).
-    func read<Store: AlertSourceReading & ~Copyable>(_ kinds: Set<AlertKind>, in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
+    func read<Store: ReadableTransaction & ~Copyable>(_ kinds: Set<AlertKind>, in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
         var demands: [AlertDemand] = []
         if kinds.contains(.verificationRequest) {
             demands += try requests(in: store)
@@ -33,7 +33,7 @@ struct AlertDemands {
     /// The flows in phase `requested` whose responder is this device and whose `expiresAt` has not passed on the
     /// homeserver clock; while that clock is unknown none counts as expired (the ledger's deadline still withdraws
     /// at `expiresAt`, compared with the next owner's first `Date`).
-    private func requests<Store: AlertSourceReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
+    private func requests<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
         try VerificationFlowStore.all(own: device, in: store).compactMap { flow -> AlertDemand? in
             guard flow.identity.role == .responder, case .requested(let request) = flow.state.phase else {
                 return nil
@@ -52,12 +52,12 @@ struct AlertDemands {
 
     /// The intents imported from a notification response that are parked, or failed for a reason other than a
     /// cancellation, on a room or call lane whose room the store has interned (DC 5.6, PN 1.8.7).
-    private func unsentResponses<Store: AlertSourceReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
+    private func unsentResponses<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
         var demands: [AlertDemand] = []
         for bytes in try store.query(stuckIntentsQuery, NoBindings()) {
-            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try store.intentHeader(of: id), let stuck = NotSentReason(stuck: header),
+            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try IntentRecords.header(of: id, in: store), let stuck = NotSentReason(stuck: header),
                 case .serial(let text, _) = header.lane, let lane = try? LaneKey(encoded: text), let roomId = Self.room(of: lane),
-                case .interned(let room) = try store.lookup(roomId), case .found(.command(.notificationResponse)) = try store.intentSource(of: id)
+                case .interned(let room) = try store.lookup(roomId), case .found(.command(.notificationResponse)) = try IntentRecords.source(of: id, in: store)
             else {
                 continue
             }
@@ -71,7 +71,7 @@ struct AlertDemands {
     /// a failed `sync.membership` response in a room the account is still invited to (a decline is never refused for
     /// `M_FORBIDDEN`, so a refusal there is the acceptance's), worded by DC's reading of the code and the room
     /// (`GuestJoinFailure`); `nil` for every other response, which keeps its reason.
-    private func guestRefusal<Store: AlertSourceReading & ~Copyable>(
+    private func guestRefusal<Store: ReadableTransaction & ~Copyable>(
         of header: IntentHeader, in room: RoomId, store: borrowing Store
     ) throws(StoreFailure) -> NotSentReason? {
         guard case .guest = profile, header.kind == MembershipKind.id, header.state == .failed, case .known(let reason) = header.terminalReason,
@@ -135,41 +135,6 @@ struct StuckResponse: Sendable, Equatable {
     let roomId: RoomId
     /// Why it waits.
     let reason: NotSentReason
-}
-
-/// A store the alert sources are read from: the writer's transaction or a reader snapshot.
-protocol AlertSourceReading: TrustSource, RoomStateQuerying, ~Copyable {
-    /// Whether the room ID is interned.
-    func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid>
-    func intentHeader(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentHeader>
-    /// The source of an intent (a command's origin, or internal work).
-    func intentSource(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentSource>
-}
-
-/// The audit reads the sources in a snapshot.
-extension ReadTransaction: AlertSourceReading {
-    /// The header through FabricWork's snapshot read.
-    func intentHeader(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentHeader> {
-        try IntentRecords.header(of: id, in: self)
-    }
-
-    /// The source through FabricWork's snapshot read.
-    func intentSource(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentSource> {
-        try IntentRecords.source(of: id, in: self)
-    }
-}
-
-/// The incremental run and the repair read the sources in the writer's transaction, its own writes included.
-extension WriteTransaction: AlertSourceReading {
-    /// The header through FabricWork's transaction read.
-    func intentHeader(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentHeader> {
-        try IntentRecords.header(of: id, in: self)
-    }
-
-    /// The source through FabricWork's transaction read.
-    func intentSource(of id: IntentID) throws(StoreFailure) -> IntentLookup<IntentSource> {
-        try IntentRecords.source(of: id, in: self)
-    }
 }
 
 /// The reason a reply alert names, from the state of its intent.

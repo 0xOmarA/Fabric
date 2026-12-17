@@ -144,7 +144,7 @@ enum StoredThreadSpan {
     static let backgroundPageSize = 160
 
     /// The replies, or `nil` when `main` does not hold the span.
-    static func replies<T: RoomStateQuerying & ~Copyable>(of target: ThreadGapTarget, pageSize: Int = Self.pageSize, in store: borrowing T)
+    static func replies<T: ReadableTransaction & ~Copyable>(of target: ThreadGapTarget, pageSize: Int = Self.pageSize, in store: borrowing T)
         throws(StoreFailure) -> [EventNid]?
     {
         let older: EventNid

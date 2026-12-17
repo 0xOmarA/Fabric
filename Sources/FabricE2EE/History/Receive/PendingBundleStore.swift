@@ -46,7 +46,7 @@ package enum PendingBundleStore {
     }
 
     /// The bundle of a stored row, its file opened when the row holds one.
-    private static func opened<Source: CryptoStateSource & ~Copyable>(_ row: StoredBundleRow, in source: borrowing Source)
+    private static func opened<Source: ReadableTransaction & ~Copyable>(_ row: StoredBundleRow, in source: borrowing Source)
         throws(StoreFailure) -> PendingBundle
     {
         let file: BundleFile
@@ -66,7 +66,7 @@ package enum PendingBundleStore {
     }
 
     /// The bundle of `inviter` for `room`, if one is held.
-    package static func bundle<Source: CryptoStateSource & ~Copyable>(room: RoomNid, inviter: UserNid, in source: borrowing Source)
+    package static func bundle<Source: ReadableTransaction & ~Copyable>(room: RoomNid, inviter: UserNid, in source: borrowing Source)
         throws(StoreFailure) -> PendingBundle?
     {
         guard let row = try source.query(bundleQuery, Parameters(room, inviter)).first else {
@@ -77,7 +77,7 @@ package enum PendingBundleStore {
 
     /// Every bundle accepted for import, oldest first: a handful at most, since a bundle is importing only between a
     /// qualifying join and the end of its import.
-    package static func importing<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func importing<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> [PendingBundle]
     {
         var bundles: [PendingBundle] = []
@@ -144,7 +144,6 @@ enum BundleFileForm: Int64, PersistedCode, CaseIterable, Sendable {
     /// Nothing: the bundle was imported or expired.
     case discarded = 3
 }
-
 
 /// One `pending_bundle` row with its file as stored.
 private struct StoredBundleRow: Sendable, SQLRowDecodable {

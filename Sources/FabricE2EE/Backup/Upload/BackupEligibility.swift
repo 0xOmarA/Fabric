@@ -11,7 +11,7 @@ package import FabricStore
 /// ```
 package enum BackupEligibility {
     /// At most `limit` eligible sessions: never-uploaded ones first, then those uploaded to an older version.
-    package static func next<Source: CryptoStateSource & ~Copyable>(
+    package static func next<Source: ReadableTransaction & ~Copyable>(
         limit: Int, generation: BackupGeneration, in source: borrowing Source
     ) throws(StoreFailure) -> [EligibleSession] {
         let never = try source.query(neverUploadedQuery, Int64(limit))
@@ -22,7 +22,7 @@ package enum BackupEligibility {
     }
 
     /// How many sessions are eligible now.
-    package static func count<Source: CryptoStateSource & ~Copyable>(generation: BackupGeneration, in source: borrowing Source)
+    package static func count<Source: ReadableTransaction & ~Copyable>(generation: BackupGeneration, in source: borrowing Source)
         throws(StoreFailure) -> Int64
     {
         try source.query(eligibleCountQuery, generation.value).first ?? 0
@@ -30,7 +30,7 @@ package enum BackupEligibility {
 
     /// How many sessions the store holds, uploaded or not: what signing out loses when no backup this Mac trusts holds
     /// any of them (EI 1.11's logout confirmation).
-    package static func stored<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
+    package static func stored<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
         try source.query(storedCountQuery, NoBindings()).first ?? 0
     }
 

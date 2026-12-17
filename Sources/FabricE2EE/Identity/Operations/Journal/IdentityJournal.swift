@@ -27,7 +27,7 @@ enum IdentityJournal {
     }
 
     /// The operation's material; a row that is gone is a Fabric bug for the caller to fail on.
-    static func material<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+    static func material<Source: ReadableTransaction & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> OperationMaterial
     {
         guard let bytes = try source.query(journalMaterialRead, operation.bytes).first else {
@@ -63,7 +63,7 @@ enum IdentityJournal {
 
     /// The recovery keys ended operations keep until the person confirms them, oldest operation first: at most one
     /// while every end goes through `end(_:_:keeping:in:)`.
-    static func keptKeys<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [KeptKey] {
+    static func keptKeys<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [KeptKey] {
         var kept: [KeptKey] = []
         for row in try source.query(journalAllRead, NoBindings()) where row.kind.keepsMadeKey {
             guard case .ended(.succeeded) = try JournalStepCode(stored: row.step), let id = try? IntentID(bytes: row.operation),
@@ -98,7 +98,7 @@ enum IdentityJournal {
 
     /// The consent an ended operation asks for: the key count of a `consentRequired` end, nothing for every other
     /// state or a missing row.
-    static func consentRequest<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+    static func consentRequest<Source: ReadableTransaction & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> BackupConsentRequest
     {
         guard let count = try source.query(journalConsentRead, operation.bytes).first else {
@@ -113,7 +113,7 @@ enum IdentityJournal {
     }
 
     /// Where the operation stands, when it has a row.
-    static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
+    static func status<Source: ReadableTransaction & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> JournalStatus
     {
         guard let row = try source.query(journalHeaderRead, operation.bytes).first else {
@@ -124,7 +124,7 @@ enum IdentityJournal {
 
     /// The first running operation whose generated cross-signing keys are not confirmed published yet
     /// (EI 1.26 `publicKeysNotPublished`).
-    static func unpublishedIdentity<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    static func unpublishedIdentity<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> UnpublishedIdentity
     {
         for row in try source.query(journalAllRead, NoBindings()) where row.kind.publishesIdentity {
@@ -141,7 +141,7 @@ enum IdentityJournal {
     /// The `bootstrapCrossSigning` whose journal recorded `succeeded`, if one did (its row stays until the user
     /// dismisses it): this store published an identity, so a later read of "no master key" is a stale own query, not
     /// a reason to bootstrap again (EI 1.12, 1.28).
-    static func succeededBootstrap<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    static func succeededBootstrap<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> BootstrapHistory
     {
         for row in try source.query(journalAllRead, NoBindings()) where row.kind == .bootstrapCrossSigning {

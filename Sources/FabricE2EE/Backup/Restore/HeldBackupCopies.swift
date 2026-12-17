@@ -55,7 +55,7 @@ enum HeldBackupCopies {
     }
 
     /// How many copies are held (tests and diagnostics).
-    static func count<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
+    static func count<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
         try source.query(heldCopyCount, NoBindings()).first ?? 0
     }
 }

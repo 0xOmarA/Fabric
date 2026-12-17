@@ -13,17 +13,10 @@ package enum JobMarks {
     }
 
     /// The most urgent marks of a job, at most `limit`.
-    package static func next(job: JobName, limit: Int, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    package static func next<Store: ReadableTransaction & ~Copyable>(job: JobName, limit: Int, in store: borrowing Store) throws(StoreFailure)
         -> [JobMark]
     {
-        try snapshot.query(WorkSQL.nextJobMark, Parameters(job.rawValue, Int64(limit)))
-    }
-
-    /// The most urgent marks of a job inside a write transaction (a commit re-reading its marks).
-    package static func next(job: JobName, limit: Int, in txn: borrowing WriteTransaction) throws(StoreFailure)
-        -> [JobMark]
-    {
-        try txn.query(WorkSQL.nextJobMark, Parameters(job.rawValue, Int64(limit)))
+        try store.query(WorkSQL.nextJobMark, Parameters(job.rawValue, Int64(limit)))
     }
 
     /// Removes a drained mark, recording `effect` (bookkeeping unless the job's work is marking a scope changed, so

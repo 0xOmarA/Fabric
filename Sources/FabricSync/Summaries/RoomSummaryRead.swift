@@ -54,7 +54,7 @@ package enum RoomSummaryRead {
     /// writer's transaction (the notification ledger names a sender while it projects, from what this Mac holds). A
     /// name `apart` holds for (the ledger's: a name that reads as Fabric's own, hostile-input B19) shows with the user ID
     /// after it, once.
-    package static func memberName<T: RoomStateQuerying & ~Copyable>(
+    package static func memberName<T: ReadableTransaction & ~Copyable>(
         of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T, apart: (String) -> Bool = { _ in false }
     ) throws(StoreFailure) -> MemberNameLookup {
         guard let name = try shownName(of: user, nid: userNid, in: roomNid, store: store) else {
@@ -64,7 +64,7 @@ package enum RoomSummaryRead {
     }
 
     /// The text `memberName` wraps: the person's name alone (`PersonName`), nil when nothing names them.
-    static func shownName<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
+    static func shownName<T: ReadableTransaction & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
         throws(StoreFailure) -> String?
     {
         try toldApart(of: user, nid: userNid, in: roomNid, store: store).map(PersonName.alone)
@@ -72,7 +72,7 @@ package enum RoomSummaryRead {
 
     /// The room's disambiguated name of a member, else the name of the member event stored for display told apart from
     /// the present members' look-alike names; nil when neither names them.
-    private static func toldApart<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
+    private static func toldApart<T: ReadableTransaction & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
         throws(StoreFailure) -> String?
     {
         if let name = try store.query(MemberDisplaySQL.name, Parameters(roomNid, userNid)).first {
@@ -115,7 +115,7 @@ package enum RoomSummaryRead {
 
     /// The name and picture of the member event stored for display of `user` in `room`, when there is one; when it is
     /// a leave or a ban (a page carried the person's departure), those of their last membership before it.
-    private static func seenProfile<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid: UserNid, in room: RoomNid, store: borrowing T)
+    private static func seenProfile<T: ReadableTransaction & ~Copyable>(of user: UserId, nid: UserNid, in room: RoomNid, store: borrowing T)
         throws(StoreFailure) -> MemberProfileFacts?
     {
         guard let content = try store.query(seenMemberProfileQuery, Parameters(room, nid)).first,
@@ -169,7 +169,7 @@ struct MemberProfileFacts {
 enum LastMemberProfile {
     /// The profile of `user`'s last membership in `room`, nil when none of their newest member events
     /// (`DepartedMemberName.searched`) shows one.
-    static func read<T: RoomStateQuerying & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing T) throws(StoreFailure)
+    static func read<T: ReadableTransaction & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing T) throws(StoreFailure)
         -> MemberProfileFacts?
     {
         for raw in try store.query(DepartedMemberSQL.newestEvents, Parameters(room, user.rawValue, DepartedMemberName.searched)) {

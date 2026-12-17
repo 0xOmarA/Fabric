@@ -12,7 +12,7 @@ package import FabricStore
 /// let batch = try TrackedUserStore.pendingQueries(limit: 250, in: txn)   // the next /keys/query
 /// ```
 package enum TrackedUserStore {
-    package static func user<Source: CryptoStateSource & ~Copyable>(
+    package static func user<Source: ReadableTransaction & ~Copyable>(
         _ user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> TrackedUserLookup {
         guard let row = try source.query(TrackedUserSQL.byUser, user).first else {
@@ -66,14 +66,14 @@ package enum TrackedUserStore {
 
     /// Up to `limit` tracked users whose lists need a query (`neverQueried` or `dirty`), with their generation
     /// now, in user order.
-    package static func pendingQueries<Source: CryptoStateSource & ~Copyable>(
+    package static func pendingQueries<Source: ReadableTransaction & ~Copyable>(
         limit: Int64, in source: borrowing Source
     ) throws(StoreFailure) -> [PendingQuery] {
         try source.query(TrackedUserSQL.pendingBatch, limit)
     }
 
     /// Whether any tracked user's list still needs a query.
-    package static func queryDemand<Source: CryptoStateSource & ~Copyable>(
+    package static func queryDemand<Source: ReadableTransaction & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> QueryDemand {
         try source.query(TrackedUserSQL.hasPending, NoBindings()).isEmpty ? .none : .pending

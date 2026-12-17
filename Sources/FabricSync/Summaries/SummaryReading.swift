@@ -12,11 +12,7 @@ package import FabricStore
 /// ```swift
 /// func name<Store: SummaryReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> String { ... }
 /// ```
-package protocol SummaryReading: RelationsReading, RoomStateQuerying, ~Copyable {
-    /// The user ID behind an integer.
-    func identifier(of user: UserNid) throws(StoreFailure) -> InternLookup<UserId>
-    /// Whether the user ID is interned.
-    func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid>
+package protocol SummaryReading: RelationsReading, ~Copyable {
     /// A room named by state (a predecessor or a tombstone's replacement): interned when the store may
     /// write, looked up otherwise.
     func roomReference(_ room: RoomId) throws(StoreFailure) -> RoomReference

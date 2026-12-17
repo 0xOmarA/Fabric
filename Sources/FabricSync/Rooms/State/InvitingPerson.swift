@@ -46,7 +46,7 @@ package struct KnownPerson: Sendable, Hashable {
 extension RoomFacts {
     /// Who invited the account to `room`, as the invitation names them; nil for a room that is no pending invitation
     /// or whose invitation names no inviter.
-    package func invitingPerson<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> InvitingPerson? {
+    package func invitingPerson<T: ReadableTransaction & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> InvitingPerson? {
         guard case .interned(let nid) = try txn.lookup(room), let invite = try txn.query(SummaryInputSQL.invite, nid).first, invite.kind == .invite,
             let inviter = try txn.query(RoomMetaSQL.inviter, Parameters(nid)).first?.inviter
         else {

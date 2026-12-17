@@ -45,7 +45,7 @@ package struct AccountCryptoConfiguration: Sendable, Equatable {
 
     /// Reads the configuration of `own`'s account; `secretStorage` is DC's report on whether the account data
     /// is loaded (the same input `OwnIdentityState.loading` waits on).
-    package static func read<Source: TrustSource & ~Copyable>(
+    package static func read<Source: ReadableTransaction & ~Copyable>(
         for own: OwnDevice, secretStorage: SecretStorageLoad, in source: borrowing Source
     ) throws(StoreFailure) -> AccountCryptoConfiguration {
         var published: [CrossSigningRole: [UInt8]] = [:]

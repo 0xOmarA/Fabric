@@ -23,7 +23,7 @@ enum BackupDecision: Sendable, Equatable {
     case undecided
 
     /// The decision in `source` (the owner's transaction or a reader snapshot).
-    static func reading<Source: TrustSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupDecision {
+    static func reading<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupDecision {
         let state = try BackupStateStore.current(in: source)
         if case .disabled = state.preference {
             return .declined

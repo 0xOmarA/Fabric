@@ -17,7 +17,7 @@ package import FabricStore
 /// // the ciphertext is committed with `watermark` in this transaction and released only after it
 /// ```
 package enum OlmSessionStore {
-    package static func session<Source: CryptoStateSource & ~Copyable>(
+    package static func session<Source: ReadableTransaction & ~Copyable>(
         _ id: OlmSessionId, in source: borrowing Source
     ) throws(StoreFailure) -> OlmSessionLookup {
         guard let row = try source.query(sessionByIdQuery, id.value).first else {
@@ -28,7 +28,7 @@ package enum OlmSessionStore {
 
     /// Every session with the peer whose identity key is `peer`, most recently used first: the first is the
     /// one to send with (S10).
-    package static func sessions<Source: CryptoStateSource & ~Copyable>(
+    package static func sessions<Source: ReadableTransaction & ~Copyable>(
         with peer: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> [StoredOlmSession] {
         try source.query(sessionsByPeerQuery, peer.bytes).map { row throws(StoreFailure) in
@@ -93,7 +93,7 @@ package enum OlmSessionStore {
     }
 
     /// Opens a row's state and checks it belongs to the row.
-    private static func stored<Source: CryptoStateSource & ~Copyable>(
+    private static func stored<Source: ReadableTransaction & ~Copyable>(
         _ row: SessionRow, in source: borrowing Source
     ) throws(StoreFailure) -> StoredOlmSession {
         let location = SealedLocation(table: "olm_session", column: "state", rowKey: RowKey.text(row.sessionId))

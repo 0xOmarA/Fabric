@@ -28,7 +28,7 @@ package enum UndecryptableStore {
     /// session (`WithheldNoticeStore`'s order) while it waits for a key. The notice only names the reason: the recorded
     /// one keeps deciding what is asked for, and a held copy that starts too late, or a message that is itself at fault,
     /// keeps its own reason.
-    package static func reason<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
+    package static func reason<Source: ReadableTransaction & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> UndecryptableLookup
     {
         guard let row = try source.query(undecryptableByEvent, event).first else {
@@ -42,7 +42,7 @@ package enum UndecryptableStore {
     }
 
     /// Whether `session` has a row of an event another user than `user` sent.
-    static func hasRows<Source: CryptoStateSource & ~Copyable>(
+    static func hasRows<Source: ReadableTransaction & ~Copyable>(
         of session: FabricCore.MegolmSessionId, fromOtherThan user: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> Bool {
         try !source.query(otherSenderQuery, Parameters(session.rawValue, user)).isEmpty
@@ -62,7 +62,7 @@ package enum UndecryptableStore {
     /// The events of `session` a copy starting at `heldFrom` can change, most urgent first, at most `limit`:
     /// every row whose reason waits for a key, and `ratchetedPastIndex` rows whose recorded first index is
     /// later than `heldFrom`.
-    static func waiting<Source: CryptoStateSource & ~Copyable>(
+    static func waiting<Source: ReadableTransaction & ~Copyable>(
         for session: FabricCore.MegolmSessionId, heldFrom: MessageIndex, limit: Int, in source: borrowing Source
     ) throws(StoreFailure) -> [WaitingEvent] {
         try source.query(
@@ -72,7 +72,7 @@ package enum UndecryptableStore {
 
     /// The events of `sender` of `session` still waiting for its key (any reason that waits), whose rows a withheld notice
     /// of that sender relabels.
-    static func awaitingKey<Source: CryptoStateSource & ~Copyable>(
+    static func awaitingKey<Source: ReadableTransaction & ~Copyable>(
         for session: FabricCore.MegolmSessionId, sentBy sender: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> [WaitingEvent] {
         try source.query(awaitingKeyQuery, Parameters(session.rawValue, sender))
@@ -88,7 +88,7 @@ package enum UndecryptableStore {
     }
 
     /// How many rows wait on `session`, whatever their reason.
-    package static func count<Source: CryptoStateSource & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
+    package static func count<Source: ReadableTransaction & ~Copyable>(of session: FabricCore.MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> Int64
     {
         try source.query(countQuery, session.rawValue).first ?? 0

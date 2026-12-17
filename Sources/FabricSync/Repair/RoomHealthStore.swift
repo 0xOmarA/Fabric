@@ -30,7 +30,7 @@ package struct RoomHealthRecord: Sendable, Equatable {
 /// Reads and writes `room_health`.
 package enum RoomHealthStore {
     /// The room's health in a snapshot or transaction.
-    package static func health<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure)
+    package static func health<T: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure)
         -> RoomHealth
     {
         guard case .interned(let nid) = try store.lookup(room), let row = try store.query(healthRowQuery, nid).first else {

@@ -87,7 +87,7 @@ package struct IdentityGate: Sendable {
     }
 
     /// Whether outbound crypto may run in this boot session, as `source` sees the store.
-    package func standing<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> IdentityGateState {
+    package func standing<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> IdentityGateState {
         switch try IdentityBindingStore.binding(in: source) {
         case .bound(let binding): return binding.gate
         case .unbound: throw .constraint(ConstraintName(kind: .storeInvariant, detail: "identity_binding has no row"))

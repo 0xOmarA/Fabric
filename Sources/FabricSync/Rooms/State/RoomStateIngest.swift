@@ -186,7 +186,7 @@ package struct RoomStateIngest: Sendable {
     /// read makes the transition commit with the delta's timeline: a join a lazy server delivered without the user's
     /// member event, read back only after the delta was placed, set its notification horizon above the delta's gap,
     /// and the post-join events behind it were never filled or notified (PN-S6c, W13.1's `lazy-everywhere` sweep).
-    package func needsOwnMembershipRead<Store: RoomStateQuerying & ~Copyable>(_ delta: RoomDelta, in snapshot: borrowing Store) throws(StoreFailure)
+    package func needsOwnMembershipRead<Store: ReadableTransaction & ~Copyable>(_ delta: RoomDelta, in snapshot: borrowing Store) throws(StoreFailure)
         -> Bool
     {
         switch delta.section.group {

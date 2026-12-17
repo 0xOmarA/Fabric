@@ -15,7 +15,7 @@ package import FabricStore
 /// ```
 package enum OlmAccountStore {
     /// The account as `source` sees it.
-    package static func account<Source: CryptoStateSource & ~Copyable>(
+    package static func account<Source: ReadableTransaction & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> OlmAccountRead {
         guard let row = try source.query(accountQuery, NoBindings()).first else {
@@ -32,7 +32,7 @@ package enum OlmAccountStore {
     }
 
     /// How far the signed device keys got towards the server, read without opening the sealed secrets.
-    package static func deviceKeysState<Source: CryptoStateSource & ~Copyable>(
+    package static func deviceKeysState<Source: ReadableTransaction & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> DeviceKeysStateRead {
         guard let row = try source.query(deviceKeysStateQuery, NoBindings()).first else {

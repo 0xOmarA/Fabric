@@ -23,27 +23,17 @@ package import FabricStore
 package struct DecryptedPayloadReader: Sendable {
     package init() {}
 
-    /// The decryption state of `event` in a reader snapshot.
-    package func read(_ event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> DecryptedRead {
-        let read = try read(event, from: snapshot)
-        guard case .undecryptable(let reason) = read, reason.askable, try KeyRequestStore.asking(for: event, in: snapshot) else {
-            return read
-        }
-        return .undecryptable(.askingOtherDevices(reason))
-    }
-
-    /// The decryption state of `event` inside a write transaction (projections: summary preview, counts, inline
-    /// search indexing).
-    package func read(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> DecryptedRead {
-        let read = try read(event, from: txn)
-        guard case .undecryptable(let reason) = read, reason.askable, try KeyRequestStore.asking(for: event, in: txn) else {
+    /// The decryption state of `event`.
+    package func read<Store: ReadableTransaction & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure) -> DecryptedRead {
+        let read = try read(event, from: store)
+        guard case .undecryptable(let reason) = read, reason.askable, try KeyRequestStore.asking(for: event, in: store) else {
             return read
         }
         return .undecryptable(.askingOtherDevices(reason))
     }
 
     /// The decryption state of `event` in `source`.
-    private func read<Source: CryptoStateSource & ~Copyable>(_ event: EventNid, from source: borrowing Source)
+    private func read<Source: ReadableTransaction & ~Copyable>(_ event: EventNid, from source: borrowing Source)
         throws(StoreFailure) -> DecryptedRead
     {
         switch try DecryptedEventStore.event(event, in: source) {
@@ -97,7 +87,7 @@ package struct DecryptedEvent: Sendable, CustomReflectable {
 /// Reads a session's provenance without opening its ratchet.
 enum SessionProvenanceRead {
     /// The provenance of `session`; a decrypted event's session is never deleted, so its absence is corruption.
-    static func session<Source: CryptoStateSource & ~Copyable>(_ session: FabricCore.MegolmSessionId, in source: borrowing Source)
+    static func session<Source: ReadableTransaction & ~Copyable>(_ session: FabricCore.MegolmSessionId, in source: borrowing Source)
         throws(StoreFailure) -> SessionReading
     {
         guard let row = try source.query(provenanceQuery, session.rawValue).first else {

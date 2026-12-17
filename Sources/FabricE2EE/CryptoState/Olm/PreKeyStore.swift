@@ -48,21 +48,21 @@ package enum PreKeyStore {
     }
 
     /// The key whose public half is `publicKey`, as a pre-key message names it (EI 1.15, V9).
-    package static func key<Source: CryptoStateSource & ~Copyable>(
+    package static func key<Source: ReadableTransaction & ~Copyable>(
         publicKey: Curve25519PublicKey, in source: borrowing Source
     ) throws(StoreFailure) -> PreKeyLookup {
         try lookup(source.query(preKeyByPublicKeyQuery, publicKey.bytes), in: source)
     }
 
     /// The key with `id`.
-    package static func key<Source: CryptoStateSource & ~Copyable>(
+    package static func key<Source: ReadableTransaction & ~Copyable>(
         _ id: PreKeyId, in source: borrowing Source
     ) throws(StoreFailure) -> PreKeyLookup {
         try lookup(source.query(preKeyByIdQuery, id.text), in: source)
     }
 
     /// The public facts of every key of `kind` in `state`, oldest first; private halves stay sealed.
-    package static func keys<Source: CryptoStateSource & ~Copyable>(
+    package static func keys<Source: ReadableTransaction & ~Copyable>(
         _ kind: PreKeyKind, state: PreKeyState, in source: borrowing Source
     ) throws(StoreFailure) -> [PreKeyRecord] {
         try source.query(preKeyListQuery, Parameters(kind, state)).map(\.record)
@@ -80,7 +80,7 @@ package enum PreKeyStore {
     }
 
     /// The stored key of a one-row result, its private half opened.
-    private static func lookup<Source: CryptoStateSource & ~Copyable>(
+    private static func lookup<Source: ReadableTransaction & ~Copyable>(
         _ rows: [PreKeyRow], in source: borrowing Source
     ) throws(StoreFailure) -> PreKeyLookup {
         guard let row = rows.first else {

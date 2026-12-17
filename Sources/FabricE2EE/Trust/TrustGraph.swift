@@ -15,7 +15,7 @@ package import FabricStore
 /// ```
 package enum TrustGraph {
     /// The identity state of `user` (the own user included), from the stored master key and its pin.
-    package static func userIdentity<Source: TrustSource & ~Copyable>(of user: UserId, in source: borrowing Source)
+    package static func userIdentity<Source: ReadableTransaction & ~Copyable>(of user: UserId, in source: borrowing Source)
         throws(StoreFailure) -> UserIdentityState
     {
         guard case .interned(let nid) = try source.lookup(user), case .found(let master) = try validMaster(of: nid, in: source) else {
@@ -40,7 +40,7 @@ package enum TrustGraph {
     /// itself (a `verified` pin on it, written by a verification, an unlock or this Mac's own upload), or it holds the
     /// master private key that derives it. Holding the self-signing private key is no evidence: a server can publish a
     /// master key of its own that signs this Mac's self-signing key (C64).
-    package static func ownMaster<Source: TrustSource & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
+    package static func ownMaster<Source: ReadableTransaction & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> OwnMasterStanding
     {
         guard case .interned(let nid) = try source.lookup(own.user), case .found(let master) = try validMaster(of: nid, in: source)
@@ -57,7 +57,7 @@ package enum TrustGraph {
     }
 
     /// This account's own identity state; `secretStorage` is DC's report on the secret-storage account data.
-    package static func ownIdentity<Source: TrustSource & ~Copyable>(
+    package static func ownIdentity<Source: ReadableTransaction & ~Copyable>(
         of own: OwnDevice, secretStorage: SecretStorageState, in source: borrowing Source
     ) throws(StoreFailure) -> OwnIdentityState {
         guard case .loaded(let recovery) = secretStorage, case .interned(let nid) = try source.lookup(own.user),
@@ -81,7 +81,7 @@ package enum TrustGraph {
     /// self-signing key: the devices this one can verify with, in ID order. They are candidates, not trusted devices: a
     /// device not verified yet trusts no master key, and the verification (whose MACs cover the master key) is what makes
     /// it trust one. Nothing is sent to them because they are listed here; secrets go only to `OwnTrustedDevices`.
-    package static func verifiers<Source: TrustSource & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
+    package static func verifiers<Source: ReadableTransaction & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> [DeviceId]
     {
         guard case .interned(let nid) = try source.lookup(own.user) else {
@@ -100,7 +100,7 @@ package enum TrustGraph {
     }
 
     /// How far device `device` of `user` can be trusted.
-    package static func deviceTrust<Source: TrustSource & ~Copyable>(
+    package static func deviceTrust<Source: ReadableTransaction & ~Copyable>(
         of user: UserId, device: DeviceId, own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> DeviceTrust {
         guard case .interned(let nid) = try source.lookup(user), case .found(let stored) = try DeviceStore.device(device, of: nid, in: source)
@@ -111,7 +111,7 @@ package enum TrustGraph {
     }
 
     /// How far a stored device of `owner` can be trusted.
-    static func deviceTrust<Source: TrustSource & ~Copyable>(
+    static func deviceTrust<Source: ReadableTransaction & ~Copyable>(
         of stored: StoredDevice, owner: UserId, own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> DeviceTrust {
         if case .serverChangedKeys = stored.conflict {
@@ -139,7 +139,7 @@ package enum TrustGraph {
     }
 
     /// The authenticity of a decrypted event sent by `sender`.
-    package static func authenticity<Source: TrustSource & ~Copyable>(
+    package static func authenticity<Source: ReadableTransaction & ~Copyable>(
         of event: DecryptedEvent, sentBy sender: UserId, own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> MessageAuthenticity {
         switch event.provenance {
@@ -178,7 +178,7 @@ package enum TrustGraph {
     /// recorded sender is upgraded when the list arrives, 1.16 step 4) or its signatures may be out of date. A `fresh`
     /// list is settled, and so is a `failing` one, whose server could not answer; an unfollowed user has no query to
     /// wait for.
-    package static func isListAwaitingQuery<Source: TrustSource & ~Copyable>(of user: UserId, in source: borrowing Source)
+    package static func isListAwaitingQuery<Source: ReadableTransaction & ~Copyable>(of user: UserId, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
         guard case .interned(let nid) = try source.lookup(user), case .found(let tracked) = try TrackedUserStore.user(nid, in: source),
@@ -209,7 +209,7 @@ package enum TrustGraph {
     }
 
     /// The valid master key stored for `user`.
-    static func validMaster<Source: CryptoStateSource & ~Copyable>(of user: UserNid, in source: borrowing Source)
+    static func validMaster<Source: ReadableTransaction & ~Copyable>(of user: UserNid, in source: borrowing Source)
         throws(StoreFailure) -> ValidMasterLookup
     {
         guard case .found(let stored) = try CrossSigningKeys.key(.master, of: user, in: source), stored.validity == .valid,
@@ -238,17 +238,3 @@ enum ValidMasterLookup: Sendable, Equatable {
     /// No valid master key is stored.
     case confirmedAbsent
 }
-
-/// A transaction the trust graph reads through: crypto-state reads plus the user interning lookups.
-package protocol TrustSource: CryptoStateSource, ~Copyable {
-    /// Whether the user ID is interned.
-    func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid>
-    /// The user ID an interned number stands for.
-    func identifier(of user: UserNid) throws(StoreFailure) -> InternLookup<UserId>
-}
-
-/// A reader snapshot serves trust reads in any process.
-extension ReadTransaction: TrustSource {}
-
-/// The owner's write transaction serves trust reads of the state it is about to change.
-extension WriteTransaction: TrustSource {}

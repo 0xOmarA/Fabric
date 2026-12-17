@@ -19,7 +19,7 @@ package import FabricStore
 /// ```
 package enum IdentityBindingStore {
     /// The binding's crypto columns as `source` sees them.
-    package static func binding<Source: CryptoStateSource & ~Copyable>(
+    package static func binding<Source: ReadableTransaction & ~Copyable>(
         in source: borrowing Source
     ) throws(StoreFailure) -> IdentityBindingRead {
         let rows = try source.query(BindingQuery.read, NoBindings())
@@ -53,7 +53,7 @@ package enum IdentityBindingStore {
 
     /// This store's device, as the binding row names it (EI 1.5); an invalid device ID is `corruptRow`. The
     /// rollback marker's entry is keyed by it.
-    package static func device<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BoundDevice {
+    package static func device<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BoundDevice {
         let rows = try source.query(BoundDeviceQuery.read, NoBindings())
         guard rows.count <= 1 else {
             throw .corruptRow(RowLocation(module: accountModule, column: "identity_binding.id", defect: .outOfRange))

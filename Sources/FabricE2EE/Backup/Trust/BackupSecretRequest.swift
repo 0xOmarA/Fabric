@@ -12,7 +12,7 @@ struct BackupSecretRequest: Sendable, Equatable {
     let scope: String
 
     /// The current backup, when the verified Mac still needs its key.
-    static func needed<Source: TrustSource & ~Copyable>(by own: OwnDevice, in source: borrowing Source)
+    static func needed<Source: ReadableTransaction & ~Copyable>(by own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> BackupSecretRequest?
     {
         let state = try BackupStateStore.current(in: source)
@@ -38,7 +38,7 @@ struct BackupSecretRequest: Sendable, Equatable {
     }
 
     /// The currently trusted keys of a named own device, never the Mac's own.
-    static func trustedTarget<Source: TrustSource & ~Copyable>(_ target: DeviceId, own: OwnDevice, in source: borrowing Source)
+    static func trustedTarget<Source: ReadableTransaction & ~Copyable>(_ target: DeviceId, own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> StoredDevice?
     {
         guard target != own.device, case .interned(let user) = try source.lookup(own.user),

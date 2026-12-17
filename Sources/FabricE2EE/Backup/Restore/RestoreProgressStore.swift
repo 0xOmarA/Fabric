@@ -28,7 +28,7 @@ package enum RestoreProgressStore {
     }
 
     /// Whether a restore against `version` was started.
-    package static func isSeeded<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
+    package static func isSeeded<Source: ReadableTransaction & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
         try source.query(seededProbe, version.rawValue).first ?? 0 > 0
@@ -36,26 +36,26 @@ package enum RestoreProgressStore {
 
     /// Whether the store knows any room, so that a seed writes at least one row (`seed(_:in:)` creates one per room the
     /// store knows, and a version is seeded once it has a row).
-    package static func hasRoomsToSeed<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
+    package static func hasRoomsToSeed<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
         try source.query(knownRoomProbe, NoBindings()).first ?? 0 > 0
     }
 
     /// The pending room with the newest activity.
-    package static func nextPending<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
+    package static func nextPending<Source: ReadableTransaction & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> PendingRestoreRoom?
     {
         try source.query(nextPendingQuery, version.rawValue).first
     }
 
     /// The state of `room`'s restore against `version`, if a row exists.
-    package static func state<Source: CryptoStateSource & ~Copyable>(
+    package static func state<Source: ReadableTransaction & ~Copyable>(
         of room: RoomNid, version: BackupVersion, in source: borrowing Source
     ) throws(StoreFailure) -> RestoreRoomState? {
         try source.query(roomStateQuery, Parameters(version.rawValue, room)).first
     }
 
     /// The counts `room`'s row holds for `version`, if a row exists.
-    package static func counts<Source: CryptoStateSource & ~Copyable>(
+    package static func counts<Source: ReadableTransaction & ~Copyable>(
         of room: RoomNid, version: BackupVersion, in source: borrowing Source
     ) throws(StoreFailure) -> RestoreRoomCounts? {
         try source.query(roomCountsQuery, Parameters(version.rawValue, room)).first
@@ -84,7 +84,7 @@ package enum RestoreProgressStore {
     }
 
     /// The totals of the restore against `version`.
-    package static func summary<Source: CryptoStateSource & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
+    package static func summary<Source: ReadableTransaction & ~Copyable>(_ version: BackupVersion, in source: borrowing Source)
         throws(StoreFailure) -> RestoreSummary
     {
         try source.query(summaryQuery, version.rawValue).first ?? RestoreSummary(pending: 0, done: 0, failed: 0, imported: 0, rejected: 0)

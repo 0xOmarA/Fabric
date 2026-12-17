@@ -30,13 +30,8 @@ package struct CompactionRecord: Sendable, Equatable {
         self.settings = settings
     }
 
-    package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CompactionRecord {
-        try snapshot.query(compactionStateQuery, NoBindings()).first ?? .initial
-    }
-
-    /// The record as the writing transaction sees it.
-    package static func read(in txn: borrowing WriteTransaction) throws(StoreFailure) -> CompactionRecord {
-        try txn.query(compactionStateQuery, NoBindings()).first ?? .initial
+    package static func read<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> CompactionRecord {
+        try store.query(compactionStateQuery, NoBindings()).first ?? .initial
     }
 
     /// Writes the record; no projection reads it, so it marks nothing (settings read it on demand).

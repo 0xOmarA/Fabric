@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricJSON
 package import FabricStore
 
@@ -11,21 +11,7 @@ package import FabricStore
 /// ```swift
 /// func record<Store: CallStoreReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> ...
 /// ```
-package protocol CallStoreReading: ~Copyable {
-    /// Runs a query.
-    func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
-    /// Whether the room ID is interned.
-    func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid>
-    /// Whether the user ID is interned.
-    func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid>
-    /// Whether the event ID is interned, with its container room.
-    func lookup(_ event: EventId) throws(StoreFailure) -> InternLookup<EventReference>
-    /// The room ID behind an integer.
-    func identifier(of room: RoomNid) throws(StoreFailure) -> InternLookup<RoomId>
-    /// The user ID behind an integer.
-    func identifier(of user: UserNid) throws(StoreFailure) -> InternLookup<UserId>
-    /// The event ID behind an integer.
-    func identifier(of event: EventNid) throws(StoreFailure) -> InternLookup<EventId>
+package protocol CallStoreReading: ReadableTransaction, ~Copyable {
     /// The decrypted content of an encrypted event from `source`, through the overload matching this reader.
     func callPlaintext(of event: EventNid, from source: any CallPlaintextSource) throws(StoreFailure) -> CallPlaintext
 }

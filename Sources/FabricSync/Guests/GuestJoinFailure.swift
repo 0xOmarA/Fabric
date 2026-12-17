@@ -124,7 +124,7 @@ nonisolated package struct GuestJoinKnowledge: Sendable, Equatable {
     /// What the store holds of `room` for the account of `account`: an invite lets the guest in and a ban refuses it;
     /// otherwise the join rule from the room's state or the invite's stripped state decides (public lets in, every
     /// rule that needs an invite refuses, an unknown rule explains nothing).
-    package static func read<Store: RoomStateQuerying & ~Copyable>(
+    package static func read<Store: ReadableTransaction & ~Copyable>(
         _ room: RoomId, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> GuestJoinKnowledge {
         let facts = RoomFacts(account: account)
@@ -151,7 +151,7 @@ nonisolated package struct GuestJoinKnowledge: Sendable, Equatable {
     }
 
     /// The join rule's verdict from the room's state, else from an invite's stripped state.
-    private static func rule<Store: RoomStateQuerying & ~Copyable>(
+    private static func rule<Store: ReadableTransaction & ~Copyable>(
         of room: RoomId, stripped: StrippedState?, facts: RoomFacts, in store: borrowing Store
     ) throws(StoreFailure) -> KnownJoinRule {
         var content: JSONView?
@@ -170,7 +170,7 @@ nonisolated package struct GuestJoinKnowledge: Sendable, Equatable {
     }
 
     /// The stripped state of the room's invite or knock, when the store holds one.
-    private static func strippedState<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    private static func strippedState<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> StrippedState?
     {
         guard case .interned(let nid) = try store.lookup(room), let invite = try store.query(SummaryInputSQL.invite, nid).first else {

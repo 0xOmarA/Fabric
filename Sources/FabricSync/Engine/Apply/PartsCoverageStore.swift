@@ -36,7 +36,7 @@ enum PartsCoverageStore {
     /// before them and neither its final part nor a write of `sync_position` has taken the row yet. No whole member list
     /// read is planned meanwhile (`MemberFetchPlan.planned`, `SendGate`, `StatePartsWait`): it would be answered at the
     /// position before the delta, older than the member keys the earlier parts wrote.
-    static func holds<T: RoomStateQuerying & ~Copyable>(nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
+    static func holds<T: ReadableTransaction & ~Copyable>(nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
         try !txn.query(partsCoverageQuery, nid).isEmpty
     }
 

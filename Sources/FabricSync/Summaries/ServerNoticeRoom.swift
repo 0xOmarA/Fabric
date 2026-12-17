@@ -32,7 +32,7 @@ package enum ServerNoticeRoom: Sendable, Equatable {
     }
 
     /// The status of `room` from its stored `m.tag`; an absent or unreadable document has no tags.
-    package static func of<Store: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    package static func of<Store: ReadableTransaction & ~Copyable>(_ room: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> ServerNoticeRoom
     {
         ServerNoticeRoom(try RoomTags.stored(of: room, in: store))
@@ -64,7 +64,7 @@ package enum ServerNoticeRoom: Sendable, Equatable {
 
 extension RoomTags {
     /// The tags of `room`'s stored `m.tag`; an absent or unreadable document has no tags.
-    static func stored<Store: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomTags {
+    static func stored<Store: ReadableTransaction & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomTags {
         guard let bytes = try store.query(SummaryInputSQL.accountData, Parameters(room, "m.tag")).first,
             let content = try? TagContent(json: JSONDocument.parse(bytes).root)
         else {

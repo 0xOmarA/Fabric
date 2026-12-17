@@ -25,7 +25,7 @@ package struct OlmChannels: Sendable {
     }
 
     /// The recipients with no Olm session, in order.
-    package static func withoutSession<Source: CryptoStateSource & ~Copyable>(
+    package static func withoutSession<Source: ReadableTransaction & ~Copyable>(
         _ recipients: [ToDeviceRecipient], in source: borrowing Source
     ) throws(StoreFailure) -> [ToDeviceRecipient] {
         var missing: [ToDeviceRecipient] = []

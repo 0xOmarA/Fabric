@@ -95,7 +95,7 @@ package enum HeldRooms {
         return .dropped
     }
 
-    static func hold<Store: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomHold {
+    static func hold<Store: ReadableTransaction & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure) -> RoomHold {
         guard let row = try store.query(heldRoomRowQuery, room).first else {
             return .notHeld
         }

@@ -49,7 +49,7 @@ package enum OwnEmojiUses {
     }
 
     /// The list, most recently used first; empty when nothing was recorded.
-    package static func read<Store: SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [Use] {
+    package static func read<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [Use] {
         guard let bytes = try store.query(ownEmojiQuery, NoBindings()).first else {
             return []
         }

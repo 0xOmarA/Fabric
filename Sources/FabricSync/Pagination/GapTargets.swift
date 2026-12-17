@@ -66,7 +66,7 @@ struct PagePlan: Sendable, Equatable {
 /// Reading and writing the gap rows pagination works on (DC 3.3 `timeline_gap`, 7.4).
 enum GapTargets {
     /// The gap as a snapshot shows it, or `nil` when the gap no longer exists (closed or coalesced away).
-    static func read<T: RoomStateQuerying & ~Copyable>(_ gap: GapID, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
+    static func read<T: ReadableTransaction & ~Copyable>(_ gap: GapID, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
         guard let row = try store.query(gapTargetQuery, gap).first else {
             return nil
         }
@@ -80,12 +80,12 @@ enum GapTargets {
     }
 
     /// The newest gap of the room's main sequence, or `nil` when main has none.
-    static func newestInMain<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
+    static func newestInMain<T: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
         try edgeGap(of: room, query: .newestInMain, in: store)
     }
 
     /// The oldest gap of the room's main sequence, or `nil` when main has none.
-    static func oldestInMain<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
+    static func oldestInMain<T: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing T) throws(StoreFailure) -> GapTarget? {
         try edgeGap(of: room, query: .oldestInMain, in: store)
     }
 
@@ -137,7 +137,7 @@ enum GapTargets {
     }
 
     /// The gap a main-sequence query finds.
-    private static func edgeGap<T: RoomStateQuerying & ~Copyable>(of room: RoomId, query: GapEdgeQuery, in store: borrowing T)
+    private static func edgeGap<T: ReadableTransaction & ~Copyable>(of room: RoomId, query: GapEdgeQuery, in store: borrowing T)
         throws(StoreFailure) -> GapTarget?
     {
         guard case .interned(let roomNid) = try store.lookup(room), let raw = try store.query(query, roomNid).first else {
@@ -153,7 +153,7 @@ enum GapTargets {
     }
 
     /// The room ID behind an interned integer, in a snapshot or a transaction.
-    private static func identifier<T: RoomStateQuerying & ~Copyable>(of room: RoomNid, in store: borrowing T)
+    private static func identifier<T: ReadableTransaction & ~Copyable>(of room: RoomNid, in store: borrowing T)
         throws(StoreFailure) -> InternLookup<RoomId>
     {
         guard let id = try store.query(roomIDQuery, room).first else {

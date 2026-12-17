@@ -26,7 +26,7 @@ enum OwnTrustedDevices {
     static let ownTrustedOnly: Set<String> = ["m.secret.send", "m.forwarded_room_key"]
 
     /// The IDs of the own devices other than `device` that may be asked for keys, in ID order.
-    static func others<Source: TrustSource & ~Copyable>(of device: OwnDevice, in source: borrowing Source) throws(StoreFailure) -> [DeviceId] {
+    static func others<Source: ReadableTransaction & ~Copyable>(of device: OwnDevice, in source: borrowing Source) throws(StoreFailure) -> [DeviceId] {
         guard case .interned(let user) = try source.lookup(device.user), case .trusted = try TrustGraph.ownMaster(of: device, in: source) else {
             return []
         }
@@ -40,7 +40,7 @@ enum OwnTrustedDevices {
     }
 
     /// Whether `stored`, a device of this account, may be trusted with keys and secrets.
-    static func standing<Source: TrustSource & ~Copyable>(
+    static func standing<Source: ReadableTransaction & ~Copyable>(
         of stored: StoredDevice, owner device: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> OwnDeviceStanding {
         guard case .listed = stored.listing, case .none = stored.conflict, case .trusted = try TrustGraph.ownMaster(of: device, in: source)
@@ -54,7 +54,7 @@ enum OwnTrustedDevices {
     }
 
     /// Whether this device itself is verified: trusted by the same rule as any other own device.
-    static func thisDevice<Source: TrustSource & ~Copyable>(_ device: OwnDevice, in source: borrowing Source) throws(StoreFailure)
+    static func thisDevice<Source: ReadableTransaction & ~Copyable>(_ device: OwnDevice, in source: borrowing Source) throws(StoreFailure)
         -> OwnDeviceStanding
     {
         guard case .interned(let user) = try source.lookup(device.user),
@@ -68,7 +68,7 @@ enum OwnTrustedDevices {
     /// The recipients of an encrypted to-device event of `type` that may receive it now: every recipient for a type
     /// outside `ownTrustedOnly`; for a secret or a forwarded key, only the own devices whose stored row still carries
     /// the recipient's keys and that are trusted in `txn`.
-    static func admitted<Source: TrustSource & ~Copyable>(
+    static func admitted<Source: ReadableTransaction & ~Copyable>(
         _ recipients: [ToDeviceRecipient], of type: EventType, owner device: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> [ToDeviceRecipient] {
         guard ownTrustedOnly.contains(type.rawValue) else {

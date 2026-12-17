@@ -21,7 +21,7 @@ package import FabricStore
 /// }
 /// ```
 package enum ReadPosition {
-    package static func effective<Store: UnreadReading & ~Copyable>(
+    package static func effective<Store: RelationsReading & ~Copyable>(
         room: RoomNid, scope: TimelineScope, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> ReadPositionResult {
         let walk = try ScopeWalk.prepare(room: room, account: account, in: store)
@@ -70,13 +70,3 @@ enum MarkedUnreadReading: Sendable, Equatable {
     /// PN's ledger and eviction: the position never decreases.
     case ignored
 }
-
-/// What counts and read positions read through: the writer's transaction or a reader's snapshot. Every
-/// formula is generic over it, so `apply`, `rebuild`, the audit and PN's ledger share one implementation.
-package protocol UnreadReading: RelationsReading, RoomStateQuerying, ~Copyable {}
-
-/// The writer's transaction reads counts' inputs, its own writes included.
-extension WriteTransaction: UnreadReading {}
-
-/// Reader snapshots read counts' inputs for the audit and for presentation.
-extension ReadTransaction: UnreadReading {}

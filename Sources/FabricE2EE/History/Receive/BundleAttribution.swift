@@ -63,7 +63,7 @@ struct BundleAttributionCheck: Sendable {
     }
 
     /// The device-list part: the inviter's list followed and queried, and no followed list waiting for a query.
-    private static func lists<Source: CryptoStateSource & ~Copyable>(inviter: UserNid, in source: borrowing Source) throws(StoreFailure)
+    private static func lists<Source: ReadableTransaction & ~Copyable>(inviter: UserNid, in source: borrowing Source) throws(StoreFailure)
         -> BundleAttributionReadiness
     {
         switch try TrackedUserStore.user(inviter, in: source) {

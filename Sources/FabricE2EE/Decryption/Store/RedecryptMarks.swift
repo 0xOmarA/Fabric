@@ -20,7 +20,7 @@ package enum RedecryptMarks {
     }
 
     /// The most urgent marked sessions, at most `limit`.
-    static func next<Source: CryptoStateSource & ~Copyable>(limit: Int, in source: borrowing Source) throws(StoreFailure)
+    static func next<Source: ReadableTransaction & ~Copyable>(limit: Int, in source: borrowing Source) throws(StoreFailure)
         -> [MegolmSessionId]
     {
         try source.query(markQuery, Int64(limit)).compactMap { try? MegolmSessionId($0) }
@@ -31,7 +31,7 @@ package enum RedecryptMarks {
     }
 
     /// How many sessions are marked.
-    package static func count<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+    package static func count<Source: ReadableTransaction & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
         -> Int64
     {
         try source.query(markCount, NoBindings()).first ?? 0

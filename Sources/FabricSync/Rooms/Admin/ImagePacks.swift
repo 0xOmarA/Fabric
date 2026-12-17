@@ -119,7 +119,7 @@ package enum ImagePacks {
     /// document's order), then the packs the room defines, then the packs of the room's canonical spaces, nearest first
     /// (`canonicalSpaces(of:in:)`). A pack reachable by several routes appears once, under the first; a globally enabled
     /// pack whose reference cannot be resolved (`ImagePackReferences`) is not offered.
-    package static func available<Store: RoomStateQuerying & ~Copyable>(in room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func available<Store: ReadableTransaction & ~Copyable>(in room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> ImagePackSet
     {
         var packs: [ImagePack] = []
@@ -146,7 +146,7 @@ package enum ImagePacks {
     /// its `m.space.parent` with `canonical: true` and a non-empty `via` (without one the room is not part of the space,
     /// `m.space.parent.yaml`), the lowest room ID by code points when several are canonical. A space the user has not
     /// joined contributes nothing and ends the walk, since the store does not follow its state.
-    package static func canonicalSpaces<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
+    package static func canonicalSpaces<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> [RoomId]
     {
         var chain: [RoomId] = []
@@ -163,7 +163,7 @@ package enum ImagePacks {
     }
 
     /// The canonical parent of `room`, when it states one.
-    private static func canonicalParent<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> RoomId? {
+    private static func canonicalParent<Store: ReadableTransaction & ~Copyable>(of room: RoomId, in store: borrowing Store) throws(StoreFailure) -> RoomId? {
         guard case .interned(let nid) = try store.lookup(room) else {
             return nil
         }
@@ -180,7 +180,7 @@ package enum ImagePacks {
     }
 
     /// Whether the account's own membership in `room` is `join`.
-    static func isJoined<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Bool {
+    static func isJoined<Store: ReadableTransaction & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try store.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store) else {
             return false
         }
@@ -188,7 +188,7 @@ package enum ImagePacks {
     }
 
     /// Whether the store holds the whole current state of `room`.
-    private static func hasFullState<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Bool {
+    private static func hasFullState<Store: ReadableTransaction & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try store.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store),
             case .full = meta.stateCoverage
         else {
@@ -198,7 +198,7 @@ package enum ImagePacks {
     }
 
     /// The packs the account enabled globally, in the document's order.
-    static func enabled<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [ImagePackID] {
+    static func enabled<Store: ReadableTransaction & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [ImagePackID] {
         guard let document = try RoomSettingsReading.globalContent("m.image_pack.rooms", in: store),
             let content = try? ImagePackRoomsContent(json: document.root)
         else {
@@ -215,7 +215,7 @@ package enum ImagePacks {
     }
 
     /// The packs `room` defines, by state key.
-    private static func defined<Store: RoomStateQuerying & ~Copyable>(by room: RoomId, in store: borrowing Store) throws(StoreFailure) -> [ImagePackID] {
+    private static func defined<Store: ReadableTransaction & ~Copyable>(by room: RoomId, in store: borrowing Store) throws(StoreFailure) -> [ImagePackID] {
         guard case .interned(let nid) = try store.lookup(room) else {
             return []
         }
@@ -225,7 +225,7 @@ package enum ImagePacks {
     /// Adds the pack `id` names unless it was added. A pack that does not resolve is skipped, and its room is noted as
     /// incomplete when the store cannot confirm the pack's absence (the room is not in the store, or its coverage does
     /// not reach image packs).
-    private static func append<Store: RoomStateQuerying & ~Copyable>(
+    private static func append<Store: ReadableTransaction & ~Copyable>(
         _ id: ImagePackID, as source: ImagePackSource, into packs: inout [ImagePack], seen: inout Set<ImagePackID>, incomplete: inout [RoomId],
         in store: borrowing Store
     ) throws(StoreFailure) {
@@ -247,7 +247,7 @@ package enum ImagePacks {
 
     /// The pack `id` names as the store holds it: resolved only in a room the user is joined to whose current state
     /// holds a pack event that decodes, with the room's name and avatar where the pack states none.
-    static func resolve<Store: RoomStateQuerying & ~Copyable>(_ id: ImagePackID, as source: ImagePackSource, in store: borrowing Store)
+    static func resolve<Store: ReadableTransaction & ~Copyable>(_ id: ImagePackID, as source: ImagePackSource, in store: borrowing Store)
         throws(StoreFailure) -> ImagePackResolution
     {
         guard case .interned(let nid) = try store.lookup(id.room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: store) else {
@@ -299,7 +299,7 @@ struct PackRoomFallback: Sendable {
     let avatar: MxcUri?
 
     /// The fallback of `room` (interned as `nid`) from the store.
-    static func read<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, _ nid: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    static func read<Store: ReadableTransaction & ~Copyable>(_ room: RoomId, _ nid: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> PackRoomFallback
     {
         let avatar = try RoomSettingsReading.stateContent(room: nid, type: "m.room.avatar", stateKey: "", in: store)

@@ -50,7 +50,7 @@ package enum IncomingRequestStore {
     }
 
     /// Whether `batch` carries the answer to a request cancelled since it was queued: the send then carries nothing.
-    static func isCancelledAnswer<Source: CryptoStateSource & ~Copyable>(batch: IntentID, in source: borrowing Source) throws(StoreFailure) -> Bool {
+    static func isCancelledAnswer<Source: ReadableTransaction & ~Copyable>(batch: IntentID, in source: borrowing Source) throws(StoreFailure) -> Bool {
         try source.query(cancelledAnswer, batch.bytes).first ?? 0 > 0
     }
 
@@ -78,7 +78,7 @@ package enum IncomingRequestStore {
     }
 
     /// How many requests are in `state`.
-    package static func count<Source: CryptoStateSource & ~Copyable>(
+    package static func count<Source: ReadableTransaction & ~Copyable>(
         in state: IncomingState, in source: borrowing Source
     ) throws(StoreFailure) -> Int64 {
         try source.query(requestCount, state).first ?? 0

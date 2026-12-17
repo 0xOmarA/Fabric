@@ -40,7 +40,7 @@ package struct HeldVerifications: Sendable {
     }
 
     /// Where the account's verified pins stand against its current user-signing key.
-    package static func standing<Source: TrustSource & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
+    package static func standing<Source: ReadableTransaction & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> HeldSigningStanding
     {
         guard case .interned(let ownNid) = try source.lookup(own.user), case .found(let published) = try CrossSigningKeys.key(.userSigning, of: ownNid, in: source),

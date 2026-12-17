@@ -40,7 +40,7 @@ package enum PersonAsides {
     /// joined to a room the account has joined, who is neither `user` nor on `user`'s server, has a display name that
     /// looks like `name`: the dimmed server of a row, card or notification and the profile's sentence. Nil otherwise:
     /// two people of the account's own server with alike names are not told apart.
-    package static func lookAlike<T: RoomStateQuerying & ~Copyable>(of user: UserId, named name: String, own: UserId, store: borrowing T)
+    package static func lookAlike<T: ReadableTransaction & ~Copyable>(of user: UserId, named name: String, own: UserId, store: borrowing T)
         throws(StoreFailure) -> LookAlike?
     {
         guard user.server != own.server, let key = MemberNameKey.of(name) else {

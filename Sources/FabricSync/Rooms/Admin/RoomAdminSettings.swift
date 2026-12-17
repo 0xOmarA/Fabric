@@ -20,7 +20,7 @@ package struct RoomAddresses: Sendable, Equatable {
 
     /// The addresses of `room` in a snapshot as `user` reads them; a room whose state confirms no
     /// `m.room.canonical_alias` has none.
-    package static func read<Store: RoomStateQuerying & ~Copyable>(of room: RoomId, for user: UserId, in store: borrowing Store)
+    package static func read<Store: ReadableTransaction & ~Copyable>(of room: RoomId, for user: UserId, in store: borrowing Store)
         throws(StoreFailure) -> Knowledge<RoomAddresses>
     {
         let facts = RoomFacts(account: user)

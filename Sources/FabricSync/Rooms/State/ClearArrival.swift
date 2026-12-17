@@ -27,7 +27,7 @@ package enum ClearArrival {
     package static let markedTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start"]
 
     /// What this Mac knows of `room`'s encryption, read once for any number of its events.
-    package static func room<T: RoomStateQuerying & ~Copyable>(_ room: RoomNid, in txn: borrowing T) throws(StoreFailure) -> ClearArrivalRoom {
+    package static func room<T: ReadableTransaction & ~Copyable>(_ room: RoomNid, in txn: borrowing T) throws(StoreFailure) -> ClearArrivalRoom {
         switch try RoomEncryptionStore.encryption(of: room, in: txn) {
         case .encrypted(let settings, _):
             let slot = try txn.query(LatestEventSQL.slot, settings.event).first
@@ -71,7 +71,7 @@ package enum ClearArrival {
     }
 
     /// `room` by its ID; a room this store never interned is not known encrypted.
-    package static func room<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> ClearArrivalRoom {
+    package static func room<T: ReadableTransaction & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> ClearArrivalRoom {
         guard case .interned(let nid) = try txn.lookup(room) else {
             return ClearArrivalRoom(encryption: .notEncrypted)
         }
@@ -91,7 +91,7 @@ package struct ClearArrivalRoom: Sendable, Equatable {
 
     /// Whether the clear event `event` of `type` (a state event when `stateKey` is present), relating as `relation`
     /// says, carries the "Not encrypted" mark.
-    package func marks<T: RoomStateQuerying & ~Copyable>(
+    package func marks<T: ReadableTransaction & ~Copyable>(
         _ event: EventNid, type: String, stateKey: ClearArrivalStateKey, relation: ClearArrivalRelation, in txn: borrowing T
     ) throws(StoreFailure) -> Bool {
         guard case .absent = stateKey, ClearArrival.markedTypes.contains(type) else {

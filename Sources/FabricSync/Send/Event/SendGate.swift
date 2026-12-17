@@ -115,7 +115,7 @@ struct SendGate {
 
     /// Whether the room's incomplete member list waits for the stream's own work rather than a member read: the state
     /// refresh a lagging `state_after` asked for, or the rest of a delta applied in state parts.
-    private static func membersComeFromTheStream<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, facts: RoomFacts, in txn: borrowing T)
+    private static func membersComeFromTheStream<T: ReadableTransaction & ~Copyable>(_ room: RoomId, facts: RoomFacts, in txn: borrowing T)
         throws(StoreFailure) -> Bool
     {
         if try facts.awaitsStateRefresh(of: room, in: txn) {

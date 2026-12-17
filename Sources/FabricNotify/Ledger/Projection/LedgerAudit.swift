@@ -15,7 +15,7 @@ enum LedgerAudit {
     static let retainedCommits: Int64 = 10_000
 
     /// The events of the scope's room that must have a candidate, in nid order.
-    static func expectedEvents<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, account: UserId, in store: borrowing Store)
+    static func expectedEvents<Store: RelationsReading & ~Copyable>(_ scope: DirtyScope, account: UserId, in store: borrowing Store)
         throws(StoreFailure) -> [Int64]
     {
         guard let covered = try window(scope, in: store), case .interned(let own) = try store.lookup(account) else {
@@ -25,7 +25,7 @@ enum LedgerAudit {
     }
 
     /// The timeline candidates of the scope's room within the same window, in subject order.
-    static func storedEvents<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, in store: borrowing Store) throws(StoreFailure) -> [Int64] {
+    static func storedEvents<Store: RelationsReading & ~Copyable>(_ scope: DirtyScope, in store: borrowing Store) throws(StoreFailure) -> [Int64] {
         guard let covered = try window(scope, in: store) else {
             return []
         }
@@ -39,7 +39,7 @@ enum LedgerAudit {
     /// placements no longer say which candidates it must hold; the forget mark, written with the forget and removed
     /// in the transaction that deletes the room's timeline structure, covers every partial state, and the missing
     /// main sequence covers the room afterwards. Neither side of such a room is audited (PN 1.7.11).
-    private static func window<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, in store: borrowing Store) throws(StoreFailure) -> AuditWindow? {
+    private static func window<Store: RelationsReading & ~Copyable>(_ scope: DirtyScope, in store: borrowing Store) throws(StoreFailure) -> AuditWindow? {
         guard case .inside(let roomId) = scope.room, case .interned(let room) = try store.lookup(roomId),
             try !ForgottenRooms.isScheduled(roomId, in: store),
             let horizon = try store.query(auditHorizonQuery, room).first,
