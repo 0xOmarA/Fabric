@@ -69,8 +69,7 @@ struct NoticeCardGalleryTests {
 
         let passes = try widths.map { width in
             let size = CGSize(width: width, height: card.fittedHeight(forWidth: width))
-            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-            try GalleryOutput.frames.save(bitmap, as: "notice-card-\(variant)-\(Int(width))-\(appearance)")
+            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
             return (bounds: card.bounds, title: card.headingLabel.frame, body: card.bodyLabel.frame,
                     quote: card.quoteLabel?.frame, actions: card.actionControls.map(\.frame),
                     close: card.closeControl?.frame, under: card.buttonsUnderText)
@@ -127,13 +126,11 @@ struct NoticeCardGalleryTests {
 
         let sizes = try [CGFloat(359), NoticeCardView.narrowWidth].map { width in
             let size = CGSize(width: width, height: card.fittedHeight(forWidth: width))
-            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-            try GalleryOutput.frames.save(bitmap, as: "notice-administrator-\(Int(width))-\(appearance)")
+            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
             return (width: width, card: card.bounds, administrator: administrator.frame, quote: quote.frame, more: more.frame, action: action.frame)
         }
         let linkSize = CGSize(width: 559, height: withLink.fittedHeight(forWidth: 559))
-        let link = try #require(ComponentGallery.bitmap(size: linkSize, appearance: appearance) { _ in withLink })
-        try GalleryOutput.frames.save(link, as: "notice-contact-link-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: linkSize, appearance: appearance) { _ in withLink })
 
         #expect(administrator.stringValue == contact && administrator.isSelectable && !administrator.isEditable)
         #expect(administrator.maximumNumberOfLines == 0 && administrator.lineBreakMode == .byWordWrapping)
@@ -191,14 +188,13 @@ struct NoticeCardGalleryTests {
         slot.setNotice(card)
         let changed = parent.view.needsLayout
         let size = CGSize(width: 700, height: slot.height(forWidth: 700))
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             slot.wantsLayer = true
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
                 slot.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
             }
             return slot
         })
-        try GalleryOutput.frames.save(bitmap, as: "notice-slot-\(appearance)")
         let placed = card.frame
         slot.setNotice(nil)
 

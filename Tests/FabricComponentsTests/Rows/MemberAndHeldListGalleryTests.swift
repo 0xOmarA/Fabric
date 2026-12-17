@@ -35,20 +35,18 @@ struct MemberAndHeldListGalleryTests {
         Self.addLabel("Rooms", at: CGRect(x: 16, y: bottom + 28, width: 180, height: 22), to: field, ink: ink, weight: .semibold)
         Self.addLabel("General", at: CGRect(x: 16, y: bottom, width: 180, height: 22), to: field, ink: ink)
         Self.addLabel("Offline. Reconnecting…", at: CGRect(x: 16, y: 12, width: 228, height: 22), to: field, ink: Self.failure(appearance))
-        let firstImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let scroller = try #require(held.subviews.first as? NSScrollView)
         let firstClip = scroller.documentVisibleRect
         scroller.contentView.scroll(to: CGPoint(x: 0, y: held.idealHeight - height))
         scroller.reflectScrolledClipView(scroller.contentView)
-        let lastImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let lastClip = scroller.documentVisibleRect
         let first = try #require(rows.first)
         let last = try #require(rows.last)
         last.secondButton?.performClick(nil)
         last.trailingButton.performClick(nil)
         first.open?.performClick(nil)
-        try GalleryOutput.rows.save(firstImage, as: "held-conversations-top-\(appearance)")
-        try GalleryOutput.rows.save(lastImage, as: "held-conversations-end-\(appearance)")
 
         #expect(held.idealHeight == 13 * SidebarActionRow.height)
         #expect(height < held.idealHeight && scroller.hasVerticalScroller)
@@ -91,8 +89,7 @@ struct MemberAndHeldListGalleryTests {
         roster.frame = CGRect(x: 0, y: 0, width: size.width, height: 34)
         Self.addLabel("@lakeshore:example.org", at: CGRect(x: 18, y: 8, width: 220, height: 18), to: roster, ink: ink)
         pane.addSubview(roster)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try GalleryOutput.rows.save(bitmap, as: "member-summary-and-focused-roster-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
 
         let columns = MemberRowLayout.summary(in: CGRect(x: 0, y: 0, width: size.width, height: MemberRowLayout.summaryHeight), inset: 12, gap: 4)
         #expect(columns.name.maxX + 4 == columns.caption.minX)

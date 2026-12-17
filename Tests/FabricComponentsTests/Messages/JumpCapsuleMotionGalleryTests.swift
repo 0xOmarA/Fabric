@@ -45,7 +45,7 @@ struct JumpCapsuleMotionGalleryTests {
         let hit = unread.hitTest(CGPoint(x: retiredFrame.midX, y: retiredFrame.midY))
         await clock.advance(by: .milliseconds(1))
         let ended = await phases.next()
-        let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in
             let panel = MessageGalleryPictures.panel(bounds, fill: .underPageBackgroundColor)
             panel.contentViewMargins = .zero
             let exiting = Self.capsule("3 new messages", icon: "arrow.up", appearance: appearance)
@@ -58,7 +58,6 @@ struct JumpCapsuleMotionGalleryTests {
             return panel
         })
 
-        try GalleryOutput.messages.save(bitmap, as: "jump-capsule-fading-\(appearance)")
         #expect(entering.duration == 0.15 && leaving.duration == 0.15)
         #expect((entering.fromValue as? Double) == 0 && (leaving.toValue as? Double) == 0)
         #expect(held.0 && !held.1 && held.2 && held.3 == before && held.4 == 8 && hit == nil)

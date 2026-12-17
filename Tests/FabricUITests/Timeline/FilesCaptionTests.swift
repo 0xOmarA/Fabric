@@ -31,14 +31,6 @@ struct FilesCaptionTests {
         let pictureHeights = [18.0, 44.0].map { TimelineRowMetrics.height(of: picture, textHeight: $0, textWidth: 600) }
         let top = TimelineRowMetrics.contentTop(of: files[0])
 
-        if let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
-            for (name, row) in [("file", files[1]), ("picture", picture)] {
-                let view = TranscriptSendingTests.rowView(showing: row)
-                view.appearance = NSAppearance(named: .darkAqua)
-                let render = try ComponentGallery.bitmap(of: view)
-                try #require(render.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: folder).appendingPathComponent("files-caption-\(name).png"))
-            }
-        }
 
         #expect(captions.allSatisfy { $0.count == 1 && $0[0].minX == TimelineRowMetrics.textLeading && $0[0].minY == top }, "\(captions)")
         #expect(captions[0].first?.height == TimelineRowMetrics.fileNameHeight)

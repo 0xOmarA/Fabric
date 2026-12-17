@@ -25,8 +25,7 @@ struct SidebarVerdictGalleryTests {
         let status = SidebarEmptyFilterView(
             heading: heading, command: mayBrowse ? command : nil, buttonAppearance: NSAppearance(named: appearance.appearance))
 
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
-        try GalleryOutput.rows.save(bitmap, as: "\(mayBrowse ? "empty-scope-browse" : "empty-scope")-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
         let label = try #require(status.subviews.compactMap { $0 as? NSTextField }.first)
 
         #expect(label.frame.minY == 24)
@@ -55,8 +54,7 @@ struct SidebarVerdictGalleryTests {
         let status = SidebarEmptyFilterView(
             heading: heading, command: command, buttonAppearance: NSAppearance(named: appearance.appearance), wrapsHeading: true)
 
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
-        try GalleryOutput.rows.save(bitmap, as: "list-read-failed-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 200, height: 160), appearance: appearance) { _ in status })
         let label = try #require(status.subviews.compactMap { $0 as? NSTextField }.first)
         let button = try #require(status.button)
         button.performClick(nil)

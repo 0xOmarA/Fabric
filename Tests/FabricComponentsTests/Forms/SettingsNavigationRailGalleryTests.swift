@@ -31,7 +31,6 @@ struct SettingsNavigationRailGalleryTests {
             table.reloadData()
             return root
         })
-        try GalleryOutput.settings.save(mounted, as: "settings-rail-\(appearance)")
         let accepted = pressed.accessibilityPerformPress()
 
         #expect(mounted.pixelsWide == Int(width) * 2)

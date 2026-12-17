@@ -67,7 +67,7 @@ struct TranscriptCellGalleryTests {
         element.placeholderHelp = "Message in the conversation"
         cell.frame = row.bounds
         row.showSelectionChrome(focused: true, highlighted: true, fill: .quaternaryLabelColor, focus: .systemBlue)
-        let image = try #require(ComponentGallery.bitmap(size: row.frame.size, appearance: appearance) { _ in row })
+        _ = try #require(ComponentGallery.bitmap(size: row.frame.size, appearance: appearance) { _ in row })
 
         #expect(element.accessibilityRole() == .cell)
         #expect(element.accessibilityLabel() == label.stringValue)
@@ -75,6 +75,5 @@ struct TranscriptCellGalleryTests {
         #expect(element.accessibilityChildren()?.isEmpty == true)
         #expect(cell.hitTest(CGPoint(x: 10, y: 10)) == nil)
         #expect(element.frame == row.bounds)
-        try GalleryOutput.messages.save(image, as: "transcript-cell-\(appearance)")
     }
 }

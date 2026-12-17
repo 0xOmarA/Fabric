@@ -34,7 +34,6 @@ struct PopoverFormsGalleryTests {
             paper.contentView = list
             return paper
         })
-        try GalleryOutput.frames.save(bitmap, as: "grouped-list-\(appearance)-\(count)")
 
         #expect(bitmap.pixelsWide == 600)
         #expect(list.heading.frame.minY == list.scroll.frame.maxY + 9)
@@ -128,11 +127,10 @@ struct PopoverFormsGalleryTests {
         let height: CGFloat = state == .retry ? 84 : 56
         let list = AppKitPopoverListView(title: "Poll Details", groups: [], look: look, feedback: .init(view: status, height: height))
 
-        let bitmap = try #require(ComponentGallery.bitmap(size: list.frame.size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: list.frame.size, appearance: appearance) { _ in
             FormGalleryBackdrop.show(behind: list, appearance: appearance)
             return list
         })
-        try GalleryOutput.frames.save(bitmap, as: "poll-feedback-\(appearance)-\(state)")
 
         #expect(list.frame.size == CGSize(width: 300, height: 36 + height))
         #expect(status.isDescendant(of: list) && !list.scroll.isDescendant(of: list) && list.lines.isEmpty)
@@ -180,8 +178,7 @@ struct PopoverFormsGalleryTests {
             band.titlePosition = .noTitle
             view.addSubview(band)
             view.addSubview(menu)
-            let bitmap = try #require(ComponentGallery.bitmap(size: host.size, appearance: appearance) { _ in view })
-            try GalleryOutput.frames.save(bitmap, as: "menu-growth-\(appearance)-\(menu.frames.count)")
+            _ = try #require(ComponentGallery.bitmap(size: host.size, appearance: appearance) { _ in view })
             return menu.frame
         }
 

@@ -22,10 +22,6 @@ struct ChoiceMarkTests {
         button.show(isOn: true, label: "Allow replies", palette: palette)
         let onImage = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in button })
         let on = try GalleryPixels(onImage)
-        if variant == .setup {
-            try GalleryOutput.signIn.save(offImage, as: "choice-off-\(appearance)")
-            try GalleryOutput.signIn.save(onImage, as: "choice-on-\(appearance)")
-        }
         let midpoint = measuredSide
         let checkY = variant == .details ? 19 : 18
         let checkX = variant == .details ? 12 : 11

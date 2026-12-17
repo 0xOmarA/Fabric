@@ -24,7 +24,7 @@ struct MemberPressTableGalleryTests {
         table.dataSource = rowCount
         table.reloadData()
         tableHost.layoutSubtreeIfNeeded()
-        let picture = try DetailsMemberRowGalleryTests.portrait()
+        let picture = PersonPictureView(size: .avatar(36))
         let face = DetailsMemberRowFace(
             inset: 28, portrait: picture, name: NSTextField(labelWithString: "Mara Avery"),
             detail: NSTextField(labelWithString: ""), more: DetailsGalleryPictures.button("⋯", ink: colours.ink))
@@ -65,8 +65,6 @@ struct MemberPressTableGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             DetailsGalleryPictures.card(plate, size: size, appearance: appearance)
         })
-        try GalleryOutput.details.save(hover, as: "details-member-hover-\(appearance)")
-        try GalleryOutput.details.save(bitmap, as: "details-member-pressed-\(appearance)")
         table.mouseDragged(with: drag)
         let onDrag = held
         table.mouseUp(with: up)

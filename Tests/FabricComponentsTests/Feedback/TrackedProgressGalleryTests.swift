@@ -24,7 +24,6 @@ struct TrackedProgressGalleryTests {
         defer { window.close() }
 
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try GalleryOutput.signIn.save(bitmap, as: "progress-\(role)-\(appearance)")
         let detached = view.shapeLayer.animation(forKey: ProgressArcView.animationKey) == nil
         window.contentView = view
         let rotation = view.shapeLayer.animation(forKey: ProgressArcView.animationKey) as? CABasicAnimation

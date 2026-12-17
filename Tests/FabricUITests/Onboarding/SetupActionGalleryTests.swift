@@ -82,16 +82,13 @@ struct SetupActionGalleryTests {
         let button = try #require(view.trailingButton)
         let field = try #require(view.field(.password))
 
-        let readyImage = try #require(render(view, appearance: appearance))
+        _ = try #require(render(view, appearance: appearance))
         view.show(checking)
-        let checkingImage = try #require(render(view, appearance: appearance))
+        _ = try #require(render(view, appearance: appearance))
         let progress = button.spinner != nil && button.attributedTitle.string.isEmpty
         view.show(refused)
-        let refusedImage = try #require(render(view, appearance: appearance))
+        _ = try #require(render(view, appearance: appearance))
         let retryTitle = button.attributedTitle.string
-        try SetupGalleryImage.write(readyImage, named: "password-ready-\(appearance)")
-        try SetupGalleryImage.write(checkingImage, named: "password-checking-\(appearance)")
-        try SetupGalleryImage.write(refusedImage, named: "password-refused-\(appearance)")
 
         #expect(progress)
         #expect(view.trailingButton === button && view.field(.password) === field)
@@ -113,17 +110,14 @@ struct SetupActionGalleryTests {
         let action = try #require(view.column.subviews.compactMap { $0 as? SetupMethodButton }.first)
         let choice = try #require(view.column.subviews.compactMap { $0 as? SetupCheckboxButton }.first)
 
-        let idle = try #require(render(view, appearance: appearance))
+        _ = try #require(render(view, appearance: appearance))
         let readyFrames = [action.frame, choice.frame]
         action.pointerHoverChanged(true)
         choice.state = .on
-        let selected = try #require(render(view, appearance: appearance))
+        _ = try #require(render(view, appearance: appearance))
         view.show(held)
-        let disabled = try #require(render(view, appearance: appearance))
+        _ = try #require(render(view, appearance: appearance))
         let heldChoice = try #require(view.column.subviews.compactMap { $0 as? SetupCheckboxButton }.first)
-        try SetupGalleryImage.write(idle, named: "method-and-choice-ready-\(appearance)")
-        try SetupGalleryImage.write(selected, named: "method-hover-choice-selected-\(appearance)")
-        try SetupGalleryImage.write(disabled, named: "method-and-choice-disabled-\(appearance)")
 
         #expect(readyFrames == [action.frame, heldChoice.frame])
         #expect(action.title == method.title && !action.isEnabled)

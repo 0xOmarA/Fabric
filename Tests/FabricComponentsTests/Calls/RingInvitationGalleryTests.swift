@@ -60,7 +60,6 @@ struct RingInvitationGalleryTests {
         }
         card.showInvitation(caller: name, account: account, kind: "Voice call", status: status, spoken: "Voice call from " + name)
         let bitmap = try #require(ComponentGallery.bitmap(size: RingInvitationMetrics.size, appearance: appearance) { _ in card })
-        try GalleryOutput.calls.save(bitmap, as: "ring-invitation-\(example)-\(appearance.appearance.rawValue)")
 
         #expect(bitmap.pixelsWide == Int(RingInvitationMetrics.size.width * 2))
         #expect(bitmap.pixelsHigh == Int(RingInvitationMetrics.size.height * 2))

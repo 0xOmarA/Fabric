@@ -34,7 +34,6 @@ struct ProfilePictureEditorGalleryTests {
         }
 
         let render = try #require(ComponentGallery.bitmap(size: tray.size, appearance: appearance) { _ in surface })
-        try GalleryOutput.settings.save(render, as: "settings-photo-editor-\(appearance)")
 
         #expect(render.pixelsWide == 720 && render.pixelsHigh == 684)
         #expect(editors.map(\.showsEditBand) == [false, true, false])
@@ -92,7 +91,6 @@ struct ProfilePictureEditorGalleryTests {
         backing.addSubview(stripe)
 
         let picture = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in backing })
-        try GalleryOutput.settings.save(picture, as: "settings-account-tabs-\(appearance)")
         let selection = stripe.buttons.map { $0.isAccessibilitySelected() }
         stripe.buttons[2].performClick(nil)
         let disabledDoesNothing = chosen == nil
@@ -152,8 +150,7 @@ struct ProfilePictureEditorGalleryTests {
 
         photo.show(inFlight)
         let during = window.firstResponder
-        let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: .light) { _ in surface })
-        try GalleryOutput.settings.save(bitmap, as: "profile-upload-focus")
+        _ = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: .light) { _ in surface })
         photo.show(ready)
         let after = window.firstResponder
 

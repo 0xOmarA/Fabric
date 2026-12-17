@@ -70,7 +70,6 @@ struct StatusFooterGalleryTests {
             }
             return footer
         })
-        try GalleryOutput.frames.save(pixels, as: "health-footer-\(example)-\(appearance)")
         let measured = footer.contentHeight
         let hidden = accessory.isHidden
         let lastBottom = rows.last?.frame.maxY
@@ -125,7 +124,7 @@ struct StatusFooterGalleryTests {
 
         footer.installRows([row])
         let size = CGSize(width: width, height: row.rowHeight(forWidth: width) + 8)
-        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             footer.wantsLayer = true
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
                 footer.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
@@ -133,7 +132,6 @@ struct StatusFooterGalleryTests {
             row.setHovered(true)
             return footer
         })
-        try GalleryOutput.frames.save(image, as: "health-footer-forward-\(recoverable ? "retry" : "dismiss")-\(appearance)")
         retry?.performClick(nil)
         close.performClick(nil)
 

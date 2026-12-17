@@ -92,9 +92,6 @@ struct MediaViewerGalleryTests {
         bareViewer.show(content, preview: example == .waiting ? nil : preview, position: 2, count: 3, hasPrevious: true, hasNext: true)
         let frames = try [CGSize(width: 760, height: 480), CGSize(width: 1024, height: 576)].map { size in
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
-            if size.width == 760 {
-                try GalleryOutput.calls.save(bitmap, as: "media-viewer-\(example)-\(appearance.appearance.rawValue)")
-            }
             let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 200, y: bitmap.pixelsHigh / 2))
             let backdrop = try #require(bitmap.colorAt(x: 96, y: bitmap.pixelsHigh / 4))
             let baseline = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in bareViewer })
@@ -160,11 +157,9 @@ struct MediaViewerGalleryTests {
         viewer.install(in: host)
         viewer.isHidden = true
         let first = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        try GalleryOutput.calls.save(first, as: "media-viewer-opening-matte-\(appearance.appearance.rawValue)")
         let before = try #require(first.colorAt(x: 40, y: 40)?.usingColorSpace(.sRGB))
         viewer.uninstall()
         let last = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
-        try GalleryOutput.calls.save(last, as: "media-viewer-returned-content-\(appearance.appearance.rawValue)")
         let after = try #require(last.colorAt(x: 40, y: 40)?.usingColorSpace(.sRGB))
 
         #expect(before.redComponent < 0.7 && before.redComponent > 0.3)
@@ -214,7 +209,6 @@ struct MediaViewerGalleryTests {
         canvas.addSublayer(track)
         canvas.render(in: context.cgContext)
         context.flushGraphics()
-        try GalleryOutput.calls.save(rendered, as: "media-viewer-progress-\(position < 0 ? "entry" : "exit")-\(appearance.appearance.rawValue)")
 
         let inside = position < 0 ? 32 : 147
         let outside = position < 0 ? 24 : 156
@@ -237,7 +231,6 @@ struct MediaViewerGalleryTests {
         stage.addSubview(button)
         func face(_ name: String) throws -> CGFloat {
             let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: side, height: side), appearance: appearance) { _ in stage })
-            try GalleryOutput.calls.save(bitmap, as: "media-viewer-play-\(name)-\(appearance.appearance.rawValue)")
             return try #require(bitmap.colorAt(x: 24, y: 5)?.usingColorSpace(.sRGB)).redComponent
         }
 
@@ -284,13 +277,11 @@ struct MediaViewerGalleryTests {
         viewer.show(content, preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         viewer.showOriginal(image, reducesMotion: true, autoplay: false)
 
-        let idle = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
-        try GalleryOutput.calls.save(idle, as: "media-viewer-animation-play-\(appearance.appearance.rawValue)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
         let original = viewer.playButton.frame
         let defaultTitle = viewer.playButton.toolTip
         try #require(viewer.beginManualAnimation())
-        let active = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
-        try GalleryOutput.calls.save(active, as: "media-viewer-animation-stop-\(appearance.appearance.rawValue)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
         let runningTitle = viewer.playButton.toolTip
         let runningFrame = viewer.playButton.frame
         viewer.finishManualAnimation()

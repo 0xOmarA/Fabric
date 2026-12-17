@@ -65,7 +65,6 @@ struct RowSwipeActionsGalleryTests {
         title.frame = opened.frame(for: originalTitle, truncates: true)
         strip.frame = opened.actions
         let bitmap = try #require(ComponentGallery.bitmap(size: bounds.size, appearance: appearance) { _ in view })
-        try GalleryOutput.rows.save(bitmap, as: "open-swipe-\(rowWidth)-\(appearance)")
 
         #expect(bitmap.pixelsWide >= rowWidth)
         #expect(halfway.actions.minX == bounds.maxX - width / 2)

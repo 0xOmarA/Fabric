@@ -99,8 +99,7 @@ struct PressGestureGalleryTests {
         faces[1].press.down(inside: true)
         faces[2].press.down(inside: true)
         faces[2].press.drag(inside: false)
-        let bitmap = try #require(ComponentGallery.bitmap(size: root.frame.size, appearance: appearance) { _ in root })
-        try GalleryOutput.rows.save(bitmap, as: "press-gesture-looks-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: root.frame.size, appearance: appearance) { _ in root })
 
         #expect(faces.map(\.press.isPressed) == [false, true, false])
     }

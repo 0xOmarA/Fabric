@@ -80,8 +80,7 @@ struct CenteredTextTests {
 
                 let reading = try CenteredTextProbe.read(
                     box, size: CGSize(width: 408, height: 54), appearance: appearance, box: { ($0 as? SetupFieldBoxView)?.controlRect ?? $0.bounds },
-                    field: field, focused: state.focused, hidden: blank, hiddenField: blankField,
-                    name: "signin-\(secure ? "secure" : "text")-\(state)-\(look)-\(appearance)")
+                    field: field, focused: state.focused, hidden: blank, hiddenField: blankField)
 
                 Self.expectCentred(
                     reading, cursor: true,
@@ -101,7 +100,7 @@ struct CenteredTextTests {
 
             let reading = try CenteredTextProbe.read(
                 view, size: specimen.size, appearance: appearance, box: specimen.box, field: field, focused: state.focused, hidden: blank,
-                hiddenField: blankField, name: "\(specimen.name)-\(state)-\(appearance)")
+                hiddenField: blankField)
 
             Self.expectCentred(reading, cursor: true, "\(specimen.name) \(appearance)")
         }
@@ -116,8 +115,7 @@ struct CenteredTextTests {
             let (blank, blankInput) = Self.recipientRow(state: state, ink: .clear)
 
             let reading = try CenteredTextProbe.read(
-                row, size: row.frame.size, appearance: appearance, field: input, focused: state.focused, hidden: blank, hiddenField: blankInput,
-                name: "recipient-\(state)-\(appearance)")
+                row, size: row.frame.size, appearance: appearance, field: input, focused: state.focused, hidden: blank, hiddenField: blankInput)
 
             let (labelled, _) = Self.recipientRow(state: state, ink: .clear, labelInk: .labelColor)
             let (unlabelled, _) = Self.recipientRow(state: state, ink: .clear)
@@ -250,8 +248,7 @@ struct CenteredTextTests {
                 let group = try CenteredTextProbe.content(of: strip, size: size, appearance: appearance, in: strip.buttons[index].frame)
                 let reading = try CenteredTextProbe.read(
                     strip, size: size, appearance: appearance, box: { ($0 as? RowSwipeActionsView)?.buttons[index].frame ?? .zero },
-                    hide: { ($0 as? RowSwipeActionsView)?.buttons[index].attributedTitle = CenteredTextProbe.clear(($0 as? RowSwipeActionsView)?.buttons[index].attributedTitle ?? NSAttributedString()) },
-                    name: "swipe-\(rtl)-\(share)-\(index)-\(appearance)")
+                    hide: { ($0 as? RowSwipeActionsView)?.buttons[index].attributedTitle = CenteredTextProbe.clear(($0 as? RowSwipeActionsView)?.buttons[index].attributedTitle ?? NSAttributedString()) })
 
                 #expect(abs(reading.textOffset ?? .infinity) <= Self.tolerance, "\(appearance) action \(index): \(reading)")
                 #expect(abs((group.map { ($0.lowerBound + $0.upperBound) / 2 } ?? .infinity) - strip.buttons[index].frame.midX) <= Self.tolerance,

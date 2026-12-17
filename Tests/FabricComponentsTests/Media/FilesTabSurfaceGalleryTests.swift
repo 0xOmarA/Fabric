@@ -139,7 +139,6 @@ struct FilesTabSurfaceGalleryTests {
 
     /// Writes the gallery's current state for visual review.
     private static func record(_ shell: FilesTabSurface, size: CGSize, appearance: ComponentGalleryAppearance, name: String) throws {
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in shell })
-        try GalleryOutput.calls.save(bitmap, as: "files-shell-\(name)-\(appearance.appearance.rawValue)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in shell })
     }
 }

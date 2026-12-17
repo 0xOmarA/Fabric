@@ -37,8 +37,6 @@ struct ConversationTransitionCoverGalleryTests {
             pane.addSubview(cover)
             return pane
         })
-        try GalleryOutput.frames.save(oldFrame, as: "conversation-source-header-\(appearance)")
-        try GalleryOutput.frames.save(rendered, as: "conversation-opaque-header-\(appearance)")
         let source = try GalleryPixels(oldFrame)
         let pixels = try GalleryPixels(rendered)
         let background = pixels.colour(x: 401, y: 70)
@@ -91,7 +89,6 @@ struct ConversationTransitionCoverGalleryTests {
         let focused = window.firstResponder
         let hidden = pane.isAccessibilityHidden()
         let focusDeferred = cover.deferFocus(incoming)
-        try GalleryOutput.frames.save(pane, as: "conversation-switch-cover")
         cover.lift()
 
         #expect(hit === cover)

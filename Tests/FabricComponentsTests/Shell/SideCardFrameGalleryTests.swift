@@ -33,8 +33,7 @@ struct SideCardFrameGalleryTests {
             card.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         }
 
-        let plain = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try GalleryOutput.frames.save(plain, as: "right-card-default-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         let plainBody = body.frame
         let headerPart = try #require(header.subviews.first)
         let title = headerPart.frame
@@ -42,8 +41,7 @@ struct SideCardFrameGalleryTests {
         card.headerHeight = 45
         card.showHeader(customHeader)
         card.showFooter(composer)
-        let thread = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try GalleryOutput.frames.save(thread, as: "right-card-thread-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         let mounted = (customHeader.frame, body.frame, composer.frame, header.isHidden)
         card.showHeader(nil)
         card.showFooter(nil)

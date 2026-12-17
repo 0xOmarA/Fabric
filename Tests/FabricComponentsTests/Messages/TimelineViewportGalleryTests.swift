@@ -46,14 +46,13 @@ struct TimelineViewportGalleryTests {
         host.viewWillStartLiveResize()
         let tracked = host.liveResizing
         host.viewDidEndLiveResize()
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) {
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) {
             NSAppearance(named: $0.appearance)?.performAsCurrentDrawingAppearance {
                 host.wantsLayer = true
                 host.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
             }
             return host
         })
-        try GalleryOutput.frames.save(bitmap, as: "transcript-viewport-\(shortTranscript ? "short" : "long")-\(appearance)")
 
         #expect(table.selectionHighlightStyle == .none)
         #expect(positioned == expected && repaired > 0)

@@ -25,7 +25,7 @@ struct RowHeightChangeGalleryTests {
             #expect(NSAnimationContext.current.duration == 0.25)
             #expect(NSAnimationContext.current.allowsImplicitAnimation)
         }
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 440, height: 100), appearance: .light) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 440, height: 100), appearance: .light) { _ in
             let transcript = NSView()
             for (frame, colour) in [(top.frame, NSColor.systemBlue), (bottom.frame, NSColor.systemTeal)] {
                 let band = NSView(frame: CGRect(x: 12, y: 14 + frame.minY, width: frame.width / 2, height: frame.height))
@@ -35,7 +35,6 @@ struct RowHeightChangeGalleryTests {
             }
             return transcript
         })
-        try GalleryOutput.frames.save(bitmap, as: "transcript-width-row-bands")
 
         #expect(changes == 1)
         #expect(top.frame.width == bottom.frame.width)

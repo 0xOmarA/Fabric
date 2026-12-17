@@ -636,10 +636,6 @@ struct SearchTokenFieldTests {
         let area = field.convert(idle.viewport, to: band)
         let fieldFrame = field.convert(field.bounds, to: band)
         let grab = try #require(Self.pixels(of: band))
-        if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
-            let url = URL(fileURLWithPath: destination).appendingPathComponent("search-token-\(appearance.rawValue)-\(Int(width)).png")
-            try #require(grab.bitmap.representation(using: .png, properties: [:])).write(to: url)
-        }
         let pixels = try PixelGrid(grab.bitmap)
         let fill = FabricColor.resolved(.searchTokenFill, in: DesignAppearance(bestMatch: appearance))
         let samples: [CGFloat] = [-3, 0, 3]

@@ -95,7 +95,7 @@ enum CenteredTextProbe {
     static func read(
         _ view: NSView, size: CGSize, appearance: ComponentGalleryAppearance = .light, box: ((NSView) -> CGRect)? = nil,
         field: NSTextField? = nil, focused: Bool = false, hide: ((NSView) -> Void)? = nil, hidden: NSView? = nil, hiddenField: NSTextField? = nil,
-        name: String? = nil, editing: ((NSTextView, NSColor) -> Void)? = nil
+        editing: ((NSTextView, NSColor) -> Void)? = nil
     ) throws -> Reading {
         let window = hosting(view, size: size, appearance: appearance)
         defer { release(view, from: window) }
@@ -131,9 +131,6 @@ enum CenteredTextProbe {
             blank = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
         }
         let (rows, columns) = try difference(shown, blank)
-        if let name {
-            try GalleryOutput.centeredText.save(shown, as: name)
-        }
         return Reading(box: boxRect, ink: rows, inkColumns: columns, cursor: cursor)
     }
 
@@ -158,7 +155,6 @@ enum CenteredTextProbe {
         }
         return span(strengths, scale: scale)
     }
-
 
     /// Puts `field`'s insertion point after what it holds, with nothing selected, as typing leaves it: taking the
     /// keyboard selects all of a field's text, and a selection draws its text in the system's selected-text colour,
@@ -235,7 +231,6 @@ enum CenteredTextProbe {
         let inEditor = caret.offsetBy(dx: origin.x, dy: origin.y)
         return topDown(view.convert(inEditor, from: editor), in: view)
     }
-
 
     /// Makes every text `view` and its descendants draw transparent, keeping each font and so every layout.
     static func hideText(in view: NSView) {

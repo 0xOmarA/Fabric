@@ -20,8 +20,7 @@ struct ControlClickReachGalleryTests {
         host.addSubview(reach)
         let label = NSPoint(x: 36, y: 20)
 
-        let bitmap = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
-        try GalleryOutput.frames.save(bitmap, as: "control-click-reach-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: host.frame.size, appearance: appearance) { _ in host })
         let shown = reach.hitTest(label)
         let outside = reach.hitTest(NSPoint(x: 70, y: 90))
         control.isEnabled = false

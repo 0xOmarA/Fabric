@@ -17,8 +17,7 @@ struct RecoveryKeyGalleryTests {
         let width: CGFloat = 360
 
         let height = card.fittedHeight(forWidth: width)
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: height), appearance: appearance) { _ in card })
-        try GalleryOutput.signIn.save(bitmap, as: "recovery-key-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: height), appearance: appearance) { _ in card })
         let lines = card.label.stringValue.split(separator: "\n").map { $0.split(separator: " ").count }
         let titleFont = card.label.attributedStringValue.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont
         let edge = try #require(card.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
@@ -52,8 +51,7 @@ struct RecoveryKeyGalleryTests {
         row.views.forEach(column.addSubview)
 
         row.place(frame)
-        let bitmap = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in column })
-        try GalleryOutput.signIn.save(bitmap, as: "recovery-key-actions-\(leading)-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: frame.size, appearance: appearance) { _ in column })
 
         #expect(row.views.first === card && row.views.last === save)
         #expect(copy.frame.minY - card.frame.maxY == 16)

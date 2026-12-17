@@ -52,7 +52,6 @@ struct ComposerNativeEditorGalleryTests {
         let glyph = ComposerMentionGlyph.render(label, font: font, ink: .white, fill: .blue)
 
         let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in editor })
-        try GalleryOutput.design.save(image, as: "native-marks-\(appearance.appearance.rawValue)")
         let quote = try #require(image.colorAt(x: 13, y: 40))
         let code = try #require(image.colorAt(x: 65, y: 40))
         let inline = try #require(image.colorAt(x: 135, y: 40))

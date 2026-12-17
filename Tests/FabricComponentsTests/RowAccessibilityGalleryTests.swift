@@ -35,8 +35,7 @@ struct RowAccessibilityGalleryTests {
         let before = target.isAccessibilityExpanded()
         target.setAccessibilityFocused(true)
         let acted = target.accessibilityPerformPress()
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in canvas })
-        try GalleryOutput.messages.save(bitmap, as: "accessible-row-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in canvas })
 
         #expect(!row.isAccessibilityElement() && target.isAccessibilityElement())
         #expect(target.frame == row.bounds)

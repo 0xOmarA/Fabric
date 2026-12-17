@@ -153,7 +153,6 @@ struct ComposerFieldGalleryTests {
         #expect(reply.bounds.contains(close.frame))
     }
 
-
     /// Only an actively edited choice paints its one-point outline. An unavailable choice drops the edge.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func onlyTheActiveChoiceDrawsAFocusOutline(appearance: ComponentGalleryAppearance) throws {
@@ -170,7 +169,6 @@ struct ComposerFieldGalleryTests {
         #expect(idle.pixelsHigh == 64 && focused.pixelsHigh == 64)
         #expect(idleEdge == 0 && edge == 1 && choice.layer?.borderWidth == 0)
     }
-
 
     /// A waiting video keeps its fallback and drops its duration until a frame arrives.
     @Test(arguments: ComponentGalleryAppearance.allCases)
@@ -194,11 +192,10 @@ struct ComposerFieldGalleryTests {
 
         chip.setFailureInk(.systemRed)
         chip.showFailure(ComposerAttachmentSizeWarning(limit: "10 MB", explanation: "The server accepts files up to 10 MB."))
-        let refused = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
         let refusedShowsDuration = chip.showsLength
         let visibleLimit = !chip.detail.isHiddenOrHasHiddenAncestor && chip.detail.stringValue == "10 MB"
         let warningFrame = chip.convert(chip.detail.bounds, from: chip.detail)
-        try GalleryOutput.composer.save(refused, as: "attachment-limit-\(appearance)")
         chip.showFailure(nil)
 
         #expect(waiting.pixelsWide == 120 && delivered.pixelsHigh == 120)
@@ -227,7 +224,6 @@ struct ComposerFieldGalleryTests {
 
         chip.showImage(landscape)
         let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in chip })
-        try GalleryOutput.composer.save(rendered, as: "attachment-photo-fill-\(appearance)")
         let scale = rendered.pixelsWide / Int(size.width)
         let samples = [4, 30, 56].map { rendered.colorAt(x: 30 * scale, y: $0 * scale)?.usingColorSpace(.sRGB) }
 
@@ -280,7 +276,6 @@ struct ComposerFieldGalleryTests {
         #expect(try #require(hover.colorAt(x: 635, y: 32)).alphaComponent == 1)
         #expect(try #require(selected.colorAt(x: 635, y: 32)).alphaComponent == 0)
     }
-
 
     /// A keyboard focus ring and a pointer hover fill produce different pixels inside the same emoji cell.
     @Test(arguments: ComponentGalleryAppearance.allCases)
@@ -536,7 +531,6 @@ struct ComposerFieldGalleryTests {
         #expect(notice.glyph.frame.minY == notice.sentence.frame.minY + 1)
         #expect(notice.sentence.toolTip == message)
     }
-
 }
 
 /// Draws the production emoji cell on a transparent sample without joining a window.

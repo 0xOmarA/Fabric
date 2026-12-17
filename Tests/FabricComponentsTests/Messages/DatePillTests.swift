@@ -47,7 +47,7 @@ struct DatePillTests {
 
         var hits: [Bool] = []
         var spokenDoesPress: [Bool] = []
-        for (name, state) in [("inline", inline), ("sticky", .sticky(layout))] {
+        for state in [inline, .sticky(layout)] {
             view.show(state)
             let button = try #require(view.menuButton)
             let point = view.convert(CGPoint(x: layout.chevronFrame.midX, y: layout.chevronFrame.midY), to: host)
@@ -58,15 +58,6 @@ struct DatePillTests {
             let accepted = button.cell?.accessibilityPerformPress() == true
             spokenDoesPress.append(accepted)
             if accepted { _ = await commands.next() }
-            let size = host.frame.size
-            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
-                let panel = MessageGalleryPictures.panel(host.bounds)
-                view.removeFromSuperview()
-                panel.addSubview(view)
-                return panel
-            })
-            try GalleryOutput.messages.save(bitmap, as: "date-menu-\(name)-\(appearance)-\(Int(width))")
-            host.addSubview(view)
         }
         opens.continuation.finish()
         let finalButton = view.menuButton
@@ -102,7 +93,7 @@ struct DatePillTests {
         let fill = (glass as? NSGlassEffectView)?.contentView?.layer?.animation(forKey: "backgroundColor") as? CABasicAnimation
         let initialTarget = pill.menuButton?.frame
         let size = pill.bounds.size
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let panel = MessageGalleryPictures.panel(CGRect(origin: .zero, size: size))
             let floating = Self.pill(appearance)
             floating.menuSource = { [[.init("Jump to Latest") {}]] }
@@ -138,7 +129,6 @@ struct DatePillTests {
         }
         steps.continuation.finish()
 
-        try GalleryOutput.messages.save(bitmap, as: "floating-date-motion-\(appearance)")
         #expect(initialTarget == layout.frame && layout.frame.height == 24)
         #expect(glass.frame == layout.frame)
         #expect(entry?.duration == 0.15 && fill?.duration == 0.15)
@@ -162,7 +152,7 @@ struct DatePillTests {
         let glass = try #require(pill.subviews.first { $0 is NSGlassEffectView })
         let usedOpaquePlate = glass.isHidden && pill.material == .opaque
         let entry = pill.layer?.animation(forKey: "opacity")
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let panel = MessageGalleryPictures.panel(CGRect(origin: .zero, size: size))
             panel.addSubview(pill)
             return panel
@@ -173,7 +163,6 @@ struct DatePillTests {
         }
         let instant = await phases.next()
 
-        try GalleryOutput.messages.save(bitmap, as: "floating-date-opaque-\(appearance)")
         #expect(usedOpaquePlate && entry == nil)
         #expect(instant == true && pill.isHidden)
     }

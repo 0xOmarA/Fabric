@@ -63,9 +63,6 @@ struct ReactionLayoutTests {
         #expect(opacity == 255)
         #expect(corner == Data([0, 0, 0, 0]))
         #expect(size.height == 24 && size.width > 24)
-        if state == .resting || state == .pressed {
-            try GalleryOutput.messages.save(bitmap, as: "reaction-face-\(state)-\(appearance)")
-        }
     }
 
     /// A text reaction wider than the 236 pt column keeps the count, gap, and both insets in either direction.
@@ -90,7 +87,6 @@ struct ReactionLayoutTests {
         #expect(abs(width - pill.countOrigin.x - countWidth - 8) < 0.01)
         #expect(layout.addSlot?.minY == 28)
         #expect(image.pixelsWide == 472 && image.pixelsHigh == 48)
-        try GalleryOutput.messages.save(image, as: "long-reaction-key-\(appearance)")
     }
 
     /// A lone emoji is centred in the slot, and the account's own count takes its own font.

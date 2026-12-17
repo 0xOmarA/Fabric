@@ -37,10 +37,6 @@ struct FirstRunRecoveryCheckGalleryTests {
         controller.recoveryRefused("That key could not verify this Mac.")
         let refused = ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view }
         let refusedFrames = [box.frame, primary.frame, rest.frame]
-        let suffix = "\(width)-\(appearance)"
-        if let ready { try SetupGalleryImage.write(ready, named: "recovery-ready-\(suffix)") }
-        if let waiting { try SetupGalleryImage.write(waiting, named: "recovery-checking-\(suffix)") }
-        if let refused { try SetupGalleryImage.write(refused, named: "recovery-refused-\(suffix)") }
 
         #expect(ready != nil && waiting != nil && refused != nil)
         #expect(readyFrames == waitingFrames)

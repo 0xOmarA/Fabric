@@ -23,12 +23,11 @@ struct SplitDividerFocusStopGalleryTests {
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\t",
             charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
 
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 88, height: 120), appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 88, height: 120), appearance: appearance) { _ in
             let pane = NSView()
             pane.addSubview(stop)
             return pane
         })
-        try GalleryOutput.frames.save(bitmap, as: "split-divider-stop-\(appearance)")
         let shownTakesKeyboard = stop.acceptsFirstResponder
         stop.isHidden = true
         let hiddenTakesKeyboard = stop.acceptsFirstResponder

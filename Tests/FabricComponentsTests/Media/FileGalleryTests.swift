@@ -39,13 +39,11 @@ struct FileGalleryTests {
             bar.isHidden = !shown
             card.showSelection(shown, focused: shown, hovered: shown)
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-            try GalleryOutput.calls.save(bitmap, as: "\(shown ? "document-actions" : "document-rest")-\(appearance.appearance.rawValue)")
             return (name: card.nameLabel.frame, meta: card.lineLabel.frame, bar: bar.frame,
                     image: bitmap.representation(using: .png, properties: [:]))
         }
         card.show(name: ninth, metadata: "Aster · Today")
         let neighbor = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try GalleryOutput.calls.save(neighbor, as: "document-neighbor-\(appearance.appearance.rawValue)")
 
         #expect(frames.first?.name == frames.last?.name)
         #expect(frames.first?.meta == frames.last?.meta)
@@ -94,8 +92,7 @@ struct FileGalleryTests {
         tile.showPlaceholder(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), playable: example == .playableVideo)
         if example == .photo { tile.showThumbnail(thumbnail) }
         tile.showSelection(example == .photo, focused: example == .photo)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
-        try GalleryOutput.calls.save(bitmap, as: "file-preview-\(example)-\(appearance.appearance.rawValue)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in tile })
 
         #expect(play.frame == CGRect(x: 38, y: 38, width: 44, height: 44))
         #expect(play.isHidden == (example != .playableVideo))

@@ -26,11 +26,9 @@ struct MentionsListPaneGalleryTests {
         let details = ContentStateView.makeLabel(body, lines: 0, alignment: .center)
         let state = ContentStateView(placement: .sidebar, spokenText: title.string + ", " + body.string, illustration: mark, heading: heading, details: [details])
 
-        let initial = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try GalleryOutput.rows.save(initial, as: "mentions-local-loading-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         pane.show(state)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try GalleryOutput.rows.save(bitmap, as: "mentions-empty-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         let tableHidden = pane.scrollView.isHidden
         pane.show(nil)
 
@@ -62,8 +60,7 @@ struct MentionsListPaneGalleryTests {
         let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
 
         pane.showInitialFailure(notice)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try GalleryOutput.rows.save(bitmap, as: "mentions-local-read-failed-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         retry.performClick(nil)
 
         #expect(pane.heading.stringValue == "Mentions")
@@ -114,8 +111,7 @@ struct MentionsListPaneGalleryTests {
         let firstMention = try checkedRow(0, of: table.numberOfRows, "mentions before refreshing")
         _ = table.view(atColumn: 0, row: firstMention, makeIfNecessary: true)
         pane.showNotice(notice)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try GalleryOutput.rows.save(bitmap, as: "mentions-local-refresh-failed-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         retry.performClick(nil)
         let visible = !pane.scrollView.isHidden
         let viewport = pane.scrollView.convert(pane.scrollView.bounds, to: pane)
@@ -151,8 +147,7 @@ struct MentionsListPaneGalleryTests {
             picture: .generated(try UserId("@gull:example.org")), contextParts: .init(room: room, time: time, glyph: nil))
 
         card.show(content) { true }
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try GalleryOutput.rows.save(bitmap, as: "mention-short-room-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         let labels = card.subviews.compactMap { $0 as? NSTextField }
         let name = try #require(labels.first { $0.stringValue == room })
         let timestamp = try #require(labels.first { $0.stringValue == time })
@@ -203,8 +198,7 @@ struct MentionsListPaneGalleryTests {
             ownMentions: [start..<(start + 4)])
 
         card.show(content) { true }
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
-        try GalleryOutput.rows.save(bitmap, as: "mention-with-time-and-pill-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         let labels = card.subviews.compactMap { $0 as? NSTextField }
         let timestamp = try #require(labels.first { $0.stringValue == time })
         let name = try #require(labels.first { $0.stringValue == context })

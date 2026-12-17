@@ -31,7 +31,6 @@ struct CallKeypadGalleryTests {
         host.addSubview(keypad)
 
         let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 206, height: 268), appearance: appearance) { _ in host })
-        try GalleryOutput.calls.save(bitmap, as: "call-keypad-\(appearance.appearance.rawValue)")
         let one = try #require(keypad.key("1"))
         let two = try #require(keypad.key("2"))
         let star = try #require(keypad.key("*"))
@@ -80,5 +79,4 @@ struct CallKeypadGalleryTests {
         #expect(second.focusRingType == .exterior)
         #expect(routed == true && cancellations == 1 && tones == 0)
     }
-
 }

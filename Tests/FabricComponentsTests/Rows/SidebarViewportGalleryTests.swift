@@ -19,13 +19,11 @@ struct SidebarViewportGalleryTests {
         loading.frame = CGRect(origin: .zero, size: size)
         field.addSubview(loading)
 
-        let grace = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let before = loading.subviews.compactMap { $0 as? SkeletonPlaceholderView }.count
         loading.showsRows = true
-        let placeholder = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let surface = try #require(loading.subviews.first { $0 is SkeletonPlaceholderView } as? SkeletonPlaceholderView)
-        try GalleryOutput.rows.save(grace, as: "sidebar-before-loading-grace-\(appearance)")
-        try GalleryOutput.rows.save(placeholder, as: "sidebar-first-sync-\(appearance)")
 
         #expect(before == 0)
         #expect(surface.placeholderLayers.count == 16)
@@ -65,7 +63,7 @@ struct SidebarViewportGalleryTests {
         heading.textColor = ink
         heading.frame = layout.header.insetBy(dx: 16, dy: 19)
         field.addSubview(heading)
-        let live = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         var retries = 0
         let retry = NSButton(title: "Try Again", target: nil, action: nil)
         retry.bezelStyle = .rounded
@@ -81,8 +79,7 @@ struct SidebarViewportGalleryTests {
         notice.frame = CGRect(x: 8, y: failureLayout.notice.maxY - noticeHeight, width: measure, height: noticeHeight)
         field.addSubview(notice)
         scroll.frame = failureLayout.listFrame
-        let failure = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try GalleryOutput.rows.save(failure, as: "sidebar-scope-failed-keeps-conversations-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         retry.performClick(nil)
         let selectedWhileRefused = table.selectedRow
         let noticeHasOwnSpace = scroll.frame.maxY < notice.frame.minY
@@ -93,9 +90,7 @@ struct SidebarViewportGalleryTests {
         status.frame = viewport
         scroll.isHidden = true
         field.addSubview(status)
-        let empty = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try GalleryOutput.rows.save(live, as: "sidebar-scoped-conversations-\(appearance)")
-        try GalleryOutput.rows.save(empty, as: "sidebar-scoped-no-matches-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
 
         #expect(layout.showsFooterRule && boundary.frame.maxY == viewport.minY)
         #expect(retries == 1 && selectedWhileRefused == 1 && noticeHasOwnSpace)
@@ -127,13 +122,11 @@ struct SidebarViewportGalleryTests {
         field.addSubview(scroll)
         let last = try #require(labels.last)
 
-        let start = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
         let initiallyClipped = !scroll.documentVisibleRect.intersects(last.frame)
         let entryFrame = entry.frame
         document.scrollToVisible(last.frame)
-        let end = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
-        try GalleryOutput.rows.save(start, as: "choice-document-start-\(appearance)")
-        try GalleryOutput.rows.save(end, as: "choice-document-end-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in field })
 
         #expect(initiallyClipped)
         #expect(scroll.documentVisibleRect.contains(last.frame))
@@ -192,8 +185,7 @@ struct SidebarViewportGalleryTests {
 
         empty.frame = CGRect(x: 0, y: 0, width: size.width, height: 190)
         pane.addSubview(empty)
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
-        try GalleryOutput.rows.save(bitmap, as: "sidebar-scoped-filter-empty-\(Int(points))-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pane })
         let button = try #require(empty.button)
         button.performClick(nil)
 

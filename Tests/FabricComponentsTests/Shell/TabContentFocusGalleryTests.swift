@@ -17,7 +17,7 @@ struct TabContentFocusGalleryTests {
         let tookFocus = window.makeFirstResponder(content) && window.firstResponder === content
         let joinsLoop = content.canBecomeKeyView
         content.isHidden = true
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 360, height: 120), appearance: .light) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 360, height: 120), appearance: .light) { _ in
             let sample = TabContentFocusView()
             sample.wantsLayer = true
             NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
@@ -28,7 +28,6 @@ struct TabContentFocusGalleryTests {
             sample.addSubview(label)
             return sample
         })
-        try GalleryOutput.frames.save(bitmap, as: "empty-tab-focus-surface")
 
         #expect(tookFocus)
         #expect(!joinsLoop)

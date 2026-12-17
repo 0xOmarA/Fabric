@@ -73,7 +73,7 @@ struct ShellPlacementGalleryTests {
         sidebar.addSubview(footer)
 
         status.setHovered(true)
-        let rendered = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             NSAppearance(named: appearance.appearance)?.performAsCurrentDrawingAppearance {
                 Self.fill(view, with: .windowBackgroundColor)
                 Self.fill(rail, with: .underPageBackgroundColor)
@@ -82,7 +82,6 @@ struct ShellPlacementGalleryTests {
             }
             return view
         })
-        try GalleryOutput.frames.save(rendered, as: "shell-sidebar-permission-\(appearance)")
         link.performClick(nil)
         close.performClick(nil)
 

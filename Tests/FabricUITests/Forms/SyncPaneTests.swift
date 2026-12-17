@@ -10,8 +10,7 @@ import Testing
 @MainActor
 struct SyncPaneTests {
     /// The pane draws every group of an overview with two failed conversations, one in progress, one not started and
-    /// one done, at the Settings measure, at the height the rows need; the picture goes to `FABRIC_SYNC_GALLERY` when it
-    /// is set. The failed rows' "Failed" draws in the failure colour.
+    /// one done. Check that the failure text uses the failure colour.
     @Test(arguments: DesignAppearance.allCases)
     func thePaneDrawsEveryGroup(appearance: DesignAppearance) throws {
         let overview = try Self.overview(activity: .running)
@@ -25,10 +24,6 @@ struct SyncPaneTests {
         probe.sheet.addSubview(host)
 
         let bitmap = try ComponentGallery.bitmap(of: probe.laidOut())
-        if let directory = ProcessInfo.processInfo.environment["FABRIC_SYNC_GALLERY"] {
-            let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(filePath: directory, directoryHint: .isDirectory).appending(path: "sync-pane-\(appearance.rawValue).png"))
-        }
         let grid = try PixelGrid(bitmap)
         let failure = FabricColor.resolved(.fixed(.failure), in: appearance)
         let failureInk = (0..<grid.height).contains { y in (grid.width * 3 / 4..<grid.width).contains { x in grid[x: x, y: y].deltaE(to: failure) < 12 } }

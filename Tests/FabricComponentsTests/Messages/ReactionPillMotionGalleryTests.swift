@@ -58,13 +58,12 @@ struct ReactionPillMotionGalleryTests {
         count.frame.origin.y += ReactionPillView.countRise
         fading.frame.origin = CGPoint(x: 128 + (64 - home.width) / 2, y: 9)
         fading.alphaValue = 0.45
-        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in
             let panel = MessageGalleryPictures.panel(bounds)
             [settled, arrival, fading].forEach { panel.addSubview($0) }
             return panel
         })
 
-        try GalleryOutput.messages.save(bitmap, as: "reaction-motion-\(appearance)")
         #expect(abs(arrival.frame.height - 21.6) < 0.01)
         #expect(settled.frame.height == 24 && fading.frame.height == 24)
         #expect(count.frame.minY == 4 && fading.alphaValue == 0.45)

@@ -27,8 +27,7 @@ struct AppKitPromptPickerGalleryTests {
         NSApplication.shared.sendAction(try #require(picker.popUp.action), to: picker.popUp.target, from: picker.popUp)
         let second = caption.stringValue
         let shown = !caption.isHidden
-        let image = try #require(ComponentGallery.bitmap(size: picker.fittingSize, appearance: appearance) { _ in picker })
-        try GalleryOutput.frames.save(image, as: "prompt-duplicate-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: picker.fittingSize, appearance: appearance) { _ in picker })
         picker.popUp.selectItem(withTitle: "Announcements")
         NSApplication.shared.sendAction(try #require(picker.popUp.action), to: picker.popUp.target, from: picker.popUp)
 

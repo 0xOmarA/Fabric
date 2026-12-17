@@ -50,7 +50,6 @@ struct SearchResultActionGalleryTests {
             gallery.addSubview(text)
             return gallery
         })
-        try GalleryOutput.frames.save(bitmap, as: "search-result-link-actions-\(appearance)")
 
         #expect(held.isEmpty && cancelled.isEmpty && updated.isEmpty)
         #expect(opened == ["example.org/two"])
@@ -97,7 +96,7 @@ struct SearchResultActionGalleryTests {
 
         let height = hint.sizeThatFits(CGSize(width: 250, height: CGFloat.greatestFiniteMagnitude)).height.rounded(.up)
         let button = clear.intrinsicContentSize
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 250, height: 110), appearance: .light) { _ in
+        _ = try #require(ComponentGallery.bitmap(size: CGSize(width: 250, height: 110), appearance: .light) { _ in
             let gallery = NSView()
             gallery.wantsLayer = true
             gallery.layer?.backgroundColor = NSColor.white.cgColor
@@ -107,7 +106,6 @@ struct SearchResultActionGalleryTests {
             gallery.addSubview(clear)
             return gallery
         })
-        try GalleryOutput.frames.save(bitmap, as: "search-empty-hint-and-action")
 
         #expect(height >= 40 && height < 66)
         #expect(hint.frame.minY - clear.frame.maxY == 12)

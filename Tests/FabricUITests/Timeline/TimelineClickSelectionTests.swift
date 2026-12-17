@@ -199,10 +199,6 @@ struct TimelineClickSelectionTests {
         let ringFrame = row.bounds.insetBy(dx: 4, dy: 4)
         let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
         let render = try ComponentGallery.bitmap(of: host)
-        if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
-            let url = URL(fileURLWithPath: destination).appendingPathComponent("message-selection-\(appearance.rawValue).png")
-            try #require(render.representation(using: .png, properties: [:])).write(to: url)
-        }
         let bitmap = try PixelGrid(render)
         let background = bitmap.colour(atPoint: CGPoint(x: point.x, y: host.bounds.height - point.y))
         let mode = table.selectionHighlightStyle

@@ -17,15 +17,14 @@ struct ReferenceWindowGalleryTests {
         let nameFont = NSFont.systemFont(ofSize: 13, weight: .bold)
         let detailFont = NSFont.systemFont(ofSize: 11)
 
-        for (state, rights) in [("version", ""), ("copyright", copyright)] {
+        for rights in ["", copyright] {
             let identity = AboutIdentityView(
                 icon: icon, name: name, version: version, copyright: rights, nameFont: nameFont, detailFont: detailFont,
                 nameInk: .labelColor, detailInk: .secondaryLabelColor)
             let size = identity.fittedSize
             identity.wantsLayer = true
             identity.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : .white).cgColor
-            let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in identity })
-            try GalleryOutput.signIn.save(bitmap, as: "about-\(state)-\(appearance)")
+            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in identity })
             let labels = identity.subviews.compactMap { $0 as? NSTextField }
             let artwork = try #require(identity.subviews.first as? NSImageView)
 
@@ -52,8 +51,7 @@ struct ReferenceWindowGalleryTests {
             text: original, title: "Event source", font: .monospacedSystemFont(ofSize: 12, weight: .regular), size: size)
 
         let shown = try #require(view.documentView as? NSTextView)
-        let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
-        try GalleryOutput.signIn.save(image, as: "reference-source-\(appearance)")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in view })
 
         #expect(shown.string.replacingOccurrences(of: "\u{200B}", with: "") == original && shown.isSelectable && !shown.isEditable)
         #expect(view.copied(NSRange(location: 0, length: (shown.string as NSString).length)) == original)
@@ -73,14 +71,13 @@ struct ReferenceWindowGalleryTests {
             text: "Couldn’t read the event source.", font: font, waiting: false,
             retry: (NSButton(title: "Try Again", target: nil, action: nil), { didRetry = true }))
 
-        for (state, view) in [("loading", pending), ("missing", absent), ("failed", failed)] {
+        for view in [pending, absent, failed] {
             let paper = FlippedContainerView(frame: CGRect(origin: .zero, size: size))
             paper.wantsLayer = true
             paper.layer?.backgroundColor = (dark ? NSColor(white: 0.12, alpha: 1) : NSColor.white).cgColor
             view.frame = paper.bounds
             paper.addSubview(view)
-            let image = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in paper })
-            try GalleryOutput.signIn.save(image, as: "reference-source-\(state)-\(appearance)")
+            _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in paper })
         }
         let retry = try #require(failed.subviews.compactMap { $0 as? InlineNoticeView }.first?.retry)
         retry.performClick(nil)
