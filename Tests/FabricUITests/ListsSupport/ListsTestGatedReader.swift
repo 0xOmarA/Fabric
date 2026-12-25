@@ -1,3 +1,4 @@
+import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -10,6 +11,8 @@ import Synchronization
 /// reads started and those started on the main thread (`read` runs on its caller's executor, so a model whose read job
 /// ran on the main actor shows here; BB 6.2).
 final class GatedReader: SnapshotReading {
+    /// A read can reach the gate without a display refresh.
+    let readHeld = WakeSignal()
     /// The real readers.
     private let pool: ReaderPool
     /// Whether the gate is closed, and the reads waiting at it.
@@ -66,7 +69,9 @@ final class GatedReader: SnapshotReading {
                 }
                 return state.closed
             }
-            if !closed {
+            if closed {
+                readHeld.notify()
+            } else {
                 continuation.resume()
             }
         }

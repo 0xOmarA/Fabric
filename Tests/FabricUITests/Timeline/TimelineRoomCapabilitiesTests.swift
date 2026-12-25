@@ -44,7 +44,13 @@ struct TimelineRoomCapabilitiesTests {
         gate.close()
         let arriving = ListsMessage(Self.later, in: Self.room, body: "later", at: 1_700_000_102_000)
         try await store.sync([arriving], state: [Self.powerLevels("$power-after", change.after)])
-        await window.run { model.statistics.readsStarted > rowReads && model.roomCapabilities.statistics.readsStarted > rulesReads }
+        // The rules start on a frame. The timeline can start directly on
+        // its wakeup, after that frame has already paused. Wait on the gate
+        // in that case, since neither held read can request the next frame.
+        await window.run { model.roomCapabilities.statistics.readsStarted > rulesReads }
+        while model.statistics.readsStarted == rowReads && !Task.isCancelled {
+            await gate.readHeld.wait(since: gate.readHeld.generation)
+        }
         gate.open()
         await Self.untilHandedBack(model, rowTasks: rowTasks, rulesTasks: rulesTasks)
         let rulesBeforeTheUpdate = Self.ownRedaction(window.timeline.shownRoomCapabilities)

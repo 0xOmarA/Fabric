@@ -337,6 +337,9 @@ struct ThreadCardCompositionTests {
         let mainReplyState = window.pane.composer?.replyState
         await Self.send("the cafe it is", in: composer, open: open)
         let answer = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["body"] == "the cafe it is" }
+        // Input held for the first echo can start the second submission after
+        // the first drain. Its outgoing row precedes the composer's completion.
+        await open.scene.settled { await composer.sendsSettled() }
         let replyStateAfterSend = composer.replyState
         let openAfterReply = Self.cardIsOpen(open)
         await open.close()
