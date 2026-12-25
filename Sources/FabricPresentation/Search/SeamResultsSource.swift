@@ -182,6 +182,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// `request` read, resolved and made the seam's request.
     func prepared(_ request: SearchPageRequest) async -> Prepared {
+        // Resolution can finish out of order. An older search must never
+        // acquire a newer pager sequence just because its lookup took longer.
+        let order = sequence.next()
         let files = request.kind == .files
         let filters = files ? await search.abilities(.account, visible: .everything).contains(.hasFile) : true
         let typed = files && filters ? request.text + " has:file" : request.text
@@ -207,7 +210,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
         let seam = MessagePageRequest(
             typed: UserText(words as String), query: structured, sort: Self.sort(request.sort), scope: scope, visible: .everything, after: nil,
-            pageSize: request.pageSize, sequence: sequence.next(), interactive: true)
+            pageSize: request.pageSize, sequence: order, interactive: true)
         return .ready(Ready(request: seam, keepsFiles: files && !filters))
     }
 
@@ -243,6 +246,8 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         case .answered(let page): return page
         case .ready(let made): ready = made
         }
+        // A sort change may have replaced this page during resolution.
+        guard !Task.isCancelled else { throw .unavailable }
         var seam = ready.request
         if let cursor = request.cursor {
             guard let after = SeamPageCursor.decode(cursor, for: request) else {
