@@ -571,7 +571,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         text: String, placeholder: String, icon: NSImageView?, iconGap: CGFloat?, restEdge: ColourRole, placeholderInk: ColourRole, lines: Int, height: CGFloat,
         radius: CGFloat = TextFieldChromeVariant.radius, textInk: ColourRole = .bodyText, font: NSFont? = nil
     ) {
-        field = lines == 1 ? SheetLineTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
+        field = lines == 1 ? SheetLineTextField(string: text) : MultilineFormField(wrappingLabelWithString: text)
         self.restEdge = restEdge
         let font = font ?? (height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont)
         super.init(fill: .cardBackground, edge: restEdge, radius: radius)
@@ -1058,6 +1058,36 @@ package class FormSheetController: ProgrammaticViewController {
     /// Cancels the sheet: the owner closes it.
     package func cancel() {
         onCancel?()
+    }
+}
+
+/// AppKit delivers Return and Shift-Return to the field delegate as the same
+/// command. Keep the actual chord here, before the form can save a partial topic
+/// or send an unfinished request to join.
+private final class MultilineFormField: AccessibleTextField {
+    override class var cellClass: AnyClass? {
+        get { Cell.self }
+        set {}
+    }
+
+    private final class Cell: AccessibleTextFieldCell {
+        private let editor = Editor(frame: .zero)
+
+        override func fieldEditor(for controlView: NSView) -> NSTextView? {
+            editor.isFieldEditor = true
+            return editor
+        }
+    }
+
+    private final class Editor: NSTextView {
+        override func keyDown(with event: NSEvent) {
+            if !hasMarkedText(), event.keyCode == 36 || event.keyCode == 76,
+                event.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift {
+                insertNewlineIgnoringFieldEditor(nil)
+                return
+            }
+            super.keyDown(with: event)
+        }
     }
 }
 

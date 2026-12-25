@@ -195,15 +195,11 @@ nonisolated package enum RunSentence {
     /// The people of each kind, in the order the kinds first happen and each person once per kind; a joiner's invitation
     /// and profile changes in the run are left out.
     static func groups(of run: CollapsedRun) -> [(kind: Kind, people: [UserText])] {
-        let joined = Set(run.changes.filter { kind(of: $0.kind) == .joined }.map(\.subject))
         var order: [Kind] = []
         var people: [Kind: [UserId]] = [:]
         var names: [UserId: UserText] = [:]
         for change in run.changes {
             let kind = kind(of: change.kind)
-            if (kind == .invited || kind == .profile) && joined.contains(change.subject) {
-                continue
-            }
             names[change.subject] = names[change.subject] ?? change.subjectName ?? UserText(change.subject.rawValue)
             if people[kind] == nil {
                 order.append(kind)

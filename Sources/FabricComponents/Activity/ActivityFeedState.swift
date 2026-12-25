@@ -58,6 +58,10 @@ nonisolated package enum ActivityFeedLink: Equatable {
 package struct ActivityFeedRow {
     package var id: String
     package var sender: String
+    /// Show a checkable address alongside an inviter's chosen name.
+    package var inviterID: String?
+    /// The dense invitation icon already describes the action. Put the room first.
+    package var invitationRoom: String?
     package var hasSenderLink: Bool
     package var context: String
     package var preview: String
@@ -80,7 +84,8 @@ package struct ActivityFeedRow {
     package var heading: String?
 
     package init(
-        id: String, sender: String, context: String, preview: String, pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
+        id: String, sender: String, inviterID: String? = nil, invitationRoom: String? = nil, context: String, preview: String,
+        pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
         absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false,
         reactionEmphasis: [NSRange] = [], sourceBadge: String? = nil, allowsMarkUnread: Bool = true
@@ -88,6 +93,8 @@ package struct ActivityFeedRow {
         self.heading = heading
         self.id = id
         self.sender = sender
+        self.inviterID = inviterID
+        self.invitationRoom = invitationRoom
         self.hasSenderLink = hasSenderLink
         self.context = context
         self.preview = preview
@@ -106,10 +113,15 @@ package struct ActivityFeedRow {
         self.status = status
     }
 
+    var spokenSender: String {
+        guard let inviterID, inviterID != sender else { return sender }
+        return sender + ", " + inviterID
+    }
+
     /// The row's spoken state distinguishes exact counts, selection, and the open source detail.
     var spokenLabel: String {
         [
-            sender, sourceBadge ?? "", context, unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
+            spokenSender, sourceBadge ?? "", context, unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
             opened ? "Detail open" : "", status ?? "", total > 1 ? "\(total) notifications" : "",
             absoluteTime ?? time, preview,
         ].filter { !$0.isEmpty }.joined(separator: ", ")

@@ -1,9 +1,12 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 @testable import FabricNotify
 import FabricRichText
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
+import FabricVoIP
 
 import Testing
 
@@ -41,6 +44,29 @@ struct ActivityInboxTests {
         unrelated.inThread = true
         unrelated.addressed = .keyword
         #expect(unrelated.reasons.isEmpty)
+    }
+
+    /// Only the actual inviting member can supply the identity on an invitation.
+    @Test(arguments: [true, false])
+    func pendingInvitationUsesItsOwnSender(sharedRoom: Bool) async throws {
+        let schema = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [BindingStandInModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
+        let owner = try await LedgerFixture.make(projectsActivity: true, initialSchema: schema)
+        let inbox = self.inbox(owner)
+        if sharedRoom { try await owner.createRoom(RoomId("!studio:example.org"), members: [Self.ben]) }
+        try await owner.invite(Self.release, from: Self.ben, events: [
+            #"{"type":"m.room.member","state_key":"@ava:example.org","sender":"@ava:example.org","content":{"membership":"join","displayname":"Ava"}}"#,
+            #"{"type":"m.room.member","state_key":"@ben:example.org","sender":"@ben:example.org","content":{"membership":"join","displayname":"Ben Li","avatar_url":"mxc://example.org/ben"}}"#,
+            #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@ben:example.org","content":{"membership":"invite"}}"#,
+        ])
+        let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let found = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.read(ActivityQuery(), matching: { $0.actorLabel == .name(UserText("Ben Li")) }, in: snapshot)
+        }
+        await owner.release()
+        let preview = try #require(page.groups.first?.preview)
+        #expect(preview.actor == Self.ben && preview.actorLabel == .name(UserText("Ben Li")))
+        #expect(preview.avatar?.rawValue == (sharedRoom ? "mxc://example.org/ben" : nil))
+        #expect(found.groups.first?.preview == preview)
     }
 
     /// Joined rooms receive membership hints on ordinary messages. Only an outstanding invitation can

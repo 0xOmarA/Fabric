@@ -1125,7 +1125,7 @@ nonisolated package enum TimelineRowLines {
     /// The LIVE badge's padding each side of its word.
     static let liveBadgePadding: CGFloat = 5
 
-    /// The time a system row shows after its sentence: a folded run's first change's, any other row's own.
+    /// A folded run uses the first event named in its sentence.
     private static func systemTime(of item: TimelineItem) -> String {
         switch item.content {
         case .collapsedRun(let run): run.time

@@ -211,7 +211,18 @@ struct ConversationHeaderViewTests {
         #expect(several.tabs[1].toolTip == nil)
     }
 
-    /// shows its Messages tab; a header offering only Messages (an invite) selects Messages, with the underline under it.
+    @Test func aPendingInvitationHasNoJumpToLatestAction() throws {
+        let header = Self.header(showing: Self.room("!first"))
+        header.offerLatest(onEarlierPage: true, newMessages: 0)
+        header.layoutSubtreeIfNeeded()
+        let jump = try #require(header.subviews.compactMap { $0 as? NSButton }.first { $0.title == L10n.menuJumpToLatest() })
+        #expect(!jump.isHidden)
+        header.show(Self.room("!invitation", tabs: .messagesOnly))
+        header.layoutSubtreeIfNeeded()
+        #expect(jump.isHidden)
+    }
+
+    /// A header offering only Messages (an invite) selects Messages, with the underline under it.
     @Test func headerTabsGoBackToMessagesForAnotherConversation() throws {
         let header = Self.header(showing: Self.room("!first"))
         header.select(.threads)

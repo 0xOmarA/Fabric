@@ -445,6 +445,30 @@ struct ActivityFeedTests {
         #expect(table.selectedRow == -1 && bar.isHidden)
     }
 
+    @Test(arguments: [CGFloat(1), CGFloat(2)])
+    func denseInvitationKeepsTheAddressUntilTheRowIsReused(_ scale: CGFloat) throws {
+        let row = ActivityNotificationRowView()
+        let invite = ActivityFeedRow(id: "invite", sender: "Maya Chen", inviterID: "@maya:localhost", context: "",
+                                     preview: "Invitation to Print partners", time: "09:21", unread: 1)
+        var style = ActivityFeedStyle.system
+        style.scale = scale
+        let height = ActivityNotificationRowView.height(for: invite, density: .dense, style: style, width: 406)
+        row.frame = CGRect(x: 0, y: 0, width: 406, height: height)
+        row.show(invite, density: .dense, style: style, cleared: false, selecting: false, focused: false) { _ in }
+        row.layoutSubtreeIfNeeded()
+        let fields = row.subviews.compactMap { $0 as? NSTextField }
+        let address = try #require(fields.first { $0.stringValue == "@maya:localhost" })
+        let frame = address.frame
+        row.showHover(true)
+        #expect(!address.isHidden && address.frame == frame && row.bounds.contains(frame))
+        #expect(row.accessibilityLabel()?.contains("Maya Chen, @maya:localhost") == true)
+        let regular = ActivityFeedRow(id: "message", sender: "Jun", context: "Design", preview: "Ready", time: "10:00")
+        row.show(regular, density: .dense, style: style, cleared: false, selecting: false, focused: false) { _ in }
+        row.layoutSubtreeIfNeeded()
+        #expect(address.isHidden && address.stringValue.isEmpty)
+        #expect(row.accessibilityLabel()?.contains("@maya") == false)
+    }
+
     @Test(arguments: [400, 680, 940])
     func denseActionsReplaceMetadataWithoutMovingTheChannel(_ width: Int) throws {
         let row = ActivityNotificationRowView()

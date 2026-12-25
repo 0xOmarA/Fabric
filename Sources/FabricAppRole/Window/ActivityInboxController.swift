@@ -556,7 +556,13 @@ final class ActivityInboxController: ProgrammaticViewController {
     private func followPortraits(for session: AccountSession) {
         let actors = Set(groups.compactMap(\.preview.actor))
         fallbackPortraits = fallbackPortraits.filter { actors.contains($0.key) }
-        let visible = Set(groups.compactMap(\.preview.avatar))
+        // Pending invitations can reuse a known picture. Their stripped state
+        // alone must never initiate a media request.
+        let visible = Set(groups.compactMap { group -> MxcUri? in
+            let preview = group.preview
+            if case .invitation = preview.target, preview.invitation == .pending { return nil }
+            return preview.avatar
+        })
         portraits = portraits.filter { visible.contains($0.key) }
         for address in portraitRequests.keys where !visible.contains(address) {
             portraitRequests.removeValue(forKey: address)?()
@@ -1033,7 +1039,8 @@ final class ActivityInboxController: ProgrammaticViewController {
         let glyph = isInvitation ? ActivityReasons.invitation : reason
         if glyphs[glyph] == nil { glyphs[glyph] = ActivityFeedCopy.glyph(glyph, label: context) }
         return ActivityFeedRow(
-            id: group.id, sender: sender, context: context, preview: text, pills: pills,
+            id: group.id, sender: sender, inviterID: isInvitation ? preview.actor?.rawValue : nil,
+            invitationRoom: isInvitation && available ? room : nil, context: context, preview: text, pills: pills,
             time: timeText(time, now: now),
             unread: displayedUnread(group), total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
@@ -1056,6 +1063,9 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     private func portrait(for preview: ActivityPreview) -> NSImage {
         if let address = preview.avatar, let image = portraits[address] { return image }
+        if case .invitation = preview.target, let address = preview.avatar, let image = session?.avatars.keptPhoto(address) {
+            return NSImage(cgImage: image, size: .zero)
+        }
         guard let actor = preview.actor else { return unknownPortrait }
         if let image = fallbackPortraits[actor] { return image }
         let image = AvatarContent.defaultAvatar(userID: actor).image(side: 36)

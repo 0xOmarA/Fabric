@@ -646,10 +646,15 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         let height = 2 * RowActionsBarMetrics.padding + RowActionsBarMetrics.button
         // Slack brings the first entry's controls inside the row, clear of the filters.
         // Later rows can straddle the previous entry. Dense actions replace the timestamp.
-        let top = state.density == .detailed
-            ? content.minY + (index == 0 ? 16 : -26)
-            : content.minY + (content.height - 1 - height) / 2
-        let inset = state.density == .dense ? cell.denseActionInset : 16
+        let top: CGFloat
+        if cell.usesWideLines {
+            top = content.minY + 13.75 + 11.25 * style.scale - height / 2
+        } else if state.density == .detailed {
+            top = content.minY + (index == 0 ? 16 : -26)
+        } else {
+            top = content.minY + (content.height - 1 - height) / 2
+        }
+        let inset = state.density == .dense || cell.usesWideLines ? cell.denseActionInset : 16
         let leading = userInterfaceLayoutDirection == .rightToLeft ? inset : bounds.width - inset - width
         let box = CGRect(x: leading, y: top, width: width, height: height)
         guard box.maxY > scroll.frame.minY, box.minY < scroll.frame.maxY else {

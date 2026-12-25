@@ -1246,7 +1246,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         underline.isHidden = !underlined
         let room = width - x - 4
-        let show = offersLatest && markedTab == .messages && room >= Self.buttonSide
+        let show = offersLatest && content.tabs != .messagesOnly && markedTab == .messages && room >= Self.buttonSide
         let full = show && room >= latest.intrinsicContentSize.width + 12
         latest.isHidden = !full
         latestIcon.isHidden = !show || full

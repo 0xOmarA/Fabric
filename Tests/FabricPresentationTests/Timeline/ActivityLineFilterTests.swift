@@ -79,8 +79,8 @@ struct ActivityLineFilterTests {
         let hidden = await Self.rows(ActivityLineVisibility(hidden: [.profileChanges]), in: store)
         await store.release()
 
-        #expect(Self.run(in: shown)?.changes.count == 3)
-        #expect(Self.run(in: hidden)?.changes.count == 2)
+        #expect(Self.run(in: shown)?.rows.count == 3)
+        #expect(Self.run(in: hidden)?.rows.count == 2)
         #expect(Self.run(in: hidden)?.hiddenEvents == 0)
         #expect(hidden.filter { if case .collapsedRun = $0.content { true } else { false } }.count == 1)
     }
@@ -135,7 +135,7 @@ struct ActivityLineFilterTests {
         let off = await Self.rows(.joinsAndLeavesOff, in: store)
         await store.release()
 
-        #expect(Self.run(in: on)?.changes.count == 3)
+        #expect(Self.run(in: on)?.rows.count == 3)
         #expect(Self.run(in: off) == nil)
         #expect(!off.contains { membershipLines.contains($0.id) })
         #expect(on.count - off.count == 2)

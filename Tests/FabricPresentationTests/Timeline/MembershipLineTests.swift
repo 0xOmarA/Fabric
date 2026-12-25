@@ -15,6 +15,33 @@ import Testing
 struct MembershipLineTests {
     static let room = try! RoomId("!lines:example.org")
 
+    @Test(arguments: [Int64(1_200_000), 86_400_000])
+    func invitationAndJoinKeepTheirOwnTimes(_ delay: Int64) async throws {
+        let store = try await Self.store()
+        let user = "@sam:example.org"
+        let start: Int64 = 1_700_000_100_000
+        try await store.sync([
+            Self.member("$invite", subject: user, sender: "@alice:example.org", content: #"{"membership":"invite"}"#, previous: nil, at: start),
+            Self.member("$join", subject: user, sender: user, content: #"{"membership":"join"}"#, previous: #"{"membership":"invite"}"#, at: start + delay),
+        ])
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let rows = timeline.rows
+        await store.release()
+        if delay == 86_400_000 {
+            #expect(rows.compactMap { Self.change($0.content)?.kind } == [.invited, .joined])
+            #expect(rows.filter { if case .daySeparator = $0.content { true } else { false } }.count == 2)
+        } else {
+            let summary = try #require(ActivityLineFilterTests.run(in: rows))
+            let times = summary.rows.compactMap { row -> String? in
+                guard case .stateChange(let state) = row.content else { return nil }
+                return state.header.time
+            }
+            #expect(summary.changes.map(\.kind) == [.joined])
+            #expect(times.count == 2 && times.first != times.last)
+            #expect(summary.time == times.last)
+        }
+    }
+
     /// A removal and a ban carry the reasons their content gives.
     @Test func kickAndBanCarryTheirReason() async throws {
         let store = try await Self.store()

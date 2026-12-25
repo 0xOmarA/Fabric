@@ -72,14 +72,15 @@ struct LedgerFixture: Sendable {
     ) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        _ = try await StoreTemplates.createAccountStore(store, modules: try initialSchema ?? modules(), creator: .app)
+        let schema = try initialSchema ?? modules()
+        _ = try await StoreTemplates.createAccountStore(store, modules: schema, creator: .app)
         let time = ManualTimeSource()
         return try await open(
             store,
             parts: OwnerParts(
                 plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(),
                 instants: CommitInstants(of: time.continuous), time: time),
-            policy: policy, incomingCalls: incomingCalls, posting: posting, arrivals: arrivals, projectsActivity: projectsActivity)
+            policy: policy, incomingCalls: incomingCalls, posting: posting, arrivals: arrivals, projectsActivity: projectsActivity, schema: schema)
     }
 
     /// A fresh store under `root`, for a test that runs owners of the store in crash-world incarnations of `root`.
@@ -122,9 +123,9 @@ struct LedgerFixture: Sendable {
     /// owner posting with `posting` and the ledger writing `arrivals`.
     private static func open(
         _ store: StoreLocation, parts: OwnerParts, policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer, posting: PostingProfile = .standard,
-        arrivals: ArrivalJournal = .notRecording(), projectsActivity: Bool = false
+        arrivals: ArrivalJournal = .notRecording(), projectsActivity: Bool = false, schema: SchemaModuleSet? = nil
     ) async throws -> LedgerFixture {
-        let modules = try modules()
+        let modules = try schema ?? modules()
         let keys = FixtureKeys()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(

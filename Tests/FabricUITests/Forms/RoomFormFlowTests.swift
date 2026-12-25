@@ -19,6 +19,34 @@ import Testing
 /// and the photo's Edit in Name and Photo.
 @MainActor
 struct RoomFormFlowTests {
+    /// The room topic and the request to join are multiline fields. A soft
+    /// return must not send the first half of the text to the room.
+    @Test(arguments: [2, 4])
+    func shiftReturnInAMultilineFormKeepsEditing(_ lines: Int) throws {
+        let box = FormTextBox(dialogText: "", placeholder: "", lines: lines)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 160), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = box
+        var submitted: [String] = []
+        box.onReturn = { [weak box] in submitted.append(box?.text ?? "") }
+        try #require(window.makeFirstResponder(box.field))
+        let editor = try #require(box.field.currentEditor() as? NSTextView)
+        func press(_ modifiers: NSEvent.ModifierFlags) throws {
+            let key = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+            window.sendEvent(key)
+        }
+        editor.insertText("Cover", replacementRange: editor.selectedRange())
+        try press(.shift)
+        editor.insertText("Spine", replacementRange: editor.selectedRange())
+        #expect(submitted.isEmpty)
+        #expect(window.firstResponder === editor && box.text == "Cover\nSpine")
+        try press([])
+        #expect(submitted == ["Cover\nSpine"])
+    }
+
     /// The room the scripted creator makes.
     nonisolated private static let room = try! RoomId("!made:example.org")
     /// The space browsed.

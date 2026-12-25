@@ -97,6 +97,9 @@ nonisolated struct TimelineBuilder {
             }
             switch entry.kind {
             case .membership(let change):
+                // An invite and tomorrow's acceptance belong under different
+                // day dividers, even when no messages were sent in between.
+                if run.startsAnotherDay(change) { placed.append(contentsOf: run.flush()) }
                 run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
                 lastShown = index
             case .hidden:
@@ -355,6 +358,11 @@ nonisolated private struct PendingRun {
     private var changes: [RunChange] = []
     /// Hidden events since the first change.
     private var hidden = 0
+
+    func startsAnotherDay(_ change: StateChangeItem) -> Bool {
+        guard let previous = changes.last?.item.header.day, let day = change.header.day else { return false }
+        return previous != day
+    }
 
     /// Adds a membership change.
     mutating func add(_ change: StateChangeItem, id: TimelineItemID, order: OrderKey, timestamp: ServerInstant?) {

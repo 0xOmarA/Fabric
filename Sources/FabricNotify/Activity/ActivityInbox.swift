@@ -500,10 +500,23 @@ package struct ActivityInbox: Sendable {
                     (actor, label) = known
                 } else if case .interned(let user) = try snapshot.identifier(of: nid) {
                     actor = user
-                    if searchLabels == nil { avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
-                    let sender: SenderLabel = switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
-                    case .named(let named): .name(named)
-                    case .notNamed: .userId(user)
+                    var sender = SenderLabel.userId(user)
+                    if case .invitation = target, row.invitation == .pending {
+                        // Invites have stripped state, not a joined member list. Never
+                        // borrow a profile from a different inviter or a lookalike.
+                        let facts = RoomFacts(account: self.user)
+                        if let person = try facts.invitingPerson(of: room, in: snapshot), person.user == user {
+                            let standing = try facts.standing(of: person, in: snapshot)
+                            if standing.resembles == nil {
+                                if let name = person.name { sender = .name(UserText(name)) }
+                                if standing.sharesConversation, searchLabels == nil { avatar = person.avatar }
+                            }
+                        }
+                    } else {
+                        if searchLabels == nil { avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
+                        if case .named(let name) = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
+                            sender = .name(name)
+                        }
                     }
                     label = sender
                     searchLabels?.actors[row.room, default: [:]][nid] = (user, sender)

@@ -1150,23 +1150,37 @@ nonisolated package enum ProfileAvatarChange: Sendable, Hashable {
     case removed
 }
 
-/// A run of collapsed rows, which shows as Slack's quiet row: who did what, then the time of its first change.
+/// A membership summary and the original rows available through Show events.
 nonisolated package struct CollapsedRun: Sendable, Equatable {
-    /// The membership changes, in order.
+    /// Changes named by the summary, in order.
     package let changes: [MembershipChange]
     /// The individual rows with their original event identities, in chronological order.
     package let rows: [TimelineItem]
     /// How many hidden events the run also covers.
     package let hiddenEvents: Int
-    /// The time of its first change, formatted as a name row's.
+    /// The time of the first change the summary actually names.
     package let time: String
     /// Whether the timeline is showing the individual events under the summary.
     package var expanded = false
 
     package init(changes: [MembershipChange], hiddenEvents: Int, time: String, rows: [TimelineItem] = []) {
-        self.changes = changes
+        // An invitation or profile update folded into a join must not donate
+        // its timestamp to the join. Preserve both originals in the disclosure.
+        let joined = Set(changes.lazy.filter { $0.kind == .joined }.map(\.subject))
+        let described = changes.indices.filter { index in
+            let change = changes[index]
+            switch change.kind {
+            case .invited, .thirdPartyInviteBound, .profileChanged: return !joined.contains(change.subject)
+            default: return true
+            }
+        }
+        self.changes = described.map { changes[$0] }
         self.hiddenEvents = hiddenEvents
-        self.time = time
+        if let first = described.first, rows.indices.contains(first), case .stateChange(let event) = rows[first].content {
+            self.time = event.header.time
+        } else {
+            self.time = time
+        }
         self.rows = rows
     }
 }

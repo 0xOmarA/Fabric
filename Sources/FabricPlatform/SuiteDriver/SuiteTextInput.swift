@@ -24,7 +24,13 @@ package enum SuiteTextInput {
             guard words.count == 2, let pasteboard else { return .failed(64, "paste requires an isolated pasteboard") }
             pasteboard.clearContents()
             pasteboard.setString(words[1], forType: words.first == "paste-html" ? .html : .string)
-            view.paste(nil)
+            // AppKit field editors have no composer pasteboard override. Give
+            // them the private board explicitly, never the session clipboard.
+            if view.isFieldEditor {
+                guard view.readSelection(from: pasteboard) else { return .failed(4, "the field refused the paste") }
+            } else {
+                view.paste(nil)
+            }
         case "paste-png":
             guard words.count == 2, let pasteboard, let data = FileManager.default.contents(atPath: words[1]) else {
                 return .failed(64, "paste-png requires an isolated pasteboard and a readable PNG")
