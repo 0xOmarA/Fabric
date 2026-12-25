@@ -822,7 +822,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 shifted: ComposerShortcuts.keyName(for: ComposerShortcuts.newLine))
             let text: NSAttributedString
             if preparing > 0 {
-                let label = preparing == 1 ? L10n.composerPreparingFile() : L10n.composerPreparingFiles(count: preparing)
+                let label = L10n.composerPreparingFiles(count: preparing)
                 text = ComposerAccessoryText.plain(label, font: FabricFont.font(.returnHint), ink: FabricColor.color(.headerSecondary))
             } else {
                 text = reason ? Self.reasonText() : Self.hintText(hint)

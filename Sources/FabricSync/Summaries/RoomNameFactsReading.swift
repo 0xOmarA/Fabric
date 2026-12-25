@@ -6,7 +6,8 @@ internal import FabricStore
 /// Reading `RoomNameFacts` from the store (DC 10.2): the name and alias from current state (or an invite's
 /// stripped state), the inviter, and the heroes with the member counts.
 ///
-/// Heroes are the server's `m.heroes` hint when present, else up to five joined or invited members other than
+/// Small groups with complete membership use a stable order across invitations and joins. Other rooms
+/// use the server's `m.heroes` hint when present, else up to five joined or invited members other than
 /// the user ordered by user ID; the count of others is local when the member list is complete and the
 /// server's counts otherwise (Law 17: hints only where local knowledge is partial). The members are read only
 /// when the room has neither a name nor an alias, so a named or aliased room never reads them; an invitation
@@ -65,8 +66,14 @@ extension RoomNameFacts {
         guard let othersPresent = othersPresent(coverage: room.meta.memberCoverage, hint: hint, local: local, hinted: hinted.count) else {
             return .unknown
         }
+        // Servers may list only joined people in m.heroes, changing the audience the title
+        // suggests on the first acceptance or reversing its order on the last. A complete
+        // group that fits in the title can always name everyone from the membership index.
+        let smallGroup: Bool
+        if case .complete = room.meta.memberCoverage { smallGroup = (2...RoomNaming.heroLimit).contains(local) }
+        else { smallGroup = false }
         let heroes: [NamingHero] =
-            if hinted.isEmpty {
+            if hinted.isEmpty || smallGroup {
                 try heroRows(.present, room: room, names: names, in: store)
             } else {
                 try hinted.map { user throws(StoreFailure) in try hero(user, room: room, names: names, in: store) }

@@ -1699,7 +1699,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if !intro.setup.isEmpty {
             if model.key.thread == .main, let created = intro.creation, today == .known(created.day) {
                 intro.setup.removeAll { !$0.available(to: model.capabilities.current) }
-                intro.compactSetup = compactSetup
+                intro.compactSetup = compactSetup || intro.pendingGroupInvitations != nil
             } else {
                 intro.setup = []
             }

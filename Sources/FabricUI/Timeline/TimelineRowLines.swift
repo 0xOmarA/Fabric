@@ -1207,8 +1207,8 @@ nonisolated package enum TimelineRowLines {
                 text: title, frame: NSRect(x: nameX, y: lineTop, width: max(leading + width - nameX, 0), height: lineHeight), style: .roomIntroTitle,
                 baseline: lineTop + RoomIntroTokens.titleBaseline))
         let sentenceTop = lineTop + lineHeight + RoomIntroTokens.titleToSentence
-        let opening = creationPieces(intro.creation, today: today, locale: locale)
-        let lines = roomIntroSentence(naming: title, glyph: glyph, after: opening, x: leading, top: sentenceTop, width: width, into: &drawing)
+        let lines = roomIntroSentence(
+            intro, today: today, locale: locale, glyph: glyph, x: leading, top: sentenceTop, width: width, into: &drawing)
         let encryptionTop = sentenceTop + CGFloat(lines) * RoomIntroTokens.sentenceLine + RoomIntroTokens.sentenceToEncryption
         encryptionLine(intro.encryption, x: leading, top: encryptionTop, width: width, into: &drawing)
         let textBottom = intro.encryption == .unknown ? encryptionTop - RoomIntroTokens.sentenceToEncryption : encryptionTop + RoomIntroTokens.encryptionLine
@@ -1222,19 +1222,25 @@ nonisolated package enum TimelineRowLines {
     /// lines it took.
     @discardableResult
     private static func roomIntroSentence(
-        naming room: String, glyph: SlackGlyph, after opening: [InlineFlow.Piece], x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing
+        _ intro: TranscriptIntro, today: TranscriptToday, locale: Locale, glyph: SlackGlyph,
+        x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing
     ) -> Int {
-        let parts = roomIntroSentenceParts(naming: room)
         let box = RoomIntroTokens.sentenceBox
         let lineHeight = RoomIntroTokens.sentenceLine
         let font = RowLineStyle.roomIntroSentence.font
-        // The room's sentence follows the creator's after a space, as Slack's description runs the two on.
-        var pieces = opening + [.words((opening.isEmpty || parts.before.isEmpty ? "" : " ") + parts.before, .roomIntroSentence)]
-        if !parts.name.isEmpty {
-            let gap = parts.before.isEmpty || parts.before.hasSuffix(" ") ? InlineFlow.spaceWidth(in: font) : 0
-            pieces.append(.unbroken(parts.name, .roomIntroName, gap: gap, lead: box + RoomIntroTokens.boxToName))
+        var pieces = creationPieces(intro.creation, today: today, locale: locale)
+        if let pending = intro.pendingGroupInvitations {
+            if pending > 0 { pieces.append(.words(" " + L10n.timelineGroupInvitations(count: pending), .roomIntroSentence)) }
+        } else {
+            let parts = roomIntroSentenceParts(naming: introTitle(intro.title, locale: locale))
+            let gap = pieces.isEmpty || parts.before.isEmpty ? "" : " "
+            pieces.append(.words(gap + parts.before, .roomIntroSentence))
+            if !parts.name.isEmpty {
+                let space = parts.before.isEmpty || parts.before.hasSuffix(" ") ? InlineFlow.spaceWidth(in: font) : 0
+                pieces.append(.unbroken(parts.name, .roomIntroName, gap: space, lead: box + RoomIntroTokens.boxToName))
+            }
+            pieces.append(.words(parts.after, .roomIntroSentence))
         }
-        pieces.append(.words(parts.after, .roomIntroSentence))
         let laid = InlineFlow(pieces: pieces).lines(width: width)
         for run in laid.runs {
             let lineTop = top + CGFloat(run.line) * lineHeight
@@ -1535,7 +1541,7 @@ nonisolated package enum TimelineRowLines {
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         if !intro.isOneToOne {
             let lines = roomIntroSentence(
-                naming: introTitle(intro.title, locale: locale), glyph: .hash, after: creationPieces(intro.creation, today: today, locale: locale),
+                intro, today: today, locale: locale, glyph: .hash,
                 x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
             let sentenceBottom = RoomIntroTokens.top(at: textWidth) + RoomIntroTokens.titleLine + RoomIntroTokens.titleToSentence
                 + CGFloat(lines) * RoomIntroTokens.sentenceLine
@@ -1559,7 +1565,8 @@ nonisolated package enum TimelineRowLines {
     private static func introTitle(_ title: RoomTitle, locale: Locale) -> String {
         switch title {
         case .plain(let text): text.revealForDisplay()
-        case .sentence(.heroesAndOthers(let names, _)), .sentence(.emptyRoom(formerMembers: let names)):
+        case .sentence(.heroesAndOthers): RoomListText.title(title, locale: locale)
+        case .sentence(.emptyRoom(formerMembers: let names)):
             names.map { $0.revealForDisplay() }.formatted(.list(type: .and).locale(locale))
         case .sentence(.invitation(from: let inviter)): inviter.revealForDisplay()
         case .sentence(.unnamed): L10n.roomTitleUnnamed()

@@ -208,6 +208,87 @@ struct DraftConversationRouteTests {
         await open.close()
     }
 
+    /// The first person already has a DM. Adding a second must carry new work exactly
+    /// once, without giving the second person a draft that predates this composition.
+    @Test(arguments: [false, true])
+    func addingSomeoneAfterWritingInAnExistingChat(previousDraft: Bool) async throws {
+        let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
+        let room = DetailsActionsCompositionTests.direct
+        let carol = DetailsActionsCompositionTests.carol
+        let window = open.window
+        await open.openRoom(room)
+        let original = try #require(window.pane.composer)
+        await open.scene.settle { original.draftRestored }
+        let prefix = previousDraft ? "Private notes. " : ""
+        if previousDraft {
+            original.textView.insertText(prefix, replacementRange: original.textView.selectedRange())
+        }
+        window.showNewMessage(to: [carol], in: open.session)
+        await open.scene.settle { window.newMessage?.originalDraft != nil }
+        let pane = try #require(window.newMessage?.pane)
+        let message = try #require(window.pane.composer)
+        message.textView.insertText("Review proofs", replacementRange: message.textView.selectedRange())
+        let range = NSRange(location: prefix.utf16.count + 7, length: 6)
+        message.textView.setSelectedRange(range)
+        let photo = ComposerAttachment.image(Data([1, 2, 3]), typeIdentifier: "public.png")
+        message.attach([photo])
+        open.scene.prompts.holds = true
+        let other = PersonToken(user: AppScene.alice, name: "Alice")
+        pane.field.add(other)
+        if previousDraft {
+            let prompt = try #require(open.scene.prompts.held.last)
+            prompt.answer(.cancelled)
+            #expect(pane.people == [carol])
+            #expect(message.textView.string == prefix + "Review proofs")
+            #expect(message.attachments == [photo])
+            pane.field.add(other)
+            try #require(open.scene.prompts.held.last).answer(.confirmed)
+        }
+        await open.scene.settle { window.pane.newConversationComposer != nil }
+        let group = try #require(window.pane.newConversationComposer)
+        #expect(group.textView.string == prefix + "Review proofs")
+        #expect(group.textView.selectedRange() == range)
+        #expect(group.attachments == [photo])
+        #expect(message.textView.string == prefix)
+        #expect(message.attachments.isEmpty)
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
+        await open.close()
+    }
+
+    @Test func anUntouchedPrivateDraftStaysInItsOwnChatWithItsSelectionAndFile() async throws {
+        let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
+        let window = open.window
+        let room = DetailsActionsCompositionTests.direct
+        await open.openRoom(room)
+        let original = try #require(window.pane.composer)
+        await open.scene.settle { original.draftRestored }
+        let note = "Private note."
+        let selection = NSRange(location: 8, length: 4)
+        let file = ComposerAttachment.file(URL(fileURLWithPath: "/proof.pdf"))
+        original.textView.insertText(note, replacementRange: original.textView.selectedRange())
+        original.textView.setSelectedRange(selection)
+        original.attach([file])
+        await open.openRoom(open.rooms[0])
+        for _ in 0..<2 {
+            window.showNewMessage(to: [DetailsActionsCompositionTests.carol], in: open.session)
+            await open.scene.settle { window.newMessage?.originalDraft != nil }
+            let direct = try #require(window.pane.composer)
+            #expect(direct.textView.string == note)
+            #expect(direct.textView.selectedRange() == selection)
+            #expect(direct.attachments == [file])
+            let pane = try #require(window.newMessage?.pane)
+            pane.field.add(PersonToken(user: AppScene.alice, name: "Alice"))
+            await open.scene.settle { window.pane.newConversationComposer != nil }
+            let group = try #require(window.pane.newConversationComposer)
+            #expect(group.textView.string.isEmpty)
+            #expect(group.attachments.isEmpty)
+            window.closeNewMessage(restoring: true)
+            await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        }
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
+        await open.close()
+    }
+
     @Test func aFirstMessageReaddressedToTheOpenRoomNeverSilentlyCombinesWithItsDraft() async throws {
         let open = try await Self.launch(messages: 1)
         let room = open.rooms[0]

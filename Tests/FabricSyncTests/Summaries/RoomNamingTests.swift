@@ -30,6 +30,23 @@ struct RoomNamingTests {
         #expect(audit.isEmpty, "\(row): \(audit)")
     }
 
+    @Test func aCompleteGroupKeepsItsInvitedAndJoinedNamesWhenServerHeroesChange() async throws {
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("group")
+        let expected = RoomDisplayName.heroes([UserText("Jun"), UserText("Maya")], others: 0)
+        for joined in [false, true] {
+            let people = [
+                TestMember("@maya:example.org", "join", name: "Maya"),
+                TestMember("@jun:example.org", joined ? "join" : "invite", name: "Jun"),
+            ]
+            try await fixture.join(room, state: try SummaryState.room(room, members: people))
+            let heroes = joined ? #"["@maya:example.org","@jun:example.org"]"# : #"["@maya:example.org"]"#
+            try await fixture.setHint(room, heroes: heroes, joined: joined ? 3 : 2, invited: joined ? 0 : 1)
+            let summary = try await fixture.summary(room)
+            #expect(summary?.displayName == expected)
+        }
+    }
+
     /// An invitation that ends before the user joined (withdrawn or declined) keeps naming its room by the name its
     /// stripped state gave: the conversation still shown once it ended reads its name, not an opaque ID (C-380: the
     /// invite's stripped state was deleted on the way out of invited, and a room never joined has no stored name).

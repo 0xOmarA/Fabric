@@ -20,7 +20,16 @@ extension ComposerTextView {
         let top = convert(clip.bounds, from: clip).minY
         let first = characterIndexForInsertion(at: CGPoint(x: textContainerInset.width, y: top + 1))
         let offset = top - (caretRect(at: first)?.minY ?? top)
-        return DraftEditingPosition(
+        return writingPosition(first: first, offset: offset)
+    }
+
+    /// Moving between recipient editors can happen before either has a scroll view.
+    var draftCopyPosition: DraftEditingPosition? {
+        string.isEmpty ? nil : writingPosition(first: 0, offset: 0)
+    }
+
+    private func writingPosition(first: Int, offset: CGFloat) -> DraftEditingPosition {
+        DraftEditingPosition(
             selection: selectedRange(), firstCharacter: first, lineOffset: offset,
             leading: string.utf8.prefix { $0 == 10 }.count, trailing: string.utf8.reversed().prefix { $0 == 10 }.count,
             lastParagraph: trailingParagraph)

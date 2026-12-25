@@ -314,7 +314,10 @@ extension ComposerController {
     }
 
     private var draftPosition: DraftEditingPosition? {
-        DraftEditingPosition.including(selectedFiles?.names ?? [], in: textView.draftEditingPosition)
+        // A detached editor no longer knows its viewport. A file reminder's default
+        // selection must never replace the one we saved while the editor was visible.
+        let position = textView.draftEditingPosition ?? (draftChanged ? textView.draftCopyPosition : savedEditingPosition)
+        return DraftEditingPosition.including(selectedFiles?.names ?? [], in: position)
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).

@@ -49,6 +49,11 @@ package struct NewMessagePresence {
     var ticket = 0
     /// The recipient list the current lookup or composer belongs to.
     var recipients: [UserId] = []
+    /// Last resolved recipients, before an addition or deletion that might be cancelled.
+    var resolvedTokens: [PersonToken] = []
+    /// What was in the matched room before this composition. A prior draft never silently
+    /// becomes a group message, even when the room was already on screen.
+    var originalDraft: ComposerController.RecipientDraft?
     /// Hides the old conversation while resolving a changed recipient list.
     var resolving = false
     /// The text of a held new conversation reopened from the list's top (DESIGN 3.12.3), which the first composer the
@@ -231,9 +236,21 @@ extension MainWindowController {
 
     /// Shows under the pane the conversation with exactly `people`: nothing for nobody; the existing conversation; or a
     /// composer for a new one. Only the newest lookup's answer shows.
-    private func showConversation(with people: [UserId], in session: AccountSession) {
-        guard var shown = newMessage, shown.recipients != people else {
-            return
+    private func showConversation(with people: [UserId], in session: AccountSession, moveExisting: Bool = false) {
+        guard var shown = newMessage, shown.recipients != people, shown.combineDraft?.isShown != true else { return }
+        if case .conversation(let room) = shown.body, let previous = pane.composer, previous.model.room == room {
+            if let original = shown.originalDraft, let current = previous.recipientDraft, !current.isEmpty {
+                if original.matches(current) {
+                    shown.pane.notePrivateDraft()
+                } else if original.isEmpty || moveExisting {
+                    shown.transferring = previous
+                } else {
+                    confirmMovingDraft(with: people, in: session, from: shown)
+                    return
+                }
+            }
+            previous.onSent = nil
+            shown.body = .nothing
         }
         let firstDraft = shown.composerUnder
         if let firstDraft, window?.firstResponder === firstDraft.textView {
@@ -246,6 +263,7 @@ extension MainWindowController {
         }
         shown.ticket += 1
         shown.recipients = people
+        if people.isEmpty { shown.resolvedTokens = [] }
         shown.resolving = !people.isEmpty
         let ticket = shown.ticket
         newMessage = shown
@@ -289,6 +307,27 @@ extension MainWindowController {
         }
     }
 
+    /// The user edited content which predates New Message. Widening its audience needs
+    /// a deliberate choice. Cancel restores the original chips and the current revision.
+    private func confirmMovingDraft(with people: [UserId], in session: AccountSession, from shown: NewMessagePresence) {
+        let question = Confirmation(
+            message: L10n.newMessageMoveDraft(), detail: L10n.newMessageMoveDraftDetail(),
+            confirmTitle: L10n.newMessageMove(), defaultButton: .cancel)
+        let ticket = shown.ticket
+        let tokens = shown.resolvedTokens
+        let prompt = session.ui.confirm(question, on: window) { [weak self, weak session, weak editor = shown.pane] answer in
+            guard let self, let session, let editor, self.session === session,
+                newMessage?.pane === editor, newMessage?.ticket == ticket else { return }
+            newMessage?.combineDraft = nil
+            if answer == .confirmed {
+                showConversation(with: people, in: session, moveExisting: true)
+            } else {
+                editor.restoreRecipients(tokens)
+            }
+        }
+        if let prompt, prompt.isShown { newMessage?.combineDraft = prompt }
+    }
+
     /// Keep the first message in its own editor while a saved draft loads. A later lookup or
     /// navigation invalidates this handoff, so a late answer cannot put text in another room.
     private func chooseExisting(_ room: RoomId, in session: AccountSession, fromRoomPicker: Bool) {
@@ -299,18 +338,19 @@ extension MainWindowController {
             session.show(room, anchor: .liveEnd, thread: .main)
         }
         guard let composer = pane.composer, composer.model.room == room, newMessage?.pane === shown.pane else { return }
-        if let first = shown.unaddressed?.composer, !first.textView.string.isEmpty || !first.attachments.isEmpty {
-            let ticket = shown.ticket
-            if !composer.draftRestored {
-                composer.draftRestoredChanged = { [weak self, weak session, weak composer, weak editor = shown.pane] in
-                    composer?.draftRestoredChanged = {}
-                    guard let self, let session, let composer, let editor, newMessage?.pane === editor,
-                        newMessage?.ticket == ticket, pane.composer === composer
-                    else { return }
-                    chooseExisting(room, in: session, fromRoomPicker: fromRoomPicker)
-                }
-                return
+        let ticket = shown.ticket
+        // Determine whether the room had a private draft before any new input reaches it.
+        if !composer.draftRestored {
+            composer.draftRestoredChanged = { [weak self, weak session, weak composer, weak editor = shown.pane] in
+                composer?.draftRestoredChanged = {}
+                guard let self, let session, let composer, let editor, newMessage?.pane === editor,
+                    newMessage?.ticket == ticket, pane.composer === composer
+                else { return }
+                chooseExisting(room, in: session, fromRoomPicker: fromRoomPicker)
             }
+            return
+        }
+        if let first = shown.unaddressed?.composer, !first.textView.string.isEmpty || !first.attachments.isEmpty {
             if !composer.textView.string.isEmpty || !composer.attachments.isEmpty {
                 let question = Confirmation(
                     message: L10n.newMessageCombineDraft(), detail: L10n.newMessageCombineDraftDetail(),
@@ -323,11 +363,15 @@ extension MainWindowController {
                     if answer == .confirmed {
                         revealConversation(room, in: session, fromRoomPicker: fromRoomPicker)
                     } else {
-                        newMessage?.recipients = []
-                        editor.field.setTokens([])
-                        editor.field.text = ""
-                        show(.nothing, in: session)
-                        editor.focus()
+                        let tokens = newMessage?.resolvedTokens ?? []
+                        editor.restoreRecipients(tokens)
+                        let earlier = tokens.compactMap(\.user)
+                        if earlier.isEmpty {
+                            newMessage?.recipients = []
+                            show(.nothing, in: session)
+                        } else {
+                            showConversation(with: earlier, in: session)
+                        }
                     }
                 }
                 if let prompt, prompt.isShown { newMessage?.combineDraft = prompt }
@@ -364,6 +408,8 @@ extension MainWindowController {
             offerUnaddressedDraft(in: session)
             return
         case .conversation:
+            shown.originalDraft = pane.composer?.recipientDraft
+            shown.resolvedTokens = shown.pane.field.tokens
             newMessage = shown
             pane.setConversationCover(false)
             session.list.selectionCovered = false
@@ -374,6 +420,8 @@ extension MainWindowController {
                 if wasWriting { window?.makeFirstResponder(composer.textView) }
             }
         case .newConversation(let composer, _, let host, let line):
+            shown.originalDraft = nil
+            shown.resolvedTokens = shown.pane.field.tokens
             newMessage = shown
             if let draft = pending?.composer { composer.recoverFirstDraft(from: draft) }
             pane.showNewConversation(composer: composer, host: host, line: line)
@@ -409,7 +457,8 @@ extension MainWindowController {
         shown.pane.showDraft(surface)
         if let previous = shown.transferring {
             newMessage?.transferring = nil
-            draft.recoverFirstDraft(from: previous)
+            draft.recoverFirstDraft(from: previous, restoring: previous.draftKey == nil ? nil : shown.originalDraft)
+            newMessage?.originalDraft = nil
         }
     }
 

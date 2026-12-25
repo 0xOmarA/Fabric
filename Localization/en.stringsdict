@@ -46,6 +46,54 @@
 			<string>Delete %1$d drafts?</string>
 		</dict>
 	</dict>
+	<key>composerPreparingFiles</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Preparing file…</string>
+			<key>other</key>
+			<string>Preparing %1$d files…</string>
+		</dict>
+	</dict>
+	<key>composerReviewFiles</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Review file</string>
+			<key>other</key>
+			<string>Review all %1$d files</string>
+		</dict>
+	</dict>
+	<key>timelineGroupInvitations</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d invitation pending.</string>
+			<key>other</key>
+			<string>%1$d invitations pending.</string>
+		</dict>
+	</dict>
 	<key>roomSummaryWithMentions</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

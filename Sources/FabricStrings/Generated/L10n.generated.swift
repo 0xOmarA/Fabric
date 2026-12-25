@@ -917,7 +917,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerFileReattach
     case composerFileRecovery
     case composerChooseAgain
-    case composerPreparingFile
     case composerFileKindPdf
     case composerFileKindZip
     case composerFileKindText
@@ -1767,6 +1766,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case newMessageCombineDraft
     case newMessageCombineDraftDetail
     case newMessageAddToDraft
+    case newMessageMoveDraft
+    case newMessageMoveDraftDetail
+    case newMessageMove
+    case newMessageKeptOriginal
     case newMessageAddRecipientPlaceholder
     case newMessageNobodyChosen
     case newMessageUnknownChosen
@@ -3401,7 +3404,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerFileReattach: return .literal("Attach again")
         case .composerFileRecovery: return .literal("Reattach or remove missing files.")
         case .composerChooseAgain: return .literal("Choose files…")
-        case .composerPreparingFile: return .literal("Preparing file…")
         case .composerFileKindPdf: return .literal("PDF")
         case .composerFileKindZip: return .literal("Zip")
         case .composerFileKindText: return .literal("Plain Text")
@@ -4251,6 +4253,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .newMessageCombineDraft: return .literal("Add your message to the existing draft?")
         case .newMessageCombineDraftDetail: return .literal("This conversation already has an unsent draft. Your message will go below it so you can review both before sending. Cancel to keep them separate and choose another destination.")
         case .newMessageAddToDraft: return .literal("Add to Draft")
+        case .newMessageMoveDraft: return .literal("Move this draft to the new recipients?")
+        case .newMessageMoveDraftDetail: return .literal("This message started as a draft in another conversation. Move all the current text and attachments for review? The original draft will stay there. Nothing will be sent yet.")
+        case .newMessageMove: return .literal("Move Draft")
+        case .newMessageKeptOriginal: return .literal("Your earlier draft stayed in its original conversation.")
         case .newMessageAddRecipientPlaceholder: return .literal("Add another recipient")
         case .newMessageNobodyChosen: return .literal("Choose who to write to by name or Matrix ID.")
         case .newMessageUnknownChosen: return .literal("Remove the marked recipient or enter their full Matrix ID, such as @alex:example.org.")
@@ -4294,9 +4300,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .timelineFixDismiss: return .literal("Dismiss")
         case .composerUploadFinishing: return .literal("Finishing…")
         case .newMessageDraftLineOne: return .literal("Your first message starts a direct chat and invites the recipient.")
-        case .newMessageDraftLineGroup: return .literal("Your first message creates a group chat and invites everyone listed above.")
+        case .newMessageDraftLineGroup: return .literal("Your first message invites everyone above to a private group under Rooms.")
         case .newMessageConfirmDirect: return .literal("Start this direct message?")
-        case .newMessageConfirmGroup: return .literal("Start this group chat?")
+        case .newMessageConfirmGroup: return .literal("Create a private room for this group?")
         case .newMessageCreateAndSend: return .literal("Create and Send")
         case .createRoomConfirmPublic: return .literal("The room will be listed in the public directory.")
         case .createRoomConfirmPrivate: return .literal("The room will be private.")
@@ -5494,6 +5500,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case timelineCancelledMayBeUploaded
     case timelineCancelledPreviewUploaded
     case newMessageSuspendedLine
+    case timelineGroupInvitations
     case newMessageConfirmInvites
     case createRoomConfirmTitle
     case createRoomConfirmInvitees
@@ -8553,6 +8560,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" lifts your account suspension."),
             ])
+        case .timelineGroupInvitations:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" invitations pending."),
+            ])
         case .newMessageConfirmInvites:
             return L10nTemplate(segments: [
                 .literal("Fabric will invite "),
@@ -9058,6 +9070,22 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" person"),
                     ]))
+        case .composerPreparingFiles:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Preparing file…"),
+                    ]))
+        case .composerReviewFiles:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Review file"),
+                    ]))
         case .composerUploadingMany:
             L10nPluralForms(
                 selector: .p1,
@@ -9370,6 +9398,15 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                         .literal("Decline "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" invitation?"),
+                    ]))
+        case .timelineGroupInvitations:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" invitation pending."),
                     ]))
         case .stickerPickerStickerCount:
             L10nPluralForms(
@@ -10297,7 +10334,7 @@ extension L10n {
         resolver.render(key: L10nFormat.composerReplyingInThread, arguments: [.user(name)])
     }
 
-    /// Several selected files are waiting for local preparation.
+    /// Files selected for a send are being prepared.
     package static func composerPreparingFiles(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerPreparingFiles, arguments: [.integer(count)])
     }
@@ -12112,6 +12149,11 @@ extension L10n {
     /// Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's.
     package static func newMessageSuspendedLine(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.newMessageSuspendedLine, arguments: [.plain(server)])
+    }
+
+    /// Below the names of a newly created group, after the creation date.
+    package static func timelineGroupInvitations(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.timelineGroupInvitations, arguments: [.integer(count)])
     }
 
     /// Confirmation detail listing the Matrix IDs invited by the first send.

@@ -3392,10 +3392,7 @@
 /* Opens the file chooser to replace unavailable attachments. */
 "composerChooseAgain" = "Choose files…";
 
-/* One selected file is waiting for local preparation. */
-"composerPreparingFile" = "Preparing file…";
-
-/* Several selected files are waiting for local preparation. */
+/* Files selected for a send are being prepared. */
 /* @args count:int */
 "composerPreparingFiles" = "Preparing %1$d files…";
 
@@ -7327,6 +7324,18 @@
 /* Adds the message to the draft without sending anything. */
 "newMessageAddToDraft" = "Add to Draft";
 
+/* An existing conversation has a draft the sender edited before adding another recipient. */
+"newMessageMoveDraft" = "Move this draft to the new recipients?";
+
+/* The original private draft is restored if the sender moves their revision. */
+"newMessageMoveDraftDetail" = "This message started as a draft in another conversation. Move all the current text and attachments for review? The original draft will stay there. Nothing will be sent yet.";
+
+/* Move the current revision without sending. */
+"newMessageMove" = "Move Draft";
+
+/* An unchanged draft remains in its original conversation. */
+"newMessageKeptOriginal" = "Your earlier draft stayed in its original conversation.";
+
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";
 
@@ -7508,13 +7517,17 @@
 "newMessageDraftLineOne" = "Your first message starts a direct chat and invites the recipient.";
 
 /* Beside the first-message composer, telling the sender what will happen when they send to several people. */
-"newMessageDraftLineGroup" = "Your first message creates a group chat and invites everyone listed above.";
+"newMessageDraftLineGroup" = "Your first message invites everyone above to a private group under Rooms.";
+
+/* Below the names of a newly created group, after the creation date. */
+/* @args count:int */
+"timelineGroupInvitations" = "%1$d invitations pending.";
 
 /* Confirmation title before starting a direct chat from the first message. */
 "newMessageConfirmDirect" = "Start this direct message?";
 
 /* Confirmation title before starting a group chat from the first message. */
-"newMessageConfirmGroup" = "Start this group chat?";
+"newMessageConfirmGroup" = "Create a private room for this group?";
 
 /* Confirmation detail listing the Matrix IDs invited by the first send. */
 /* @args recipients:text */

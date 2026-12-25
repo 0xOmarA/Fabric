@@ -44,6 +44,8 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     package var setup: [IntroSetup] = []
     /// On short screens the introduction keeps the actions without their artwork.
     package var compactSetup = false
+    /// The creator sees how many people named by a private group's heading still have an invitation.
+    package var pendingGroupInvitations: Int?
 
     /// Whether the intro is Slack's one-to-one DM intro: a direct conversation with at most one other person.
     package var isOneToOne: Bool {
@@ -292,7 +294,8 @@ nonisolated struct IntroRead: Sendable {
             room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar,
             personName: personName)
         intro.group = group
-        intro.access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
+        let joinRule = try facts.joinRule(of: room, in: snapshot)
+        intro.access = RoomAccessGlyph(joinRule: joinRule)
         intro.invitation = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init)
         if !direct, let creation = try facts.creation(of: room, in: snapshot), let day = try? formatter.dayStamp(of: creation.at) {
             let name: UserText? =
@@ -302,6 +305,13 @@ nonisolated struct IntroRead: Sendable {
                 }
             intro.creation = IntroCreation(creator: creation.creator, isOwn: creation.creator == own, name: name, day: day)
             if creation.creator == own, summary.kind == .room, summary.successor == nil {
+                if joinRule == .rule("invite"), case .heroes(let people, others: 0) = summary.displayName, people.count > 1,
+                    case .interned(let nid) = try snapshot.lookup(room),
+                    case .complete? = try snapshot.query(MemberListSQL.roomCoverage, nid.value).first?.completeness
+                {
+                    let invited = try snapshot.query(MemberListSQL.membershipShare, Parameters(nid.value, Membership.invite.rawValue)).first
+                    intro.pendingGroupInvitations = invited.map(Int.init)
+                }
                 // Read the rules in this same snapshot. A warm introduction must know its full height
                 // before the separate live capability query delivers its first value.
                 let rules = try facts.capabilities(of: room, in: snapshot, memo: power)

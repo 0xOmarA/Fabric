@@ -413,24 +413,63 @@ package final class ComposerController: NSObject {
         attachments = names.map(ComposerAttachment.missing)
     }
 
-    /// Preserve work when a first message changes addressees. A send in progress and its queued
-    /// follow-ups stay with their original recipient list, as do drafts in established rooms.
-    package func recoverFirstDraft(from previous: ComposerController) {
-        guard previous.model.room == nil, !previous.startingConversation else { return }
+    /// The state of a matched conversation before New Message started writing into it.
+    /// Only this particular room's editor can give its work back to the recipient pane.
+    package struct RecipientDraft {
+        fileprivate let key: TimelineKey
+        fileprivate let document: RichDocument
+        fileprivate let attachments: [ComposerAttachment]
+        fileprivate let position: DraftEditingPosition?
+
+        package var isEmpty: Bool { document.blocks.isEmpty && attachments.isEmpty }
+
+        package func matches(_ other: Self) -> Bool {
+            key == other.key && document == other.document && attachments == other.attachments
+        }
+    }
+
+    /// Never redirect a pending send, a marked composition or an edit of an existing message.
+    package var recipientDraft: RecipientDraft? {
+        guard let draftKey, draftRestored, !draftSendCheckPending, notice?.isDraftRecovery != true,
+            !textView.hasMarkedText(), !holdsSave, heldSend == nil, sendsInFlight == 0, queuedSends.isEmpty,
+            pollDraft == nil, model.phase == .editing, model.mode == model.restingMode else { return nil }
+        return RecipientDraft(
+            key: draftKey, document: textView.document, attachments: attachments,
+            position: textView.draftEditingPosition ?? textView.draftCopyPosition)
+    }
+
+    /// A roomless draft follows changes to To. When leaving a matched conversation, the
+    /// caller must also return that conversation's original draft to its own editor.
+    package func recoverFirstDraft(from previous: ComposerController, restoring original: RecipientDraft? = nil) {
+        guard !previous.startingConversation else { return }
+        if previous.model.room != nil {
+            guard model.room == nil, let original, previous.recipientDraft?.key == original.key else { return }
+        }
         let document = previous.textView.document
         if !document.blocks.isEmpty, !textView.string.isEmpty {
             textView.setDocument(RichDocument(blocks: textView.document.blocks + document.blocks))
         } else if !document.blocks.isEmpty {
-            let selection = previous.textView.selectedRange()
             textView.setDocument(document)
-            if NSMaxRange(selection) <= textView.string.utf16.count {
-                textView.setSelectedRange(selection)
+            if let position = previous.textView.draftEditingPosition ?? previous.textView.draftCopyPosition {
+                textView.restoreEditingPosition(position)
             }
         }
         if !previous.attachments.isEmpty { attach(previous.attachments) }
         if !document.blocks.isEmpty {
             if draftKey != nil { scheduleDraftSave() }
             stateChanged()
+        }
+        if let original {
+            previous.clearForSend()
+            previous.textView.setDocument(original.document)
+            if let position = original.position { previous.textView.restoreEditingPosition(position) }
+            if !previous.attachments.isEmpty || !original.attachments.isEmpty {
+                previous.attachments = original.attachments
+                previous.host?.composerAttachmentsChanged(previous)
+            }
+            previous.draftChanged = true
+            previous.keepDraftNow()
+            previous.stateChanged()
         }
     }
 

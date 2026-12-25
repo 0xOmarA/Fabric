@@ -153,6 +153,19 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         view.needsLayout = true
     }
 
+    /// Cancel a proposed change without firing another recipient lookup from the token field.
+    package func restoreRecipients(_ tokens: [PersonToken]) {
+        field.setTokens(tokens)
+        field.text = ""
+        say("")
+        focus(suggesting: false)
+    }
+
+    /// An unchanged private draft stays in the conversation in which it was written.
+    package func notePrivateDraft() {
+        say(L10n.newMessageKeptOriginal())
+    }
+
     /// Updates the recipient notice and conversation as soon as the field commits or removes a chip.
     private func peopleChanged() {
         let tokens = field.tokens
