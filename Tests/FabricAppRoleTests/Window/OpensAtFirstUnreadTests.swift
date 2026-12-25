@@ -418,8 +418,8 @@ struct OpensAtFirstUnreadTests {
         #expect(abs((offset ?? .infinity) - anchor.offset) <= 1)
     }
 
-    @Test(arguments: [false, true])
-    func aRoomDetourResumesTheScrolledRowUnlessThereIsNewUnread(incoming: Bool) async throws {
+    @Test(arguments: [false, true], [false, true])
+    func aRoomDetourResumesTheScrolledRowUnlessThereIsNewUnread(incoming: Bool, usingScrollbar: Bool) async throws {
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 66, extra: [read])
         await open.waitUntilOwned()
@@ -427,7 +427,14 @@ struct OpensAtFirstUnreadTests {
         let timeline = open.window.timeline
         let latest = TimelineRowID.item(.event(try EventId("$read:fabric.test")))
         await open.scene.settle { timeline.showsTop(of: latest) }
-        #expect(timeline.scrollPage(.up))
+        if usingScrollbar {
+            let clip = timeline.scrollView.contentView
+            let y = (timeline.table.frame.height - clip.bounds.height) * 0.54
+            clip.scroll(to: NSPoint(x: 0, y: y))
+            timeline.scrollView.reflectScrolledClipView(clip)
+        } else {
+            #expect(timeline.scrollPage(.up))
+        }
         _ = await open.scene.rest()
         let place = try #require(timeline.readingPlace())
         let anchor = try #require(place.anchors.first)

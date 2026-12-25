@@ -247,9 +247,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// A reading place Go › Back asked to put back at the next first display of its conversation.
     var pendingPlace: ReadingPlace?
 
-    /// A room switch can remember a deliberate scroll. Jump targets and automatic unread landings
-    /// alone are not a choice to stay there on the next visit.
-    package internal(set) var scrolledByReader = false
     /// The model and number of the last jump to date the transcript centred.
     var centredDateLanding: (model: ObjectIdentifier, number: UInt64)?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
@@ -412,8 +409,16 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// A reply jump through the rows already in this transcript.
     var replyJumpScroll: ReplyJumpScroll?
 
-    /// An unread jump whose opening window has yet to show its target message.
-    var pendingUnreadKeyboardFocus: EventId?
+    /// The row chosen with a key can belong to a page that has not arrived yet.
+    enum KeyboardLanding {
+        case event(EventId)
+        case latest
+    }
+    var keyboardLanding: KeyboardLanding?
+    /// The main conversation keeps its jump and count clear of the transcript.
+    /// An embedded thread has no tab row and uses its own capsule.
+    package var offerLatest: ((_ earlierPage: Bool, _ newMessages: Int) -> Void)?
+    package var willJumpToLatest: (TimelineKey) -> Void = { _ in }
     /// Records a local quote jump before scrolling changes the reading position.
     package var willFollowOriginal: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Called when Show Original's event cannot be brought into view, and why: the timeline reached the oldest row it
@@ -562,7 +567,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         scrollView.scrollerInsets.top = TimelineScrollView.trackTop
         if let personal = scrollView as? TimelineScrollView {
             personal.personScrolled = { [weak self] in
-                self?.scrolledByReader = true
                 self?.showScrollerForPerson()
                 self?.pausePointerHoverWhileScrolling()
             }
@@ -665,7 +669,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         isLiveScrolling = scrolling
         pausePointerHoverWhileScrolling()
         if scrolling {
-            scrolledByReader = true
             replyJumpScroll = nil
             placedAt = nil
             model?.keepOpeningPosition()
@@ -816,7 +819,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             focus = .none
             pendingOriginal = nil
             replyJumpScroll = nil
-            pendingUnreadKeyboardFocus = nil
+            keyboardLanding = nil
+            offerLatest?(false, 0)
             originalShown = nil
             olderAsked = .never
             newerAsked = .never
@@ -833,7 +837,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             placeUnreadBar()
             showAbovePills(.none, animated: false)
             searchJump = nil
-            scrolledByReader = false
             adoptExpectedPlace(for: model)
             if previousRows > 0 {
                 // Retire rows through the table's reuse queue when changing conversations.
@@ -948,7 +951,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         focus = .none
         pendingOriginal = nil
         replyJumpScroll = nil
-        pendingUnreadKeyboardFocus = nil
+        keyboardLanding = nil
+        offerLatest?(false, 0)
         originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
@@ -1791,11 +1795,13 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,
     /// so the item reaches the window's menu router whatever has focus, never this controller first (DESIGN.md 3.29.10).
     @objc package func jumpToLatestRows(_ sender: Any?) {
+        guard let model else { return }
+        if !followsLiveEdge, !model.needsLatestPlacement { willJumpToLatest(model.key) }
         replyJumpScroll = nil
-        model?.jumpToLatest()
+        model.jumpToLatest()
         // Scrolling to the end of an old page can request the next history page and
         // supersede the jump. Leave the text still until the live rows can be placed.
-        if model?.needsLatestPlacement != true { scrollToLiveEdge() }
+        if !model.needsLatestPlacement { scrollToLiveEdge() }
         hideJumpPill()
     }
 
@@ -2015,21 +2021,27 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// that walks the view tree finds a hidden glass view.
     func showJumpPill(adding count: Int) {
         unseenBelow += count
-        show(.newBelow, count: unseenBelow)
-        layoutJumpPill()
+        if let offerLatest { offerLatest(!shownHoldsNewest, unseenBelow) }
+        else {
+            show(.newBelow, count: unseenBelow)
+            layoutJumpPill()
+        }
     }
 
     /// The count the jump pill shows, or nil while it is hidden (tests and diagnostics).
     package var jumpPillCount: Int? {
-        jumpPills[.newBelow]?.isOffered == true ? unseenBelow : nil
+        unseenBelow > 0 ? unseenBelow : nil
     }
 
     /// Hides the jump pill and forgets the unseen count.
     func hideJumpPill(animated: Bool = true) {
         liveActionAnchor = nil
         unseenBelow = 0
-        show(.newBelow, count: nil, animated: animated)
-        layoutJumpPill()
+        if let offerLatest { offerLatest(!shownHoldsNewest && !displayed.isEmpty, 0) }
+        else {
+            show(.newBelow, count: nil, animated: animated)
+            layoutJumpPill()
+        }
     }
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.

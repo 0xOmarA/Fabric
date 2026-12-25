@@ -439,6 +439,29 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     package let more = IconButton(image: nil, tint: .headerIconGlyph, label: "")
     /// The tab buttons, in `HeaderTab`'s order.
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
+    /// An older page can end hundreds of messages short of the live edge. Give it a
+    /// visible way back that never floats over the lines being read.
+    private var offersLatest = false
+    package var onLatest: () -> Void = {}
+    private let latest = FormButton(title: L10n.menuJumpToLatest(), style: .plain, font: FormKit.helpFont, ink: .link)
+    private let latestIcon = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
+
+    package func offerLatest(onEarlierPage earlier: Bool, newMessages count: Int) {
+        let offered = earlier || count > 0
+        let title = count > 0 ? FloatingJump.newMessages(count: count).label : L10n.menuJumpToLatest()
+        guard offered != offersLatest || latest.title != title else { return }
+        offersLatest = offered
+        latest.title = title
+        latest.setVoiceOverLabel(title)
+        latestIcon.title = count > 0 ? (count > 99 ? "99+" : String(count)) : ""
+        if let arrow = FabricSymbol.image(SymbolUse(.arrowDown, 12, .semibold)) {
+            latestIcon.leadingGlyph = (arrow, 12, count > 0 ? 3 : 0)
+        }
+        latestIcon.setVoiceOverLabel(title)
+        latestIcon.toolTip = L10n.menuJumpToLatest()
+        needsLayout = true
+    }
+
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
     package let underline = HeaderUnderline(radius: FabricMetric.tabUnderlineRadius)
     /// Slack's hover cap behind a hovered tab: the tab row's height, its top corners round.
@@ -679,6 +702,12 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             }
             addSubview(button)
         }
+        for button: NSButton in [latest, latestIcon] {
+            button.isHidden = true
+            button.target = self
+            button.action = #selector(latestPressed)
+            addSubview(button)
+        }
         tabHover.isHidden = true
         tabHover.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         addSubview(tabHover, positioned: .below, relativeTo: tabs.first)
@@ -728,7 +757,8 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
 
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
-        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl, underline] + tabs
+        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl,
+         underline, latest, latestIcon] + tabs
     }
 
     /// The close glyph's point size, whose ink matches Slack's 16 pt close box.
@@ -1216,6 +1246,20 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             x = (button.frame.maxX + Self.tabPitchGap).rounded(.up)
         }
         underline.isHidden = !underlined
+        let room = width - x - 4
+        let show = offersLatest && markedTab == .messages && room >= Self.buttonSide
+        let full = show && room >= latest.intrinsicContentSize.width + 12
+        latest.isHidden = !full
+        latestIcon.isHidden = !show || full
+        if show {
+            let button: NSButton = full ? latest : latestIcon
+            let span = full ? latest.intrinsicContentSize.width + 12 : min(room, max(Self.buttonSide, latestIcon.intrinsicContentSize.width + 4))
+            button.frame = CGRect(x: width - span - 12, y: labelCentre - 15, width: span, height: 30)
+        }
+    }
+
+    @objc private func latestPressed() {
+        if offersLatest, markedTab == .messages { onLatest() }
     }
 
     /// Colours follow the new appearance.

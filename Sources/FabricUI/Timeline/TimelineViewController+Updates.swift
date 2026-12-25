@@ -197,7 +197,8 @@ extension TimelineViewController {
             model.placedLatest()
         }
         applyingUpdate = false
-        applyUnreadKeyboardFocus()
+        offerLatest?(!shownHoldsNewest && !displayed.isEmpty, unseenBelow)
+        applyKeyboardLanding()
         scrolled()
         if let action { checkActionAfterUpdate(action) }
         // A box send's composer clears in this update, the frame its row appears.
@@ -580,7 +581,6 @@ extension TimelineViewController {
         let stride = viewport.height - min(context, (viewport.height / 3).rounded(.down))
         scroll(toY: viewport.minY + (direction == .up ? -stride : stride))
         if scrollView.contentView.bounds.minY != viewport.minY {
-            scrolledByReader = true
             showScrollerForPerson()
             pausePointerHoverWhileScrolling()
         }
@@ -1075,7 +1075,6 @@ extension TimelineViewController {
         guard place.timeline == model.key else {
             return
         }
-        scrolledByReader = !place.pinned
         keptReading = KeptReading(
             model: ObjectIdentifier(model), pinned: place.pinned,
             anchors: place.anchors.map { KeptReading.Anchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) })

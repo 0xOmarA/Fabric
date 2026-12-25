@@ -78,18 +78,28 @@ struct WindowEdgeRowTests {
 
     /// Jump to Latest from behind the cap (after Show Older Messages) goes to the newest messages in one press: the list
     /// is at its end with no "Newer messages" row.
-    @Test func jumpToLatestFromBehindTheCapShowsTheNewestWithNoNewerRow() async throws {
+    @Test(arguments: [false, true])
+    func jumpToLatestFromBehindTheCapShowsTheNewestWithNoNewerRow(pressEnd: Bool) async throws {
         let (store, window, model) = try await Self.open()
         _ = await Self.readUpToTheOlderRow(window, model)
         try await Self.moveBehindTheCap(window, model)
 
-        window.timeline.jumpToLatestRows(nil)
+        if pressEnd {
+            #expect(window.window.makeFirstResponder(window.timeline.table))
+            let end = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function], timestamp: 0, windowNumber: 0,
+                context: nil, characters: "\u{f72b}", charactersIgnoringModifiers: "\u{f72b}", isARepeat: false, keyCode: 119))
+            #expect(window.timeline.enterByNavigationKey(end))
+        } else {
+            window.timeline.jumpToLatestRows(nil)
+        }
         let run = await window.settle(model)
         let rows = window.timeline.displayed
         let newest = TimelineRowID.item(.event(try EventId("$m179")))
 
         #expect(run.swaps.isEmpty, "\(run.swaps)")
         #expect(rows.last?.id == newest)
+        if pressEnd { #expect(window.timeline.table.selectedRow == rows.count - 1) }
         #expect(!rows.contains { $0.id == .windowEdge(.newer) })
         #expect(model.reachesLiveEnd)
         #expect(window.timeline.isPinnedToLiveEdge)

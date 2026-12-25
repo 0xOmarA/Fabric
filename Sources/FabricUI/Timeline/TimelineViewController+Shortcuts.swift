@@ -29,20 +29,27 @@ extension TimelineViewController {
     /// Focuses a message shown here, or selects it when an opening around that event finishes.
     package func focusUnreadMessage(_ event: EventId) {
         FormKit.window(of: table)?.makeFirstResponder(table)
-        pendingUnreadKeyboardFocus = event
-        applyUnreadKeyboardFocus()
+        keyboardLanding = .event(event)
+        applyKeyboardLanding()
     }
 
-    /// Selects an unread jump's target as soon as the displayed window contains it.
-    func applyUnreadKeyboardFocus() {
-        guard let event = pendingUnreadKeyboardFocus else { return }
+    /// Only the focused table can pick up an outstanding key press.
+    func applyKeyboardLanding() {
+        guard let landing = keyboardLanding else { return }
         guard table.keyboardFocus == .focused else {
-            pendingUnreadKeyboardFocus = nil
+            keyboardLanding = nil
             return
         }
-        guard let index = TimelineItem.index(ofRow: .item(.event(event)), in: displayed) else { return }
-        pendingUnreadKeyboardFocus = nil
-        selectForKeyboard(index)
+        let target: Int?
+        switch landing {
+        case .event(let event): target = TimelineItem.index(ofRow: .item(.event(event)), in: displayed)
+        case .latest:
+            guard shownHoldsNewest else { return }
+            target = movementTarget(.newest)
+        }
+        guard let target else { return }
+        keyboardLanding = nil
+        selectForKeyboard(target)
     }
 
     /// The linked own event of a recent composer send, while its message menu still offers deletion.
@@ -120,6 +127,11 @@ extension TimelineViewController {
     /// The available operation for a registered list command.
     private func listShortcutOperation(_ action: MessageListCommand) -> (() -> Void)? {
         switch action {
+        case .newest where !shownHoldsNewest:
+            return {
+                self.keyboardLanding = .latest
+                self.jumpToLatestRows(nil)
+            }
         case .previous, .next, .pageUp, .pageDown, .oldest, .newest, .previousDay, .nextDay:
             guard let target = movementTarget(action) else { return nil }
             return { self.selectForKeyboard(target) }

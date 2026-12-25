@@ -10,6 +10,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SpaceOpeningCompositionTests {
+    @Test func anOutsideJumpRevealsTheDestinationAndBackRestoresItsSpace() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2, space: "Work", spaceChildren: [0])
+        let space = try RoomId("!space:fabric.test")
+        let session = open.session
+        let inside = open.rooms[0]
+        let outside = open.rooms[1]
+        await open.scene.settle { session.rail.displayed.contains { $0.id == space } }
+        open.window.perform(MenuCommand.space(.one))
+        await open.scene.settle { session.shownRoom == inside && !open.window.timeline.displayed.isEmpty }
+        let jump = SearchConversation(
+            room: outside, name: "Room 1", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: false)
+        open.window.searchField.onOpenConversation(jump)
+        await open.scene.settle { session.shownRoom == outside && session.list.scope == .account }
+        #expect(session.list.selectedRoom == outside)
+        #expect(session.list.displayed.contains { $0.id == outside })
+        open.window.perform(.back)
+        await open.scene.settle { session.shownRoom == inside && session.listModel.filter == .space(space) }
+        _ = await open.scene.rest()
+        #expect(session.list.selectedRoom == inside)
+        #expect(!session.list.displayed.contains { $0.id == outside })
+        open.window.perform(.forward)
+        await open.scene.settle { session.shownRoom == outside && session.list.scope == .account }
+        #expect(session.list.selectedRoom == outside)
+        await open.close()
+    }
+
     /// A space with no conversation joined never keeps another space's conversation: it shows what it offers, or no
     /// conversation where it offers nothing.
     @Test func aSpaceWithNothingJoinedLeavesTheOtherSpacesConversation() async throws {

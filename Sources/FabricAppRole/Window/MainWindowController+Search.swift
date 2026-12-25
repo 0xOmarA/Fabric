@@ -91,7 +91,7 @@ package struct ParkedSearch {
     /// The account searched.
     let account: AccountKey
     /// The history entry current when they were parked: another one (the user went elsewhere) makes them stale.
-    let at: HistoryEntry?
+    var at: HistoryEntry?
     /// The query as typed.
     package let query: String
     /// What the content area showed before search opened, which Escape shows again.
@@ -652,6 +652,17 @@ extension MainWindowController {
         return true
     }
 
+    /// Jump to Latest leaves an explicit message landing. Back first recovers the passage
+    /// and can then reopen the same results, even though the landing now has a viewport.
+    func keepSearchLanding(beforeLeaving key: TimelineKey) {
+        guard key.thread == .main, search?.isOpen != true, let current = history.current,
+            current.account == key.account, current.room == key.room, case .message = current.target else { return }
+        history.keepPlace(readingPlaces())
+        if search?.parked?.at == current { search?.parked?.at = history.current }
+        history.visit(HistoryEntry(account: key.account, room: key.room))
+        refreshNavigation()
+    }
+
     /// The toolbar's Back and Forward follow what the commands would do now, search's steps included.
     func refreshNavigation() {
         toolbar.history(ToolbarNavigation(back: canPerform(.back) ? .enabled : .disabled, forward: canPerform(.forward) ? .enabled : .disabled))
@@ -663,6 +674,10 @@ extension MainWindowController {
     func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
+        }
+        if newMessage == nil, let session, session.surface.key == entry.account {
+            let space = stepping?.room == entry.room ? stepping?.space : nil
+            session.revealVisit(entry.room, leaving: leaving.main?.timeline.room, returningTo: space)
         }
         if let step = stepping, step.account == entry.account, step.room == entry.room {
             stepping = nil

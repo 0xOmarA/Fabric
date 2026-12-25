@@ -1275,6 +1275,32 @@ package final class AccountSession {
             targetOpening = nil
         }
         personNavigated(nil)
+        applyFilter(filter)
+    }
+
+    /// A committed jump can leave the selected space. Show that destination in Home
+    /// without starting a second navigation or opening the scope's default conversation.
+    func revealVisit(_ room: RoomId, leaving previous: RoomId?, returningTo saved: RoomId?) {
+        guard listView.tab == .home, !listView.showsUnreads, !scopeChanged, !showsPreview, shownRoom == room else { return }
+        let current = listModel.filter
+        let target: RoomListFilter
+        if let saved, rail.displayed.contains(where: { $0.id == saved }) {
+            target = .space(saved)
+        } else if case .space = current, list.scope.matches(current), !list.space.contains(room),
+            !list.displayed.contains(where: { $0.id == room })
+        {
+            target = .all
+        } else { return }
+        guard target != current else { return }
+        if let previous { scopeRooms[current] = previous }
+        listView.scoped(target)
+        applyFilter(target)
+        if !list.displayed.contains(where: { $0.id == room }) { listModel.revealRoom(room) }
+        list.revealJoinedRoom(room, clearingSearchAndTag: true)
+        announceView(after: (current, .home))
+    }
+
+    private func applyFilter(_ filter: RoomListFilter) {
         if case .space(let space) = filter { readSpaceAddRights(space) }
         if filter != listModel.filter, listModel.setFilter(filter), list.drawPreparedScope() {
             return
@@ -1315,10 +1341,11 @@ package final class AccountSession {
     /// Just the visible row IDs and offsets, never message content or a live model. Scoped to this account session.
     private var readingStops: [ReadingPlace] = []
 
-    /// Remembers the last deliberate scroll in up to 32 main timelines. Following the bottom clears a stop.
+    /// Remember the visible page in up to 32 main timelines. Following the bottom clears
+    /// a stop. The same page can be reached by a link, keyboard, scrollbar or wheel.
     private func rememberReadingStop(_ place: ReadingPlace?) {
         guard let place, place.timeline.account == surface.key, place.timeline.thread == .main,
-            place.timeline.room == shownRoom, services.timeline.scrolledByReader
+            place.timeline.room == shownRoom
         else { return }
         readingStops.removeAll { $0.timeline == place.timeline }
         guard !place.pinned, place.event != nil else { return }

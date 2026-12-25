@@ -74,6 +74,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             return
         }
         entries[index].place = main
+        entries[index].space = places.space
         entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
     }
 
@@ -143,6 +144,8 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     package var place: ReadingPlace?
     /// Where the person was reading the thread card open beside it then, if one was.
     package var threadPlace: ReadingPlace?
+    /// The space whose sidebar contained the room before an outside jump.
+    var space: RoomId?
 
     package init(account: AccountKey, room: RoomId, target: HistoryTarget = .conversation) {
         self.account = account
@@ -163,11 +166,13 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
     package let main: ReadingPlace?
     /// The thread card's place.
     package let thread: ReadingPlace?
+    let space: RoomId?
 
     /// Places of their parts.
-    package init(main: ReadingPlace?, thread: ReadingPlace? = nil) {
+    package init(main: ReadingPlace?, thread: ReadingPlace? = nil, space: RoomId? = nil) {
         self.main = main
         self.thread = thread
+        self.space = space
     }
 }
 
