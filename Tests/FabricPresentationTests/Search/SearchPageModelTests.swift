@@ -29,8 +29,10 @@ struct SearchPageModelTests {
         page.search("pricing")
         await reading.wait(since: started)
 
-        await page.refreshIndexedMessages()
-        await page.refreshIndexedMessages()
+        page.noteIndexChange()
+        await page.refreshIfReady()
+        page.noteIndexChange()
+        await page.refreshIfReady()
         release.notify()
         await page.settled()
 

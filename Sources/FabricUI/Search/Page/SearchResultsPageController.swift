@@ -367,6 +367,23 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         if opening, isViewLoaded { followIfStale() }
     }
 
+    /// Back and Forward restore the page immediately. Keep the filters and any
+    /// results in place, but don't show a negative answer until the index confirms it.
+    package func refreshOnReturn() {
+        guard model.needsIndexRefresh else { return }
+        let checkingEmpty = !emptyTitle.isHidden && unresolvedShown == nil
+        if checkingEmpty {
+            emptyTitle.isHidden = true
+            emptyHint.isHidden = true
+            emptyButton.isHidden = true
+            countLine.stringValue = L10n.searchPageSearching()
+        }
+        tasks.spawn { [weak self, model] in
+            await model.refreshIfReady()
+            if checkingEmpty { self?.refresh() }
+        }
+    }
+
     /// Shows the model's state now, and marks the page for the next layout whenever it changes (the model changes on
     /// the main actor, before its new value is stored, so the page reads it in that layout).
     private func follow() {

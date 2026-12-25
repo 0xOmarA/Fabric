@@ -150,7 +150,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                 return people.map { SearchFacetValue(value: $0.userID.rawValue, name: $0.displayName, mark: .person($0.userID), recent: false) }
             case .conversations:
                 let found = try await resolver.conversations(beginning: text, limit: Self.valueLimit)
-                let facts = try await readConversations(of: found.map(\.roomID))
+                let rooms = try await people.local.includingGroupTitles(
+                    found.map(\.roomID), matching: UserText(text), limit: Self.valueLimit, title: roomReader.groupTitle)
+                let facts = try await readConversations(of: rooms)
                 return facts.map {
                     SearchFacetValue(value: $0.room.rawValue, name: $0.name, mark: .room($0.mark), recent: false, address: $0.addresses.first)
                 }
@@ -452,7 +454,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
         let rooms: [RoomId]
         do throws(StoreFailure) {
-            rooms = try await people.local.rooms(matching: UserText(words.joined(separator: " ")), limit: Self.directoryLimit)
+            rooms = try await roomReader.rooms(matching: words.joined(separator: " "), in: people.local, limit: Self.directoryLimit)
         } catch {
             return []
         }
@@ -513,10 +515,12 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         (try? await readConversations(of: rooms)) ?? []
     }
 
+    private var roomReader: RoomReader { RoomReader(account: own, locale: locale, title: title) }
+
     /// Reads the actual directory answer, preserving failure for a visible filter lookup.
     private func readConversations(of rooms: [RoomId]) async throws(StoreFailure) -> [SearchConversation] {
         guard !rooms.isEmpty else { return [] }
-        let reader = RoomReader(account: own, locale: locale, title: title)
+        let reader = roomReader
         return try await readers.read { snapshot throws(StoreFailure) -> [SearchConversation] in
             var listed: [SearchConversation] = []
             for room in rooms {

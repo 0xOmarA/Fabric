@@ -361,13 +361,19 @@ package final class SearchPageModel: Observable {
         run()
     }
 
-    /// Re-read the loaded portion after the local index changes without clearing a page somebody is reading.
-    package func refreshIndexedMessages() async {
+    /// Includes changes while the page is kept for Back or Forward.
+    package func noteIndexChange() {
         indexChanged = true
-        await refreshIfReady()
     }
 
-    private func refreshIfReady() async {
+    /// A saved zero is not a confirmed answer after messages arrived.
+    package var needsIndexRefresh: Bool {
+        guard indexChanged, readingIndex != newest, case .shown(let shown) = storedState else { return false }
+        return shown.request.kind == .messages || shown.request.kind == .files
+    }
+
+    /// Re-read the loaded portion if needed without clearing a page somebody is reading.
+    package func refreshIfReady() async {
         let sequence = newest
         guard indexChanged, readingIndex != sequence else { return }
         readingIndex = sequence

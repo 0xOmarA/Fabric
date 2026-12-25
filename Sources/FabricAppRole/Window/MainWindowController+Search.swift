@@ -64,6 +64,28 @@ package final class WindowSearch {
     package var isOpen: Bool {
         presenter.isOpen
     }
+
+    /// Keep edits and withdrawals out of the saved cards. Give an empty page one
+    /// chance to pick up a first hit, without polling for it throughout a busy sync.
+    fileprivate func prepareWhileAway(_ commits: [CommitRecord]) -> Bool {
+        guard parked != nil, case .shown(let shown) = page.model.state else { return false }
+        if shown.items.isEmpty {
+            guard parked?.checkedEmpty == false else { return false }
+            parked?.checkedEmpty = true
+            return true
+        }
+        return commits.contains { commit in
+            if !commit.changes.scopes(of: .redactions).isEmpty { return true }
+            let updated = commit.changes.scopes(of: .relations)
+            return !updated.isEmpty && shown.items.contains { item in
+                switch item {
+                case .message(let hit): updated.contains(.event(hit.record.room, hit.record.event))
+                case .file(let hit): updated.contains(.event(hit.room, hit.event))
+                case .conversation, .person: false
+                }
+            }
+        }
+    }
 }
 
 /// What the content area showed when the results opened (3.6.6): the account and its conversation, the timeline (main
@@ -92,6 +114,7 @@ package struct ParkedSearch {
     let account: AccountKey
     /// The history entry current when they were parked: another one (the user went elsewhere) makes them stale.
     var at: HistoryEntry?
+    fileprivate var checkedEmpty = false
     /// The query as typed.
     package let query: String
     /// What the content area showed before search opened, which Escape shows again.
@@ -164,16 +187,19 @@ extension MainWindowController {
             var nextRead = clock.now
             for await _ in indexed.wakeups {
                 guard search != nil else { return }
-                guard !indexed.drain().isEmpty, search?.isOpen == true else { continue }
+                var commits = indexed.drain()
+                guard !commits.isEmpty, search?.isOpen == true || search?.parked != nil else { continue }
                 // The first page catches up with the writer itself. Read the first commit now.
                 // Only group the following commits in a burst, including any received during the wait.
-                if clock.now < nextRead {
+                if search?.isOpen == true, clock.now < nextRead {
                     do { try await clock.sleep(until: nextRead) } catch { return }
-                    _ = indexed.drain()
+                    commits.append(contentsOf: indexed.drain())
                 }
-                guard search?.isOpen == true else { continue }
+                guard let search, search.isOpen || search.parked != nil else { continue }
+                search.page.model.noteIndexChange()
+                guard search.isOpen || search.prepareWhileAway(commits) else { continue }
                 nextRead = clock.now.advanced(by: .milliseconds(120))
-                await search?.page.model.refreshIndexedMessages()
+                await search.page.model.refreshIfReady()
             }
         }
         presenter.arranged = { [weak self] in
@@ -884,6 +910,7 @@ extension MainWindowController {
         search.page.view.layoutSubtreeIfNeeded()
         search.page.scrollOffset = parked.scroll
         window?.makeFirstResponder(search.page.document)
+        search.page.refreshOnReturn()
     }
 
     /// A result was chosen: its conversation shows beside the results, which is no visit of Back's history, and no

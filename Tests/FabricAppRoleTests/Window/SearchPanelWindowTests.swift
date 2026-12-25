@@ -18,6 +18,38 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPanelWindowTests {
+    /// The participants alone are indexed. Typing the sidebar's full, localized name must still open that group.
+    @Test func aGeneratedGroupTitleWorksInTheSwitcherAndConversationFilter() async throws {
+        let room = try RoomId("!group:fabric.test")
+        let sam = try UserId("@sam:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.join([SceneRoom(room: room, name: "", others: [sam])], in: account.key)
+            try await scene.name(AppScene.alice, "Alice Chen", in: room, of: account.key)
+            try await scene.name(sam, "Sam Ortiz", in: room, of: account.key)
+        }
+        await open.scene.settle { open.session.list.displayed.contains { $0.id == room } }
+        let row = try #require(open.session.list.displayed.first { $0.id == room })
+        let name = RoomListText.title(row.title, locale: Locale(identifier: "en_US_POSIX"))
+        let field = open.window.searchField
+        let window = try #require(open.window.window as? ShellWindow)
+        _ = window.shortcuts.perform("navigation.switcher")
+        await Self.typeWithoutRefocusing(name, open, field)
+        let first = field.driver.panel.content.rows.first
+        let source = open.window.seamResultsSource(of: open.session)
+        let request = SearchPageRequest(text: name, kind: .conversations, sort: .newest)
+        let page = try await source.page(request)
+        let choices = try await source.values(of: .conversations, typed: name, for: request)
+        await open.close()
+
+        #expect(name.contains(" and "))
+        guard case .conversation(let target, _)? = first, case .conversation(let result)? = page.items.first else {
+            Issue.record("Missing the conversation named \(name)")
+            return
+        }
+        #expect(target.room == room && result.conversation.room == room)
+        #expect(choices.map(\.value) == [room.rawValue])
+    }
+
     /// A window with its first room shown, recent queries and a fixture supporting typed people modifiers.
     static func launch(
         rooms: Int = 2, messages: Int = 0, recents: [String] = []

@@ -73,8 +73,6 @@ package final class SearchPanelView: FlippedProgrammaticView {
     private var scroller: NSScrollView { surface.scroller }
     /// The rows' container.
     private let rowsView = FlippedClearView()
-    /// Every part stacked in the scroller, top to bottom.
-    private var parts: [NSView] = []
     /// The chips' row, while it shows.
     package private(set) var chipRow: SearchPanelChipRow?
     /// The selectable rows' views, in order.
@@ -133,7 +131,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
     /// The scrolled parts' height with their insets at the panel's `width`: the quick filters wrap onto more lines in a
     /// narrow panel.
     private func partsHeight(width: CGFloat) -> CGFloat {
-        parts.reduce(partsInset) { total, part in
+        rowsView.subviews.reduce(partsInset) { total, part in
             total + ((part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height)
         } + 10
     }
@@ -336,7 +334,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
         let width = scroller.contentSize.width
         rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(partsHeight(width: width), scroller.contentSize.height))
         var y = partsInset
-        for part in parts {
+        for part in rowsView.subviews {
             let height = (part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height
             part.frame = CGRect(x: 0, y: y, width: width, height: height)
             y += height
@@ -344,17 +342,12 @@ package final class SearchPanelView: FlippedProgrammaticView {
         hover.install(on: scroller)
     }
 
-    /// Makes `next` the parts: the parts that went leave, the new ones are added, the ones that stay are not touched.
+    /// Use the same order for layout and accessibility, including when a reused
+    /// suggestion moves from the top of the list to a different section.
     private func place(_ next: [NSView]) {
-        let staying = Set(next.map(ObjectIdentifier.init))
-        for part in parts where !staying.contains(ObjectIdentifier(part)) {
-            part.removeFromSuperview()
+        if !rowsView.subviews.elementsEqual(next, by: { $0 === $1 }) {
+            rowsView.subviews = next
         }
-        let present = Set(parts.map(ObjectIdentifier.init))
-        for part in next where !present.contains(ObjectIdentifier(part)) {
-            rowsView.addSubview(part)
-        }
-        parts = next
     }
 }
 

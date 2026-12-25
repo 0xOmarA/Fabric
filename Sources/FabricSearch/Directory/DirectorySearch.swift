@@ -68,6 +68,31 @@ package struct DirectorySearch: Sendable {
         }
     }
 
+    /// A list of participants can contain words the directory never stored, such as
+    /// the locale's conjunction. Look up the leading name, then check the complete
+    /// query against the same title the sidebar shows. Keep named rooms out of this pass.
+    package func includingGroupTitles(
+        _ rooms: [RoomId], matching text: UserText, limit: Int,
+        title: @escaping @Sendable (RoomId, borrowing ReadTransaction) throws(StoreFailure) -> String?
+    ) async throws(StoreFailure) -> [RoomId] {
+        guard rooms.count < limit, let match = DirectoryMatch(text.searchCharacters),
+            match.terms.count > 1, let first = match.terms.first else { return rooms }
+        let prefix = "members : " + DirectoryMatch.literal(first.normalized) + "*"
+        return try await reportingDamage { () async throws(StoreFailure) -> [RoomId] in
+            try await readers.read { snapshot throws(StoreFailure) in
+                var found = rooms
+                let candidates = try snapshot.query(RoomDirectoryQuery.word, Parameters(prefix, Int64(Self.roomCandidateLimit)))
+                for row in candidates where row.name.isEmpty && row.aliases.isEmpty {
+                    guard case .interned(let room) = try snapshot.identifier(of: row.room), !found.contains(room),
+                        let name = try title(room, snapshot), match.names(name) else { continue }
+                    found.append(room)
+                    if found.count == limit { break }
+                }
+                return found
+            }.value
+        }
+    }
+
     /// The people whose display name, or user ID's local part, matches every term of `text`, best first; throws
     /// `corruptProjection` (after reporting it) when the directory tables are damaged.
     package func people(matching text: UserText, limit: Int) async throws(StoreFailure) -> [LocalPerson] {

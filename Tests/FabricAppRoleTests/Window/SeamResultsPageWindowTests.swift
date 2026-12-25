@@ -8,6 +8,7 @@ import FabricPresentation
 import FabricSearch
 import FabricPlatform
 import FabricStore
+import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -23,6 +24,37 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SeamResultsPageWindowTests {
+    /// The page kept for Forward must catch up with messages received and removed while reading the conversation.
+    @Test(arguments: [false, true])
+    func returningToResultsPicksUpChangesWhileAway(removing: Bool) async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let note = SceneMessage.text("$proof:fabric.test", in: room, body: "cordovan envelope", at: 1_700_000_300_000)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2, extra: removing ? [note] : [])
+        try await open.showRoomWithRows(room)
+        let search = try #require(open.window.search)
+        await open.scene.settled { search.search(for: "cordovan") }
+        await open.scene.settle { if case .shown = search.page.model.state { true } else { false } }
+        search.page.refresh()
+        let before = search.page.cards.count
+        await open.scene.settled { open.window.perform(.back) }
+        let left = !search.isOpen
+
+        let arrival = #"{"event_id":"$proof:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.text","body":"cordovan envelope"}}"#
+        PinsTabCompositionTests.sync([removing ? PinsTabCompositionTests.redaction(of: note.id) : arrival], in: open)
+        let event = try EventId(note.id)
+        await open.scene.settle { open.window.timeline.displayed.contains { $0.id == .item(.event(event)) } != removing }
+        if removing { await open.scene.settle { search.page.cards.isEmpty } }
+        await open.scene.settled { open.window.perform(.forward) }
+        await open.scene.settle { search.page.cards.isEmpty == removing }
+        let reopened = search.isOpen
+        let after = search.page.cards.map(\.result.record.event.rawValue)
+        await open.close()
+
+        #expect(before == (removing ? 1 : 0))
+        #expect(left && reopened)
+        #expect(after == (removing ? [] : [note.id]))
+    }
+
     /// The live file supplies the window's spelling correction and the link runs the original query once chosen.
     @Test func aSpellingCorrectionFromTheFileCanBeUndoneInTheWindow() async throws {
         let room = try RoomId("!room0:fabric.test")

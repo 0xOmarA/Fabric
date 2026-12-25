@@ -29,7 +29,7 @@ nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
     }
 
     @concurrent package func conversations(matching text: String) async -> [SearchPanelConversation] {
-        guard let rooms = try? await directory.rooms(matching: UserText(text), limit: Self.limit) else { return [] }
+        guard let rooms = try? await reader.rooms(matching: text, in: directory, limit: Self.limit) else { return [] }
         return await conversations(of: rooms).filter { $0.membership != .other }.map { SearchPanelConversation($0, alias: nil) }
     }
 
@@ -106,6 +106,18 @@ nonisolated struct RoomReader {
     let locale: Locale
     /// A title as the list shows it.
     let title: @Sendable (RoomTitle) -> String
+
+    func rooms(matching text: String, in directory: DirectorySearch, limit: Int) async throws(StoreFailure) -> [RoomId] {
+        let query = UserText(text)
+        let found = try await directory.rooms(matching: query, limit: limit)
+        return try await directory.includingGroupTitles(found, matching: query, limit: limit, title: groupTitle)
+    }
+
+    func groupTitle(_ room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        guard let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot),
+            case .heroes(let names, let others) = name, names.count > 1 || others > 0 else { return nil }
+        return title(RoomTitle(name, locale: locale))
+    }
 
     /// The conversation `room` as search lists it.
     func conversation(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SearchConversation {
