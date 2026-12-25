@@ -2326,7 +2326,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxLoadOlderMentions
     case activityInboxOlderUnavailable
     case activityInboxReplied
+    case activityInboxRepliedEarlier
     case activityInboxDirect
+    case activityInboxDirectMention
+    case activityInboxDirectThread
     case activityInboxPreviewUnavailable
     case activityInboxImage
     case activityInboxVideo
@@ -4851,7 +4854,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .activityInboxLoadOlderMentions: return .literal("Load older mentions")
         case .activityInboxOlderUnavailable: return .literal("Your server doesn’t provide older mentions.")
         case .activityInboxReplied: return .literal("Replied")
+        case .activityInboxRepliedEarlier: return .literal("Replied to an earlier message")
         case .activityInboxDirect: return .literal("Direct message")
+        case .activityInboxDirectMention: return .literal("Mention in a DM")
+        case .activityInboxDirectThread: return .literal("Thread in a DM")
         case .activityInboxPreviewUnavailable: return .literal("Message preview unavailable")
         case .activityInboxImage: return .literal("Image")
         case .activityInboxVideo: return .literal("Video")
@@ -5636,6 +5642,8 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxInvitation
     case activityInboxMention
     case activityInboxThread
+    case activityInboxGroupMention
+    case activityInboxGroupThread
     case activityInboxReaction
     case activityInboxPost
     case activityInboxReactionPreview
@@ -8998,6 +9006,16 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
         case .activityInboxThread:
             return L10nTemplate(segments: [
                 .literal("Thread in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxGroupMention:
+            return L10nTemplate(segments: [
+                .literal("Mention in group DM · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxGroupThread:
+            return L10nTemplate(segments: [
+                .literal("Thread in group DM · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .activityInboxReaction:
@@ -12687,6 +12705,16 @@ extension L10n {
     /// Activity inbox Thread.
     package static func activityInboxThread(room: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.activityInboxThread, arguments: [.plain(room)])
+    }
+
+    /// A mention in a group conversation.
+    package static func activityInboxGroupMention(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.activityInboxGroupMention, arguments: [.plain(room)])
+    }
+
+    /// A thread in a group conversation.
+    package static func activityInboxGroupThread(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.activityInboxGroupThread, arguments: [.plain(room)])
     }
 
     /// Activity inbox Reaction.

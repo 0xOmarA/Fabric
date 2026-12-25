@@ -9262,6 +9262,9 @@
 /* Activity row status for a notification with a queued or delivered reply. */
 "activityInboxReplied" = "Replied";
 
+/* A response to an older message in a group, without a response to the latest one. */
+"activityInboxRepliedEarlier" = "Replied to an earlier message";
+
 /* Activity inbox Invitation. */
 /* @args room:text */
 "activityInboxInvitation" = "Invitation to %1$@";
@@ -9276,6 +9279,20 @@
 
 /* Activity inbox Direct. */
 "activityInboxDirect" = "Direct message";
+
+/* A personal mention in a one-to-one conversation. */
+"activityInboxDirectMention" = "Mention in a DM";
+
+/* A thread reply in a one-to-one conversation. */
+"activityInboxDirectThread" = "Thread in a DM";
+
+/* A mention in a group conversation. */
+/* @args room:text */
+"activityInboxGroupMention" = "Mention in group DM · %1$@";
+
+/* A thread in a group conversation. */
+/* @args room:text */
+"activityInboxGroupThread" = "Thread in group DM · %1$@";
 
 /* Activity inbox Reaction. */
 /* @args room:text */

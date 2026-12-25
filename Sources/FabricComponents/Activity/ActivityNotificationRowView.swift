@@ -405,7 +405,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let stateX = hasContext ? contextX + contextWidth + 8 : previewX
         place(stateLabel, x: stateX, lineTop: footer, line: 16.25 * style.scale, width: max(0, end - stateX))
         context.isHidden = !hasContext
-        stateLabel.isHidden = stateLabel.stringValue.isEmpty
+        // A clipped “Replied to an earlier message” would make the latest
+        // question look answered. Keep the full status in the spoken row.
+        stateLabel.isHidden = stateLabel.stringValue.isEmpty || (hasContext && stateLabel.attributedStringValue.size().width > end - stateX)
         place(checkbox, CGRect(x: 12, y: wordsFrame.minY + 11.25 * style.scale - 8, width: 16, height: 16))
     }
 
@@ -468,15 +470,20 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let x = reasonX + (reason.isHidden ? 0 : 28)
         let showsContext = !context.stringValue.isEmpty && timeX - 12 - x >= 350
         context.isHidden = !showsContext
-        let showsStatus = !stateLabel.stringValue.isEmpty && context.stringValue.isEmpty
-        stateLabel.isHidden = !showsStatus
         let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, floor((trailing - x - 16) / 2)))
-        place(context, x: trailing - contextWidth, lineTop: middle - small / 2, line: small, width: contextWidth)
-        let statusWidth = showsStatus ? min(ceil(stateLabel.attributedStringValue.size().width), max(0, (trailing - x) * 0.35)) : 0
+        let wanted = ceil(stateLabel.attributedStringValue.size().width)
+        // Wide rows can carry both labels while leaving at least half of the
+        // available space for the message and keeping its width steady on hover.
+        let roomForBoth = showsContext && contextWidth + wanted + 28 <= (trailing - x) / 2
+        let showsStatus = !stateLabel.stringValue.isEmpty && (context.stringValue.isEmpty || roomForBoth)
+        stateLabel.isHidden = !showsStatus
+        let statusWidth = roomForBoth ? wanted : min(wanted, max(0, (trailing - x) * 0.35))
+        let contextEnd = showsStatus ? trailing - statusWidth - 12 : trailing
+        place(context, x: contextEnd - contextWidth, lineTop: middle - small / 2, line: small, width: contextWidth)
         if showsStatus {
             place(stateLabel, x: trailing - statusWidth, lineTop: previewY - small / 2, line: small, width: statusWidth)
         }
-        let end = showsContext ? trailing - contextWidth - 16 : showsStatus ? trailing - statusWidth - 12 : trailing
+        let end = showsContext ? contextEnd - contextWidth - 16 : contextEnd
         wordsFrame = CGRect(x: x, y: previewY - line / 2, width: max(1, end - x), height: line)
         place(checkbox, CGRect(x: 12, y: middle - 8, width: 16, height: 16))
     }

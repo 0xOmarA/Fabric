@@ -1032,7 +1032,12 @@ final class ActivityInboxController: ProgrammaticViewController {
         let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
         let emphasis = preview.reaction == nil ? [] : Self.reactionDescription(in: text, quoting: body)
         let status: String? = switch preview.invitation {
-        case .pending: group.replied ? L10n.activityInboxReplied() : nil
+        case .pending:
+            switch group.reply {
+            case .none: nil
+            case .latest: L10n.activityInboxReplied()
+            case .earlier: L10n.activityInboxRepliedEarlier()
+            }
         case .joined: L10n.detailsGroupJoined()
         case .declined: L10n.designToastInvitationDeclined()
         }
@@ -1074,8 +1079,16 @@ final class ActivityInboxController: ProgrammaticViewController {
     }
 
     private static func context(_ reasons: ActivityReasons, room: String, group: ActivityGroup) -> String {
-        if !reasons.intersection(.mentions).isEmpty { return L10n.activityInboxMention(room: room) }
-        if reasons.contains(.thread) { return L10n.activityInboxThread(room: room) }
+        if !reasons.intersection(.mentions).isEmpty {
+            if group.isOneToOne { return L10n.activityInboxDirectMention() }
+            if group.isDirect { return L10n.activityInboxGroupMention(room: room) }
+            return L10n.activityInboxMention(room: room)
+        }
+        if reasons.contains(.thread) {
+            if group.isOneToOne { return L10n.activityInboxDirectThread() }
+            if group.isDirect { return L10n.activityInboxGroupThread(room: room) }
+            return L10n.activityInboxThread(room: room)
+        }
         if reasons.contains(.direct) { return L10n.activityInboxDirect() }
         if reasons.contains(.reaction) {
             if group.isOneToOne { return L10n.activityInboxDirectReaction() }

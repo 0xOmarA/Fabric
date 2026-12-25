@@ -44,9 +44,12 @@ enum ActivityReply {
         }
     }
 
-    /// An accepted local response counts while queued. Once a send fails, retry cannot restore the mark until acceptance.
-    static func shows(in ids: [String], snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        try !snapshot.query(activityReplyShown, encoded(Set(ids))).isEmpty
+    /// The first member supplies the visible preview. A response to a previous
+    /// question must not make the current one look answered. Keep failed sends out.
+    static func status(newestFirst ids: [String], snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityGroup.Reply {
+        let ordered = String(decoding: JSONValue.array(ids.map(JSONValue.string)).encoded(), as: UTF8.self)
+        guard let index = try snapshot.query(activityReplyShown, ordered).first else { return .none }
+        return index == 0 ? .latest : .earlier
     }
 
     /// Supplies a bound array of exact IDs without interpolating them into SQL.
@@ -83,10 +86,11 @@ private let activityReplyEligible: some StoreQuery<Parameters<RoomNid, String>, 
     """
 )
 
-/// Whether a group has a recorded response that is not waiting for recovery after failure.
+/// Index in the visible group of its newest message with a queued or accepted response.
 private let activityReplyShown: some StoreQuery<String, Int64> = NotifyModule.query(
     """
-    SELECT 1 FROM json_each(?1) AS requested
-    JOIN activity_reply AS r ON r.occurrence_id = requested.value WHERE r.delivery <> 1 LIMIT 1
+    SELECT min(requested.key) FROM json_each(?1) AS requested
+    JOIN activity_reply AS r ON r.occurrence_id = requested.value
+    WHERE r.delivery <> 1 HAVING count(*) > 0
     """
 )

@@ -56,8 +56,9 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     /// The current room summary, independent of the notification sources enabled in this view.
     package let isDirect: Bool
     package let isOneToOne: Bool
-    /// At least one captured member has a queued or accepted response.
-    package let replied: Bool
+    /// The newest visible message is the one described by the preview.
+    package enum Reply: Sendable, Equatable { case none, earlier, latest }
+    package let reply: Reply
 }
 
 package enum ActivityTarget: Sendable, Equatable {
@@ -379,7 +380,7 @@ package struct ActivityInbox: Sendable {
             isOneToOne = false
         }
         return ActivityGroup(id: id, members: ids, unread: members.count { $0.unread }, preview: preview, open: open,
-                             isDirect: isDirect, isOneToOne: isOneToOne, replied: try ActivityReply.shows(in: ids, snapshot: snapshot))
+                             isDirect: isDirect, isOneToOne: isOneToOne, reply: try ActivityReply.status(newestFirst: ids, snapshot: snapshot))
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.

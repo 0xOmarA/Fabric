@@ -425,6 +425,9 @@ struct ActivityInboxTests {
         let matching = (0..<53).map { TestEvent.text("$search-\($0)", from: Self.ben, "Café handoff", mentions: [LedgerFixture.me]) }
         let search: ActivitySearchPredicate = { $0.message == .text(needle) }
         try await owner.sync(Self.release, [root, older, newer] + matching, origin: LedgerOrigins.live())
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try txn.execute(acceptedReply, older.id.rawValue, effect: .changes([.activityInbox: [.room(Self.release)]]))
+        }
 
         let all = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         let first = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), matching: search, in: snapshot) }
@@ -439,11 +442,13 @@ struct ActivityInboxTests {
 
         let members = Set(matching.map(\.id.rawValue) + [older.id.rawValue])
         #expect(all.groups.first?.preview.message == .text(UserText("An unrelated follow-up")))
+        #expect(all.groups.first?.reply == .earlier)
+        let answered = (first.groups + second.groups).filter { $0.reply == .latest }
+        #expect(answered.map(\.members) == [[older.id.rawValue]])
         #expect(first.badge == all.badge && first.tabs == all.tabs)
         #expect(first.groups.count == 50 && first.matchingGroups == 54)
         #expect(second.groups.count == 4 && second.matchingGroups == 54 && second.more == nil)
         #expect(Set((first.groups + second.groups).flatMap(\.members)) == members)
-        #expect((first.groups + second.groups).contains { $0.members == [older.id.rawValue] })
         #expect(Set(selection) == members)
         #expect(Set(after) == members.subtracting([older.id.rawValue]))
         await owner.release()
@@ -546,3 +551,11 @@ struct ActivityInboxTests {
         return ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)
     }
 }
+
+/// The response belongs to one occurrence even after its thread gets another reply.
+private let acceptedReply: some StoreStatement<String> = NotifyModule.statement(
+    """
+    INSERT INTO activity_reply (occurrence_id, txn_id, room_nid, delivery)
+    SELECT occurrence_id, 'answer', room_nid, 2 FROM activity_occurrence WHERE occurrence_id = ?1
+    """
+)

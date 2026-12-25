@@ -2095,7 +2095,9 @@ def replied_and_unread(t):
     close = next((n for n in app.tree(32) if n["role"] == "AXButton" and kit.name_of(n) in ("Close Thread", "Close Activity detail")), None)
     if close: app.press("path=" + close["path"])
     def state(read):
-        return next((n for n in feed_rows(app) if "Replied" in kit.name_of(n) and
+        question = "Which day" if read else "Which section"
+        response = "Replied" if read else "Replied to an earlier message"
+        return next((n for n in feed_rows(app) if question in kit.name_of(n) and response in kit.name_of(n) and
                      (", Read" in kit.name_of(n) if read else "unread" in kit.name_of(n).lower())), None)
     def both(read):
         for density in ("Detailed", "Dense"):

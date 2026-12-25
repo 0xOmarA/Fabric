@@ -469,21 +469,26 @@ struct ActivityFeedTests {
         #expect(row.accessibilityLabel()?.contains("@maya") == false)
     }
 
-    @Test(arguments: [400, 680, 940])
+    @Test(arguments: [400, 680, 940, 1200])
     func denseActionsReplaceMetadataWithoutMovingTheChannel(_ width: Int) throws {
         let row = ActivityNotificationRowView()
         let entry = ActivityFeedRow(id: "mention", sender: "Kai", context: "Mention in design", preview: "An update on tomorrow's review",
-                                    time: "09:21", unread: 2, reason: image("at"))
+                                    time: "09:21", unread: 2, reason: image("at"), status: "Replied to an earlier message")
         row.frame = CGRect(x: 0, y: 0, width: width, height: 50)
         row.show(entry, density: .dense, style: .system, cleared: false, selecting: false, focused: false) { _ in }
         row.layoutSubtreeIfNeeded()
         let labels = row.subviews.compactMap { $0 as? NSTextField }
         let context = try #require(labels.first { $0.stringValue == entry.context })
         let timestamp = try #require(labels.first { $0.stringValue == entry.time })
+        let status = try #require(labels.first { $0.stringValue == entry.status })
         let count = try #require(labels.first { $0.stringValue == "2" })
         let frame = context.frame
         #expect(context.isHidden == (width == 400))
         #expect(!timestamp.isHidden && !count.isHidden)
+        if width == 1200 {
+            #expect(!status.isHidden && status.frame.minX > frame.maxX)
+            #expect(status.frame.width >= status.attributedStringValue.size().width)
+        }
 
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
