@@ -433,7 +433,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Connects the panel's actions to the field's, and places it under the field when it shows.
     private func wireDriver() {
-        driver.jumpCancelled = { [weak self] in self?.returnKeyboard() }
+        driver.returnToCaller = { [weak self] in self?.returnKeyboard() }
         driver.canMessage = { [weak self] user in
             self?.offersMessage(to: user) ?? false
         }

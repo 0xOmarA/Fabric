@@ -623,7 +623,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         case .queryIn(let query, let open):
             image = IconOutline.entityInChannel.image(side: SearchSuggestionRow.glyphSide)
             if compactActions {
-                text = plain(L10n.searchScopeIn(conversation: UserText(SearchWords.conversationName(open.conversation.conversation))))
+                text = plain(SearchWords.scope(open.conversation.conversation))
                 return
             }
             let shown = displayQuery(query)
@@ -689,18 +689,25 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         }
     }
 
-    /// "Show results in this channel for: …", or "conversation" for a person or a group.
+    /// The visible and spoken action name the actual conversation, including for a DM.
     static func inThis(_ conversation: SearchConversation, query: String) -> String {
-        switch conversation.mark {
-        case .publicRoom, .privateRoom, .space: L10n.searchInThisChannel(query: UserText(query))
-        case .person, .group, .personNotKnown: L10n.searchInThisConversation(query: UserText(query))
+        if let name = SearchWords.directName(conversation) {
+            if query.isEmpty { return L10n.searchInDirect(conversation: name) }
+            return L10n.searchWordsInDirect(query: UserText(query), conversation: name)
         }
+        let name = UserText(SearchWords.conversationName(conversation))
+        if query.isEmpty { return L10n.searchInNamedRoom(conversation: name) }
+        return L10n.searchWordsInRoom(query: UserText(query), conversation: name)
     }
 
     /// `text` with `part` in `bold`, the rest in `regular`.
     static func emphasised(_ text: String, part: String, regular: NSFont, bold: NSFont) -> NSAttributedString {
         let shown = NSMutableAttributedString(string: text, attributes: [.font: regular])
-        let range = (text as NSString).range(of: part, options: .backwards)
+        guard !part.isEmpty else { return shown }
+        // The room's display name can contain the same word. Prefer the complete
+        // localized query argument over a substring of the room's name.
+        let argument = (text as NSString).range(of: "\u{2068}\(part)\u{2069}")
+        let range = argument.location == NSNotFound ? (text as NSString).range(of: part, options: .backwards) : argument
         if range.location != NSNotFound {
             shown.addAttribute(.font, value: bold, range: range)
         }

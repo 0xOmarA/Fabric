@@ -215,7 +215,7 @@ struct SearchPanelWindowTests {
 
         #expect(completion == " — Search", "\(completion)")
         #expect(words.first == "Show results for: \u{2068}Room\u{2069}")
-        #expect(words.dropFirst().first == "Show results in this channel for: \u{2068}Room\u{2069}", "\(words)")
+        #expect(words.dropFirst().first == "Find “\u{2068}Room\u{2069}” in \u{2068}Room 0\u{2069}", "\(words)")
         #expect(headers == [.conversations])
         #expect(chips == nil)
         #expect(words.dropFirst(2).sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
@@ -665,7 +665,7 @@ struct SearchPanelWindowTests {
         await Self.type("message fr", open, field)
         let tab = await Self.key(#selector(NSResponder.insertTab(_:)), open, field)
         let afterTab = field.field.stringValue
-        await Self.type("message", open, field)
+        await Self.type("let me", open, field)
         await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
         await Self.key(#selector(NSResponder.moveUp(_:)), open, field)
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
@@ -680,7 +680,7 @@ struct SearchPanelWindowTests {
 
         #expect(tab)
         #expect(afterTab == "message from:")
-        #expect(searched == "message")
+        #expect(searched == "let me")
         #expect(afterFirst == ("message", true, true))
         #expect(afterSecond == ("", false))
     }
@@ -747,6 +747,29 @@ struct SearchPanelWindowTests {
         #expect(text == "in:\"\u{2003}Room 0\" ", "\(text)")
         #expect(caret == 13, "\(String(describing: caret))")
         #expect(placeholder == "Search \u{2068}fabric.test\u{2069}")
+    }
+
+    @Test func escapeFromUnsubmittedFindReturnsTheSelectionWithoutDiscardingTheQuery() async throws {
+        let (open, field) = try await Self.launch(messages: 1)
+        await open.scene.settle { open.window.canPerform(.findInConversation) }
+        let window = try #require(open.window.window)
+        let editor = try #require(open.window.pane.composer?.textView)
+        window.makeFirstResponder(editor)
+        editor.insertText("review the proof", replacementRange: NSRange(location: 0, length: 0))
+        editor.setSelectedRange(NSRange(location: 11, length: 5))
+        open.window.perform(.findInConversation)
+        let fieldEditor = try #require(field.field.currentEditor() as? NSTextView)
+        fieldEditor.insertText("room", replacementRange: fieldEditor.selectedRange())
+        await field.driver.settled()
+
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+        let state = (window.firstResponder === editor, field.field.stringValue, field.driver.panel.isHidden)
+        (window.firstResponder as? NSTextView)?.insertText("draft", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let written = editor.string
+        await open.close()
+
+        #expect(state.0 && state.1.hasSuffix("room") && state.2)
+        #expect(written == "review the draft")
     }
 
     /// Repeating Find replaces the previous words. Selection follows the visible room name even though

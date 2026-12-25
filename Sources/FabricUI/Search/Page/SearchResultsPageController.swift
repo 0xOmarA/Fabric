@@ -582,7 +582,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                         ?? (value.hasPrefix("!") ? L10n.searchUnnamedConversation() : names[value] ?? value)
                 }
                 let mark: SymbolName = place?.mark == .privateRoom ? .lock : places.contains(where: { $0.hasPrefix("!") }) && place == nil ? .bubbleLeft : .number
-                wanted.append((.in, mark, SearchPageWords.in(names), !places.isEmpty, L10n.searchPageIn()))
+                let scope = place.map(SearchWords.scope) ?? SearchPageWords.in(names)
+                wanted.append((.in, mark, scope, !places.isEmpty, L10n.searchPageIn()))
             }
             for toggle in SearchQuickToggle.allCases where honoured.toggles.contains(toggle) {
                 let words = SearchPageWords.toggle(toggle)

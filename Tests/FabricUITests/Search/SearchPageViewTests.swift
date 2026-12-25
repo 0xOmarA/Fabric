@@ -154,6 +154,7 @@ struct SearchPageViewTests {
         page.model.search("pricing in:\(gull.room.rawValue)")
         page.refresh()
         let chip = try #require(page.chips.first { $0.role == .in })
+        #expect(chip.words == "DM with \u{2068}Nest\u{2069}")
         let picture = try #require(TestViews.descendants(AvatarView.self, of: chip).first)
         let first = picture.content
         let cachedTitle = page.titleLabel.stringValue

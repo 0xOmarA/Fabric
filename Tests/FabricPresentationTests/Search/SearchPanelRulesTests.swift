@@ -95,7 +95,19 @@ struct SearchPanelRulesTests {
         #expect(jumping.sections.map(\.header) == [nil, nil, .conversations, .people, .recentSearches])
         #expect(jumping.sections[0].rows == [.conversation(Self.conversation("glass 1"), query: "glass")])
         #expect(jumping.sections.map(\.rows.count) == [1, 2, 4, 3, 1])
-        #expect(!scoped.rows.contains { if case .queryIn = $0 { true } else { false } })
+        #expect(scoped.rows == [.query("in:#glass:example.org glass")])
+        let find = Self.open.clause + " glass"
+        let action = Self.content(find, inputs)
+        #expect(action.rows == [.queryIn("glass", Self.open)])
+        #expect(Self.action(find, action, row: 0) == .run(find))
+        let compound = Self.open.clause + " glass OR pine"
+        #expect(Self.content(compound, inputs).rows == [.query(compound)])
+        let previous = Self.open.clause + " Glass proof"
+        inputs.recentSearches = [find, previous.lowercased(), previous, "glass proof"]
+        let matching = Self.content(find, inputs)
+        #expect(matching.rows == [.queryIn("glass", Self.open), .recentSearch(previous)])
+        #expect(Self.action(find, matching, row: 1) == .run(previous))
+        #expect(!scoped.footer)
         #expect(address.rows.first == .address(.openRoom(try! RoomAlias("#glass:example.org"))))
     }
 
@@ -173,17 +185,23 @@ struct SearchPanelRulesTests {
         #expect(notices.allSatisfy { $0.rows.isEmpty })
     }
 
-    /// S6, Q16: two letters beginning a modifier name offer the modifier first; Tab or Return writes its name and colon in
-    /// place of the letters. Fails if one letter offers a modifier, or the name is appended to the letters.
+    /// A filter name can also be an ordinary word. Return searches what was typed.
+    /// Completing the offered filter still replaces just the last word.
     @Test func startingAModifierNameOffersIt() {
         let inputs = SearchPanelInputs()
 
         let two = Self.content("budget fr", inputs)
         let one = Self.content("f", inputs)
-        let written = Self.action("budget fr", two, row: 0)
+        let written = Self.action("budget fr", two, row: 1)
 
-        #expect(two.rows.first == .modifier(.from))
-        #expect(two.rows.first.map(SearchPanelRules.completes) == true)
+        #expect(two.rows == [.query("budget fr"), .modifier(.from)])
+        #expect(Self.content("arrive in", inputs).rows.first == .query("arrive in"))
+        let scoped = Self.open.clause + " let me"
+        var supportsMentions = SearchPanelInputs(open: Self.open)
+        supportsMentions.supportsMentions = true
+        let find = Self.content(scoped, supportsMentions)
+        #expect(Self.action(scoped, find, row: 0) == .run(scoped))
+        #expect(find.rows.contains(.modifier(.mentions)))
         #expect(!one.rows.contains { if case .modifier = $0 { true } else { false } })
         #expect(written == .write(SearchFieldEdit(text: "budget from:", caret: 12)))
     }

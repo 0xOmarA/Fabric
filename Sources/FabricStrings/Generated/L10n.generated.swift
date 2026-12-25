@@ -5487,8 +5487,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchMessagePerson
     case searchFieldCompletion
     case searchForQuery
-    case searchInThisChannel
-    case searchInThisConversation
+    case searchInNamedRoom
+    case searchWordsInRoom
+    case searchInDirect
+    case searchWordsInDirect
+    case searchDirectScope
     case searchFilterFromPerson
     case searchFilterInConversation
     case searchNoPersonNamed
@@ -8175,14 +8178,33 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Show results for: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
-        case .searchInThisChannel:
+        case .searchInNamedRoom:
             return L10nTemplate(segments: [
-                .literal("Show results in this channel for: "),
+                .literal("Search "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
-        case .searchInThisConversation:
+        case .searchWordsInRoom:
             return L10nTemplate(segments: [
-                .literal("Show results in this conversation for: "),
+                .literal("Find “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” in "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .searchInDirect:
+            return L10nTemplate(segments: [
+                .literal("Search messages with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchWordsInDirect:
+            return L10nTemplate(segments: [
+                .literal("Find “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” in messages with "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .searchDirectScope:
+            return L10nTemplate(segments: [
+                .literal("DM with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchFilterFromPerson:
@@ -11954,14 +11976,29 @@ extension L10n {
         resolver.render(key: L10nFormat.searchForQuery, arguments: [.user(query)])
     }
 
-    /// Row of the search suggestions that runs the query in the open room; the query follows in bold.
-    package static func searchInThisChannel(query: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchInThisChannel, arguments: [.user(query)])
+    /// A search restricted to the conversation named by its filter.
+    package static func searchInNamedRoom(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchInNamedRoom, arguments: [.user(conversation)])
     }
 
-    /// Row of the search suggestions that runs the query in the open direct conversation; the query follows in bold.
-    package static func searchInThisConversation(query: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchInThisConversation, arguments: [.user(query)])
+    /// Search for a phrase in a specific room.
+    package static func searchWordsInRoom(query: UserText, conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchWordsInRoom, arguments: [.user(query), .user(conversation)])
+    }
+
+    /// Search limited to a direct conversation.
+    package static func searchInDirect(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchInDirect, arguments: [.user(conversation)])
+    }
+
+    /// Search for a phrase in a direct conversation.
+    package static func searchWordsInDirect(query: UserText, conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchWordsInDirect, arguments: [.user(query), .user(conversation)])
+    }
+
+    /// Short label on the filter for a specific direct conversation.
+    package static func searchDirectScope(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchDirectScope, arguments: [.user(conversation)])
     }
 
     /// Filter row of the search suggestions turning a typed name into a from: filter.

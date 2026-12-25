@@ -144,7 +144,7 @@ package final class SearchPanelDriver {
     /// A person's profile opens.
     package var openProfile: (UserId) -> Void = { _ in }
     /// Return the keyboard to the view that the temporary switcher interrupted.
-    var jumpCancelled: () -> Void = {}
+    var returnToCaller: () -> Void = {}
     /// The panel closed or showed: the host places it.
     var placed: () -> Void = {}
 
@@ -369,7 +369,7 @@ package final class SearchPanelDriver {
             }
         case .words, .modifierName:
             let terms = reading.terms.joined(separator: " ")
-            guard !terms.isEmpty else {
+            guard !reading.hasConversationFilter, !terms.isEmpty else {
                 break
             }
             let conversations = await directory?.conversations(matching: terms) ?? []
@@ -672,10 +672,18 @@ package final class SearchPanelDriver {
     /// key view loop moves on. Only Return opens a conversation.
     package func complete() -> Bool {
         if fillConversationName() { return true }
-        guard case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else {
+        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else {
             return false
         }
         let row = panel.content.rows[index]
+        // An explicit selection wins. Otherwise Tab accepts the suggested
+        // modifier while Return on the query continues to search the words.
+        if case .modifierName = reading.place, panel.selection == automaticSelection,
+            let completion = panel.content.rows.firstIndex(where: { if case .modifier = $0 { true } else { false } })
+        {
+            act(onRow: completion)
+            return true
+        }
         guard SearchPanelRules.completes(row) else {
             return false
         }
@@ -689,10 +697,19 @@ package final class SearchPanelDriver {
         guard !panel.isHidden else {
             return false
         }
-        let returnFocus = jumpsToConversations
+        // Find invoked over a conversation can return in one keystroke. A query
+        // already on the results page and a filter picker each keep their own Escape.
+        let finishFind = reading.hasConversationFilter && !showsQuickFilters && !showsShortcutFilters
+            && resultsQuery() == nil && panel.content.rows.contains {
+                switch $0 {
+                case .query, .queryIn: true
+                default: false
+                }
+            }
+        let returnFocus = jumpsToConversations || finishFind
         dismissSuggestions()
         closedByEscape = true
-        if returnFocus { jumpCancelled() }
+        if returnFocus { returnToCaller() }
         return true
     }
 
@@ -1037,7 +1054,8 @@ package final class SearchPanelDriver {
 extension SearchTextReading {
     /// Whether the panel offers matching conversations and people for the field's terms.
     fileprivate var isTypingTerms: Bool {
-        switch place {
+        guard !hasConversationFilter else { return false }
+        return switch place {
         case .words, .modifierName: true
         case .nothing, .modifierValue, .missing, .unreadableDate, .prefixTooShort: false
         }

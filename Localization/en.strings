@@ -6282,13 +6282,25 @@
 /* @args query:user */
 "searchForQuery" = "Show results for: %1$@";
 
-/* Row of the search suggestions that runs the query in the open room; the query follows in bold. */
-/* @args query:user */
-"searchInThisChannel" = "Show results in this channel for: %1$@";
+/* A search restricted to the conversation named by its filter. */
+/* @args conversation:user */
+"searchInNamedRoom" = "Search %1$@";
 
-/* Row of the search suggestions that runs the query in the open direct conversation; the query follows in bold. */
-/* @args query:user */
-"searchInThisConversation" = "Show results in this conversation for: %1$@";
+/* Search for a phrase in a specific room. */
+/* @args query:user, conversation:user */
+"searchWordsInRoom" = "Find “%1$@” in %2$@";
+
+/* Search limited to a direct conversation. */
+/* @args conversation:user */
+"searchInDirect" = "Search messages with %1$@";
+
+/* Search for a phrase in a direct conversation. */
+/* @args query:user, conversation:user */
+"searchWordsInDirect" = "Find “%1$@” in messages with %2$@";
+
+/* Short label on the filter for a specific direct conversation. */
+/* @args conversation:user */
+"searchDirectScope" = "DM with %1$@";
 
 /* Filter row of the search suggestions turning a typed name into a from: filter. */
 /* @args person:user */

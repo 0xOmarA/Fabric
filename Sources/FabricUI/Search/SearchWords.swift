@@ -31,6 +31,20 @@ nonisolated package enum SearchWords {
         return conversationName(conversation.name, mark: conversation.mark)
     }
 
+    /// A known name in a direct conversation belongs to the other participants.
+    static func directName(_ conversation: SearchConversation) -> UserText? {
+        guard conversation.hasKnownName else { return nil }
+        switch conversation.mark {
+        case .person, .group: return UserText(conversation.name)
+        case .personNotKnown, .privateRoom, .publicRoom, .space: return nil
+        }
+    }
+
+    static func scope(_ conversation: SearchConversation) -> String {
+        if let name = directName(conversation) { return L10n.searchDirectScope(conversation: name) }
+        return L10n.searchScopeIn(conversation: UserText(conversationName(conversation)))
+    }
+
     /// A message card's context line.
     package static func context(_ context: SearchCardContext) -> String {
         switch context {

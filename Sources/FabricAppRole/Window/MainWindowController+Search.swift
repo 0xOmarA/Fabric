@@ -356,10 +356,9 @@ extension MainWindowController {
             self?.openPanelConversation(in: session)
         }
         feeds.conversation = { [weak self, weak session] room in
-            guard let self, let session, session.list.displayed.contains(where: { $0.id == room }) else {
-                return nil
-            }
-            return self.panelConversation(of: room, in: session).conversation
+            guard let self, let session, self.session === session else { return nil }
+            let result = self.panelConversation(of: room, in: session).conversation
+            return result.hasKnownName ? result : nil
         }
         return feeds
     }
@@ -424,22 +423,26 @@ extension MainWindowController {
     /// `room` as the list shows it, with its ID for a selected filter.
     private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
         let item = session.list.displayed.first { $0.id == room }
-        let name = item.map { RoomListText.title($0.title, locale: parts.locale) } ?? L10n.searchUnnamedConversation()
-        // Whose conversation it is, as the sidebar's row read it (`ConversationFaces`).
+        // Find works in the current conversation even when a sidebar filter or
+        // the first page of a long room list leaves it out. Use the header's facts.
+        let shown = self.session === session && session.shownRoom == room && shownFacts?.room == room ? shownFacts : nil
+        let title = item?.title ?? shown?.name.map { RoomTitle($0, locale: parts.locale) }
+        let name = title.map { RoomListText.title($0, locale: parts.locale) } ?? L10n.searchUnnamedConversation()
         let mark: SearchRoomMark =
-            switch item?.face {
+            switch item?.face ?? shown?.face {
             case .person(let person)?: .person(person)
             case .group(let lead, _)?: .group(lead)
             case .personNotKnown?: .personNotKnown
-            case .room?, nil: item?.directness != .direct && item?.access == .closed ? .privateRoom : .publicRoom
+            case .room?, nil:
+                if let item { item.directness != .direct && item.access == .closed ? .privateRoom : .publicRoom }
+                else { shown?.header?.access == .publicRoom ? .publicRoom : .privateRoom }
             }
-        let hasKnownName: Bool = switch item?.title {
+        let hasKnownName: Bool = switch title {
         case .none, .sentence(.unnamed): false
         default: true
         }
         let conversation = SearchConversation(
-            room: room, name: name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar,
-            hasKnownName: hasKnownName)
+            room: room, name: name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar ?? shown?.faceProfile?.avatar, hasKnownName: hasKnownName)
         return SearchPanelConversation(conversation, alias: nil)
     }
 

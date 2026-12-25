@@ -527,7 +527,11 @@ nonisolated package enum SearchPanelRules {
             let typing = typing(reading: reading, inputs: inputs)
             let offered = modifiers.filter { offersSuggestions(for: $0, inputs: inputs) }.map(SearchPanelRow.modifier)
             guard !offered.isEmpty else { return typing }
-            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: offered)] + typing.sections, footer: true)
+            // “let me” and “arrive in” are searches until the user accepts a
+            // completion or types a colon. Keep Return on the original action.
+            var sections = typing.sections
+            sections.insert(SearchPanelSection(header: nil, rows: offered), at: 1)
+            return SearchPanelContent(chips: [], sections: sections, footer: true)
         case .words:
             return typing(reading: reading, inputs: inputs)
         }
@@ -568,7 +572,30 @@ nonisolated package enum SearchPanelRules {
     /// starts with the query leads, above the query's rows, as Slack's flyout lists it with "— Open" in the field.
     static func typing(reading: SearchTextReading, inputs: SearchPanelInputs) -> SearchPanelContent {
         let query = reading.trimmed
+        // Once the query names a room, matching a word in another room's name
+        // should not offer a shortcut out of the conversation. Modifier values
+        // (including an unfinished in: clause) still use their own completions.
         let terms = reading.terms.joined(separator: " ")
+        if reading.hasConversationFilter {
+            // Name a simple Find without repeating its syntax. Complex filters
+            // keep every character visible and submit the original query.
+            guard let open = inputs.open, query.utf8.elementsEqual((open.clause + (terms.isEmpty ? "" : " " + terms)).utf8) else {
+                return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.query(query)])], footer: false)
+            }
+            var sections = [SearchPanelSection(header: nil, rows: [.queryIn(terms, open)])]
+            // Match words loosely but never fold a room ID or repeat the exact action.
+            let prefix = open.clause + " "
+            let typed = fold(terms)
+            let recent = inputs.recentSearches.prefix(recentSearchLimit).filter { past in
+                guard past.utf8.starts(with: prefix.utf8) else { return false }
+                let words = fold(String(past.dropFirst(prefix.count)))
+                return words != typed && words.hasPrefix(typed)
+            }
+            if !recent.isEmpty {
+                sections.append(SearchPanelSection(header: .recentSearches, rows: recent.map(SearchPanelRow.recentSearch)))
+            }
+            return SearchPanelContent(chips: [], sections: sections, footer: !recent.isEmpty)
+        }
         var conversations = Array(inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit))
         var sections: [SearchPanelSection] = []
         if inputs.leadsWithConversation, let lead = conversations.first, terms == query, startsName(lead.conversation.name, with: query) {
@@ -580,7 +607,7 @@ nonisolated package enum SearchPanelRules {
             top.append(.address(address))
         }
         top.append(.query(query))
-        if let open = inputs.open, !reading.hasConversationFilter {
+        if let open = inputs.open {
             top.append(.queryIn(query, open))
         }
         sections.append(SearchPanelSection(header: nil, rows: top))
@@ -660,7 +687,7 @@ nonisolated package enum SearchPanelRules {
         case .address(.openLink(let link)): return .openLink(link.link)
         case .address(.message(let user)): return .message(user)
         case .query: return .run(reading.trimmed)
-        case .queryIn(let query, let open): return .run(open.clause + " " + query)
+        case .queryIn(let query, let open): return .run(query.isEmpty ? open.clause : open.clause + " " + query)
         case .person(let person, _): return .openProfile(person.user)
         case .filter(let offer):
             let range = reading.lastTermRange ?? (utf16Count(reading.text)..<utf16Count(reading.text))
