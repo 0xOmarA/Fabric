@@ -63,8 +63,8 @@ final class RecordingActions: CallActions {
         return received
     }
 
-    func answer(in room: RoomId) async {
-        sink.yield(.answer(room))
+    func answer(_ call: CallKey, withCamera: Bool) async {
+        sink.yield(.answer(call.room))
     }
 
     func decline(in room: RoomId) async {
@@ -176,9 +176,9 @@ final class CompletingActions: CallActions {
     }
 
     /// Answers through `inner`, then records it.
-    func answer(in room: RoomId) async {
-        await inner.answer(in: room)
-        sink.yield(.answer(room))
+    func answer(_ call: CallKey, withCamera: Bool) async {
+        await inner.answer(call, withCamera: withCamera)
+        sink.yield(.answer(call.room))
     }
 
     /// Declines through `inner`, then records it.
@@ -249,9 +249,10 @@ final class QuietSurfaces: CallVideoSurfaces {
         nil
     }
 
-    /// No local preview.
+    /// A preview can arrive after voice media was established.
+    var camera: CALayer?
     func localPreview(for session: MediaSessionID) -> CALayer? {
-        nil
+        camera
     }
 
     /// Records the request.

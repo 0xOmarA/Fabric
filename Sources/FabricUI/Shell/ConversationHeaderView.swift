@@ -497,6 +497,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     package var onMembers: () -> Void = {}
     /// The call segment's press: places a voice call, answers, or shows the call window, by the button's state.
     package var onCall: () -> Void = {}
+    package var onJoinWithCamera: () -> Void = {}
     /// A tab was chosen, or the selection went back to Messages because another conversation is shown: the window shows
     /// the tab's content in place of the message list (3.7.3).
     package var onTab: (HeaderTab) -> Void = { _ in }
@@ -632,9 +633,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         callButton.target = self
         callButton.action = #selector(callClicked(_:))
         callButton.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
-        callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 10.5, .semibold))
-        callChevron.toolTip = L10n.headerCallOptions()
-        callChevron.setVoiceOverLabel(L10n.headerCallOptions())
         callChevron.target = self
         callChevron.action = #selector(callMenuClicked(_:))
         callDivider.isHidden = true
@@ -882,6 +880,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private func showCall(_ content: ConversationHeaderContent) {
         callButton.title = ""
         callButton.imagePosition = .imageOnly
+        let offersCamera = if case .join(let join) = content.call { join.purpose == .answer && join.video } else { false }
+        let secondary = offersCamera ? L10n.joinCallVideo() : L10n.headerCallOptions()
+        callChevron.toolTip = secondary
+        callChevron.setVoiceOverLabel(secondary)
         switch content.call {
         case .hidden:
             break
@@ -899,8 +901,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
                 // drawn by the pill's own views under the call segment, which takes the clicks.
                 callButton.image = nil
                 joinCount.stringValue = 1.formatted()
-                callButton.toolTip = L10n.headerJoinCall()
-                callButton.setVoiceOverLabel(L10n.headerJoinCall())
+                let title = offersCamera ? L10n.joinCallAudio() : L10n.headerJoinCall()
+                callButton.toolTip = title
+                callButton.setVoiceOverLabel(title)
                 callAvatar.show(Self.callerFace(of: content))
             case .showCall:
                 // Slack's huddle button draws its outlined headphones while the call runs (`huddles/038`), as every
@@ -910,10 +913,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
                 callButton.setVoiceOverLabel(L10n.headerShowCall())
             }
             callButton.isEnabled = join.enablement == .enabled
-            // The Join pill draws Slack's chevron (`huddles/039`), but it opens nothing: the call menu holds only the
-            // placing items, each disabled while a call rings (3.25.1's table), and answering is the pill's one action.
-            // So the chevron is disabled while the call rings, online and offline, and draws as a disabled control.
-            callChevron.isEnabled = join.purpose == .showCall
+            callChevron.isEnabled = join.purpose == .showCall || (offersCamera && join.enablement == .enabled)
         }
         let pill = Self.isJoinPill(content.call)
         for part in [callAvatar, joinGlyph, joinCount] as [NSView] {
@@ -1185,8 +1185,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
                 callButton.frame = CGRect(x: 0, y: 0, width: mainEnd, height: tall)
                 callDivider.frame = CGRect(x: mainEnd, y: 5, width: 1, height: tall - 10)
                 callDivider.isHidden = false
-                buttonWidth = mainEnd + 1 + Self.joinChevron
-                callChevron.frame = CGRect(x: mainEnd + 1, y: 0, width: Self.joinChevron, height: tall)
+                let secondaryWidth = join.video ? tall : Self.joinChevron
+                buttonWidth = mainEnd + 1 + secondaryWidth
+                callChevron.frame = CGRect(x: mainEnd + 1, y: 0, width: secondaryWidth, height: tall)
                 callChevron.isHidden = false
             } else {
                 buttonWidth = Self.inCallWidth
@@ -1301,9 +1302,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             callDivider.show(roleColour(.headerButtonEdge))
             switch content?.call {
             case .join(let join) where join.purpose == .answer:
-                // Slack's Join pill while the call rings for the user (`huddles/039`): mint with a 1 pt green edge and a
-                // green hairline, the headphones, the count and the chevron in its dark green ink, the chevron at full
-                // ink although it offers nothing while the call rings.
+                // For a video invitation the camera replaces the idle chevron. The headphones always join with audio.
                 let ink = roleColour(.callRingPillInk)
                 let edge = roleColour(.callRingPillEdge)
                 callDivider.show(edge)
@@ -1311,7 +1310,8 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
                 joinCount.textColor = ink
                 callChevron.contentTintColor = ink
                 (callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled = false
-                callChevron.image = FabricSymbol.image(SymbolUse(.chevronDown, Self.inCallChevron, .semibold))
+                let symbol = join.video ? SymbolUse(.videoFill, 14, .semibold) : SymbolUse(.chevronDown, Self.inCallChevron, .semibold)
+                callChevron.image = FabricSymbol.image(symbol)
             case .join:
                 (callChevron.cell as? NSButtonCell)?.imageDimsWhenDisabled = true
                 // Slack fills its huddle button green with a white glyph and chevron while the call runs, and parts the
@@ -1410,6 +1410,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
 
     /// Opens the call menu under the chevron.
     @objc private func callMenuClicked(_ sender: NSButton) {
+        if case .join(let join) = content?.call, join.purpose == .answer {
+            if join.video && join.enablement == .enabled { onJoinWithCamera() }
+            return
+        }
         callMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
     }
 

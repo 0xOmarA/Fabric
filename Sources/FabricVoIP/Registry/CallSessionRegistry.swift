@@ -159,6 +159,20 @@ package actor CallSessionRegistry {
         return call
     }
 
+    /// Bind a surface's answer to the exact invite it displayed. Only a video
+    /// offer from a camera can use the camera the person explicitly chose.
+    package func answer(_ call: CallKey, camera: CameraChoice?) async {
+        guard let serial = rooms[call.room], let session = slots[serial]?.session, session.call == call,
+              case .incoming(let invite) = session.phase else { return }
+        let capture: CapturePlan
+        if let camera, case .video = invite.media, case .userMedia = invite.streams.placement {
+            capture = CapturePlan(audio: .microphone, video: .camera(camera))
+        } else {
+            capture = CapturePlan(audio: .microphone, video: .none)
+        }
+        await answer(in: call.room, capture: capture)
+    }
+
     /// Answers the room's presented invite, hanging up the active call first.
     package func answer(in room: RoomId, capture: CapturePlan) async {
         guard let serial = rooms[room], case .waiting = slots[serial]?.session.phase.activity else {

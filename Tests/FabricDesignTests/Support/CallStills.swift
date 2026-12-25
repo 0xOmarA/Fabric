@@ -135,7 +135,7 @@ struct StillCallLabels: CallLabels {
 /// Call actions a render never presses.
 struct InertCallActions: CallActions {
     /// Nothing.
-    func answer(in room: RoomId) async {}
+    func answer(_ call: CallKey, withCamera: Bool) async {}
     /// Nothing.
     func decline(in room: RoomId) async {}
     /// Nothing.

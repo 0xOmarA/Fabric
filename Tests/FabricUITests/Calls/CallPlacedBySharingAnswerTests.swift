@@ -30,7 +30,10 @@ import Testing
             Self.invite(describing: answer.purposes), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
             joinRule: .notPublic)
 
-        await RegistryCallActions(registry: registry, devices: devices).answer(in: room)
+        let actions = RegistryCallActions(registry: registry, devices: devices)
+        await actions.answer(CallKey(room: room, call: CallIDs.call("old-call")), withCamera: true)
+        #expect(engine.plans.isEmpty)
+        await actions.answer(CallKey(room: room, call: CallIDs.call("shared-call")), withCamera: true)
 
         #expect(engine.plans == [answer.plan])
         await registry.hangUp(in: room)

@@ -629,6 +629,9 @@ extension MainWindowController: MenuBarFacts {
         header.onCall = { [weak self] in
             self?.pressCall()
         }
+        header.onJoinWithCamera = { [weak self] in
+            self?.pressJoin(withCamera: true)
+        }
         headerImages.delivered = { [weak self] in
             self?.refreshShell()
         }
@@ -1621,7 +1624,7 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// The header's Join and in-call segment: answers the call ringing for the user, or brings the call window forward.
-    func pressJoin() {
+    func pressJoin(withCamera: Bool = false) {
         guard let session, let room = session.shownRoom, let call = session.calls.live[room] else {
             refusedJoin(.ended)
             return
@@ -1631,8 +1634,9 @@ extension MainWindowController: MenuBarFacts {
             let calls = session.calls
             switch join.purpose {
             case .answer:
+                guard !withCamera || join.video else { return }
                 tasks.spawn {
-                    await calls.handle(.answer, call: call.call.call, in: room)
+                    await calls.handle(.answer, call: call.call.call, in: room, withCamera: withCamera)
                 }
             case .showCall:
                 calls.reopenWindow(preferring: room)

@@ -33,7 +33,7 @@ nonisolated package struct RingStanding: Sendable, Equatable {
     package static let ready = RingStanding(sending: .maySend, connection: .online)
 }
 
-/// One of a ring's two buttons, as the rule offers it.
+/// One of a ring's buttons, as the rule offers it.
 nonisolated package enum RingButton: Sendable, Equatable {
     /// Not drawn and not offered: the server cannot honour it.
     case absent
@@ -71,10 +71,13 @@ nonisolated package struct RingResponse: Sendable, Equatable {
     package let answer: RingButton
     /// Decline: the mirror's Not Now, Window › Decline Call.
     package let decline: RingButton
+    /// The invitation offers camera video alongside the microphone-only answer.
+    package let video: Bool
 
     /// What a ring offers where the room's answering fact reads `answering` (nil before its first read) and the account
     /// stands as `standing`.
-    package init(answering: Bool?, standing: RingStanding) {
+    package init(answering: Bool?, standing: RingStanding, video: Bool = false) {
+        self.video = video
         guard case .maySend = standing.sending else {
             answer = .absent
             decline = .absent
@@ -91,12 +94,13 @@ nonisolated package struct RingResponse: Sendable, Equatable {
         }
     }
 
-    /// The button of `control`, `.answer` or `.decline`; every other control is absent.
+    /// Only video invitations can offer a camera answer, with the same permissions as audio.
     package func button(for control: CallControl) -> RingButton {
         switch control {
         case .answer: answer
         case .decline: decline
-        case .microphone, .camera, .screenShare, .more, .hangUp, .close, .callBack: .absent
+        case .camera: video ? answer : .absent
+        case .microphone, .screenShare, .more, .hangUp, .close, .callBack: .absent
         }
     }
 

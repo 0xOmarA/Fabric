@@ -818,6 +818,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case headerConversationDetails
     case headerCallOptions
     case headerJoinCall
+    case joinCallAudio
+    case joinCallVideo
+    case joinCallAudioButton
+    case joinCallVideoButton
     case headerShowCall
     case headerVideoCall
     case headerVoiceCall
@@ -3330,6 +3334,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .headerConversationDetails: return .literal("Conversation Details…")
         case .headerCallOptions: return .literal("Call Options")
         case .headerJoinCall: return .literal("Join")
+        case .joinCallAudio: return .literal("Join with audio only")
+        case .joinCallVideo: return .literal("Join with camera")
+        case .joinCallAudioButton: return .literal("Audio")
+        case .joinCallVideoButton: return .literal("Video")
         case .headerShowCall: return .literal("Show Call")
         case .headerVideoCall: return .literal("Video Call")
         case .headerVoiceCall: return .literal("Voice Call")

@@ -48,14 +48,14 @@ struct CallChromeLookTests {
 
     /// Every call surface draws Slack's headphones, an outline with hollow cups, at Slack's sizes: 13 x 13.5 pt before
     /// the large window's title, 11 x 11.5 pt before the small window's, 20 pt on the docked bar with its title 8 pt
-    /// after them, and on the ring mirror's Accept.
+    /// after them, and on the voice invitation's Join.
     @Test func callSurfacesDrawSlacksOutlinedHeadphones() throws {
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let controller = window.callViewController
         let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
         bar.frame = CGRect(x: 0, y: 0, width: 1200, height: CallCapsuleView.height)
         let mirror = RingMirrorView(
-            content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
+            content: RingMirrorContent(.test(.incoming, media: .voice)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
 
         let title = try #require(Self.titleImage(of: controller))
         controller.toggleSize()

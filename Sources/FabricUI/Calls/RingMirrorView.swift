@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricStrings
 
 /// Binds the silent incoming-call card to an invitation and the room's available responses.
 package final class RingMirrorView: RingInvitationCard {
@@ -23,12 +24,16 @@ package final class RingMirrorView: RingInvitationCard {
         let decline = CallFlatButton(
             state: CallControlState(control: .decline, availability: .available, reading: .notAToggle), look: .ringDecline, onPress: onPress)
         let accept = CallFlatButton(
-            state: CallControlState(control: .answer, availability: .available, reading: .notAToggle), look: .ringJoin, glyph: .headphones,
+            state: CallControlState(control: .answer, availability: .available, reading: .notAToggle), look: .ringJoin,
+            glyph: content.kind == .video ? nil : .headphones, words: content.kind == .video ? L10n.joinCallAudioButton() : nil,
             onPress: onPress)
+        let video = CallFlatButton(
+            state: CallControlState(control: .camera, availability: .available, reading: .notAToggle), look: .ringJoin,
+            words: L10n.joinCallVideoButton(), onPress: onPress)
         accept.keyEquivalent = "\r"
-        buttons = [.decline: decline, .answer: accept]
+        buttons = [.decline: decline, .camera: video, .answer: accept]
         super.init(
-            portrait: avatar, responses: [(decline, { decline.fittingWidth }), (accept, { accept.fittingWidth })],
+            portrait: avatar, responses: [(decline, { decline.fittingWidth }), (video, { video.fittingWidth }), (accept, { accept.fittingWidth })],
             identifier: CallRegion.ringMirror, bodyFont: CallType.mirrorSentence, callerFont: CallType.mirrorName,
             colours: {
                 let appearance = DesignAppearance($0)
@@ -56,9 +61,13 @@ package final class RingMirrorView: RingInvitationCard {
             button.isHidden = state == nil
             if let state {
                 button.apply(state)
+                if content.kind == .video, control == .answer || control == .camera {
+                    let label = control == .answer ? L10n.joinCallAudio() : L10n.joinCallVideo()
+                    button.setVoiceOverLabel(label)
+                    button.toolTip = state.help ?? label
+                }
             }
         }
-        buttons[.answer]?.show(glyph: content.kind.acceptSymbol)
         showInvitation(caller: name.revealForDisplay(), account: content.account?.revealForDisplay(),
                        kind: content.kind.line, status: content.answerStatus, spoken: content.kind.announcement(name))
     }

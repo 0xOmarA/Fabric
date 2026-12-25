@@ -264,7 +264,8 @@ package final class CallSurfaceCoordinator {
     /// account's standing. The mirror's Join and Not Now, the header's Join pill and Window › Answer Call and Decline Call
     /// all read this, so none offers what another refuses.
     package func response(for room: RoomId) -> RingResponse {
-        RingResponse(answering: roomFacts[room]?.answering, standing: standing)
+        let video = facts[room].map(RingKind.init) == .video
+        return RingResponse(answering: roomFacts[room]?.answering, standing: standing, video: video)
     }
 
     /// Takes how the account stands now and redraws the rings when it changed: a lock, a suspension, a sign-in that ended
@@ -594,17 +595,19 @@ package final class CallSurfaceCoordinator {
         let labels = labels(in: room)
         let name = labels.name(of: content.facts.counterpart, in: room)
         let face = labels.avatar(of: content.facts.counterpart, in: room)
-        if let open = rings[room] {
+        if let open = rings[room], open.row.content.facts.call == content.facts.call {
             open.apply(content, name: name, face: face)
             return nil
         }
+        rings.removeValue(forKey: room)?.dismiss()
         let actions = dependencies.actions
         let tasks = tasks
+        let call = CallKey(room: room, call: content.facts.call)
         let panel = RingMirrorPanel(content: content, name: name, face: face, runScreen: dependencies.runScreen) { control in
             switch control {
-            case .answer: tasks.spawn { await actions.answer(in: room) }
+            case .answer, .camera: tasks.spawn { await actions.answer(call, withCamera: control == .camera) }
             case .decline: tasks.spawn { await actions.decline(in: room) }
-            case .microphone, .camera, .screenShare, .more, .hangUp, .close, .callBack: return
+            case .microphone, .screenShare, .more, .hangUp, .close, .callBack: return
             }
         }
         rings[room] = panel

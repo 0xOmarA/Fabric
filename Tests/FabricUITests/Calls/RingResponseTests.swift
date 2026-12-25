@@ -40,19 +40,19 @@ struct RingResponseTests {
         let face = AvatarContent.person("@ava:example.org")
         let offline = RingStanding(sending: .maySend, connection: .offline)
         let responses = [
-            RingResponse(answering: true, standing: .ready), RingResponse(answering: true, standing: offline),
-            RingResponse(answering: false, standing: .ready), RingResponse(answering: nil, standing: .ready),
+            RingResponse(answering: true, standing: .ready, video: true), RingResponse(answering: true, standing: offline, video: true),
+            RingResponse(answering: false, standing: .ready, video: true), RingResponse(answering: nil, standing: .ready, video: true),
         ]
 
         let mirrors = responses.map { response in
             RingMirrorPanel(content: RingMirrorContent(video, response: response), name: UserText("Ava"), face: face) { _ in }.row
         }
         let drawn = mirrors.map { mirror in
-            [CallControl.answer, .decline].map { control in mirror.button(for: control).map { $0.isEnabled } }
+            [CallControl.answer, .camera, .decline].map { control in mirror.button(for: control).map { $0.isEnabled } }
         }
         let offlineHelp = mirrors.dropFirst().first?.button(for: .answer)?.accessibilityHelp()
 
-        #expect(drawn == [[true, true], [false, true], [nil, true], [nil, true]])
+        #expect(drawn == [[true, true, true], [false, false, true], [nil, nil, true], [nil, nil, true]])
         #expect(offlineHelp == "You're offline, so the call can't be answered")
     }
 }

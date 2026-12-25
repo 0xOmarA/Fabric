@@ -75,8 +75,8 @@ def g2(t: Row) -> None:
     def received_video() -> None:
         placed = peer.send("call", {"room": room, "video": True, "invitee": alice.user_id})
         call_id = placed["call_id"]
-        app.wait_for("the header's Join", 15, role="AXButton", exact="Join")
-        app.press("role=AXButton;exact=Join")
+        app.wait_for("the header's audio answer", 15, role="AXButton", exact="Join with audio only")
+        app.press("role=AXButton;exact=Join with audio only")
         callpeer.wait_phase(t, peer, "connected", 30, call_id)
         stats = t.wait("aiortc to have sent video in the call", lambda: (lambda s: s if s["outbound_packets"]["video"] > 0
                                                                           else None)(peer.send("stats")), 20)

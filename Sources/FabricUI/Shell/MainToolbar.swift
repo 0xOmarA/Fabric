@@ -262,7 +262,7 @@ nonisolated package struct JoinItem: Sendable, Hashable {
     package let purpose: JoinPurpose
     /// Whether it can be pressed.
     package let enablement: ItemEnablement
-    /// Whether the call under way has negotiated video: the in-call button draws `video.fill`, else `phone.fill`.
+    /// Whether an invitation offers a camera answer or a live call has video.
     package let video: Bool
 
     /// A Join item for `purpose`, `enablement`, of a call with video when `video` holds.

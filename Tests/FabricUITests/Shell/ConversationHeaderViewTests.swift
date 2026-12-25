@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricStrings
 import FabricTestViews
+import FabricTextLayout
 import FabricUI
 import Testing
 
@@ -333,6 +334,20 @@ struct ConversationHeaderViewTests {
         #expect(join.callButton.accessibilityLabel() == "Join")
         #expect(none.callBox.isHidden)
         #expect(pressed == 1)
+    }
+
+    /// The extra answer only appears on video calls. A change of appearance must keep its camera glyph.
+    @Test func videoInvitationKeepsItsCameraChoice() throws {
+        let invite = JoinItem(purpose: .answer, enablement: .enabled, video: true)
+        let header = Self.header(showing: Self.room("!video", call: .join(invite)))
+        let camera = try #require(FabricSymbol.image(SymbolUse(.videoFill, 14, .semibold)))
+        header.appearance = NSAppearance(named: .darkAqua)
+
+        #expect(header.callButton.accessibilityLabel() == "Join with audio only")
+        #expect(header.callChevron.accessibilityLabel() == "Join with camera")
+        #expect(header.callChevron.image?.size == camera.size)
+        #expect(header.callChevron.isEnabled)
+        #expect(!header.callChevron.frame.intersects(header.callButton.frame))
     }
 
     /// While the conversation's call is under way the call button is Slack's green huddle button (`huddles/038`): a

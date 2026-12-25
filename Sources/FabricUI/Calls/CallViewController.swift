@@ -137,7 +137,7 @@ package final class CallViewController: ProgrammaticViewController {
     private var remoteCamera: NSView?
     /// The engine's remote screen view, once attached.
     private var remoteScreen: NSView?
-    /// This side's camera preview, once attached.
+    /// The current camera preview, for as long as this side is sending video.
     private var localPreview: CALayer?
     /// This side's shared content, once attached.
     private var screenPreview: NSView?
@@ -674,7 +674,8 @@ package final class CallViewController: ProgrammaticViewController {
         case .hangUp:
             tasks.spawn { await actions.hangUp(in: room) }
         case .answer:
-            tasks.spawn { await actions.answer(in: room) }
+            let call = CallKey(room: room, call: facts.call)
+            tasks.spawn { await actions.answer(call, withCamera: false) }
         case .decline:
             tasks.spawn { await actions.decline(in: room) }
         case .more:
@@ -1217,8 +1218,13 @@ package final class CallViewController: ProgrammaticViewController {
     private func showStage(_ content: CallWindowContent, name: UserText) {
         let ended = content.layout == .ended
         let screen = showsScreen
-        let streams = content.facts.streams
-        let cameraOn = streams.cameraTrack && content.facts.camera == .unmuted
+        // A voice call can acquire a camera without changing media sessions.
+        // Resolve the preview when video becomes available, and drop it on mute.
+        if !content.tiles.contains(.selfCamera) {
+            localPreview = nil
+        } else if localPreview == nil, let session = content.facts.session {
+            localPreview = surfaces.localPreview(for: session)
+        }
         let held = content.held.map { $0.text(name: name) }
         remoteHolder.isHidden = !screen
         if screen {
@@ -1236,11 +1242,14 @@ package final class CallViewController: ProgrammaticViewController {
             tile.alphaValue = held == nil ? 1 : 0.5
         }
         if screen {
+            participantTiles[.me]?.show(layer: nil)
             tiles[.peerCamera]?.show(content.tiles.contains(.peerCamera) ? remoteCamera : nil)
             remoteCamera?.isHidden = false
             tiles[.peerCamera]?.setAccessibilityLabel(CallStrings.peerCamera(name))
-            tiles[.selfCamera]?.show(layer: content.tiles.contains(.selfCamera) ? localPreview : nil)
+            tiles[.selfCamera]?.show(layer: localPreview)
             tiles[.sharePreview]?.show(content.tiles.contains(.sharePreview) ? screenPreview : nil)
+        } else {
+            tiles[.selfCamera]?.show(layer: nil)
         }
         let roles = gridRoles(content)
         for (role, tile) in participantTiles {
@@ -1251,7 +1260,7 @@ package final class CallViewController: ProgrammaticViewController {
         if let me = participantTiles[.me], roles.contains(.me) {
             let ownName = showsCompactIdentities ? CallStrings.you : labels.ownName()?.revealForDisplay() ?? CallStrings.you
             me.show(name: ownName, face: labels.ownAvatar(), muted: content.facts.microphone == .muted, invited: false)
-            me.show(layer: cameraOn ? localPreview : nil)
+            me.show(layer: localPreview)
             me.setAccessibilityLabel(CallStrings.yourCamera)
         }
         if let peer = participantTiles[.peer], roles.contains(.peer) {
@@ -1404,7 +1413,7 @@ package final class CallViewController: ProgrammaticViewController {
         }
     }
 
-    /// Attaches the remote pictures and the local previews of the call's media session once.
+    /// The remote renderers stay attached for the lifetime of the media session.
     private func attachPictures(_ content: CallWindowContent) {
         guard attached != content.facts.session else {
             return
@@ -1432,7 +1441,6 @@ package final class CallViewController: ProgrammaticViewController {
         for remote in [remoteCamera, remoteScreen].compactMap(\.self) {
             remote.setAccessibilityElement(false)
         }
-        localPreview = surfaces.localPreview(for: session)
         screenPreview = surfaces.screenPreview(for: session)
     }
 

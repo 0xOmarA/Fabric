@@ -150,8 +150,8 @@ package struct ConversationMenuRules {
                 // Join is the ring's answer as `RingResponse` offers it, the rule the ring mirror and Window › Answer Call
                 // read: disabled offline, and absent where the room refuses the answer or the account cannot send.
                 switch response.answer {
-                case .enabled: return .join(JoinItem(purpose: .answer, enablement: .enabled))
-                case .disabled: return .join(JoinItem(purpose: .answer, enablement: .disabled))
+                case .enabled: return .join(JoinItem(purpose: .answer, enablement: .enabled, video: response.video))
+                case .disabled: return .join(JoinItem(purpose: .answer, enablement: .disabled, video: response.video))
                 case .pending: return .hidden
                 case .absent:
                     guard facts.capabilities.availability(of: .placeCall) == .offered, case .placeable = joined.placing else {

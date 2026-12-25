@@ -3029,6 +3029,18 @@
 /* Title of the header's call button while a call in the conversation rings for the user; it answers the call. */
 "headerJoinCall" = "Join";
 
+/* Microphone-only choice when answering an incoming video call. */
+"joinCallAudio" = "Join with audio only";
+
+/* Explicitly allow the microphone and camera when answering this invitation. */
+"joinCallVideo" = "Join with camera";
+
+/* Short audio-only answer on the video invitation card. */
+"joinCallAudioButton" = "Audio";
+
+/* Short camera answer on the video invitation card. */
+"joinCallVideoButton" = "Video";
+
 /* Tooltip and accessibility label of the header's call button while a call is under way; it shows the call window. */
 "headerShowCall" = "Show Call";
 

@@ -415,8 +415,7 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
     package let kind: RingKind
     /// The display name of the called account, with two or more signed-in accounts.
     package let account: UserText?
-    /// The buttons, Decline then Accept, as `RingResponse` offers them: Accept is absent where the room refuses the user
-    /// `m.call.answer` and disabled offline, and neither is there for an account that cannot send.
+    /// Responses in reading order. Audio is always the default even when the caller offers video.
     package let controls: [CallControlState]
     /// The reason Join is unavailable while the caller is still ringing.
     package let answerStatus: String?
@@ -425,13 +424,14 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
     /// else its media); `account` names the called account while two or more are signed in, and `answerable` says
     /// whether the answering fact holds, for an account that can send and is online.
     package init(_ facts: CallFacts, kind: RingKind? = nil, account: UserText? = nil, answerable: Bool = true) {
-        self.init(facts, kind: kind, account: account, response: RingResponse(answering: answerable, standing: .ready))
+        let invitation = kind ?? RingKind(facts)
+        self.init(facts, kind: invitation, account: account, response: RingResponse(answering: answerable, standing: .ready, video: invitation == .video))
     }
 
     /// The content of a ringing call of `kind` whose buttons are `response`'s.
     package init(_ facts: CallFacts, kind: RingKind? = nil, account: UserText? = nil, response: RingResponse) {
         self.facts = facts
-        self.kind = kind ?? (facts.streams.ringsBySharing ? .screenSharing : facts.media == .video ? .video : .voice)
+        self.kind = kind ?? RingKind(facts)
         self.account = account
         answerStatus = switch response.answer {
         case .pending: "Checking permission to join…"
@@ -439,7 +439,7 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
         case .disabled: "You’re offline."
         case .enabled: nil
         }
-        controls = [CallControl.decline, .answer].compactMap { control in
+        controls = [CallControl.decline, .camera, .answer].compactMap { control in
             switch response.button(for: control) {
             case .absent, .pending: nil
             case .enabled: CallControlState(control: control, availability: .available, reading: .notAToggle)
@@ -456,17 +456,16 @@ nonisolated package enum RingKind: Sendable, Equatable {
     /// A call placed by sharing a screen; accepting sends no camera.
     case screenSharing
 
+    init(_ facts: CallFacts) {
+        self = facts.streams.ringsBySharing ? .screenSharing : facts.media == .video ? .video : .voice
+    }
+
     package var line: String {
         switch self {
         case .video: CallStrings.ringVideoCall
         case .voice: CallStrings.ringVoiceCall
         case .screenSharing: CallStrings.ringScreenSharing
         }
-    }
-
-    /// Accept's glyph: Slack's headphones on its white Join, whatever the kind; the sentence names the kind.
-    package var acceptSymbol: SymbolName {
-        .headphones
     }
 
     /// The mirror's sentence, as Slack's invitation reads it: "Ava Chen is inviting you to a video call".

@@ -428,7 +428,7 @@ package final class AccountCalls {
     /// on in the departed account's registry with nothing to end it.
     /// Answers whether it acted, or that the call's invite could not be read, which the window says.
     @discardableResult
-    package func handle(_ action: CallAction, call: CallID, in room: RoomId) async -> CallActionHandling {
+    package func handle(_ action: CallAction, call: CallID, in room: RoomId, withCamera: Bool = false) async -> CallActionHandling {
         guard !isClosed else {
             return .handled
         }
@@ -462,7 +462,7 @@ package final class AccountCalls {
         case .open: coordinator.reopen(room)
         case .answer:
             if await presents(key) {
-                await actions.answer(in: room)
+                await actions.answer(key, withCamera: withCamera)
             } else if unreadable {
                 coordinator.reopen(room)
                 return .inviteUnreadable

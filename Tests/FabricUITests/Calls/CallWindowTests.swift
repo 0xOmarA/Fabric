@@ -29,6 +29,24 @@ struct CallWindowTests {
     /// Every negotiated control offered and enabled.
     static let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
 
+    @Test func addingVideoToAnExistingVoiceCallShowsOnlyTheLivePreview() throws {
+        let voice = CallFacts.test(.connected(.good), media: .voice)
+        let fixture = makeWindow(voice)
+        let controller = fixture.controller
+        _ = controller.view
+        let tile = try #require(controller.tile(.me))
+        let preview = CALayer()
+        fixture.surfaces.camera = preview
+        let live = CallMediaFacts(negotiated: Self.offered, cameraTrack: true)
+        controller.apply(CallWindowContent(.test(.connected(.good), media: .voice, streams: live)))
+        #expect(tile.showsPicture && preview.superlayer === tile.layer)
+        controller.apply(CallWindowContent(.test(.connected(.good), media: .voice, camera: .muted, streams: live)))
+        #expect(!tile.showsPicture && preview.superlayer == nil)
+        fixture.surfaces.camera = CALayer()
+        controller.apply(CallWindowContent(.test(.connected(.good), media: .voice, streams: live)))
+        #expect(preview.superlayer == nil && fixture.surfaces.camera?.superlayer === tile.layer)
+    }
+
     /// In a connected video call whose facts offer every control, the row holds microphone, camera, screen share,
     /// more and End with their spoken labels, identifiers and the button role, all enabled. Pressing the microphone,
     /// the camera, the screen share control and End sends those four requests in order, and more opens Hold Call, a

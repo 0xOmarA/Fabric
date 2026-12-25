@@ -183,6 +183,7 @@ package final class RingMirrorPanel {
         }
         panel.ignoresMouseEvents = true
         row.button(for: .answer)?.isEnabled = false
+        row.button(for: .camera)?.isEnabled = false
         row.button(for: .decline)?.isEnabled = false
         NSAnimationContext.runAnimationGroup { context in
             context.duration = MotionToken.quick.seconds
