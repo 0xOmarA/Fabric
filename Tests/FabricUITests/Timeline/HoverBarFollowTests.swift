@@ -14,6 +14,36 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
+    @Test(arguments: [false, true])
+    func removingAMessageCannotTransferReplyToAnotherSender(removesTarget: Bool) async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        let pointer = PointerPath(window: scene.window.window)
+        scene.scroll(by: 120)
+        let row = scene.lowerRowFrame()
+        pointer.move(to: CGPoint(x: row.minX + 86, y: row.midY))
+        let button = try scene.cellFrame(.replyInThread)
+        let point = CGPoint(x: button.midX, y: button.midY)
+        pointer.move(to: point)
+        timeline.pointerSource = { point }
+        try #require(!timeline.isPinnedToLiveEdge && scene.hitCell(at: point) == .replyInThread)
+        let removed = removesTarget ? scene.lower : scene.upper
+        let event = try #require(removed.shownEvent)
+        let author = try #require(TimelineRowHeader.header(of: removed.content)?.sender)
+        try await scene.window.store.sync([
+            ListsMessage("$remove", in: try RoomId("!reach:example.org"), from: author, type: "m.room.redaction",
+                         content: #"{"redacts":"\#(event.rawValue)"}"#, at: 1_699_968_000_000)
+        ])
+        await scene.window.run { !timeline.displayed.contains(removed) }
+        scene.window.layout()
+        let under = scene.hitCell(at: point)
+        let message = timeline.hoveredItem
+        await scene.close()
+
+        #expect(under == (removesTarget ? nil : .replyInThread))
+        #expect(message == (removesTarget ? nil : scene.lower.id))
+    }
+
     @Test func narrowingTheTranscriptClearsADisplacedBarInTheSameFrame() async throws {
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
         let timeline = scene.window.timeline

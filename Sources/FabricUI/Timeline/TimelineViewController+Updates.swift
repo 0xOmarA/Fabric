@@ -64,10 +64,12 @@ extension TimelineViewController {
         // A box send's row arriving takes the list to its end, as Slack's does, wherever the reader was.
         let sendArrives = showsBoxSend(in: target, model: model)
         let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
-        let canHold = !arrivals.isEmpty && !landsAtUnread && !sendArrives && !model.needsLatestPlacement
-            && activityRunAnchor == nil && (followsLiveEdge || liveActionAnchor != nil)
+        // Deleting or editing an earlier message can displace Reply just like a new arrival.
+        // Respect the target in scrollback, without making the reader follow the live end.
+        let canHold = !landsAtUnread && !sendArrives && !model.needsLatestPlacement && activityRunAnchor == nil
         let action = canHold ? actionUnderPointer() : nil
-        let held = activityRunAnchor ?? action
+        let wasFollowing = followsLiveEdge || liveActionAnchor != nil
+        let held = activityRunAnchor ?? action.flatMap { id in target.contains { $0.id == id } ? id : nil }
         activityRunAnchor = nil
         let before = captureAnchor(
             model: model, holding: held, landingAtUnread: landsAtUnread, followingHeldEnd: held == nil, pinning: sendArrives)
@@ -177,7 +179,7 @@ extension TimelineViewController {
         refreshHoverBar()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
-            if let action { liveActionAnchor = (action, scrollView.contentView.bounds.minY) }
+            if let action, wasFollowing { liveActionAnchor = (action, scrollView.contentView.bounds.minY) }
             showJumpPill(adding: arrivals.count)
         }
         if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {
@@ -197,6 +199,7 @@ extension TimelineViewController {
         applyingUpdate = false
         applyUnreadKeyboardFocus()
         scrolled()
+        if let action { checkActionAfterUpdate(action) }
         // A box send's composer clears in this update, the frame its row appears.
         model.echoesDrawn(target)
         onApplied()

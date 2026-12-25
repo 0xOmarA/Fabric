@@ -1789,6 +1789,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows(keepingScrollPosition: Bool = false) {
+        let action = pointedRowAction()
         let sectionBefore = selectedSection
         let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { visibleRows.contains($0) } ?? false
         let next = layoutRows()
@@ -1857,8 +1858,23 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         showKeyboardFocus()
         rowsMovedUnderThePointer()
+        if let action, action.id != hover.current || action.kind != pointedRowAction()?.kind {
+            // Let the list catch up, but don't put somebody else's command under a still pointer.
+            hover.pauseUntilPointerMoves()
+        }
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// Only an acquired control needs protection. Moving over ordinary preview text should
+    /// continue to highlight the room now under the pointer.
+    private func pointedRowAction() -> (id: SidebarRowID, kind: RowSwipeKind?)? {
+        guard let id = hover.current, case .room = id,
+            let index = rows.firstIndex(where: { $0.id == id }),
+            let view = table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView,
+            let box = view.actionsBoxInWindow, let point = hover.pointerLocation(), box.contains(point)
+        else { return nil }
+        return (id, view.readAction?.kind)
     }
 
     /// Scrolls the current document and keeps its overlay scroller in sync.

@@ -179,6 +179,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// A control under this point disappeared. A different message cannot inherit the stationary hover.
+    var displacedActionPoint: CGPoint?
     /// Only while someone is aiming at a message control, with new messages arriving below.
     /// A scroll, send, or navigation takes precedence over resuming at the bottom.
     var liveActionAnchor: (row: TimelineRowID, origin: CGFloat)?

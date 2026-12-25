@@ -77,6 +77,8 @@ extension TimelineViewController {
     /// items: the place is kept and applied when the card goes, and the menu's row keeps its hover and the bar (Slack's
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing?, at point: CGPoint) {
+        guard displacedActionPoint != point else { return }
+        displacedActionPoint = nil
         let previous = pointerReport?.point
         pointerReport = PointerReport(point: point, crossing: crossing)
         guard scrollHoverRest == nil else { return }
@@ -161,9 +163,20 @@ extension TimelineViewController {
 
     /// A delayed hit test belongs to the conversation that started the gesture.
     func resetScrollHover() {
+        displacedActionPoint = nil
         liveActionAnchor = nil
         scrollHoverRest?.cancel()
         scrollHoverRest = nil
+    }
+
+    /// A removal or a change in height can put the next row's identical button under the
+    /// pointer. If the original control could not stay there, require a fresh pointer move.
+    func checkActionAfterUpdate(_ original: TimelineRowID) {
+        guard let point = pointerLocation(), actionUnderPointer(at: point) != original else { return }
+        displacedActionPoint = point
+        pointerOver = .nothing
+        applyPointer(.nothing, lingers: false)
+        hideHoverBar()
     }
 
     /// The rows moved under a pointer that did not move (a scroll, the list following new messages): the bar has been

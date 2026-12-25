@@ -96,7 +96,7 @@ package final class HoverTracker<Element: Hashable> {
 
     /// Where the pointer is, in window coordinates: the test's source, else the window's own pointer while the window
     /// shows, has no sheet attached and is the window under the pointer.
-    private func pointerLocation() -> CGPoint? {
+    func pointerLocation() -> CGPoint? {
         if let pointerSource {
             return pointerSource()
         }
