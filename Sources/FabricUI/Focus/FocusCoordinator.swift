@@ -122,6 +122,13 @@ package final class FocusCoordinator {
         else {
             return .notForwarded
         }
+        // The key that finished a pending sidebar opening has already passed through
+        // the window. Keep it with the following keys until the selection is restored.
+        if let shell = registrations[.mainComposer(room)]?.window as? ShellWindow,
+            let field = composer as? ComposerTextView, let controller = field.actions as? ComposerController {
+            ReturningComposer.waitForDraft(in: controller)
+            if shell.returningComposer?.take(event, in: shell) == true { return .forwarded }
+        }
         composer.keyDown(with: event)
         return .forwarded
     }

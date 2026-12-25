@@ -28,8 +28,9 @@ enum DraftInputShortcut {
 /// Only the requested draft can take them. A new navigation or a deliberate change of focus abandons the handoff.
 @MainActor
 package final class ReturningComposer {
-    /// The local navigation that owns this input.
-    package let navigation: Int
+    /// A pending history or thread opening owns the input until the editor mounts.
+    /// A sidebar selection can already have its editor on screen, with only the draft outstanding.
+    package let navigation: Int?
     /// The exact account, room and thread allowed to accept these keystrokes.
     private let draft: TimelineKey
     /// Events held in input order until the destination has restored its text and selection.
@@ -42,19 +43,30 @@ package final class ReturningComposer {
     private weak var reply: ComposerTextView?
     /// Input intended for this exact edit must never fall through to a new post.
     private let edit: ComposerController?
-    private var pasteChange: Int?
+    private var pasteSource: (name: NSPasteboard.Name, change: Int)?
     private var hasTextInput = false
 
     /// Begins before reading the conversation or thread.
-    package init(navigation: Int, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil) {
+    package init(navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil) {
         self.navigation = navigation
         self.draft = draft
         self.edit = edit
         self.reply = edit?.textView ?? reply
     }
 
+    /// A warm transcript can be ready before the first read of its saved text and selection.
+    package static func waitForDraft(in composer: ComposerController?) {
+        guard let composer, !composer.draftRestored, !composer.changedByPerson, let draft = composer.draftKey,
+            let window = composer.window as? ShellWindow, window.returningComposer == nil, window.firstResponder === composer.textView
+        else { return }
+        let pending = ReturningComposer(draft: draft, reply: composer.textView)
+        window.returningComposer = pending
+        pending.resume(in: window, composer: composer)
+    }
+
     private func canTakeInput(in window: ShellWindow) -> Bool {
-        !window.isUnderSheet && !window.isComposing && MenuCard.showing(in: window) == nil && MediaViewer.showing(in: window) == nil &&
+        (navigation != nil || window.firstResponder === reply) &&
+            !window.isUnderSheet && !window.isComposing && MenuCard.showing(in: window) == nil && MediaViewer.showing(in: window) == nil &&
             DeleteMessageModal.showing(in: window) == nil && ForwardMessageModal.showing(in: window) == nil &&
             (window.firstResponder is ComposerTextView || !(window.firstResponder is any NSTextInputClient))
     }
@@ -62,9 +74,13 @@ package final class ReturningComposer {
     /// A paste or a formatting shortcut can reach the outgoing editor through AppKit's menu
     /// dispatch before sendEvent. Keep it in order with the keys on either side.
     func takeShortcut(_ event: NSEvent, in window: ShellWindow) -> Bool {
-        guard let reply, let shortcut = DraftInputShortcut(event, for: reply), canTakeInput(in: window) else { return false }
-        if shortcut == .paste {
-            if pasteChange == nil { pasteChange = reply.pasteboardForReading().changeCount }
+        // On Back the incoming composer may not exist yet. The outgoing field can identify
+        // the shortcut and clipboard without performing the action in the wrong room.
+        guard let field = reply ?? window.firstResponder as? ComposerTextView,
+            let shortcut = DraftInputShortcut(event, for: field), canTakeInput(in: window) else { return false }
+        if shortcut == .paste, pasteSource == nil {
+            let board = field.pasteboardForReading()
+            pasteSource = (board.name, board.changeCount)
             hasTextInput = true
         }
         keys.append(.shortcut(event))
@@ -102,7 +118,10 @@ package final class ReturningComposer {
         window.returningComposer = nil
         guard composer.notice?.isDraftRecovery != true, composer.textView.isEditable else { return }
         // Never substitute something copied later for what the person meant to paste.
-        if let pasteChange, composer.textView.pasteboardForReading().changeCount != pasteChange { return }
+        if let pasteSource {
+            let board = composer.textView.pasteboardForReading()
+            guard pasteSource == (board.name, board.changeCount) else { return }
+        }
         for key in keys {
             guard window.firstResponder === composer.textView, !window.isUnderSheet else { break }
             switch key {

@@ -71,12 +71,13 @@ struct SlackEditKeysTests {
         main.makeFirstResponder(composer)
         for character in "bold me" {
             main.sendEvent(try ComposerFocusRealWindowTests.key(String(character), main))
-            RunLoopPump.settle()
         }
+        // An immediate burst waits for the saved draft. Select the actual text
+        // once it arrives, without sleeping between keystrokes on the main actor.
+        await open.scene.settle { composer.string == "bold me" }
         composer.setSelectedRange(NSRange(location: 0, length: 7))
 
         let tookBold = try SlackWindowKeysTests.press(MenuKeyEquivalent("b", [.command]), in: main, open: open)
-        RunLoopPump.settle()
         composer.setSelectedRange(NSRange(location: 0, length: 7))
         let bold = composer.formatsCoveringSelection().contains(.bold)
         let tookUndo = try SlackWindowKeysTests.press(MenuKeyEquivalent("z", [.command]), in: main, open: open)

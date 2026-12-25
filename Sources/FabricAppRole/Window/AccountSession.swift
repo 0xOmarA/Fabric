@@ -1597,6 +1597,7 @@ package final class AccountSession {
         }
         services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
         services.timeline.resumeInlineEdit()
+        ReturningComposer.waitForDraft(in: services.pane.composer)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
@@ -1683,6 +1684,7 @@ package final class AccountSession {
             if focusConversation {
                 services.focus.roomOpened(room)
                 services.timeline.resumeInlineEdit()
+                ReturningComposer.waitForDraft(in: composer)
             }
         }
         // Restoring a viewport is still a visit to the conversation, not a jump to a specific message.

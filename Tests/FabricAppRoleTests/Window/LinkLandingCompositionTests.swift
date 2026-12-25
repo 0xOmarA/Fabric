@@ -248,6 +248,29 @@ struct LinkLandingCompositionTests {
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
     }
 
+    /// Sidebar input can arrive in the selection's own turn, before the saved draft is on screen.
+    @Test(arguments: [false, true])
+    func returningThroughTheListAndSendingImmediatelyUsesTheSelectedText(listHasFocus: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 4)
+        let shell = try #require(open.window.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[0])
+        let saved = try #require(open.window.pane.composer)
+        await open.scene.settle { saved.draftRestored }
+        saved.textView.insertText("Meet at nine.", replacementRange: NSRange(location: 0, length: 0))
+        saved.textView.setSelectedRange(NSRange(location: 8, length: 4))
+        try await open.showRoomWithRows(open.rooms[1])
+
+        open.session.open(open.rooms[0], origin: listHasFocus ? .selection : .pointer)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("5", shell, code: 23))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { _ in true }
+        let elsewhere = try await open.session.surface.echoes.echoes(in: open.rooms[1])
+        await open.close()
+
+        #expect(sent?.content["body"] == "Meet at 5.")
+        #expect(elsewhere.isEmpty)
+    }
+
     /// Press Back and type in the same event turn. Neither the room we left nor the main conversation
     /// underneath a restored thread should acquire the reply, even transiently.
     @Test(arguments: [false, true])

@@ -136,8 +136,8 @@ struct ThreadCardCompositionTests {
 
     /// A paste may be offered as a key equivalent while the old box still has focus. A later
     /// clipboard change must never substitute different content into a reply.
-    @Test(arguments: [false, true])
-    func pasteAcrossAThreadHandoffUsesOnlyTheIntendedContents(changed: Bool) async throws {
+    @Test(arguments: [false, true], [false, true])
+    func pasteAcrossAThreadHandoffUsesOnlyTheIntendedContents(changed: Bool, returning: Bool) async throws {
         let open = try await Self.launch(replies: 2)
         try await Self.openFromRepliesBar(open)
         let shell = try #require(open.window.window as? ShellWindow)
@@ -152,7 +152,7 @@ struct ThreadCardCompositionTests {
         board.clearContents()
         try #require(board.setString("paper", forType: .string))
         try #require(shell.makeFirstResponder(main.textView))
-        let pending = ReturningComposer(navigation: 1, draft: draft, reply: reply.textView)
+        let pending = ReturningComposer(navigation: 1, draft: draft, reply: returning ? nil : reply.textView)
         shell.returningComposer = pending
         let paste = try ComposerFocusRealWindowTests.key("v", shell, modifiers: .command, code: 9)
 
