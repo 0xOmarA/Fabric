@@ -1360,7 +1360,9 @@ package final class CallViewController: ProgrammaticViewController {
         let roles = gridRoles(content)
         let cameraArea = CGRect(x: layout.stage.minX, y: layout.stage.minY + cameraHeight, width: layout.stage.width,
                                 height: max(0, layout.stage.height - cameraHeight))
-        for (role, frame) in zip(roles, CallWindowLayout.tiles(count: roles.count, in: cameraArea, window: window, compactIdentity: showsCompactIdentities)) {
+        let nameWidth = showsCompactIdentities ? roles.compactMap { participantTiles[$0]?.pillWords.fittingSize.width }.max() : nil
+        let frames = CallWindowLayout.tiles(count: roles.count, in: cameraArea, window: window, compactNameWidth: nameWidth)
+        for (role, frame) in zip(roles, frames) {
             participantTiles[role]?.frame = frame
         }
         if showsScreen {
@@ -1407,7 +1409,10 @@ package final class CallViewController: ProgrammaticViewController {
         let shown: [NSButton] = [CallControl.close, .callBack].compactMap { control in
             endedButtons[control].flatMap { $0.isHidden ? nil : $0 }
         } + (verifyAction.isHidden ? [] : [verifyAction])
-        let widths = shown.map { max($0.intrinsicContentSize.width, CallVisualMetrics.minimumActionWidth) }
+        let widths = shown.map { button in
+            let width = (button as? CallFlatButton)?.fittingWidth ?? button.intrinsicContentSize.width
+            return max(width, CallVisualMetrics.minimumActionWidth)
+        }
         for (button, frame) in zip(shown, CallWindowLayout.endedActions(widths: widths, size: size)) {
             button.frame = frame
         }

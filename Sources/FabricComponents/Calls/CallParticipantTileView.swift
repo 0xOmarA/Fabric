@@ -85,7 +85,10 @@ open class CallParticipantTileView: ProgrammaticView {
         pillGlyph.image = muteGlyph
         invitedDim.wantsLayer = true
         invitedDim.isHidden = true
-        [invitedDim, pill, badge].forEach(addSubview)
+        invitedDim.layer?.cornerCurve = .continuous
+        invitedDim.layer?.masksToBounds = true
+        invitedDim.addSubview(badge)
+        [invitedDim, pill].forEach(addSubview)
         pill.addSubview(pillGlyph)
         pill.addSubview(pillWords)
         for view in [pillWords, pillGlyph, invitedDim] as [NSView] {
@@ -163,7 +166,7 @@ open class CallParticipantTileView: ProgrammaticView {
 
     /// Whether the tile draws its name pill: large tiles do, Slack's small ones do not.
     package var showsPill: Bool {
-        bounds.width >= CallWindowMetrics.pillTile
+        !compactIdentity && bounds.width >= CallWindowMetrics.pillTile
     }
 
     /// When an avatar is visible above a hold caption, center the trimmed portrait and caption together.
@@ -183,7 +186,9 @@ open class CallParticipantTileView: ProgrammaticView {
         let portraitBox = portraitFrame
         let side = portraitBox.width
         // A small tile takes its avatar's radius, so no band of the tile's fill shows round the avatar's corners.
-        layer?.cornerRadius = tileSide >= CallWindowMetrics.pillTile ? CallWindowMetrics.tileRadius : PersonPictureTokens.radius(side: tileSide)
+        let radius = tileSide >= CallWindowMetrics.pillTile ? CallWindowMetrics.tileRadius : PersonPictureTokens.radius(side: tileSide)
+        layer?.cornerRadius = compactIdentity ? 0 : radius
+        invitedDim.layer?.cornerRadius = compactIdentity ? PersonPictureTokens.radius(side: side) : 0
         if avatarSide != side, side > 0 {
             avatar?.removeFromSuperview()
             avatar = portrait(side)
@@ -218,7 +223,7 @@ open class CallParticipantTileView: ProgrammaticView {
         pillWords.frame = CGRect(x: padding + glyphWidth, y: ((height - wordsHeight) / 2).rounded(), width: wordsWidth, height: wordsHeight)
         invitedDim.frame = mediaFrame
         let badgeSize = badge.fittingSize
-        badge.frame = CGRect(x: 0, y: bounds.height - badgeSize.height, width: badgeSize.width, height: badgeSize.height)
+        badge.frame = CGRect(x: 0, y: mediaFrame.height - badgeSize.height, width: badgeSize.width, height: badgeSize.height)
     }
 
     /// Resolves the colours in the new appearance.

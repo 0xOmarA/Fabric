@@ -63,7 +63,7 @@ package final class RingMirrorPanel {
         ]
         for (command, control) in buttons {
             mirror.shortcuts.register(command, isEnabled: { [weak row] in
-                row?.content.controls.contains { $0.control == control && $0.isEnabled } == true
+                row?.button(for: control)?.isEnabled == true
             }, repetition: .singlePress, perform: { onPress(control) })
         }
         panel.isFloatingPanel = true
@@ -147,6 +147,13 @@ package final class RingMirrorPanel {
         }
         guard !hasPresented else { return }
         hasPresented = true
+        // An occluded window can suspend its animations for the entire lifetime of a call.
+        // Its card should already be in place when the conversation comes back into view.
+        if display.isOnScreen, let host, !host.occlusionState.contains(.visible) {
+            panel.alphaValue = 1
+            display.order(panel)
+            return
+        }
         let reduced = reducesMotion
         let offset = RingInvitationMetrics.entryOffset(reducingMotion: reduced)
         let anchor = panel.frame
@@ -175,22 +182,23 @@ package final class RingMirrorPanel {
         }
     }
 
-    /// Takes the invitation's buttons out of service immediately and fades the visible panel away.
+    /// Stop accepting input immediately. A card belongs to one invitation only.
     package func dismiss() {
         panel.parent?.removeChildWindow(panel)
-        guard panel.isVisible else {
-            return
-        }
         panel.ignoresMouseEvents = true
         row.button(for: .answer)?.isEnabled = false
         row.button(for: .camera)?.isEnabled = false
         row.button(for: .decline)?.isEnabled = false
+        guard panel.isVisible && panel.occlusionState.contains(.visible) else {
+            panel.close()
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = MotionToken.quick.seconds
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 0
         } completionHandler: { [panel] in
-            MainActor.assumeIsolated { panel.orderOut(nil) }
+            MainActor.assumeIsolated { panel.close() }
         }
     }
 }

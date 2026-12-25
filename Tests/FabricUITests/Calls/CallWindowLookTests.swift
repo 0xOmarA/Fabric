@@ -335,7 +335,9 @@ struct CallWindowLookTests {
         let refusedActions = refused.callViewController.content.endedActions.map(\.control)
         let placingActions = placing.callViewController.content.endedActions.map(\.control)
         let callBack = placing.callViewController.button(for: .callBack)
-        let glyph = (callBack as? CallFlatButton)?.glyphName
+        let flat = try #require(callBack as? CallFlatButton)
+        #expect(flat.frame.width >= flat.fittingWidth)
+        let glyph = flat.glyphName
         callBack?.performClick(nil)
         let requests = callBack == nil ? [] : await actions.next(1)
 
