@@ -26,7 +26,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct DraftKeepsWhatYouTypeTests {
     @Test(arguments: [false, true])
-    func anInterruptedFirstMessageOnlyResumesInExplicitNewMessage(addressed: Bool) async throws {
+    func anInterruptedFirstMessageOnlyResumesOnRequest(addressed: Bool) async throws {
         let open = try await Self.launch()
         let window = open.window
         await open.openRoom(open.rooms[0])
@@ -49,6 +49,12 @@ struct DraftKeepsWhatYouTypeTests {
         #expect(other.textView.string.isEmpty && other.attachments.isEmpty)
         window.closeNewMessage(restoring: true)
         window.perform(.newMessage)
+        let pane = try #require(window.newMessage?.pane)
+        #expect(pane.people.isEmpty)
+        #expect(window.newMessage?.unaddressed?.composer.textView.string == "")
+        #expect(window.newMessage?.unaddressed?.composer.attachments.isEmpty == true)
+        try #require(!pane.resumeButton.isHidden)
+        pane.resumeButton.performClick(nil)
         if addressed { await open.scene.settle { window.newMessage?.composerUnder != nil } }
         let resumed = try #require(window.newMessage?.composerUnder ?? window.newMessage?.unaddressed?.composer)
         #expect(window.newMessage?.pane.people == (addressed ? [AppScene.alice] : []))
@@ -57,6 +63,7 @@ struct DraftKeepsWhatYouTypeTests {
         #expect(resumed.attachments == [file])
         window.closeNewMessage(restoring: true)
         window.perform(.newMessage)
+        #expect(window.newMessage?.pane.resumeButton.isHidden == true)
         #expect(window.newMessage?.unaddressed?.composer.textView.string == "")
         #expect(open.scene.transport.count(.post, Self.createRoom) == 0)
         await open.close()

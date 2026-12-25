@@ -277,6 +277,9 @@ package final class RoomPaneController: ProgrammaticViewController {
             self?.viewIfLoaded?.needsLayout = true
         }
         body.addSubview(composerSurface)
+        // The note shares the editor's measured width. Let its assigned frame
+        // win over the label's single-line intrinsic size on narrow cards.
+        firstMessageNote.translatesAutoresizingMaskIntoConstraints = true
         body.addSubview(firstMessageNote)
         firstMessageNote.isHidden = true
         composerSurface.overlayHost = body
@@ -327,6 +330,7 @@ package final class RoomPaneController: ProgrammaticViewController {
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             let inset = ComposerLayout.sideInset
             let width = max(bounds.width - 2 * inset, 1)
+            firstMessageNote.preferredMaxLayoutWidth = width
             let fitting = firstMessageNote.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude))
             let height = ceil(fitting?.height ?? firstMessageNote.intrinsicContentSize.height)
             firstMessageNote.frame = CGRect(x: inset, y: accessory + 8, width: width, height: height)

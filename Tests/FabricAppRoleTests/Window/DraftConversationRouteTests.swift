@@ -205,6 +205,10 @@ struct DraftConversationRouteTests {
         await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice, carol] && window.pane.newConversationComposer != nil }
         await open.commandsSettled()
         let line = window.pane.draftLine
+        SearchWindowTests.resize(try #require(window.window), to: NSSize(width: 482, height: 620))
+        let notice = try #require(window.pane.body.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == line })
+        #expect(window.pane.body.bounds.contains(notice.frame))
+        #expect(notice.frame.height >= notice.intrinsicContentSize.height)
         let names = try #require(window.newMessage?.pane.field.tokens.map(\.name))
         let createdBefore = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
         let composer = try #require(window.pane.newConversationComposer)

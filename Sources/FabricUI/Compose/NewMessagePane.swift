@@ -13,6 +13,8 @@ nonisolated package enum NewMessageRequest: Sendable, Equatable {
     case focusComposer
     /// A joined conversation chosen directly from recents or by #name.
     case room(RoomId)
+    /// Restore the last interrupted first message in this account.
+    case resumeDraft
     /// Escape: close the pane, change nothing.
     case cancel
 }
@@ -39,6 +41,8 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     package let picker: PeoplePicker
     /// Closes the draft and returns to the previous conversation.
     package let cancelButton = FormKit.button(FormsCopy.cancel, style: .outlined)
+    package let resumeButton = FormKit.button(L10n.newMessageResumeDraft(), style: .outlined)
+    private lazy var actions = NSStackView(views: [resumeButton, cancelButton])
     /// The line under the To row: why Return did not move on.
     package let notice = FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 2)
     /// Called with what the pane asks.
@@ -96,9 +100,14 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         to.hideFromVoiceOver()
         cancelButton.target = self
         cancelButton.action = #selector(cancelPressed)
+        resumeButton.target = self
+        resumeButton.action = #selector(resumePressed)
+        resumeButton.isHidden = true
+        actions.orientation = .horizontal
+        actions.spacing = 8
         let titleRule = FormSurfaceView(fill: .newMessageRule, edge: nil, radius: 0)
         noticeHeight = NewMessageHeader.attach(
-            header: header, to: pane, title: titleLabel, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, notice: notice, suggestions: picker.panel,
+            header: header, to: pane, title: titleLabel, titleRule: titleRule, cancel: actions, recipientLabel: to, recipients: field, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
         privacy.isHidden = true
         header.addSubview(privacy)
@@ -156,12 +165,28 @@ package final class NewMessagePaneController: ProgrammaticViewController {
 
     /// Installs the roomless editor under the recipient suggestions.
     package func showDraft(_ surface: ComposerSurfaceView?) {
+        resumeButton.isHidden = true
         draftSurface?.removeFromSuperview()
         draftSurface = surface
         guard let surface else { return }
         surface.heightChanged = { [weak self] in self?.view.needsLayout = true }
         view.addSubview(surface, positioned: .below, relativeTo: header)
         view.needsLayout = true
+    }
+
+    /// New Message always starts empty. The previous recipients and files
+    /// come back together, and only on an explicit request in a blank editor.
+    package func offerResume() {
+        guard let draftSurface else { return }
+        resumeButton.isHidden = false
+        draftSurface.onFirstInput = { [weak self] in self?.resumeButton.isHidden = true }
+    }
+
+    @objc private func resumePressed() {
+        guard !resumeButton.isHidden, field.tokens.isEmpty else { return }
+        resumeButton.isHidden = true
+        picker.hideSuggestions()
+        onRequest?(.resumeDraft)
     }
 
     /// Cancel a proposed change without firing another recipient lookup from the token field.
@@ -186,6 +211,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
 
     /// Updates the recipient notice and conversation as soon as the field commits or removes a chip.
     private func peopleChanged() {
+        resumeButton.isHidden = true
         let tokens = field.tokens
         let hasUnknown = tokens.contains { $0.user == nil }
         say(hasUnknown ? L10n.newMessageUnknownChosen() : "")
@@ -246,7 +272,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     private func reportHeight() -> Bool {
         if !privacy.isHidden {
             let x = titleLabel.frame.maxX + FabricMetric.headerBadgeGap
-            let width = privacy.width(fitting: cancelButton.frame.minX - x - FabricMetric.headerBadgeGap)
+            let width = privacy.width(fitting: actions.frame.minX - x - FabricMetric.headerBadgeGap)
             let height = HeaderPrivacyBadge.compactWidth
             privacy.frame = CGRect(x: x, y: titleLabel.frame.midY - height / 2, width: width, height: height)
         }

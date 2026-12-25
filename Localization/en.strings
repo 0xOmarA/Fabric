@@ -7459,6 +7459,9 @@
 /* Title row of the New Message pane over the conversation card. */
 "newMessagePaneTitle" = "New message";
 
+/* Restores the most recent unfinished first message for this account in the current session. */
+"newMessageResumeDraft" = "Resume draft";
+
 /* Label before New Message's people field, as Slack's "To:". */
 "newMessageTo" = "To:";
 

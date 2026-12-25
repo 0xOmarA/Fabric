@@ -88,6 +88,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var choose: @MainActor (_ visual: Bool, _ window: NSWindow?, _ chosen: @escaping @MainActor ([URL]) -> Void) -> Void = ComposerSurfaceView.openPanel
     /// The surface's height changed: the host lays the card out again.
     package var heightChanged: @MainActor () -> Void = {}
+    /// The blank first-message editor has become a new draft.
+    var onFirstInput: (() -> Void)?
     /// Sends the account's location from the composer (the Add menu's Location, DESIGN.md C57); nil leaves Location out.
     package var shareLocation: (@MainActor (ComposerController) -> Void)?
     /// Opens the sticker picker for the composer from the view it springs from (the + circle); nil hides Stickers.
@@ -2037,6 +2039,10 @@ extension ComposerSurfaceView: ComposerStateObserving {
     package func composerStateChanged(_ composer: ComposerController) {
         guard composer === self.composer else {
             return
+        }
+        if let notify = onFirstInput, !composer.attachments.isEmpty || !composer.textView.string.isEmpty {
+            onFirstInput = nil
+            notify()
         }
         refresh()
     }

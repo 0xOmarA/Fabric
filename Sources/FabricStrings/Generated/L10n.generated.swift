@@ -1788,6 +1788,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case linkPreviewRole
     case linkPreviewHide
     case newMessagePaneTitle
+    case newMessageResumeDraft
     case newMessageTo
     case newMessageToLabel
     case newMessageToPlaceholder
@@ -4316,6 +4317,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .linkPreviewRole: return .literal("link preview")
         case .linkPreviewHide: return .literal("Hide Preview")
         case .newMessagePaneTitle: return .literal("New message")
+        case .newMessageResumeDraft: return .literal("Resume draft")
         case .newMessageTo: return .literal("To:")
         case .newMessageToLabel: return .literal("To")
         case .newMessageToPlaceholder: return .literal("Name, #room, or Matrix ID")

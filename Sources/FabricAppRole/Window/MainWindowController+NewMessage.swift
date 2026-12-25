@@ -171,15 +171,9 @@ extension MainWindowController {
             offerUnaddressedDraft(in: session)
             if resumeDraft { newMessage?.draftOwner = session }
         }
-        let interrupted = newMessage?.draftOwner?.interruptedFirstMessage
-        if let interrupted, let editor = newMessage?.unaddressed?.composer {
-            session.interruptedFirstMessage = nil
-            editor.resumeFirstDraft(interrupted.message)
-            if !interrupted.recipients.isEmpty { shown.field.add(interrupted.recipients) }
-            shown.field.text = interrupted.unfinishedName
-        }
+        if newMessage?.draftOwner?.interruptedFirstMessage != nil { shown.offerResume() }
         conversationCard.view.layoutSubtreeIfNeeded()
-        shown.focus(suggesting: choosingPeople && interrupted == nil)
+        shown.focus(suggesting: choosingPeople)
         refreshWindowTitle()
         refreshNavigation()
     }
@@ -257,6 +251,15 @@ extension MainWindowController {
     /// Does what the pane asked.
     private func answer(_ request: NewMessageRequest, in session: AccountSession) {
         switch request {
+        case .resumeDraft:
+            guard let shown = newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
+                shown.pane.field.tokens.isEmpty, !shown.resolving, let editor = shown.unaddressed?.composer,
+                let interrupted = session.interruptedFirstMessage else { return }
+            session.interruptedFirstMessage = nil
+            editor.resumeFirstDraft(interrupted.message)
+            if !interrupted.recipients.isEmpty { shown.pane.field.add(interrupted.recipients) }
+            shown.pane.field.text = interrupted.unfinishedName
+            shown.pane.focus(suggesting: false)
         case .cancel:
             closeNewMessage(restoring: true)
         case .room(let room):
