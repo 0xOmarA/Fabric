@@ -1423,12 +1423,18 @@ package final class AccountSession {
         prepareConversations([room], after: .milliseconds(50), at: .liveEnd)
     }
 
+    func readyForJump(to key: TimelineKey) -> Bool {
+        let visibility = activityLines.visibility(of: key.room)
+        return preparedOpenings.contains { $0.matches(key, at: .liveEnd, visibility: visibility) }
+            || hasWarmWindow(for: key, at: .liveEnd)
+    }
+
     private func prepareConversations(_ rooms: [RoomId], after delay: Duration, at target: TimelineAnchor? = nil) {
         guard drawsInWindow, !showsPreview else { return }
         preparedOpenings.removeAll { !$0.isCurrent }
         let candidates = rooms.filter { room in
             room != shownRoom && !preparedOpenings.contains { $0.key.room == room && (target == nil || $0.anchor == target) }
-                && list.displayed.contains { $0.id == room && $0.standing == .member }
+                && (target != nil || list.displayed.contains { $0.id == room && $0.standing == .member })
         }
         guard !candidates.isEmpty, openingPreparation?.rooms != candidates || openingPreparation?.anchor != target else { return }
         openingPreparation?.task.cancel()
@@ -1438,6 +1444,11 @@ package final class AccountSession {
             defer { if !Task.isCancelled { self.openingPreparation = nil } }
             for room in candidates {
                 guard !Task.isCancelled, self.drawsInWindow, room != self.shownRoom else { break }
+                // The switcher knows membership beyond the current space. Prepare both
+                // sides of that jump while its result is selected, without changing either.
+                if target != nil, self.listView.tab == .home, case .space = self.listModel.filter, !self.list.space.contains(room) {
+                    self.prepareRailList(.home)
+                }
                 let anchor = target ?? self.listAnchor(for: room)
                 guard let opening = await self.prepareOpening(of: room, at: anchor, speculative: true), !Task.isCancelled else { break }
                 await self.services.timeline.prepareOpening(opening)
@@ -1526,7 +1537,7 @@ package final class AccountSession {
     }
 
     /// Keep the current transcript readable until the destination's local page can take its place.
-    private func openWithLocalPage(_ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil) {
+    func openWithLocalPage(_ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil) {
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let visibility = activityLines.visibility(of: room)
@@ -1537,7 +1548,7 @@ package final class AccountSession {
         // A rail tab can show a cached sidebar while it refreshes. In that case only a checked
         // local opening can establish that the room still has nothing unread.
         guard prepared == nil, !hasWarmWindow(for: key, at: anchor), shownRoom != room,
-            list.displayed.contains(where: { $0.id == room && $0.standing == .member })
+            list.displayed.first(where: { $0.id == room }).map({ $0.standing == .member }) ?? (origin == .keyboard)
         else {
             if afterReading != nil { prepared?.keepUnreadBoundaryForSelection() }
             open(room, origin: origin, prepared: prepared)

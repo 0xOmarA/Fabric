@@ -218,17 +218,32 @@ extension MainWindowController {
             search.page.step(1)
             return true
         }
-        field.onOpenConversation = { [weak self] conversation in
-            guard let self, self.session?.surface.key == key else { return }
+        field.onOpenConversation = { [weak self] conversation, following in
+            guard let self, let current = self.session, current.surface.key == key else { return }
             if conversation.mark == .space, conversation.membership == .joined {
                 closeSearch()
                 // Let the browser remember the editor that opened the switcher.
                 restoreFocus()
                 presentSpaceExplorer(of: conversation.room, titled: SearchWords.conversationName(conversation))
+            } else if conversation.membership == .joined {
+                closeSearch(restore: false)
+                openPickedRoom(conversation.room, in: current, following: following)
             } else {
                 closeSearch(restore: false)
                 navigate(to: .room(key, .room(conversation.room), via: []))
             }
+        }
+        field.driver.chooseRecipient = { [weak self, weak session] name, text in
+            guard let self, let session, self.session === session, newMessage == nil, session.drawsInWindow,
+                Self.startRestriction(of: session) == nil, let window else { return false }
+            closeSearch(restore: false)
+            searchField.clear()
+            showNewMessage(in: session)
+            guard let shown = newMessage, let editor = shown.unaddressed?.composer.textView else { return false }
+            window.makeFirstResponder(editor)
+            shown.pane.askWhichPerson(named: name)
+            editor.insertText(text, replacementRange: editor.selectedRange())
+            return true
         }
         field.onOpenLink = { [weak self] link in
             self?.closeSearch(restore: false)
@@ -341,6 +356,34 @@ extension MainWindowController {
 
     /// How long typing rests before the homeserver's user directory is asked.
     static let peoplePause = Duration.milliseconds(300)
+
+    /// Return may beat the speculative local read. Keep the outgoing conversation intact
+    /// and route subsequent typing only to this account, room and editor.
+    private func openPickedRoom(_ room: RoomId, in session: AccountSession, following text: String) {
+        guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
+        if session.listView.tab == .mentions {
+            session.chooseView(.home, restoringConversation: false)
+            leaveActivityInbox()
+        }
+        let ticket = startNavigation()
+        let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
+        shell.makeFirstResponder(nil)
+        shell.returningComposer = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), following: text)
+        func land(_ opening: PreparedTimelineOpening?) {
+            guard isLatestNavigation(ticket), shell.returningComposer?.navigation == ticket,
+                self.session === session, session.drawsInWindow else { return }
+            show(room, of: key.account, anchor: .liveEnd, thread: .main, record: .room(key.account, room),
+                 navigation: ticket, interactive: true, prepared: opening)
+            resumeHistoryTyping(ticket, in: pane.composer)
+        }
+        if session.readyForJump(to: key) { land(nil) }
+        else {
+            tasks.spawn {
+                let opening = await session.prepareHistoryReturn(to: room, at: .liveEnd)
+                land(opening)
+            }
+        }
+    }
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {

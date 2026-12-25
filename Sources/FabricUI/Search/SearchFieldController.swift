@@ -68,7 +68,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// when no results are shown, and the field's editor moves the caret as usual.
     package var onDownToResults: () -> Bool = { false }
     /// A conversation suggestion was chosen.
-    package var onOpenConversation: (SearchConversation) -> Void = { _ in }
+    package var onOpenConversation: (SearchConversation, String) -> Void = { _, _ in }
     /// "Open #room:server" was chosen.
     package var onOpenAddress: (RoomAlias) -> Void = { _ in }
     /// "Go to message" (or conversation, or profile) was chosen for a pasted link.
@@ -238,7 +238,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onSubmit = { _ in }
         onTextEdit = {}
         onDownToResults = { false }
-        onOpenConversation = { _ in }
+        onOpenConversation = { _, _ in }
         onOpenAddress = { _ in }
         onOpenLink = { _ in }
         onMessage = { _ in }
@@ -443,9 +443,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.run = { [weak self] text in
             self?.onSubmit(text)
         }
-        driver.openConversation = { [weak self] conversation in
+        driver.openConversation = { [weak self] conversation, following in
             self?.clear()
-            self?.onOpenConversation(conversation)
+            self?.onOpenConversation(conversation, following)
         }
         driver.openAddress = { [weak self] alias in
             self?.clear()

@@ -9,7 +9,7 @@ package enum NewMessageHeader {
     /// The title and one recipient line, before any notice or wrapping chips.
     nonisolated package static let minimumHeight = titleHeight + PeopleTokenLayout.compactHeight + 2 * recipientInset
     /// Space above and below the recipient chips.
-    nonisolated private static let recipientInset: CGFloat = 12
+    nonisolated package static let recipientInset: CGFloat = 12
     /// The title and text align with the conversation.
     private static let inset: CGFloat = 20
     /// The gap after the recipient field's caption.
@@ -57,7 +57,7 @@ package enum NewMessageHeader {
             notice.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             noticeBottom,
             suggestions.leadingAnchor.constraint(equalTo: recipients.leadingAnchor),
-            suggestions.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: suggestionsGap),
+            suggestions.topAnchor.constraint(equalTo: header.bottomAnchor, constant: suggestionsGap - recipientInset),
             suggestions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -(inset + suggestionsOverhang)),
         ])
         return header.bottomAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset)

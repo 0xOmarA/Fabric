@@ -112,15 +112,16 @@ struct DetailsActionsCompositionTests {
         #expect(shown == true, "no menu card in the window after the press")
     }
 
-    /// ("Carol Chen", "Verify Carol Chen…"), keeping the conversation by its `m.room.name` though, as Slack's, the pane
-    /// draws no conversation line under its header.
-    @Test func detailsNameAndFormFollowTheConversationWhateverTheListShows() async throws {
+    /// A jump out of a space reveals the room in Home. Details still uses the room
+    /// name for the sheet and the person's name and verification action for a DM.
+    @Test func detailsAndSidebarFollowTheConversationOutsideTheSpace() async throws {
         let open = try await Self.launchWithDirectChat()
         let window = open.window
         window.perform(.space(.one))
         await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[0]] }
 
         try await open.show(open.rooms[1])
+        await open.scene.settle { open.session.list.scope == .account }
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let listed = open.session.list.displayed.map(\.id)
@@ -140,7 +141,7 @@ struct DetailsActionsCompositionTests {
         }
         await open.close()
 
-        #expect(listed == [open.rooms[0]])
+        #expect(listed.contains(open.rooms[1]))
         #expect(title == "Room 1")
         #expect(nameRow == "Room 1")
         #expect(form == .panel)

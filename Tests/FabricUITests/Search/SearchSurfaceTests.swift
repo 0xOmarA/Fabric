@@ -247,6 +247,32 @@ struct SearchSurfaceTests {
         #expect(nextRecents.rows == [.recentConversation(general)])
     }
 
+    /// Type through the local read. The same words after Escape must never land in a conversation.
+    @Test(arguments: [false, true])
+    func wordsAfterJumpReturnAreSeparateFromTheQuery(cancel: Bool) async {
+        let (controller, window) = Self.field()
+        let gate = GatedDescriber()
+        controller.driver.feeds.directory = gate
+        controller.driver.jumpsToConversations = true
+        let chat = SearchConversation(room: Self.room, name: "Print", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: true)
+        var opened: [RoomId] = []
+        var following: [String] = []
+        controller.onOpenConversation = { item, words in
+            opened.append(item.room)
+            following.append(words)
+        }
+        Self.type("Print", into: controller)
+        await gate.waitForAsked(1)
+        controller.driver.confirm()
+        Self.type("PrintCan we meet?", into: controller)
+        if cancel { _ = controller.driver.escape() }
+        await gate.answer("Print", with: [chat])
+        await controller.settled()
+        window.close()
+        #expect(opened == (cancel ? [] : [Self.room]))
+        #expect(following == (cancel ? [] : ["Can we meet?"]))
+    }
+
     /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
     /// clears the field and reports it.
     @Test func arrowsReturnAndEscapeReachThePanelThroughTheField() async {
@@ -256,7 +282,7 @@ struct SearchSurfaceTests {
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         var opened: [SearchConversation] = []
         var escaped = 0
-        controller.onOpenConversation = { opened.append($0) }
+        controller.onOpenConversation = { item, _ in opened.append(item) }
         controller.onEscape = { escaped += 1 }
         Self.type("gl", into: controller)
         await describer.waitForAsked(1)
@@ -306,7 +332,7 @@ struct SearchSurfaceTests {
         var submitted: [String] = []
         var opened: [SearchConversation] = []
         controller.onSubmit = { text in submitted.append(text) }
-        controller.onOpenConversation = { opened.append($0) }
+        controller.onOpenConversation = { item, _ in opened.append(item) }
         Self.type("gl", into: controller)
         await describer.waitForAsked(1)
         await describer.answer("gl", with: [glass])

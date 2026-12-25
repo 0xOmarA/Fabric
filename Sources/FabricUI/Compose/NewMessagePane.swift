@@ -161,6 +161,13 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         focus(suggesting: false)
     }
 
+    /// Keep the addressee uncommitted. Continuing to type edits only the message.
+    package func askWhichPerson(named name: String) {
+        picker.hideSuggestions()
+        field.text = name
+        say(L10n.newMessageChoosePerson())
+    }
+
     /// An unchanged private draft stays in the conversation in which it was written.
     package func notePrivateDraft() {
         say(L10n.newMessageKeptOriginal())
@@ -237,7 +244,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         let height = header.frame.height
         // Keep clear of the editor's top edge, including at the point a whole extra row fits.
         let bottom = draftSurface.map { $0.frame.minY - PeopleSuggestionsView.attachGap } ?? view.bounds.maxY
-        let space = bottom - field.convert(field.bounds, to: view).maxY
+        let space = bottom - header.frame.maxY + NewMessageHeader.recipientInset
         let resized = picker.panel.fit(in: space, rowHeight: PeopleSuggestionsView.rowHeight)
         if abs(height - lastHeight) > 0.5 {
             lastHeight = height

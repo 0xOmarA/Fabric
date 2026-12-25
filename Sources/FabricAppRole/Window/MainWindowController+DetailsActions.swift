@@ -112,7 +112,7 @@ extension MainWindowController {
             showMembers(withUnverifiedDevices: (timeline.model?.trust?.state.unverifiedPeople ?? []).map(\.user))
         case .openConversation(let other):
             closeDetails()
-            session.open(other, origin: .keyboard)
+            session.openWithLocalPage(other, origin: .keyboard)
         case .showMore:
             details.shared?.model.loadMore()
         case .tryAgain:
@@ -565,7 +565,7 @@ extension MainWindowController {
             switch command {
             case .openConversation(let room):
                 self.closeDetails()
-                session.open(room, origin: .keyboard)
+                session.openWithLocalPage(room, origin: .keyboard)
             case .showMore:
                 shared.model.loadMore()
             case .tryAgain:

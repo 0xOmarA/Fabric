@@ -7368,6 +7368,9 @@
 /* An unchanged draft remains in its original conversation. */
 "newMessageKeptOriginal" = "Your earlier draft stayed in its original conversation.";
 
+/* After typing through an ambiguous switcher result. Return in the draft focuses the recipient field. */
+"newMessageChoosePerson" = "Several people have this name. Choose a recipient in To before sending.";
+
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";
 

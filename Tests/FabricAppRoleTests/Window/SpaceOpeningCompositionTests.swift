@@ -21,7 +21,7 @@ struct SpaceOpeningCompositionTests {
         await open.scene.settle { session.shownRoom == inside && !open.window.timeline.displayed.isEmpty }
         let jump = SearchConversation(
             room: outside, name: "Room 1", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: false)
-        open.window.searchField.onOpenConversation(jump)
+        open.window.searchField.onOpenConversation(jump, "")
         await open.scene.settle { session.shownRoom == outside && session.list.scope == .account }
         #expect(session.list.selectedRoom == outside)
         #expect(session.list.displayed.contains { $0.id == outside })

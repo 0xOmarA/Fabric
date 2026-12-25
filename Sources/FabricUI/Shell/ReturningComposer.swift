@@ -36,6 +36,7 @@ package final class ReturningComposer {
     /// Events held in input order until the destination has restored its text and selection.
     private var keys: [Input] = []
     private enum Input {
+        case text(String)
         case typing(NSEvent)
         case shortcut(NSEvent)
     }
@@ -47,11 +48,14 @@ package final class ReturningComposer {
     private var hasTextInput = false
 
     /// Begins before reading the conversation or thread.
-    package init(navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil) {
+    package init(
+        navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil, following: String = ""
+    ) {
         self.navigation = navigation
         self.draft = draft
         self.edit = edit
         self.reply = edit?.textView ?? reply
+        if !following.isEmpty { keys.append(.text(following)) }
     }
 
     /// A warm transcript can be ready before the first read of its saved text and selection.
@@ -125,6 +129,7 @@ package final class ReturningComposer {
         for key in keys {
             guard window.firstResponder === composer.textView, !window.isUnderSheet else { break }
             switch key {
+            case .text(let words): composer.textView.insertText(words, replacementRange: composer.textView.selectedRange())
             case .typing(let event): composer.textView.keyDown(with: event)
             case .shortcut(let event):
                 guard composer.textView.performKeyEquivalent(with: event) else { return }

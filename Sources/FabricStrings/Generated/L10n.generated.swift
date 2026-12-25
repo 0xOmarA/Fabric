@@ -1778,6 +1778,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case newMessageMoveDraftDetail
     case newMessageMove
     case newMessageKeptOriginal
+    case newMessageChoosePerson
     case newMessageAddRecipientPlaceholder
     case newMessageNobodyChosen
     case newMessageUnknownChosen
@@ -4273,6 +4274,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .newMessageMoveDraftDetail: return .literal("This message started as a draft in another conversation. Move all the current text and attachments for review? The original draft will stay there. Nothing will be sent yet.")
         case .newMessageMove: return .literal("Move Draft")
         case .newMessageKeptOriginal: return .literal("Your earlier draft stayed in its original conversation.")
+        case .newMessageChoosePerson: return .literal("Several people have this name. Choose a recipient in To before sending.")
         case .newMessageAddRecipientPlaceholder: return .literal("Add another recipient")
         case .newMessageNobodyChosen: return .literal("Choose who to write to by name or Matrix ID.")
         case .newMessageUnknownChosen: return .literal("Remove the marked recipient or enter their full Matrix ID, such as @alex:example.org.")

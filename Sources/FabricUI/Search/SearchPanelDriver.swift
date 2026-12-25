@@ -132,7 +132,9 @@ package final class SearchPanelDriver {
     /// The panel's actions: a search runs, something opens, or the field's text changes.
     package var run: (String) -> Void = { _ in }
     /// A conversation opens.
-    package var openConversation: (SearchConversation) -> Void = { _ in }
+    package var openConversation: (SearchConversation, String) -> Void = { _, _ in }
+    /// A name shared by several people needs a choice before their draft can be addressed.
+    package var chooseRecipient: (_ name: String, _ message: String) -> Bool = { _, _ in false }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -207,10 +209,15 @@ package final class SearchPanelDriver {
 
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
     /// text changed (3.6.8.2).
-    package func textChanged(selectFirst: Bool = true) {
+    package func textChanged(selectFirst: Bool = true, lookUpPeople: Bool = true) {
+        let read = queryInField()
+        // Return already chose the query. While the local answer is in flight let the
+        // field editor keep subsequent input, but never search the directory for it.
+        if confirmJumpOnAnswer == askNumber, jumpsToConversations, !field.editor.hasMarkedText(),
+            read.text.hasPrefix(reading.text), read.caret >= reading.text.utf16.count { return }
+        confirmJumpOnAnswer = nil
         showsShortcutFilters = false
         closedByEscape = false
-        let read = queryInField()
         let text = read.text
         let updated = SearchConversationQuery(text, conversation: conversation, inlineIcons: true)
         if updated.shown != field.stringValue {
@@ -231,7 +238,8 @@ package final class SearchPanelDriver {
             keepMatchingSuggestions(startingFromEmpty: previous.place == .nothing)
         }
         ask()
-        askPeople()
+        if lookUpPeople { askPeople() }
+        else { people?.clear() }
         if selectFirst {
             automaticSelection = firstSelection
         }
@@ -393,9 +401,28 @@ package final class SearchPanelDriver {
         confirmedConversation = jumpsToConversations ? selectedCompletion?.room : nil
         if confirmJumpOnAnswer == answeredNumber {
             confirmJumpOnAnswer = nil
-            guard jumpsToConversations, !panel.isHidden, queryInField().text == reading.text else { return }
-            confirm()
+            guard jumpsToConversations, !panel.isHidden else { return }
+            let current = queryInField().text
+            if current == reading.text { confirm() }
+            else if !finishTypingAhead(current) { textChanged(lookUpPeople: false) }
         }
+    }
+
+    /// An early Return chose a destination, not the subsequent words. Only a unique
+    /// local match may receive them, and the handoff itself never sends.
+    private func finishTypingAhead(_ current: String) -> Bool {
+        guard current.hasPrefix(reading.text), !field.editor.hasMarkedText(),
+            case .conversation(let chosen, _) = selectedShortcutRow, chosen.membership == .joined, chosen.mark != .space
+        else { return false }
+        let text = String(current.dropFirst(reading.text.count))
+        let exact = inputs.conversations.map(\.conversation).filter { $0.name.localizedCaseInsensitiveCompare(reading.trimmed) == .orderedSame }
+        if exact.count > 1, exact.allSatisfy({ if case .person = $0.mark { true } else { false } }) {
+            return chooseRecipient(reading.trimmed, text)
+        }
+        guard inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else { return false }
+        hide()
+        openConversation(chosen, text)
+        return true
     }
 
     /// Shows an explicit selection for a new query or preserves the chosen result when its matches change.
@@ -459,6 +486,7 @@ package final class SearchPanelDriver {
         showsShortcutFilters = false
         jumpsToConversations = false
         confirmedConversation = nil
+        confirmJumpOnAnswer = nil
         automaticSelection = nil
         askNumber &+= 1
         guard !panel.isHidden else {
@@ -470,6 +498,7 @@ package final class SearchPanelDriver {
 
     /// Clears the displayed data and reads belonging to the departing account.
     func forgetAccount() {
+        chooseRecipient = { _, _ in false }
         resultsQuery = { nil }
         unreadableDateDraftChanged = { _ in }
         inputs = SearchPanelInputs()
@@ -777,7 +806,7 @@ package final class SearchPanelDriver {
             run(text)
         case .openConversation(let conversation):
             hide()
-            openConversation(conversation)
+            openConversation(conversation, "")
         case .openAddress(let alias):
             hide()
             openAddress(alias)
@@ -866,7 +895,7 @@ package final class SearchPanelDriver {
         guard jumpsToConversations else { return }
         switch selectedShortcutRow {
         case .conversation(let conversation, _), .recentConversation(let conversation):
-            if conversation.mark != .space { feeds.prepareJump(conversation.room) }
+            if conversation.mark != .space, conversation.membership == .joined { feeds.prepareJump(conversation.room) }
         default: break
         }
     }

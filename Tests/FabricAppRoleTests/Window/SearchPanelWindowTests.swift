@@ -431,7 +431,8 @@ struct SearchPanelWindowTests {
                 #expect(closed)
             }
             await field.driver.settled()
-            await open.scene.settled {}
+            // A cold jump reads the destination before swapping editors.
+            await open.commandsSettled()
             let target = open.rooms[cancel ? 0 : 1]
             #expect(!search.isOpen && open.session.shownRoom == target)
         }
