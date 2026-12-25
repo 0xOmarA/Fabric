@@ -29,6 +29,9 @@ extension TimelineViewController {
         followPreviews()
         followLinkUnderPointer()
         uploadVisibilityChanged()
+        if let threadRootAboveViewport {
+            threadRootAboveViewport(table.numberOfRows > 0 && table.rect(ofRow: 0).maxY <= scrollView.contentView.documentVisibleRect.minY)
+        }
         reportVisibleThreads()
     }
 

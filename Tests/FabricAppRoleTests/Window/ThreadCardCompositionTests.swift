@@ -442,18 +442,28 @@ struct ThreadCardCompositionTests {
         #expect(cardOpen)
     }
 
-    /// A thread longer than the card opens at its newest replies. The root's message menu is still available.
+    /// At the newest replies the header identifies the question and still offers its menu.
     @Test func moreOpensTheRootsMenuWithTheRootScrolledAway() async throws {
         let open = try await Self.launch(replies: 40)
         try await Self.openFromRepliesBar(open, rows: 41)
         let card = open.window.threadCard.timeline
         card.view.layoutSubtreeIfNeeded()
         let rootVisible = card.table.visibleRect.intersects(card.table.rect(ofRow: 0))
-
+        let header = open.window.threadCard.header
+        header.layoutSubtreeIfNeeded()
+        let subject = header.subject.isHidden ? nil : header.subject.stringValue
+        let actions = [header.more.frame, header.close.frame]
         let menu = open.window.threadRootMenu()
+        card.table.scrollRowToVisible(0)
+        header.layoutSubtreeIfNeeded()
+        let repeatsVisibleRoot = !header.subject.isHidden
+        let actionsAtTop = [header.more.frame, header.close.frame]
         await open.close()
 
         #expect(!rootVisible)
+        #expect(subject == "where should we meet?")
+        #expect(!repeatsVisibleRoot)
+        #expect(actionsAtTop == actions)
         #expect(menu?.items.contains { $0.title == "Reply" } == true)
     }
 

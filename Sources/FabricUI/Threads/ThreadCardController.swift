@@ -23,6 +23,7 @@ internal import FabricStrings
 package final class ThreadCardController: ProgrammaticViewController {
     package let timeline: TimelineViewController
     package let header = ThreadCardHeader()
+    private var rootAboveViewport = false
     /// The header as the right card's header slot holds it, level with the conversation header (3.3.3).
     package let headerSlot = NSViewController()
     /// The thread's message box at the card's foot: the same surface as the conversation's ([C55]), with "Reply…".
@@ -79,11 +80,16 @@ package final class ThreadCardController: ProgrammaticViewController {
             self?.view.needsLayout = true
         }
         timeline.displayedChanged = { [weak self] in
-            self?.followReplyCount()
+            self?.followRoot()
             self?.composerSurface.replyPreviewMayHaveChanged()
             if let self, let composer = self.composer {
                 self.timeline.refreshInlineEditor(for: composer)
             }
+        }
+        timeline.threadRootAboveViewport = { [weak self] above in
+            guard let self, above != self.rootAboveViewport else { return }
+            self.rootAboveViewport = above
+            self.followRoot()
         }
         timeline.topInset = ThreadCardTokens.rowsTop
         container.addSubview(composerSurface)
@@ -161,10 +167,16 @@ package final class ThreadCardController: ProgrammaticViewController {
         timeline.refreshInlineEditor(for: composer)
     }
 
-    /// Read the same count as the divider, including after a reply, retry or history refresh.
-    private func followReplyCount() {
-        guard let content, let first = timeline.displayed.first, first.shownEvent == content.root,
-            let header = TimelineRowHeader.header(of: first.content) else { return }
+    /// Follow edits and removals in the displayed root. The reply preview already
+    /// protects spoilers and handles encrypted messages and media.
+    private func followRoot() {
+        guard let content, let first = timeline.displayed.first, first.shownEvent == content.root else {
+            header.showSubject("")
+            return
+        }
+        let preview = rootAboveViewport ? ComposerReplyPreview(item: first, names: timeline.environment.textLayout.mentionNames) : nil
+        header.showSubject(preview?.quote ?? "")
+        guard let header = TimelineRowHeader.header(of: first.content) else { return }
         let words: String
         switch header.thread {
         case .root(let replies, _): words = RowInteractionsLayout.repliesText(replies)

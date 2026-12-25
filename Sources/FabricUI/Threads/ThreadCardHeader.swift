@@ -3,9 +3,8 @@ package import FabricComponents
 internal import FabricStrings
 package import FabricPresentation
 
-/// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it: a title row with no rule under it, under
-/// the conversation's header that reaches over the pane, "Thread" alone in 15 pt Black at Slack's inset, and trailing,
-/// ⋮ and close as icon buttons, whose plate while hovered is Slack's brighter one for this header.
+/// The thread card's title, actions and, when the question has scrolled away,
+/// a single line identifying it within the same fixed-height header.
 /// Slack names no conversation there while the thread's own shows beside it, and the card only ever shows a thread of
 /// the conversation beside it, so the room is VoiceOver's value alone; the root's time is the link back to the root in
 /// the conversation, as Slack's "Open in channel" time is.
@@ -34,6 +33,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package let back: IconButton
     /// The room after "Thread", while the card fills the conversation's place.
     package let room: NSTextField
+    /// The opening message, only while it is above the visible replies.
+    package let subject = detailsLabel("", font: FabricFont.font(.headerTopic))
     private let privacy = PrivacyBadgeStyle.make()
     private var notEncrypted = false
     /// The back button's leading inset, the conversation header's.
@@ -85,7 +86,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         title.setVoiceOverHeading()
         room.lineBreakMode = .byTruncatingTail
         room.hideFromVoiceOver()
-        for view in [back, room, privacy] as [NSView] {
+        for view in [back, room, privacy, subject] as [NSView] {
             view.isHidden = true
             addSubview(view)
         }
@@ -109,6 +110,12 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         needsLayout = true
     }
 
+    func showSubject(_ text: String) {
+        guard subject.stringValue != text else { return }
+        subject.stringValue = text
+        needsLayout = true
+    }
+
     /// Keeps Close visible while there is no root to act on.
     package func showAwaitingRoot() {
         more.isHidden = true
@@ -123,7 +130,6 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         super.layout()
         layoutHeader()
         privacy.isHidden = !notEncrypted || !(stacked || closesToActivity)
-        guard stacked || !privacy.isHidden else { return }
         if stacked && !closesToActivity {
             more.frame = close.frame
             let side = Self.buttonSide
@@ -131,6 +137,13 @@ package final class ThreadCardHeader: ThreadPanelHeader {
             title.frame.origin.x = back.frame.maxX + Self.stackedGap
         }
         let end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
+        subject.isHidden = subject.stringValue.isEmpty || title.isHidden
+        if !subject.isHidden {
+            let line = subject.fittingSize.height
+            title.frame.origin.y = ((Self.titleRow - title.frame.height - line) / 2).rounded(.down)
+            subject.frame = CGRect(x: title.frame.minX, y: title.frame.maxY, width: max(0, end - title.frame.minX), height: line)
+        }
+        guard stacked || !privacy.isHidden else { return }
         let size = room.isHidden ? CGSize.zero : room.fittingSize
         let start = title.frame.maxX + Self.roomGap
         let space = end - start - Self.roomGap - size.width
@@ -140,7 +153,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
             x: start, y: (title.frame.minY + title.firstBaselineOffsetFromTop - room.firstBaselineOffsetFromTop).rounded(.down),
             width: max(0, min(size.width, roomEnd - start)), height: size.height)
         if !privacy.isHidden {
-            privacy.frame = CGRect(x: room.isHidden ? start : room.frame.maxX + Self.roomGap, y: Self.titleRow / 2 - 10, width: badgeWidth, height: 20)
+            privacy.frame = CGRect(x: room.isHidden ? start : room.frame.maxX + Self.roomGap, y: title.frame.midY - 10, width: badgeWidth, height: 20)
         }
     }
 
@@ -155,6 +168,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             title.textColor = FabricColor.color(.bodyText)
             room.textColor = FabricColor.color(.threadStackedRoom)
+            subject.textColor = room.textColor
         }
     }
 

@@ -252,6 +252,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     package var threadRoot: TimelineItem? {
         didSet { requestFrame() }
     }
+    /// The thread card can identify the question once it has left the viewport.
+    var threadRootAboveViewport: ((Bool) -> Void)?
     /// Room above the first row inside the scroll view: the thread card's top band, which its rows scroll under as
     /// Slack's thread pane does.
     package var topInset: CGFloat = 0 {
