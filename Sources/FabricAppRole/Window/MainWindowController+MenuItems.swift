@@ -78,7 +78,7 @@ extension MainWindowController {
         }
         switch command {
         case .unread:
-            let filter = session.list.filter
+            let filter = session.list.selectedFilter
             session.list.setFilter(SidebarFilter(unread: !filter.unread, tag: filter.tag))
         case .joinsAndLeaves:
             toggleJoinsAndLeaves(in: session)
@@ -124,7 +124,7 @@ extension MainWindowController {
     func isMenuItemChecked(_ command: MenuCommand) -> Bool {
         switch command {
         case .unread:
-            return session?.list.filter.unread == true
+            return session?.list.selectedFilter.unread == true
         case .joinsAndLeaves:
             guard let session else {
                 return false

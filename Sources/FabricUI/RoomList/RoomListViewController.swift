@@ -215,6 +215,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     private var homeFilter = SidebarFilter()
     private var directFilter = SidebarFilter()
     package var filter: SidebarFilter { scope == .directMessages ? directFilter : homeFilter }
+    /// A command after a rail change addresses the selected view, even while
+    /// its first page is being read and the old list is still on screen.
+    private var selectsDirectMessages: Bool { model.map { $0.filter == .people } ?? (scope == .directMessages) }
+    package var selectedFilter: SidebarFilter { selectsDirectMessages ? directFilter : homeFilter }
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
     /// A rail detour can change the sidebar's height, width and row order. Remember visible
@@ -1686,17 +1690,18 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// Sets the filter on top of the scope.
     package func setFilter(_ filter: SidebarFilter) {
-        guard filter != self.filter else {
-            return
-        }
-        if scope == .directMessages { directFilter = filter }
+        guard filter != selectedFilter else { return }
+        let direct = selectsDirectMessages
+        if direct { directFilter = filter }
         else { homeFilter = filter }
+        defer { onFilterChange(filter) }
+        // takeScope applies the new filter as its page replaces the outgoing one.
+        guard direct == (scope == .directMessages) else { return }
         model?.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         view.needsLayout = true
         reloadRows()
         updateEmptyList()
-        onFilterChange(filter)
     }
 
     /// The gear's card (DESIGN.md 3.5.7), where Slack finds unread conversations: one row, Filter and sort, naming the
