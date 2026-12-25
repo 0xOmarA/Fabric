@@ -215,6 +215,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Current formatting action to describe when the pointer rests on the toggle.
     private var formattingHint: String?
     private let chipScroll = ComposerAttachmentBand()
+    private let reviewFiles = ContentLinkButton(
+        title: "", font: FabricFont.font(.composerFillQuote), trailingSymbol: SymbolUse(.chevronDown, 10, .medium))
     private var chipDocument: ComposerAttachmentBand.ChipDocument { chipScroll.chips }
     /// The chips shown, in order.
     package private(set) var chips: [ComposerChipView] = []
@@ -282,7 +284,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The placeholder fitted to the text area's width, for the subject and purpose it was fitted for.
     private var fittedPlaceholder: (subject: ComposerSubject, purpose: ComposerPurpose, width: CGFloat, value: ComposerPlaceholder)?
     /// The Return key setting the hint shows, whether it shows the moderation reason's line instead, and its width.
-    private var shownHint: (setting: ReturnKeySetting, reason: Bool, width: CGFloat)?
+    private var shownHint: (setting: ReturnKeySetting, reason: Bool, preparing: Int, width: CGFloat)?
     /// The typing line's width.
     private var typingWidth: CGFloat = 0
 
@@ -365,6 +367,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
         pollQuestionLabel.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-question-label")
+        reviewFiles.target = self
+        reviewFiles.action = #selector(showFileList(_:))
+        reviewFiles.isHidden = true
         draftRetry.target = self
         draftRetry.action = #selector(retryDraftRead(_:))
         trustReview.target = self
@@ -377,7 +382,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         fieldChrome.install(
             in: self,
             accessories: [
-                trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
+                trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, reviewFiles, plusDisc, plusButton,
                 formattingButton, emojiButton, draftsButton, arrowSendButton, labeledSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
@@ -439,7 +444,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer.observer = self
         composer.attachmentDraftIsSendable = { [weak self] in
             guard let self else { return true }
-            let allowed = self.oversizedCount == 0
+            let allowed = self.oversizedCount == 0 && !self.chips.contains { $0.attachment.needsFile }
             if !allowed { self.refresh() }
             return allowed
         }
@@ -614,9 +619,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             previous.documentView = nil
         }
         textScroll.documentView = restingDraft?.view
-        if restingDraft?.draft.files !== oldValue?.draft.files {
-            let files = restingDraft?.draft.files
-            rebuildChips(files?.items ?? [], selection: files)
+        if restingDraft?.draft.files !== oldValue?.draft.files || restingDraft?.draft.fileNames != oldValue?.draft.fileNames {
+            rebuildChips(restingDraft?.draft.attachments ?? [], selection: restingDraft?.draft.files)
         }
         refresh()
     }
@@ -638,7 +642,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if trustCopy != nil {
             rows.append(.trust(lines: trustRow.lines(forWidth: max(bounds.width - 2 * sideInset, 1))))
         }
-        if composer.notice != nil || oversizedCount > 0 {
+        if composer.notice != nil || oversizedCount > 0 || chips.contains(where: { $0.attachment.needsFile }) {
             rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * sideInset, 1))))
         }
         if replyTarget != nil {
@@ -661,7 +665,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// What Send and the Return hint follow.
     package var sendability: ComposerSendability {
-        guard let composer, !composer.draftSendCheckPending, composer.needsRecipient == nil else {
+        guard let composer, !composer.draftSendCheckPending, composer.needsRecipient == nil,
+            !composer.attachments.contains(where: \.needsFile) else {
             return ComposerSendability(text: "", chips: 0, tooLargeChips: 0, editing: false, windowIsKey: keyState == .key)
         }
         let editing: Bool
@@ -685,7 +690,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func refreshAttachmentLimitNotice(liveNotice: ComposerNotice?) -> Bool {
         let limit = attachmentLimit()
         var refusal: (name: String, warning: ComposerAttachmentSizeWarning)?
+        var missing = false
         for chip in chips {
+            if chip.attachment.needsFile {
+                missing = true
+                chip.showFailure(ComposerAttachmentSizeWarning(limit: L10n.composerFileReattach(), explanation: L10n.composerFileRecovery()))
+                continue
+            }
             guard let limit, chip.content.exceeds(limit: limit) else {
                 chip.showFailure(nil)
                 continue
@@ -698,19 +709,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             chip.showFailure(refusal?.warning)
         }
-        if let refusal {
+        if missing {
+            noticeRow.show(L10n.composerFileRecovery(), actionTitle: composer?.mayAttach == true ? L10n.composerChooseAgain() : nil)
+        } else if let refusal {
             noticeRow.show(refusal.name + ": " + refusal.warning.explanation)
         } else if let liveNotice {
             noticeRow.show(liveNotice.text, actionTitle: liveNotice.offersDraftRetry ? L10n.designTryAgain() : nil)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
-        return refusal == nil
+        return refusal == nil && !missing
     }
 
-    /// The notice's shared link repeats the draft lookup for this conversation.
+    /// Act on the recovery notice currently visible in this composer.
     @objc private func retryDraftRead(_ sender: Any?) {
-        composer?.retryDraftRead()
+        if chips.contains(where: { $0.attachment.needsFile }) {
+            chooseAttachments()
+        } else {
+            composer?.retryDraftRead()
+        }
     }
 
     /// What the reply row answers: a rich reply's target, or the root of the thread the conversation's composer writes
@@ -795,16 +812,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refreshFormatting()
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
-        if shownHint?.setting != setting || shownHint?.reason != reason {
+        // Use the reserved hint line for local work. A temporary progress band here
+        // would move the transcript twice in the first frames of a send.
+        let preparing = reason ? 0 : composer.preparingFileCount
+        if shownHint?.setting != setting || shownHint?.reason != reason || shownHint?.preparing != preparing {
             let hint = ReturnHint(
                 setting: setting,
                 plain: ComposerShortcuts.keyName(for: ComposerShortcuts.send),
                 shifted: ComposerShortcuts.keyName(for: ComposerShortcuts.newLine))
-            let text = reason ? Self.reasonText() : Self.hintText(hint)
+            let text: NSAttributedString
+            if preparing > 0 {
+                let label = preparing == 1 ? L10n.composerPreparingFile() : L10n.composerPreparingFiles(count: preparing)
+                text = ComposerAccessoryText.plain(label, font: FabricFont.font(.returnHint), ink: FabricColor.color(.headerSecondary))
+            } else {
+                text = reason ? Self.reasonText() : Self.hintText(hint)
+            }
             returnHint.attributedStringValue = text
             sendButton.slackTooltip = SlackTooltip(L10n.tooltipSendNow(), keys: hint.sendKey.isEmpty ? [] : [hint.sendKey], placement: .above)
             composer.textView.setAccessibilityHelp(reason ? L10n.moderationReasonNotEncrypted() : hint.text)
-            shownHint = (setting, reason, stripWidth(of: text))
+            shownHint = (setting, reason, preparing, stripWidth(of: text))
         }
         needsLayout = true
         let size = measure(width: bounds.width)
@@ -870,7 +896,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 text: $0.view.string, chips: chips.count, tooLargeChips: oversizedCount,
                 editing: false, windowIsKey: keyState == .key).sends
         } ?? false
-        sendButton.isTinted = canSend && resumeRestingDraft != nil
+        sendButton.isTinted = canSend && resumeRestingDraft != nil && !chips.contains { $0.attachment.needsFile }
         sendButton.slackTooltip = sendButton.isTinted ? SlackTooltip(L10n.tooltipSendNow(), placement: .above) : nil
     }
 
@@ -921,9 +947,44 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             chip.remove.action = #selector(removeChip(_:))
             return chip
         }
+        nameSimilarFiles()
         for group in kept.values {
             for chip in group { chip.removeFromSuperview() }
         }
+    }
+
+    /// Adjacent sorted names have the longest common prefixes. When AppKit's middle
+    /// truncation would hide the difference, lead with the part the sender needs to check.
+    private func nameSimilarFiles() {
+        let files = chips.filter { !$0.content.isVisual }.sorted { $0.content.name < $1.content.name }
+        for (index, chip) in files.enumerated() {
+            let name = chip.content.name
+            let prefix = [index - 1, index + 1].filter { files.indices.contains($0) }.map {
+                name.commonPrefix(with: files[$0].content.name).count
+            }.max() ?? 0
+            guard prefix >= 8, prefix < name.count else {
+                chip.distinguishingName = nil
+                continue
+            }
+            chip.distinguishingName = "…" + name.dropFirst(prefix)
+        }
+    }
+
+    @objc private func showFileList(_ sender: NSButton) {
+        let menu = NSMenu()
+        for chip in chips {
+            let item = NSMenuItem(title: chip.content.name, action: #selector(revealFile(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = chip
+            menu.addItem(item)
+        }
+        _ = MenuCard.show(menu, from: sender, placement: .aboveLeading(0), least: min(420, bounds.width))
+    }
+
+    @objc private func revealFile(_ sender: NSMenuItem) {
+        guard let chip = sender.representedObject as? ComposerChipView, chips.contains(where: { $0 === chip }) else { return }
+        chipScroll.reveal(chip)
+        composer?.window?.makeFirstResponder(chip.remove)
     }
 
     /// The new-line hint as Slack writes it, "**Shift + Return** to add a new line": the whole line in the role's one grey,
@@ -1013,7 +1074,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             arrowSendButton, labeledSendButton,
         ]
         if let replacement {
-            (tools + [trustRow, noticeRow, replyRow, formattingClip, toolRule, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            (tools + [trustRow, noticeRow, replyRow, formattingClip, toolRule, placeholderField, chipScroll, reviewFiles]).forEach { $0.isHidden = true }
             installedPoll?.isHidden = true
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
@@ -1161,10 +1222,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             installedPoll?.isHidden = true
         }
         layoutPlaceholder(in: textFrame)
+        let reviewHeight = ComposerLayout.reviewHeight(chipRows: measured.chipRows)
+        let field = textFrame.offsetBy(dx: 0, dy: choices?.height ?? 0)
+        reviewFiles.isHidden = reviewHeight == 0
+        if reviewHeight > 0 {
+            let title = L10n.composerReviewFiles(count: chips.count)
+            if reviewFiles.title != title { reviewFiles.title = title }
+            let width = min(field.width, reviewFiles.intrinsicContentSize.width + 2)
+            let x = userInterfaceLayoutDirection == .rightToLeft ? field.maxX - width : field.minX
+            reviewFiles.frame = CGRect(x: x, y: field.maxY + 5, width: width, height: reviewHeight)
+        }
         chipScroll.place(
             chipViews: chips, sizes: chips.map { $0.content.size },
-            under: textFrame.offsetBy(dx: 0, dy: choices?.height ?? 0),
-            height: ComposerLayout.chipBandHeight(chipRows: measured.chipRows), direction: userInterfaceLayoutDirection)
+            under: field.offsetBy(dx: 0, dy: reviewHeight),
+            height: ComposerAttachmentBand.visibleHeight(rows: measured.chipRows), direction: userInterfaceLayoutDirection)
         if let removal = lastRemoval {
             lastRemoval = nil
             if chips.indices.contains(removal.index) {
@@ -1272,13 +1343,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender, inset: sideInset, bottomInset: bottomInset)
         // The reason's line says what the server can read, so it never gives way to the typing line, which is cut instead.
         let reason = shownHint?.reason == true
-        let availableTypingWidth = reason ? max(hintFrame.minX - sideInset - 16, 0) : inner
+        let preparing = (shownHint?.preparing ?? 0) > 0
+        let availableTypingWidth = reason || preparing ? max(hintFrame.minX - sideInset - 16, 0) : inner
         let typingWidth = min(typingWidth, availableTypingWidth)
         typingLine.frame = CGRect(x: sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
         // Slack's thread card leaves the key hint out; a reason still shows there.
         let keyHintFits = purpose != .threadReply && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
-        let showsHint = sendability.sends && sendability.hasText && (reason || keyHintFits)
+        let showsHint = preparing || (sendability.sends && sendability.hasText && (reason || keyHintFits))
         returnHint.isHidden = !showsHint
         returnHint.frame = hintFrame
         let mirror = LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
@@ -1707,7 +1779,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             sender.bounds.contains(sender.convert(event.locationInWindow, from: nil)) {
             lastRemoval = (index, event.locationInWindow)
         }
+        let focused = editor.window?.firstResponder === sender
         editor.removeAttachment(at: index)
+        if focused { editor.window?.makeFirstResponder(editor.textView) }
     }
 
     /// A formatting cell does what its Format menu item does.
@@ -1810,6 +1884,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     @concurrent nonisolated private static func readThumbnail(_ attachment: ComposerAttachment) async -> CGImage? {
         let input: ImageInput
         switch attachment {
+        case .missing: return nil
         case .file(let url) where ComposerChipContent.isVideo(url):
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
@@ -1964,7 +2039,7 @@ package final class ComposerDraftPreview {
     /// Builds a non-interactive preview of the reply using its formatting and saved position.
     package init(_ draft: DraftListing, typography: ComposerTypography) {
         self.draft = draft
-        files = draft.files?.items.map { ComposerChipContent(attachment: $0, size: { _ in nil }) } ?? []
+        files = draft.attachments.map { ComposerChipContent(attachment: $0, size: { _ in nil }) }
         view = ComposerTextView(typography: typography)
         view.drawsBackground = false
         view.setAccessibilityIdentifier("thread-draft-preview")

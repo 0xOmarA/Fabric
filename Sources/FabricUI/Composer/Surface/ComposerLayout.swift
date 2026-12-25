@@ -180,7 +180,11 @@ nonisolated package enum ComposerLayout {
 
     /// The chip band's height for `chipRows` rows of chips, at most two rows visible.
     package static func chipBandHeight(chipRows: Int) -> CGFloat {
-        ComposerAttachmentBand.visibleHeight(rows: chipRows)
+        ComposerAttachmentBand.visibleHeight(rows: chipRows) + reviewHeight(chipRows: chipRows)
+    }
+
+    static func reviewHeight(chipRows: Int) -> CGFloat {
+        chipRows > ComposerAttachmentMetrics.visibleRows ? 24 : 0
     }
 
     /// The box's height and how many text lines show without scrolling: the bands, the text, the chip band and the tool

@@ -344,7 +344,7 @@ package final class DraftsPageController: ProgrammaticViewController {
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
                 text: Self.preview(of: draft),
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
-                fileNames: draft.files?.names ?? []))
+                fileNames: draft.fileNames, needsFiles: draft.attachments.contains(where: \.needsFile)))
         }
         entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         drafts.show(rows, failed: listed == nil)
@@ -437,8 +437,9 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// Include file names in the preview, including when there is no caption.
     private static func preview(of draft: DraftListing) -> String {
         let caption = oneLine(VisibleText.shown(of: draft.document))
-        guard let files = draft.files else { return caption }
-        return [caption, oneLine(files.names.joined(separator: ", "))].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+        guard !draft.fileNames.isEmpty else { return caption }
+        let recovery = draft.attachments.contains(where: \.needsFile) ? L10n.composerFileReattach() : ""
+        return [recovery, caption, oneLine(draft.fileNames.joined(separator: ", "))].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     }
 
     /// Sends the listed draft of `key` as a card's Send does; false when none is listed.
@@ -615,6 +616,7 @@ package struct DraftsPageCard: Equatable {
     package var styled: NSAttributedString? = nil
     /// Attachment names in sending order for the count and its hover text.
     package var fileNames: [String] = []
+    package var needsFiles = false
 }
 
 /// Which drafts the Drafts tab's Edit has chosen, as Slack's Edit: Edit starts choosing, a card or its checkbox chooses
@@ -1265,6 +1267,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         time.textColor = FabricColor.color(deletes ? .draftCardTime : .listCardDetail)
         let destination = card.destination
         threadIn.isHidden = !card.inThread
+        actions.canSend = !card.needsFiles
         name.stringValue = card.name
         if card.fileNames.isEmpty {
             fileCount?.removeFromSuperview()
@@ -1360,7 +1363,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             x: card.maxX - (deletes ? 14 : 18.5) - time.attributedStringValue.size().width, y: (timeTop + (16.25 - timeHeight) / 2).rounded(),
             width: time.frame.width, height: timeHeight)
         // Only the first line yields to the actions. Keep the message preview in place and unobscured.
-        let size = DraftsPageActionGroup.size
+        let size = actions.size
         actions.frame = NSRect(
             x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + 4, width: size.width, height: size.height)
         let end = (actions.isHidden ? time.frame.minX : actions.frame.minX) - 8
@@ -1468,9 +1471,14 @@ private final class DraftsPageActionGroup: ProgrammaticView {
     /// The ring drawn outside the box.
     static let ring: CGFloat = 1
     /// The box's size, the ring outside it.
-    static var size: CGSize {
+    var size: CGSize {
         let side = IconButtonShape.header.side
-        return CGSize(width: 2 * padding + 3 * side, height: 2 * padding + side)
+        return CGSize(width: 2 * Self.padding + (canSend ? 3 : 2) * side, height: 2 * Self.padding + side)
+    }
+
+    /// A draft with missing attachments can be opened or discarded, but has no direct send.
+    var canSend = true {
+        didSet { buttons.last?.isHidden = !canSend }
     }
 
     /// Delete, Edit and Send, in Slack's order.
@@ -1551,7 +1559,7 @@ private final class DraftsPageActionGroup: ProgrammaticView {
     }
 
     @objc private func sendPressed(_ sender: Any?) {
-        onSend()
+        if canSend { onSend() }
     }
 }
 

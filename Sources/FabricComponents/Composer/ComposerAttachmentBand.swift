@@ -20,7 +20,7 @@ package final class ComposerAttachmentBand: NSScrollView {
 
     /// Counts rows using the same wrap condition that positions the chip targets.
     nonisolated package static func rowCount(widths: [CGFloat], available: CGFloat) -> Int {
-        wrapping(widths: widths, available: available) { _, _, _ in }
+        rowStarts(widths: widths, available: available).count
     }
 
     /// The viewport keeps no more than two rows visible without scrolling.
@@ -44,11 +44,28 @@ package final class ComposerAttachmentBand: NSScrollView {
         let top = editor.maxY + ComposerAttachmentMetrics.textGap - overhang
         let left = direction == .rightToLeft ? editor.minX : editor.minX - outdent
         frame = CGRect(x: left, y: top, width: width, height: height + overhang)
-        let rows = Self.wrapping(widths: sizes.map(\.width), available: editor.width) { index, offset, row in
-            let size = sizes[index]
-            let x = direction == .rightToLeft ? width - offset - size.width : offset
-            let y = overhang + CGFloat(row) * (ComposerAttachmentMetrics.height + ComposerAttachmentMetrics.gap)
-            chipViews[index].frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+        // Preserve the existing wrap points. Give each long title its share of unused
+        // space on its own line while leaving room for the trailing Remove target.
+        let gap = ComposerAttachmentMetrics.gap
+        let starts = Self.rowStarts(widths: sizes.map(\.width), available: editor.width)
+        let rows = starts.count
+        for (row, start) in starts.enumerated() {
+            let range = start..<(row + 1 < rows ? starts[row + 1] : sizes.count)
+            let available = max(1, width - ComposerAttachmentMetrics.removeOverhangTrailing)
+            let occupied = range.reduce(CGFloat(range.count - 1) * gap) { $0 + sizes[$1].width }
+            let spare = max(0, available - occupied)
+            let extra = range.map { index in
+                max(0, ((chipViews[index] as? ComposerAttachmentChip)?.desiredWidth ?? 0) - sizes[index].width)
+            }
+            let factor = min(1, spare / max(1, extra.reduce(0, +)))
+            var offset: CGFloat = 0
+            for index in range {
+                let chipWidth = min(available, sizes[index].width + (extra[index - start] * factor).rounded(.down))
+                let x = direction == .rightToLeft ? width - offset - chipWidth : offset
+                let y = overhang + CGFloat(row) * (ComposerAttachmentMetrics.height + gap)
+                chipViews[index].frame = CGRect(x: x, y: y, width: chipWidth, height: sizes[index].height)
+                offset += chipWidth + gap
+            }
         }
         // Each chip's Remove sits above every chip, so its disc can overhang the corner.
         for case let chip as ComposerAttachmentChip in chipViews {
@@ -59,18 +76,23 @@ package final class ComposerAttachmentBand: NSScrollView {
     }
 
     /// Uses one wrapping order for measuring and mounting the same chips.
-    private nonisolated static func wrapping(widths: [CGFloat], available: CGFloat, at place: (Int, CGFloat, Int) -> Void) -> Int {
-        var rows = 0
+    private nonisolated static func rowStarts(widths: [CGFloat], available: CGFloat) -> [Int] {
+        var starts: [Int] = []
         var x: CGFloat = 0
         for (index, width) in widths.enumerated() {
-            if rows == 0 || x + width > available {
-                rows += 1
+            if index == 0 || x + width > available {
+                starts.append(index)
                 x = 0
             }
-            place(index, x, rows - 1)
             x += width + ComposerAttachmentMetrics.gap
         }
-        return rows
+        return starts
+    }
+
+    /// Choosing a name in the review menu brings the entire tile and its Remove control into reach.
+    package func reveal(_ chip: ComposerAttachmentChip) {
+        guard chip.isDescendant(of: chips) else { return }
+        _ = chips.scrollToVisible(chip.frame.union(chip.removeOverlay.frame))
     }
 
     /// The first row starts at the top of the document.

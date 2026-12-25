@@ -155,8 +155,13 @@ package final class ComposerController: NSObject {
     weak var focusedEdit: ComposerController?
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
-    /// Batches still being staged and recorded locally. Uploads continue independently after this.
-    var fileBatchesInFlight = 0
+    /// Files still being staged and recorded locally. Uploads continue independently after this.
+    var recordingFileCount = 0
+
+    /// Include files queued behind the caption, even before the first upload exists.
+    var preparingFileCount: Int {
+        queuedSends.reduce(recordingFileCount) { $0 + $1.attachments.count }
+    }
     /// Whether the box took typing before an edit's save began, while the save holds the box's text (`holdForSave()`);
     /// `nil` otherwise.
     var editableBeforeSave: Bool?
@@ -345,6 +350,7 @@ package final class ComposerController: NSObject {
             return
         }
         attachments.remove(at: index)
+        keepAttachmentChange()
         // The pasteboard's content may be pasted again now: the chip it made is gone.
         pastedChangeCounts.removeAll()
         host?.composerAttachmentsChanged(self)
@@ -371,9 +377,40 @@ package final class ComposerController: NSObject {
             host?.composer(self, needsFullAccountFor: .sendAttachment)
             return
         }
-        attachments += chosen
+        if attachments.contains(where: \.needsFile) {
+            // An explicit selection replaces one matching reminder at its original position.
+            // Two files with the same name still require two choices.
+            var next = attachments
+            for file in chosen {
+                let name = ComposerChipContent(attachment: file, size: { _ in nil }).name
+                if let index = next.firstIndex(of: .missing(name)) { next[index] = file }
+                else { next.append(file) }
+            }
+            attachments = next
+        } else {
+            attachments += chosen
+        }
+        keepAttachmentChange()
         host?.composerAttachmentsChanged(self)
         stateChanged()
+    }
+
+    /// Changing a file updates the selection seen by Drafts immediately. Hand off its
+    /// matching caption and names together, without waiting for a typing pause.
+    private func keepAttachmentChange() {
+        guard draftKey != nil else { return }
+        if draftRestored, !textView.hasMarkedText() {
+            draftChanged = true
+            keepDraftNow()
+        } else {
+            scheduleDraftSave()
+        }
+    }
+
+    /// A session handoff already has the selected files. After relaunch, restore only the reminders.
+    func restoreFileNames(_ names: [String]) {
+        guard !names.isEmpty, attachments.isEmpty, attachmentsRevision == 0 else { return }
+        attachments = names.map(ComposerAttachment.missing)
     }
 
     /// Preserve work when a first message changes addressees. A send in progress and its queued
@@ -600,13 +637,7 @@ extension ComposerController: ComposerTextViewActions {
         guard !isEditing, pastedChangeCounts.insert(changeCount).inserted else {
             return
         }
-        guard model.capabilities.offers(.sendAttachment) else {
-            host?.composer(self, needsFullAccountFor: .sendAttachment)
-            return
-        }
-        attachments += pasted
-        host?.composerAttachmentsChanged(self)
-        stateChanged()
+        attach(pasted)
     }
 
     /// Long text pasted: asks whether to send it as a file; an account that may not upload is told why instead, and the

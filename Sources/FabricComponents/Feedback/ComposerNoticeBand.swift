@@ -112,7 +112,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         sentence.setAccessibilityHelp(help)
         sentence.cell?.setAccessibilityHelp(help)
         sentence.maximumNumberOfLines = kind == .validation ? 2 : 0
-        sentence.lineBreakMode = kind == .trust ? .byWordWrapping : .byTruncatingTail
+        sentence.lineBreakMode = .byWordWrapping
         review?.isHidden = actionTitle == nil
         if let actionTitle, review?.title != actionTitle {
             review?.title = actionTitle

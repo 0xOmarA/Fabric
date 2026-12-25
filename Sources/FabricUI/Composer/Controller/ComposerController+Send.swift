@@ -31,7 +31,7 @@ extension ComposerController {
             needsRecipient()
             return
         }
-        guard attachmentDraftIsSendable() else { return }
+        guard !attachments.contains(where: \.needsFile), attachmentDraftIsSendable() else { return }
         if pollDraft != nil {
             recentTextSend = nil
             sendPoll()
@@ -83,6 +83,7 @@ extension ComposerController {
             submission = written
         }
         let occurrences = activityOccurrences(mode)
+        let fileNames = selectedFiles?.names ?? []
         if !attachments.isEmpty {
             // Keep the files with this text until it has been recorded. An especially small
             // upload must not overtake a reply whose fallback is still being read.
@@ -96,7 +97,7 @@ extension ComposerController {
             hold = holdForSend()
         }
         let source = suggestionSource
-        submit(submission, holding: hold) { model, shown in
+        submit(submission, holding: hold, files: fileNames) { model, shown in
             await model.send(await Self.linkingTypedRooms(submission, from: source), in: mode, activityOccurrences: occurrences, shown: shown)
         }
     }
@@ -112,7 +113,7 @@ extension ComposerController {
         let occurrences = activityOccurrences(mode)
         // A press while an earlier send is recorded keeps its text in the box until its own row is drawn.
         // A large file can take longer than a frame to stage. Keep the editor available while it does.
-        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil && fileBatchesInFlight == 0 ? holdForSend() : nil
+        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil && recordingFileCount == 0 ? holdForSend() : nil
         queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: occurrences, hold: hold))
         if startingConversation { pendingFirstSend?(textView.string, attachments) }
         if !document.blocks.isEmpty, hold == nil {
@@ -137,7 +138,8 @@ extension ComposerController {
                 queuedSends.insert(QueuedComposerSend(document: RichDocument(blocks: []), attachments: next.attachments, mode: next.mode), at: 0)
             }
             let source = suggestionSource
-            submit(next.document, holding: next.hold) { model, shown in
+            let files = next.attachments.map { ComposerChipContent(attachment: $0, size: { _ in nil }).name }
+            submit(next.document, holding: next.hold, files: files) { model, shown in
                 await model.send(
                     await Self.linkingTypedRooms(next.document, from: source), in: next.mode,
                     activityOccurrences: next.activityOccurrences, shown: shown)
@@ -147,12 +149,14 @@ extension ComposerController {
 
     /// The host calls the returned closure once its local recording attempt ends, including on
     /// failure. Only this composer waits, and it never waits for the network upload.
-    package func recordingFiles() -> @MainActor () -> Void {
+    package func recordingFiles(count: Int = 1) -> @MainActor () -> Void {
         sendsInFlight += 1
-        fileBatchesInFlight += 1
+        recordingFileCount += count
+        stateChanged()
         return { [self] in
-            fileBatchesInFlight -= 1
+            recordingFileCount -= count
             sendSettled()
+            stateChanged()
         }
     }
 
@@ -170,6 +174,12 @@ extension ComposerController {
         let sent = takeAttachments()
         guard !sent.isEmpty else {
             return false
+        }
+        if let draftKey, draftRestored {
+            draftSaver.cancel()
+            draftChanged = false
+            savedEditingPosition = nil
+            drafts.hold(.empty, position: nil, for: draftKey, retryingOn: time)
         }
         host?.composer(self, sendAttachments: sent, placement: model.placement)
         return true
@@ -253,7 +263,10 @@ extension ComposerController {
             return
         }
         textView.setDocument(document)
-        if let position { textView.restoreEditingPosition(position) }
+        if let position {
+            textView.restoreEditingPosition(position)
+            restoreFileNames(position.fileNames)
+        }
         savedEditingPosition = position
         if unsaved {
             draftNotSaved()
@@ -300,6 +313,10 @@ extension ComposerController {
         return true
     }
 
+    private var draftPosition: DraftEditingPosition? {
+        DraftEditingPosition.including(selectedFiles?.names ?? [], in: textView.draftEditingPosition)
+    }
+
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
     func scheduleDraftSave() {
         draftChanged = true
@@ -316,13 +333,13 @@ extension ComposerController {
         }
         let document = textView.document
         do {
-            let position = textView.draftEditingPosition
+            let position = draftPosition
             try await drafts.save(document, position: position, for: draftKey)
             savedEditingPosition = position
-            draftChanged = textView.document != document
+            draftChanged = textView.document != document || (position?.fileNames ?? []) != (selectedFiles?.names ?? [])
         } catch {
             Log.ui.error("draft not saved: \(cases: error)")
-            drafts.hold(textView.document, position: textView.draftEditingPosition, for: draftKey, retryingOn: time)
+            drafts.hold(textView.document, position: draftPosition, for: draftKey, retryingOn: time)
             draftNotSaved()
         }
     }
@@ -334,7 +351,7 @@ extension ComposerController {
     package func keepDraftNow() {
         draftSaver.cancel()
         guard let draftKey, !draftSendCheckPending else { return }
-        let position = textView.draftEditingPosition
+        let position = draftPosition
         guard draftChanged || (!textView.string.isEmpty && position != nil && position != savedEditingPosition) else {
             return
         }
@@ -399,7 +416,7 @@ extension ComposerController {
     func isShowingReply(_ draft: DraftListing) -> Bool {
         draftKey == draft.key && model.mode == model.restingMode && !draftSendCheckPending &&
             (draftRestored || draft.document.blocks.isEmpty) && !textView.hasMarkedText() &&
-            textView.document == draft.document && attachments == (draft.files?.items ?? [])
+            textView.document == draft.document && attachments == draft.attachments
     }
 
     /// A confirmed discard on Drafts & sent also empties the covered editor.
@@ -448,7 +465,7 @@ extension ComposerController {
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
     /// A recorded send, or a room command handed to the host, deletes the draft before the send counts as settled.
     private func submit(
-        _ document: RichDocument, holding hold: Int? = nil,
+        _ document: RichDocument, holding hold: Int? = nil, files: [String] = [],
         _ operation: @escaping @MainActor (ComposerModel, (@MainActor () -> Void)?) async -> ComposerOutcome
     ) {
         sendsInFlight += 1
@@ -466,7 +483,7 @@ extension ComposerController {
                 return
             }
             do {
-                try await drafts.markSending(document, as: transaction, for: key)
+                try await drafts.markSending(document, position: DraftEditingPosition.including(files), as: transaction, for: key)
             } catch {
                 Log.ui.error("a draft's send could not be marked: \(cases: error)")
             }
@@ -677,8 +694,9 @@ extension ComposerController {
     package func keepFollowUp(for key: TimelineKey, in keeper: DraftKeeper) {
         guard startingConversation, draftKey == nil else { return }
         let document = textView.document
-        if !document.blocks.isEmpty {
-            keeper.hold(document, position: textView.draftEditingPosition, for: key, retryingOn: time)
+        if !document.blocks.isEmpty || !attachments.isEmpty {
+            let names = attachments.map { ComposerChipContent(attachment: $0, size: { _ in nil }).name }
+            keeper.hold(document, position: DraftEditingPosition.including(names, in: textView.draftEditingPosition), for: key, retryingOn: time)
             textView.setDocument(RichDocument(blocks: []))
         }
         if !attachments.isEmpty {

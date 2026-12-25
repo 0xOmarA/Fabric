@@ -38,6 +38,8 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     /// The chip of `attachment`, its size read with `size` (the file's byte count, if known).
     package init(attachment: ComposerAttachment, size: (URL) -> Int64?) {
         switch attachment {
+        case .missing(let name):
+            self.init(name: name, detail: L10n.composerFileReattach(), isVisual: false)
         case .file(let url):
             let kind = ComposerFileKind(url: url)
             let count = size(url)

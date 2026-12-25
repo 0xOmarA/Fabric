@@ -914,6 +914,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerCancelReply
     case composerRemoveAttachment
     case composerPastedImage
+    case composerFileReattach
+    case composerFileRecovery
+    case composerChooseAgain
+    case composerPreparingFile
     case composerFileKindPdf
     case composerFileKindZip
     case composerFileKindText
@@ -3394,6 +3398,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerCancelReply: return .literal("Cancel Reply")
         case .composerRemoveAttachment: return .literal("Remove")
         case .composerPastedImage: return .literal("Pasted image")
+        case .composerFileReattach: return .literal("Attach again")
+        case .composerFileRecovery: return .literal("Reattach or remove missing files.")
+        case .composerChooseAgain: return .literal("Choose files…")
+        case .composerPreparingFile: return .literal("Preparing file…")
         case .composerFileKindPdf: return .literal("PDF")
         case .composerFileKindZip: return .literal("Zip")
         case .composerFileKindText: return .literal("Plain Text")
@@ -5123,6 +5131,8 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case composerDropTitle
     case composerReplyingTo
     case composerReplyingInThread
+    case composerPreparingFiles
+    case composerReviewFiles
     case composerUploadingOne
     case composerUploadingMany
     case composerBlockBulletedItem
@@ -6470,6 +6480,18 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .literal("Replying in thread to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerPreparingFiles:
+            return L10nTemplate(segments: [
+                .literal("Preparing "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" files…"),
+            ])
+        case .composerReviewFiles:
+            return L10nTemplate(segments: [
+                .literal("Review all "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" files"),
             ])
         case .composerUploadingOne:
             return L10nTemplate(segments: [
@@ -10273,6 +10295,16 @@ extension L10n {
     /// The reply row inside the conversation's composer while it writes into a message's thread (Reply in Thread); the argument is the name of the person who wrote the thread's first message.
     package static func composerReplyingInThread(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerReplyingInThread, arguments: [.user(name)])
+    }
+
+    /// Several selected files are waiting for local preparation.
+    package static func composerPreparingFiles(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.composerPreparingFiles, arguments: [.integer(count)])
+    }
+
+    /// Opens the full attachment list when more than two rows are present.
+    package static func composerReviewFiles(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.composerReviewFiles, arguments: [.integer(count)])
     }
 
     /// The composer's upload pill while one own file uploads; the argument is the file's name.

@@ -187,6 +187,10 @@ extension MainWindowController {
         let document = draft.document
         guard let session, session.surface.key == key.account, let keeper = draftKeeper else { return }
         let surface = session.surface
+        if draft.attachments.contains(where: \.needsFile) {
+            openDraftFromPage(key)
+            return
+        }
         if let files = draft.files {
             guard session.capabilities.offers(.sendAttachment) else {
                 openDraftFromPage(key)
@@ -222,10 +226,13 @@ extension MainWindowController {
             let planned = RoomPaneController.filesToSend(files.items).map { PlannedFileSend(file: $0, transaction: .generate()) }
             keeper.keepFiles([], for: key)
             sendFiles(planned, in: key.room, placement: model.placement) { _ in }
-            if document.blocks.isEmpty { return }
+            if document.blocks.isEmpty {
+                keeper.hold(.empty, position: nil, for: key, retryingOn: surface.time)
+                return
+            }
         }
         model.beforeSubmitting = { transaction in
-            try? await keeper.markSending(document, as: transaction, for: key)
+            try? await keeper.markSending(document, position: DraftEditingPosition.including(draft.fileNames), as: transaction, for: key)
         }
         session.ui.spawn { [weak self] _ in
             let outcome = await model.send(document)

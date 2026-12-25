@@ -13,6 +13,17 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     var trailing = 0
     var lastParagraph: ComposerParagraph?
 
+    /// Only the base names live in the account-sealed draft. A name grants no access to
+    /// a file, and is never part of an outgoing message.
+    var fileNames: [String] = []
+
+    package static func including(_ names: [String], in position: Self? = nil) -> Self? {
+        guard !names.isEmpty || position != nil else { return nil }
+        var saved = position ?? Self(selection: NSRange(location: 0, length: 0), firstCharacter: 0, lineOffset: 0)
+        saved.fileNames = names
+        return saved
+    }
+
     private var marker: String {
         switch lastParagraph?.block {
         case .none: "plain"
@@ -42,7 +53,15 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     }
 
     private static let prefix = "<!--fabric-draft-position "
+    private static let filesPrefix = "<!--fabric-draft-files "
     var header: String {
+        guard !fileNames.isEmpty else { return editingHeader }
+        // A separate comment keeps the existing selection header and HTML readable on older builds.
+        let names = Data(fileNames.joined(separator: "\0").utf8).base64EncodedString()
+        return editingHeader + Self.filesPrefix + names + "-->"
+    }
+
+    private var editingHeader: String {
         let base = "\(Self.prefix)\(selection.location) \(selection.length) \(firstCharacter) \(lineOffset)"
         guard leading > 0 || trailing > 0 else { return base + "-->" }
         return "\(base) \(leading) \(trailing) \(marker) \(lastParagraph?.depth ?? 0) \(lastParagraph?.quoted == true ? 1 : 0)-->"
@@ -62,6 +81,13 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
             if let block = block(values[6]) {
                 result.lastParagraph = ComposerParagraph(block, depth: depth, quoted: values[8] == "1", keepsEmptyQuoteLine: values[6] == "explicit")
             }
+        }
+        if html.hasPrefix(filesPrefix), let end = html.range(of: "-->") {
+            let encoded = html[..<end.lowerBound].dropFirst(filesPrefix.count)
+            if let data = Data(base64Encoded: String(encoded)) {
+                result.fileNames = String(decoding: data, as: UTF8.self).components(separatedBy: "\0")
+            }
+            return (String(html[end.upperBound...]), result)
         }
         return (html, result)
     }

@@ -185,7 +185,7 @@ final class RecordingDrafts: DraftStoring {
     }
 
     /// Keeps the draft and the send it began, as `DraftStore` does.
-    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
+    func markSending(_ document: RichDocument, position: DraftEditingPosition? = nil, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
         state.withLock { state in
             state.stored[key] = document
             state.sending[key] = transaction

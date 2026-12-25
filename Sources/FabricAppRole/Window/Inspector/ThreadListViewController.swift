@@ -1772,7 +1772,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
             if let pointSize { box.surface.setTextSize(pointSize) }
         }
         face.replyValue = draft.map { preview in
-            let parts = [L10n.a11yRoomDraft(), preview.view.string] + (preview.draft.files?.names ?? [])
+            let parts = [L10n.a11yRoomDraft(), preview.view.string] + preview.draft.fileNames
             return parts.filter { !$0.isEmpty }.joined(separator: ", ")
         }
         face.showReply(live, press: press.map { open in { _ = open() } })

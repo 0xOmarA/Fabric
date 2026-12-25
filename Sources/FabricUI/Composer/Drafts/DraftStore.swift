@@ -51,9 +51,9 @@ package actor DraftStore: DraftStoring {
         return DraftStore(database: opening.database, keys: DraftSealingKeys { _ in sealing }, now: now)
     }
 
-    /// Saves `document` as the draft of `key`; an empty document deletes it.
+    /// Saves the draft. Only a box with neither text nor attachments removes the previous draft.
     package func save(_ document: RichDocument, position: DraftEditingPosition? = nil, for key: TimelineKey) async throws(DraftStoreFailure) {
-        guard !document.blocks.isEmpty else {
+        guard !document.blocks.isEmpty || position?.fileNames.isEmpty == false else {
             do {
                 try await delete(key)
             } catch {
@@ -61,40 +61,37 @@ package actor DraftStore: DraftStoring {
             }
             return
         }
-        let html = Array(HTMLSerializer.draft(document).utf8)
-        guard html.count <= ComposerLimits.draftCap else {
-            throw .tooLarge(bytes: html.count)
-        }
-        let row = key.row
-        let sealing = keys.key(for: key.account)
-        let savedAt = now()
-        do {
-            try await database.write { txn throws(StoreFailure) in
-                let sealed = try txn.seal(Array((position?.header ?? "").utf8) + html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
-                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed, savedAt: savedAt)))
-                try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
-            }
-        } catch {
-            throw .storage(error)
-        }
+        try await store(document, position: position, sending: nil, for: key)
     }
 
     /// Saves `document` as the draft of `key` with the record that its send under `transaction` begins, in one
     /// transaction, before the send is submitted: a kill between the send's record in the inbox and the draft's deletion
     /// leaves a draft the next restore recognises as sent (`DraftRead.sending`).
-    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
-        let html = Array(HTMLSerializer.draft(document).utf8)
-        guard html.count <= ComposerLimits.draftCap else {
-            throw .tooLarge(bytes: html.count)
+    package func markSending(_ document: RichDocument, position: DraftEditingPosition? = nil, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
+        try await store(document, position: position, sending: transaction, for: key)
+    }
+
+    private func store(
+        _ document: RichDocument, position: DraftEditingPosition?, sending transaction: TransactionId?, for key: TimelineKey
+    ) async throws(DraftStoreFailure) {
+        let html = HTMLSerializer.draft(document)
+        let header = position?.header ?? ""
+        guard html.utf8.count <= ComposerLimits.draftCap, header.utf8.count <= ComposerLimits.draftCap else {
+            throw .tooLarge(bytes: html.utf8.count + header.utf8.count)
         }
+        let value = Array((header + html).utf8)
         let row = key.row
         let sealing = keys.key(for: key.account)
         let savedAt = now()
         do {
             try await database.write { txn throws(StoreFailure) in
-                let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
+                let sealed = try txn.seal(value, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
                 try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed, savedAt: savedAt)))
-                try txn.execute(DraftSentStatement.upsert, DraftSentBindings(key: row, send: .sent(transaction, sealed)))
+                if let transaction {
+                    try txn.execute(DraftSentStatement.upsert, DraftSentBindings(key: row, send: .sent(transaction, sealed)))
+                } else {
+                    try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
+                }
             }
         } catch {
             throw .storage(error)
@@ -124,7 +121,7 @@ package actor DraftStore: DraftStoring {
         guard let sent = read.sent else {
             return (.saved(document), position)
         }
-        return (.sending(document, sent), nil)
+        return (.sending(document, sent), position)
     }
 
     /// Deletes every draft of every account but `accounts` (the accounts signed in or signing in on this Mac): a draft
@@ -198,11 +195,11 @@ package actor DraftStore: DraftStoring {
 
 /// Where the composer keeps drafts; `DraftStore` in the app, a double in tests that need to control timing.
 nonisolated package protocol DraftStoring: Sendable {
-    /// Saves `document` as the draft of `key`; an empty document deletes it.
+    /// Saves the draft. Only a box with neither text nor attachments removes the previous draft.
     func save(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) async throws(DraftStoreFailure)
     /// Saves `document` as the draft of `key` with the record that its send under `transaction` begins (ES 1.8.6 rule 8);
     /// a store that keeps no file ignores it.
-    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure)
+    func markSending(_ document: RichDocument, position: DraftEditingPosition?, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure)
     /// Read the document and its caret together so the position always refers to this revision.
     func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead
     /// Deletes the draft of `key`.
@@ -228,7 +225,7 @@ extension DraftStoring {
     package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] { [] }
 
     /// A store that keeps no file records no send.
-    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {}
+    package func markSending(_ document: RichDocument, position: DraftEditingPosition? = nil, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {}
 
     /// A store that keeps nothing in memory: nothing is held.
     @MainActor package func hold(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey, retryingOn time: TimeSource) {}
@@ -293,9 +290,12 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package let savedAt: Int64
     /// Where editing will resume, read from the same document as the preview.
     let position: DraftEditingPosition?
-    /// Only the live session knows about local files. Never serialize their names,
-    /// paths or pasted bytes into the draft text.
+    /// The live session alone holds the original file selection and pasted bytes.
     package var files: DraftFiles?
+    package var fileNames: [String] { files?.names ?? position?.fileNames ?? [] }
+    package var attachments: [ComposerAttachment] {
+        files?.items ?? fileNames.map(ComposerAttachment.missing)
+    }
 
     package init(key: TimelineKey, document: RichDocument, savedAt: Int64, position: DraftEditingPosition? = nil) {
         self.key = key

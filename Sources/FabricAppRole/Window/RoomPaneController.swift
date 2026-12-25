@@ -1031,7 +1031,7 @@ extension RoomPaneController: ComposerHost {
         card?.noteCardUploads(planned.map(\.transaction))
         sendFiles(planned, room, placement, composer.draftKey?.account, { [weak card] transaction in
             card?.forgetCardUploads([transaction])
-        }, composer.recordingFiles())
+        }, composer.recordingFiles(count: planned.count))
     }
 
     /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.
@@ -1047,12 +1047,15 @@ extension RoomPaneController: ComposerHost {
 
     /// Maps attachment chips to uploads in display order, naming pasted images consistently.
     static func filesToSend(_ attachments: [ComposerAttachment]) -> [FileToSend] {
-        attachments.map { attachment in
+        var batch: [FileToSend] = []
+        for attachment in attachments {
             switch attachment {
-            case .file(let url): .file(url)
-            case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
+            case .missing: return []
+            case .file(let url): batch.append(.file(url))
+            case .image(let data, _): batch.append(.bytes(data, name: MediaSends.pastedImageName))
             }
         }
+        return batch
     }
 
     /// The attachment chips changed: the composer grows or shrinks around them.

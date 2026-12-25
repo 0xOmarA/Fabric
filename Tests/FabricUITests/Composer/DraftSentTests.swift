@@ -19,6 +19,49 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftSentTests {
+    /// A fresh process has neither the original file permissions nor the pasted image.
+    /// Return cannot send a caption until every missing attachment has a decision.
+    @Test(arguments: ["", "Two proofs"])
+    func reopeningADraftRequiresExplicitFileChoices(caption: String) async throws {
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let store = try await DraftStore.open(url, sealing: key)
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let original = Self.composer(drafts: DraftKeeper(store: store), sender: sender, sent: NoSentTransactions())
+        await original.restoreDraft()
+        if !caption.isEmpty { original.textView.insertText(caption, replacementRange: NSRange(location: 0, length: 0)) }
+        let one = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "first/proof.pdf"))
+        let two = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "second/proof.pdf"))
+        original.attach([one, two, .image(Data([1, 2, 3]), typeIdentifier: "public.png")])
+        await original.saveDraft()
+
+        let reopened = try await DraftStore.open(url, sealing: key)
+        let listing = try #require(try await reopened.drafts(of: ComposerFixture.account).first)
+        let restored = Self.composer(drafts: DraftKeeper(store: reopened), sender: sender, sent: NoSentTransactions())
+        await restored.restoreDraft()
+        #expect(listing.fileNames == ["proof.pdf", "proof.pdf", L10n.composerPastedImage()])
+        #expect(restored.attachments == listing.fileNames.map(ComposerAttachment.missing))
+        #expect(restored.textView.string == caption)
+        restored.send()
+        restored.attach([one])
+        restored.send()
+        await restored.sendsSettled()
+        #expect(sender.sent.isEmpty)
+        #expect(restored.attachments == [one, .missing("proof.pdf"), .missing(L10n.composerPastedImage())])
+        restored.removeAttachment(at: 2)
+        restored.removeAttachment(at: 1)
+        restored.removeAttachment(at: 0)
+        await restored.saveDraft()
+        #expect(try await reopened.drafts(of: ComposerFixture.account).flatMap(\.fileNames).isEmpty)
+        if caption.isEmpty {
+            #expect(try await reopened.draft(for: ComposerFixture.draftKey).read == DraftRead.none)
+        } else {
+            restored.send()
+            await restored.sendsSettled()
+            #expect(sender.sent.count == 1)
+        }
+    }
+
     /// The store reads a marked draft as `sending` until anything else writes it, and a deletion forgets the mark.
     @Test func markedDraftReadsAsSendingUntilItIsWrittenAgain() async throws {
         let store = try await DraftStore.open(try Self.file(), sealing: DraftStoreTests.SwitchableKey())

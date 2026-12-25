@@ -123,7 +123,10 @@ struct ComposerLayoutTests {
 
         #expect(three == 2)
         #expect(ten == 5)
-        #expect(band == 62 + 12 + 62 as CGFloat)
+        let twoRows = ComposerLayout.chipBandHeight(chipRows: three)
+        #expect(twoRows == CGFloat(62 + 12 + 62))
+        #expect(band > twoRows && band < twoRows + 62, "The clipped queue includes its review control")
+        #expect(band == ComposerLayout.chipBandHeight(chipRows: ten + 1))
     }
 }
 

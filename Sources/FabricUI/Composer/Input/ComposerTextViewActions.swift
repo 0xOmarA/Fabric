@@ -43,8 +43,15 @@ package protocol ComposerTextViewActions: AnyObject {
 nonisolated package enum ComposerAttachment: Sendable, Hashable {
     /// A file on disk.
     case file(URL)
+    /// Display-only reminder from a sealed draft. The person must explicitly choose a file again.
+    case missing(String)
     /// Image data from the pasteboard with its type identifier.
     case image(Data, typeIdentifier: String)
+
+    package var needsFile: Bool {
+        if case .missing = self { return true }
+        return false
+    }
 }
 
 /// The paste threshold and caps of ES 1.8.6.

@@ -5,7 +5,7 @@ import FabricPresentation
 import FabricRichText
 import FabricSync
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import FabricWork
 import Testing
 
@@ -196,11 +196,13 @@ struct NewConversationComposerTests {
 
         fixture.controller.sendWaiting([first, second])
         let before = textsByBatch
+        #expect(fixture.controller.preparingFileCount == 2)
         fixture.controller.textView.setDocument(RichDocument(blocks: [.paragraph([.text("still writing")])]))
         let done = try #require(finish)
         done()
         await fixture.controller.sendsSettled()
 
+        #expect(fixture.controller.preparingFileCount == 0)
         #expect(before == [0])
         #expect(textsByBatch == [0, 1])
         #expect(fixture.controller.textView.string == "still writing")

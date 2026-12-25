@@ -3383,6 +3383,26 @@
 /* The detail line of an image attachment chip pasted without a file name. */
 "composerPastedImage" = "Pasted image";
 
+/* File tile in an unsent draft reopened after quitting. */
+"composerFileReattach" = "Attach again";
+
+/* Why a restored draft requires an explicit file selection before sending. */
+"composerFileRecovery" = "Reattach or remove missing files.";
+
+/* Opens the file chooser to replace unavailable attachments. */
+"composerChooseAgain" = "Choose files…";
+
+/* One selected file is waiting for local preparation. */
+"composerPreparingFile" = "Preparing file…";
+
+/* Several selected files are waiting for local preparation. */
+/* @args count:int */
+"composerPreparingFiles" = "Preparing %1$d files…";
+
+/* Opens the full attachment list when more than two rows are present. */
+/* @args count:int */
+"composerReviewFiles" = "Review all %1$d files";
+
 /* The type line of a PDF attachment chip, under its name, as Slack writes it. */
 "composerFileKindPdf" = "PDF";
 

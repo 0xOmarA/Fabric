@@ -99,7 +99,7 @@ package final class DraftKeeper: DraftStoring {
                 if case .thread = draft.key.thread { listedReplies[draft.key] = draft }
             }
         }
-        for (key, kept) in mine where !kept.document.blocks.isEmpty {
+        for (key, kept) in mine where !kept.isEmpty {
             listed.append(DraftListing(key: key, document: kept.document, savedAt: kept.savedAt, position: kept.position))
         }
         return includingFiles(listed, of: account).sorted { $0.savedAt > $1.savedAt }
@@ -139,7 +139,7 @@ package final class DraftKeeper: DraftStoring {
     func listedReply(for key: TimelineKey) -> PositionedDraftRead? {
         guard case .thread = key.thread else { return nil }
         if let kept = held[key] {
-            guard !kept.document.blocks.isEmpty else { return nil }
+            guard !kept.isEmpty else { return nil }
             return (failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document), kept.position)
         }
         guard let draft = listedReplies[key] else { return nil }
@@ -194,9 +194,9 @@ package final class DraftKeeper: DraftStoring {
     /// The rooms of `account`'s held drafts: those with words, and those whose held draft is empty.
     private func heldRooms(of account: AccountKey) -> (kept: Set<RoomId>, emptied: Set<RoomId>) {
         let mine = held.filter { $0.key.account == account }
-        var rooms = Set(mine.filter { !$0.value.document.blocks.isEmpty }.map(\.key.room))
+        var rooms = Set(mine.filter { !$0.value.isEmpty }.map(\.key.room))
         rooms.formUnion(selections.keys.filter { $0.account == account }.map(\.room))
-        return (rooms, Set(mine.filter { $0.value.document.blocks.isEmpty }.map(\.key.room)))
+        return (rooms, Set(mine.filter { $0.value.isEmpty }.map(\.key.room)))
     }
 
     /// How many drafts are held that the file does not have (those still saving and those whose save failed).
@@ -222,7 +222,7 @@ package final class DraftKeeper: DraftStoring {
     /// The held draft of `key` when there is one (`.unsaved` while its save failed), otherwise the file's.
     @MainActor package func draft(for key: TimelineKey) async throws(StoreFailure) -> PositionedDraftRead {
         if let kept = held[key] {
-            guard !kept.document.blocks.isEmpty else {
+            guard !kept.isEmpty else {
                 return (.none, nil)
             }
             return (failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document), kept.position)
@@ -232,10 +232,10 @@ package final class DraftKeeper: DraftStoring {
 
     /// The text of `key` is being sent under `transaction`: it is no longer held (the send owns it), and the file records
     /// it with the send.
-    @MainActor package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
+    @MainActor package func markSending(_ document: RichDocument, position: DraftEditingPosition? = nil, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
         beginRemoval(key)
         defer { finishRemoval() }
-        try await store.markSending(document, as: transaction, for: key)
+        try await store.markSending(document, position: position, as: transaction, for: key)
         fireWaiters(of: key)
     }
 
@@ -300,7 +300,7 @@ package final class DraftKeeper: DraftStoring {
             return
         }
         generation &+= 1
-        if case .thread = key.thread, !current.document.blocks.isEmpty {
+        if case .thread = key.thread, !current.isEmpty {
             listedReplies[key] = DraftListing(key: key, document: current.document, savedAt: current.savedAt, position: current.position)
         }
         held[key] = nil
@@ -357,6 +357,7 @@ package final class DraftKeeper: DraftStoring {
 
 /// One draft the file does not have yet.
 private struct HeldDraft {
+    var isEmpty: Bool { document.blocks.isEmpty && position?.fileNames.isEmpty != false }
     /// The newest text.
     let document: RichDocument
     let position: DraftEditingPosition?

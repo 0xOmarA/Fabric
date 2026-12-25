@@ -63,6 +63,12 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     package let length = NSTextField(labelWithString: "")
     /// The tile on a file chip or unloaded visual chip.
     package let tile: ComposerSurfacePlate
+    /// File rows can use spare space in their wrapping row without changing the order.
+    let desiredWidth: CGFloat
+    private let fileName: String
+    package var distinguishingName: String? {
+        didSet { if oldValue != distinguishingName { needsLayout = true } }
+    }
     /// The file name.
     package let name = NSTextField(labelWithString: "")
     /// The ordinary file kind, restored after the warning clears.
@@ -96,6 +102,10 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     ) {
         self.visual = visual
         self.video = video
+        fileName = name
+        let labelWidth = (name as NSString).size(withAttributes: [.font: style.fonts.title]).width.rounded(.up)
+        desiredWidth = visual ? ComposerAttachmentMetrics.height : labelWidth + ComposerAttachmentMetrics.tileLeading
+            + ComposerAttachmentMetrics.tileSide + ComposerAttachmentMetrics.labelGap + ComposerAttachmentMetrics.labelTrailing + 3
         self.remove = remove
         fileDetail = detail
         detailInk = style.ink.detail
@@ -309,6 +319,11 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         let width = max(bounds.width - leading - ComposerAttachmentMetrics.labelTrailing, 0)
         // The overhanging button ends above the title's ink. Give both lines
         // the full text column even when the pointer is over the file.
+        let title = bounds.width >= desiredWidth ? fileName : distinguishingName ?? fileName
+        if name.stringValue != title {
+            name.stringValue = title
+            name.setAccessibilityLabel(fileName)
+        }
         name.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.titleTop, width: width, height: ComposerAttachmentMetrics.titleHeight)
         detail.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.typeTop, width: width, height: ComposerAttachmentMetrics.typeHeight)
     }
