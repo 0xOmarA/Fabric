@@ -489,10 +489,12 @@ extension MainWindowController {
     /// Shows `event` of `room` as a link to it shows it: the Messages tab, the conversation around the event (or its
     /// thread beside it), and the event's flash (3.13.7).
     func showPinnedMessage(_ event: EventId, in room: RoomId, of account: AccountKey, fromPage source: NSViewController? = nil) {
+        let fromRoom = session?.surface.key == account && session?.shownRoom == room
+        let origin = source ?? (fromRoom ? pane.tabContent : nil)
         let ticket = startNavigation(keepingRoomBrowser: source != nil)
         tasks.spawn { [weak self] in
             // The navigation owns the flash. Starting another one would cancel the scroll before it lands.
-            await self?.showStoredEvent(event, in: room, of: account, navigation: ticket, fromPage: source)
+            await self?.showStoredEvent(event, in: room, of: account, navigation: ticket, fromPage: origin)
         }
     }
 }

@@ -218,8 +218,8 @@ extension MainWindowController {
         guard isLatestNavigation(ticket) else {
             return
         }
-        // Keep Sent or Threads in front until the requested local conversation can
-        // replace it. Dropping the overlay first flashes the unrelated room below.
+        // Keep the list visible until the local page around the message is ready.
+        // A tab change can supersede this request without starting a navigation.
         var prepared: PreparedTimelineOpening?
         if let source {
             if case .main(let target) = placement,
@@ -227,7 +227,8 @@ extension MainWindowController {
                 prepared = await session.prepareOpening(of: room, at: .around(target))
             }
             guard isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active, isSignedIn(account),
-                (draftsPage === source && draftsPage?.tab == .sent) || threadsPage === source else { return }
+                (draftsPage === source && draftsPage?.tab == .sent) || threadsPage === source
+                    || (pane.tabContent === source && session.shownRoom == room) else { return }
             closeRoomBrowser()
         }
         switch placement {
