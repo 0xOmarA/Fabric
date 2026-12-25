@@ -9514,6 +9514,10 @@
 /* @args count:int */
 "activityFeedFilterCount" = "Filters (%1$d)";
 
+/* Activity toolbar while the current filter has a complete local result. The badge may count different sources. */
+/* @args shown:int, badge:int */
+"activityFeedFilteredUnread" = "%1$d unread here · %2$d on the Activity badge";
+
 /* Activity feed controls, including the compact menu. */
 /* @args count:int */
 "activityFeedSelected" = "%1$d selected";

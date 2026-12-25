@@ -928,12 +928,12 @@ final class ActivityInboxController: ProgrammaticViewController {
         feed.show(
             ActivityFeedState(
                 tabs: tabs(), selectedTab: selected, rows: entries(rows), density: density, unreadOnly: query.unreadOnly,
-                activeFilterCount: filterCount, cleared: query.cleared,
+                activeFilterCount: filterCount, filterNames: filterCount > 0 ? selectedFilterNames : [], cleared: query.cleared,
                 checkedCount: count, pageCheck: selection, canMarkRead: matchingUnread,
                 isLoading: page == nil && failureMessage == nil, canLoadMore: !readFailed && !loadingMore && page?.more != nil, query: search,
                 emptyTitle: failureMessage ?? (!search.isEmpty ? L10n.activityInboxNoMatches() : query.cleared ? L10n.activityInboxNoCleared()
                     : (historyUnknown ? L10n.activityInboxNoVisible() : L10n.activityInboxCaughtUp())),
-                emptyMessage: emptyMessage,
+                emptyMessage: emptyMessage, scope: filterCount > 0 ? filterTotals : nil,
                 filteredRowCount: page?.matchingGroups,
                 selectAllOffered: !selectionExpanded && count > 0 && (page?.matchingGroups ?? 0) > count,
                 canReset: refined,
@@ -1078,17 +1078,58 @@ final class ActivityInboxController: ProgrammaticViewController {
 
 /// Menus take their anchor from the shared feed. Typing in search and clicking checkbox actions never activate a row.
 extension ActivityInboxController {
-    private func showFilters() {
-        let options: [(String, String, ActivityReasons)] = [
+    private static var typeOptions: [(String, String, ActivityReasons)] {
+        [
             ("direct", L10n.railDirectMessages(), .direct), ("mentions", L10n.railMentions(), .mentions),
             ("threads", L10n.menuThreads(), .thread), ("posts", L10n.activityInboxRoomPosts(), .roomPost),
             ("reactions", L10n.activityInboxReactions(), .reaction), ("invitations", L10n.activityInboxInvitations(), .invitation),
             ("apps", L10n.activityInboxApps(), .app), ("reminders", L10n.activityInboxReminders(), .reminder),
         ]
-        let leaves: [(String, String, ActivityReasons)] = [
+    }
+
+    private static var mentionOptions: [(String, String, ActivityReasons)] {
+        [
             ("personal", L10n.activityInboxFilterYou(), .personalMention), ("broadcast", L10n.activityInboxFilterEveryone(), .roomMention),
             ("keyword", L10n.activityInboxFilterKeywords(), .keyword), ("highlight", L10n.activityInboxFilterOtherHighlights(), .otherHighlight),
         ]
+    }
+
+    /// The filter button uses the same names and grouping as its checklist.
+    private var selectedFilterNames: [String] {
+        var names: [String] = []
+        if !query.types.isEmpty {
+            for (_, title, reason) in Self.typeOptions where !query.types.intersection(reason).isEmpty {
+                if reason == .mentions, !query.types.contains(.mentions) {
+                    names += Self.mentionOptions.compactMap { query.types.contains($0.2) ? $0.1 : nil }
+                } else {
+                    names.append(title)
+                }
+            }
+        }
+        if query.cleared { names.append(L10n.activityInboxCleared()) }
+        if query.vipOnly { names.append(L10n.listSectionFavourites()) }
+        switch query.senders {
+        case .all: break
+        case .people: names.append(L10n.activityInboxPeople())
+        case .apps: names.append(L10n.activityInboxAutomated())
+        }
+        if !query.scopes.isEmpty { names.append(L10n.activityInboxScopePicker()) }
+        return names
+    }
+
+    /// A partly read or changing list cannot supply an exact total. The rail
+    /// follows separate notification preferences, so the badge needn't be a superset.
+    private var filterTotals: String? {
+        guard let page, page.more == nil, page.matchingGroups == groups.count,
+            !replacingFilterResults, !readFailed, !importingHistory, pendingReads.isEmpty, !query.cleared,
+            case .count(let badge) = page.badge else { return nil }
+        let shown = groups.reduce(0) { $0 + $1.unread }
+        return L10n.activityFeedFilteredUnread(shown: shown, badge: badge)
+    }
+
+    private func showFilters() {
+        let options = Self.typeOptions
+        let leaves = Self.mentionOptions
         let symbols = ["posts": "number"]
         let glyphs: [String: ActivityFilterLook.Glyph] = ["reactions": .reaction, "apps": .apps, "reminders": .reminder]
         let slack: [String: IconOutline] = ["direct": .directMessages, "mentions": .mentions, "threads": .threads, "invitations": .paperPlane]

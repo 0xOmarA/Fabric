@@ -5590,6 +5590,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case updatesIncompatible
     case activityFeedSelectPage
     case activityFeedFilterCount
+    case activityFeedFilteredUnread
     case activityFeedSelected
     case activityFeedSelectedOnPage
     case activityFeedSelectAll
@@ -8956,6 +8957,13 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Filters ("),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(")"),
+            ])
+        case .activityFeedFilteredUnread:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" unread here · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" on the Activity badge"),
             ])
         case .activityFeedSelected:
             return L10nTemplate(segments: [
@@ -12575,6 +12583,11 @@ extension L10n {
     /// Activity feed controls, including the compact menu.
     package static func activityFeedFilterCount(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.activityFeedFilterCount, arguments: [.integer(count)])
+    }
+
+    /// Activity toolbar while the current filter has a complete local result. The badge may count different sources.
+    package static func activityFeedFilteredUnread(shown: Int, badge: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.activityFeedFilteredUnread, arguments: [.integer(shown), .integer(badge)])
     }
 
     /// Activity feed controls, including the compact menu.

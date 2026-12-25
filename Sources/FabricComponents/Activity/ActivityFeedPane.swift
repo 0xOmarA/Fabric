@@ -38,6 +38,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     private let select = ActivitySelectSplit(frame: .zero)
     private let unread = ActivityToolbarButton(frame: .zero)
     private let filters = ActivityToolbarButton(frame: .zero)
+    private let reset = ActivityToolbarButton(frame: .zero)
     private let search = ActivityToolbarButton(frame: .zero)
     private let overflow = ActivityFeedPane.iconButton()
     private let scope = NSTextField(labelWithString: "")
@@ -81,7 +82,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     package private(set) var style: ActivityFeedStyle
     private weak var hostingWindow: NSWindow?
     private var scrollObservation: NotificationObservation?
-    private var actions: [NSView] { [select, unread, filters, search, scope] }
+    private var actions: [NSView] { [select, unread, filters, reset, search, scope] }
     private var iconButtons: [IconButtonView] {
         [settings, density.detailed, density.dense, addView, viewOverflow, overflow, closeSearch, markHovered, clearHovered, moreHovered]
     }
@@ -182,6 +183,10 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         filters.glyph = ActivityFeedGlyphs.filters()
         filters.caret = ActivityFeedGlyphs.caret()
         filters.setAccessibilityIdentifier("activity-filters")
+        reset.words = labels.reset
+        reset.name(labels.resetFilters)
+        reset.setAccessibilityIdentifier("activity-reset")
+        bind(reset, #selector(resetQuery))
         search.glyph = ActivityFeedGlyphs.search()
         search.glyphSide = 20
         search.brightInk = true
@@ -399,9 +404,12 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         select.state = state.checkedCount == 0 ? .off : state.pageCheck
         unread.isOn = state.unreadOnly
         unread.isEnabled = !state.cleared
-        filters.words = state.activeFilterCount == 0 ? nil : "(\(state.activeFilterCount.formatted()))"
+        filters.isOn = state.activeFilterCount > 0
+        filters.words = filterWords
         filters.name(filterTitle)
-        for button in [unread, filters, search] {
+        if !state.filterNames.isEmpty { filters.toolTip = state.filterNames.joined(separator: ", ") }
+        filters.setAccessibilityValue(state.filterNames.isEmpty ? nil : state.filterNames.joined(separator: ", "))
+        for button in [unread, filters, reset, search] {
             button.show(style: style)
         }
         scope.stringValue = state.scope ?? ""
@@ -830,7 +838,10 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     @objc private func checkPage() { onAction(.checkPage) }
     @objc private func toggleUnreads() { onAction(.toggleUnreads) }
     @objc private func revealSearch() { focusSearch() }
-    @objc private func resetQuery() { onAction(.reset) }
+    @objc private func resetQuery() {
+        handOffFocus(from: [reset], to: [filters, overflow, table])
+        onAction(.reset)
+    }
     @objc private func loadOlderMentions() { onAction(state.retryTitle == nil ? .loadOlderMentions : .retry) }
     @objc private func detailed() { onAction(.setDensity(.detailed)) }
     @objc private func dense() { onAction(.setDensity(.dense)) }
@@ -927,12 +938,12 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     private func layoutToolbar(start: CGFloat) -> CGFloat {
         let selected = state.checkedCount > 0
         if selected {
-            handOffFocus(from: [unread, filters, search, scope, query, closeSearch], to: [table])
+            handOffFocus(from: [unread, filters, reset, search, scope, query, closeSearch], to: [table])
         } else {
             handOffFocus(from: [bulk], to: [unread, search, table])
         }
         bulk.isHidden = !selected
-        for view in [unread, filters, search, scope] { view.isHidden = selected }
+        for view in [unread, filters, reset, search, scope] { view.isHidden = selected }
         place(select, x: 16, y: start, w: ActivitySelectSplit.size.width, h: ActivitySelectSplit.size.height)
         var y = Self.listTop
         query.isHidden = selected || !searching
@@ -947,6 +958,21 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         return y
     }
 
+    /// Keep the type of a persistent filter visible after returning to All.
+    /// A longer combination still names each choice in the tooltip and VoiceOver.
+    private var filterWords: String? {
+        guard state.activeFilterCount > 0 else { return nil }
+        guard let name = state.filterNames.first else { return "(\(state.activeFilterCount.formatted()))" }
+        return state.activeFilterCount == 1 ? name : "\(name) +\((state.activeFilterCount - 1).formatted())"
+    }
+
+    private var toolbarButtons: [ActivityToolbarButton] {
+        var result = [unread, filters]
+        if !reset.isHidden { result.append(reset) }
+        if !searching { result.append(search) }
+        return result
+    }
+
     private func layoutActions(y: CGFloat) {
         let gap: CGFloat = 8
         let inset: CGFloat = 16
@@ -954,7 +980,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         // Expand in place so opening search never moves a notification out from under the pointer.
         // As the detail pane narrows, move the least useful controls into the overflow menu.
         let reserve: CGFloat = searching ? 180 + gap : 0
-        let leading = searching ? [unread, filters] : [unread, filters, search]
+        reset.isHidden = !state.canReset || state.activeFilterCount == 0
+        let leading = toolbarButtons
         search.isHidden = searching
         let needed = x + leading.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width + gap } - gap + reserve
         let compact = needed > bounds.width - inset
@@ -975,7 +1002,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
             place(closeSearch, x: x + width - 32, y: y + 2, w: 28, h: 28)
             x += width + gap
         }
-        scope.isHidden = compact || scope.stringValue.isEmpty || limit <= x
+        scope.isHidden = compact || scope.stringValue.isEmpty || scope.intrinsicContentSize.width > limit - x
         if !scope.isHidden { place(scope, x: x, y: y + 7, w: limit - x, h: 18) }
     }
 

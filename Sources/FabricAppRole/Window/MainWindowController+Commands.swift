@@ -317,7 +317,7 @@ extension MainWindowController: MenuCommandHandling {
         }
 
         func land(at anchor: TimelineAnchor, parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening? = nil,
-                  threadAnchor: TimelineAnchor = .liveEnd) {
+                  threadAnchor: TimelineAnchor = .liveEnd, mentionHandles: [UserId: Bool] = [:]) {
             guard isLatestNavigation(ticket), session?.surface.key == entry.account, lockedSlots.state == .active else { return }
             restoreActivityLayout(for: entry)
             show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room),
@@ -332,7 +332,8 @@ extension MainWindowController: MenuCommandHandling {
                     self.resumeHistoryTyping(ticket, in: self.pane.composer)
                     return
                 }
-                self.openThread(root, in: key, restoring: thread, anchor: threadAnchor, navigation: ticket, prepared: replies)
+                self.openThread(root, in: key, restoring: thread, anchor: threadAnchor, navigation: ticket,
+                                prepared: replies, mentionHandles: mentionHandles)
             }
         }
 
@@ -353,13 +354,14 @@ extension MainWindowController: MenuCommandHandling {
             let anchor = await Self.returnAnchor(of: place, in: session)
             guard self.isLatestNavigation(ticket) else { return }
             if let thread, case .thread(let root) = thread.timeline.thread {
+                async let handles = session.replyMentionHandles(for: thread.timeline)
                 let threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
                 let pages = await Self.threadOpenings(in: session, room: entry.room, root: root, parent: anchor, replies: threadAnchor)
                 guard self.isLatestNavigation(ticket) else { return }
                 if let replies = pages.replies {
                     await self.threadCard.timeline.prepareOpening(replies, cardWidth: self.split.rightCardOpeningWidth)
                 }
-                land(at: anchor, parent: pages.parent, replies: pages.replies, threadAnchor: threadAnchor)
+                land(at: anchor, parent: pages.parent, replies: pages.replies, threadAnchor: threadAnchor, mentionHandles: await handles)
             } else {
                 let opening = await session.prepareHistoryReturn(to: entry.room, at: anchor)
                 land(at: anchor, parent: opening)

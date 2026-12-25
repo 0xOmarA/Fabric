@@ -14,6 +14,7 @@ internal import FabricMedia
 internal import FabricNet
 internal import FabricAPI
 internal import FabricProtocol
+internal import FabricRichText
 internal import FabricStrings
 package import FabricUI
 internal import FabricTextLayout
@@ -1815,10 +1816,22 @@ package final class AccountSession {
         return composer
     }
 
+    /// Resolve ambiguous names while the reply rows are being prepared, so the
+    /// first frame of a returning editor includes the right handles.
+    func replyMentionHandles(for key: TimelineKey) async -> [UserId: Bool] {
+        guard let document = replyDrafts[key]?.document else { return [:] }
+        let users = MentionExtractor.mentions(in: document).users
+        guard !users.isEmpty else { return [:] }
+        let candidates = MentionCandidates(readers: surface.readers, own: surface.account.userId)
+        let handles = await candidates.distinguishing(users, in: key.room)
+        return Dictionary(uniqueKeysWithValues: Set(users).map { ($0, handles.contains($0)) })
+    }
+
     /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at `anchor` and a
     /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
     package func makeThread(
-        root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil
+        root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil,
+        mentionHandles: [UserId: Bool] = [:]
     ) -> (
         model: TimelineModel, composer: ComposerController
     ) {
@@ -1828,7 +1841,7 @@ package final class AccountSession {
             visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening, prepared: prepared)
         threadActivityModel = model
         let composer = makeComposer(for: model)
-        if !composer.restoreListedReply() {
+        if !composer.restoreListedReply(mentionHandles: mentionHandles) {
             tasks.spawn {
                 await composer.restoreDraft()
             }

@@ -373,9 +373,10 @@ extension MainWindowController {
     /// Go Back restores the saved offset in the window around `anchor` before showing the thread card.
     func openThread(
         _ root: EventId, in timeline: TimelineKey, restoring place: ReadingPlace, anchor: TimelineAnchor, navigation: Int,
-        prepared: PreparedTimelineOpening?
+        prepared: PreparedTimelineOpening?, mentionHandles: [UserId: Bool]
     ) {
-        openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation, openings: (nil, prepared))
+        openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation,
+                   openings: (nil, prepared), mentionHandles: mentionHandles)
     }
 
     /// A cross-room page jump needs both transcripts. Get their local openings in
@@ -417,7 +418,8 @@ extension MainWindowController {
     private func openThread(
         _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
         navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top,
-        openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) = (nil, nil)
+        openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) = (nil, nil),
+        mentionHandles: [UserId: Bool] = [:]
     ) {
         guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
@@ -443,7 +445,8 @@ extension MainWindowController {
         let openingAnchor = if let jump, jump.landing != .select, jump.event != root, place == nil { TimelineAnchor.around(jump.event) } else { anchor }
         let cached = preparedThreadOpenings.takeOpening(for: key, at: openingAnchor)
         let thread = session.makeThread(
-            root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd, prepared: openings.replies ?? cached)
+            root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd,
+            prepared: openings.replies ?? cached, mentionHandles: mentionHandles)
         // The timeline and reply box appear together after a local read. A fast first word (or
         // Return) already belongs to this thread while the channel editor still has focus.
         var ticket = navigation

@@ -124,6 +124,7 @@ package struct ActivityFeedState {
     package var density: ActivityFeedDensity
     package var unreadOnly: Bool
     package var activeFilterCount: Int
+    package var filterNames: [String]
     package var cleared: Bool
     package var checkedCount: Int
     package var pageCheck: NSControl.StateValue
@@ -149,7 +150,7 @@ package struct ActivityFeedState {
 
     package init(
         tabs: [ActivityFeedTab], selectedTab: String, rows: [ActivityFeedRow], density: ActivityFeedDensity = .detailed,
-        unreadOnly: Bool = false, activeFilterCount: Int = 0, cleared: Bool = false, checkedCount: Int = 0,
+        unreadOnly: Bool = false, activeFilterCount: Int = 0, filterNames: [String] = [], cleared: Bool = false, checkedCount: Int = 0,
         pageCheck: NSControl.StateValue = .off, canMarkRead: Bool = false, isLoading: Bool = false,
         canLoadMore: Bool = false, query: String = "", emptyTitle: String = "No activity",
         emptyMessage: String = "", scope: String? = nil, filteredRowCount: Int? = nil,
@@ -164,6 +165,7 @@ package struct ActivityFeedState {
         self.density = density
         self.unreadOnly = unreadOnly
         self.activeFilterCount = activeFilterCount
+        self.filterNames = filterNames
         self.cleared = cleared
         self.checkedCount = checkedCount
         self.pageCheck = pageCheck

@@ -503,6 +503,31 @@ struct ActivityFeedTests {
         window.orderOut(nil)
     }
 
+    @Test func aFilteredInboxNamesTheConstraintAndLetsTheReaderResetIt() throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 720, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let feed = ActivityFeedPane()
+        window.contentView = feed
+        var state = ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [],
+                                      activeFilterCount: 1, filterNames: ["Invitations"], canReset: true)
+        var actions: [ActivityFeedAction] = []
+        feed.onAction = { actions.append($0) }
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        let filter = try #require(feed.filterAnchor as? ActivityToolbarButton)
+        let reset = try #require(feed.subviews.compactMap { $0 as? ActivityToolbarButton }.first { $0.words == "Reset" })
+        #expect(filter.words == "Invitations")
+        #expect(!reset.isHidden && !reset.frame.intersects(filter.frame))
+        reset.performClick(nil)
+        #expect(actions == [.reset])
+        state.activeFilterCount = 0
+        state.filterNames = []
+        state.canReset = false
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        #expect(reset.isHidden && filter.words == nil)
+    }
+
     @Test func activityFilterAndResultsShareTheKeyboardWithoutOpeningAnItem() throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }

@@ -48,6 +48,7 @@ struct L10nPluralFormsTests {
         .locationConfirmDetail,  // "within 35 m": the unit's symbol
         .locationAccuracy,  // "within 1 m": the unit's symbol, the same for every count
         .activityFeedFilterCount,  // "Filters (2)": the count in brackets reads the same for every count
+        .activityFeedFilteredUnread,  // "1 unread here · 2 on the Activity badge" uses the same words for either count.
         .activityFeedSelectPage,  // "Select 3"
         .activityFeedSelected,  // "2 selected"
         .activityFeedSelectAll,  // "Select all 40"

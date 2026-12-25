@@ -246,17 +246,22 @@ extension ComposerController {
 
     /// Resume the displayed thread in the click's frame, before the next key arrives.
     /// A previous send must still go through restoreDraft's transaction check.
-    package func restoreListedReply() -> Bool {
+    package func restoreListedReply(mentionHandles: [UserId: Bool] = [:]) -> Bool {
         guard !draftRestored, let draftKey, let keeper = drafts as? DraftKeeper,
             let listed = keeper.listedReply(for: draftKey) else { return false }
+        let document: RichDocument
+        let unsaved: Bool
         switch listed.read {
-        case .saved(let document) where MentionExtractor.mentions(in: document).users.isEmpty:
-            restore(document, position: listed.position, unsaved: false)
-        case .unsaved(let document) where MentionExtractor.mentions(in: document).users.isEmpty:
-            restore(document, position: listed.position, unsaved: true)
-        case .saved, .unsaved: return false
+        case .saved(let saved): (document, unsaved) = (saved, false)
+        case .unsaved(let held): (document, unsaved) = (held, true)
         case .sending, .none: return false
         }
+        // A newer draft might have arrived during the local name lookup. Only
+        // use the answer if every mention in the current text was checked.
+        let users = MentionExtractor.mentions(in: document).users
+        guard users.allSatisfy({ mentionHandles[$0] != nil }) else { return false }
+        let handles = Set(users.filter { mentionHandles[$0] == true })
+        restore(document, position: listed.position, unsaved: unsaved, handles: handles)
         noteDraftRestored()
         return true
     }
