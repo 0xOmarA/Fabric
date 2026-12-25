@@ -115,6 +115,20 @@ struct SecurityPeer: Sendable {
         try await nio.syncOnce()
     }
 
+    /// A new device uses the end of the first sync's HTTP Date second as its
+    /// history boundary. The peer and its homeserver use real time, independent
+    /// of the app's manual clock. Send in a subsequent server second.
+    func waitForNextServerSecond() async throws {
+        let start = try await OtherClientVerification.serverMilliseconds(server, as: account)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(3))
+        repeat {
+            try await clock.sleep(for: .milliseconds(100))
+            if try await OtherClientVerification.serverMilliseconds(server, as: account) > start { return }
+        } while clock.now < deadline
+        throw HarnessFailure.malformed(what: "the test server's clock", reason: "Date did not advance")
+    }
+
     /// Publishes a new cross-signing identity from this device (master, self-signing and user-signing keys made by EI's
     /// driver, answering the server's password stage when it asks) and signs this device with it: the user's identity
     /// as another client sets it up, or resets it.

@@ -65,6 +65,7 @@ struct EveryUpdateKeepsRowsOnTheirRowsWithKeys {
             _ = try await app.signIn(alice)
             try await app.open(room)
             let mac = try app.device
+            try await bob.waitForNextServerSecond()
             let withheld = try await bob.nio.peer.send(
                 "ext_sync_send_withheld",
                 [
