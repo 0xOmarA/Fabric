@@ -529,7 +529,14 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         let today = (try? model.formatter.dayStamp(of: now)).map(TranscriptToday.known) ?? .unknown
         let unique = ThreadsTabRow.firstOfEach(
             ThreadsTabRow.rows(of: cards) { item in
-                item.withHeader { $0.time = Self.cardTime(of: $0.timestamp, time: $0.time, day: $0.day, now: now, today: today, locale: locale) }
+                // Only the Threads list counts back in minutes. Use the same reading
+                // for a pending reply and the message that takes its place.
+                if case .outgoing(var echo) = item.content, let stamp = echo.stamp {
+                    let time = Self.cardTime(of: stamp.instant, time: stamp.time, day: stamp.day, now: now, today: today, locale: locale)
+                    echo.stamp = EchoStamp(instant: stamp.instant, time: time, day: stamp.day)
+                    return TimelineItem(id: item.id, content: .outgoing(echo), placement: item.placement)
+                }
+                return item.withHeader { $0.time = Self.cardTime(of: $0.timestamp, time: $0.time, day: $0.day, now: now, today: today, locale: locale) }
             })
         if unique.dropped > 0 {
             // A repeated row would take another row's height and view (as `UniqueRows` guards the conversation's).
@@ -960,10 +967,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
                     textHeight: services.textLayout.textHeight(of: item, in: key, width: width) ?? 0, image: nil,
                     context: TimelineRowContext(
                         backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, capabilities: accountCapabilities(),
-                        room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root),
-                        // Pending replies have a local stamp instead of an event header.
-                        // Give both the same relative time while sync replaces one with the other.
-                        minute: services.now()),
+                        room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points),
                     tile: services.media?.shownTile(for: item), measurement: measurement))
             updateMessageReceipt(on: rowView, at: index)
@@ -1157,7 +1161,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         return root.flatMap(room(of:))
     }
 
-    /// A card's message time by the thread pane's rule (`ThreadTimeLabel`), as Slack's Threads view says it: "Just now",
+    /// A browsing card's message time (`ThreadTimeLabel`), as Slack's Threads view says it: "Just now",
     /// "8 minutes ago" within the hour, then "Today at 4:03 AM", "Yesterday at", the weekday and the date; never hours ago.
     package static func cardTime(
         of instant: ServerInstant, time: String, day: DayStamp?, now: ServerInstant, today: TranscriptToday, locale: Locale

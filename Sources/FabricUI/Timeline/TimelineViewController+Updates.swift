@@ -238,7 +238,6 @@ extension TimelineViewController {
         }
         let actionsChanged = !context.offersSameActions(as: rowContext)
         let dayChanged = context.today != rowContext.today
-        let minuteBefore = rowContext.minute
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
         let rulesArrived = !rowContext.room.rulesRead && context.room.rulesRead
@@ -275,13 +274,6 @@ extension TimelineViewController {
         if dayChanged {
             reconfigureDayDividers()
         }
-        if context.minute != minuteBefore {
-            // A thread's times of the past hour count on with the minute ("22 minutes ago"); their heights stay.
-            reconfigure(rows: IndexSet(displayed.indices.filter { index in
-                let instant = Self.shownInstant(of: displayed[index])
-                return ThreadTimeLabel.minutesAgo(of: instant, now: minuteBefore) != nil || ThreadTimeLabel.minutesAgo(of: instant, now: context.minute) != nil
-            }))
-        }
         if !liveChanged.isEmpty {
             // The call row that starts or stops being live redraws its tint and badge; its height stays.
             reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
@@ -314,10 +306,14 @@ extension TimelineViewController {
         statistics.contextsTaken += 1
     }
 
-    /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a
-    /// divider's height never changes, so nothing is laid out again.
+    /// Midnight changes day dividers and the dates beside older thread messages.
+    /// Update the loaded rows in place, without changing the reader's position.
     func reconfigureDayDividers() {
-        reconfigure(rows: IndexSet(dayRows))
+        if case .thread = rowContext.thread {
+            reconfigure(rows: IndexSet(integersIn: displayed.indices))
+        } else {
+            reconfigure(rows: IndexSet(dayRows))
+        }
         // The pinned date is outside the table and midnight need not cause a scroll.
         placeStickyDate()
     }

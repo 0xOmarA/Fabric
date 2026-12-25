@@ -4,14 +4,12 @@ internal import FabricPresentation
 internal import FabricStrings
 package import Foundation
 
-/// The time beside a sender in a thread's view (DESIGN C54), as Slack's thread pane writes it (its `THREAD_DETAIL_VIEW`
-/// format, run on the reference Slack 2026-12-05): "Today at 3:28 PM", "Yesterday at 3:28 PM", the weekday within the
-/// past week ("Wednesday at 3:28 PM"), then the short month and day ("Nov 27th at 3:28 PM") and the year before this one
-/// ("Oct 31st, 2025 at 3:28 PM"). The day an ordinal in English with the Gregorian calendar as Slack writes it; another
-/// language or calendar its own abbreviated month and day. Within the past hour it is Slack's "Just now" for the first
-/// minute and "22 minutes ago" after it, when the clock's minute is known; a message stamped ahead of the clock by
-/// less than a minute is "Just now". Without a known day, or for a day after today, it is the time alone, as the main
-/// timeline shows it.
+/// Date and time in the thread browser, and older dates in an open thread.
+/// Browsing cards show recency during the first hour. Open conversations use
+/// a consistent clock across the transcript and its replies.
+///
+/// An earlier day is yesterday, a weekday within the past week, or its short
+/// month and day, with a year when needed. English uses ordinal days.
 ///
 /// ```swift
 /// ThreadTimeLabel.text(time: header.time, day: header.day, today: context.today, locale: context.locale)

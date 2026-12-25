@@ -7,8 +7,7 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The time beside a sender in the thread card (C54), as Slack's thread pane writes it: its `THREAD_DETAIL_VIEW` format,
-/// run on the reference Slack on Saturday, December 5, 2026.
+/// The Threads browser describes recency. An open thread uses the same clock as the main conversation today.
 @MainActor
 struct ThreadTimeLabelTests {
     /// Saturday, December 5, 2026.
@@ -17,7 +16,7 @@ struct ThreadTimeLabelTests {
     /// The day goes before the time: "Today at", "Yesterday at", the weekday within the past week, then the short month
     /// and an ordinal day, with the year before this one. Without a known day, or for a day after today, the time stands
     /// alone; another language takes its own month and day.
-    @Test func timesCarryTheirDayAsSlacksThreadPaneWritesThem() throws {
+    @Test func olderCardsInTheThreadBrowserNameTheirDay() throws {
         let days = [(2026, 12, 5), (2026, 12, 4), (2026, 12, 2), (2026, 11, 29), (2026, 11, 28), (2026, 1, 1), (2025, 10, 31)]
         let english = Locale(identifier: "en_US")
         let yesterday = try DayStamp(year: 2026, month: 12, day: 4)
@@ -85,9 +84,9 @@ struct ThreadTimeLabelTests {
         #expect(TranscriptRowTests.withoutIsolates(unknown) == "Today at 3:28 PM")
     }
 
-    /// A message in the thread card names its day beside its sender, on screen and to VoiceOver, as does the account's own
-    /// message while it sends; the same message in the conversation shows the time alone, under its day divider.
-    @Test func theThreadCardsRowsNameTheirDay() throws {
+    /// Keep the clock consistent for pending and delivered messages. Yesterday still needs
+    /// its date, including when VoiceOver reads a row without its divider.
+    @Test func theThreadMatchesTodaysClockAndNamesEarlierDays() throws {
         let message = try TranscriptRowTests.message("$0", from: TranscriptRowTests.alice, at: 0).withHeader {
             $0.day = try? DayStamp(year: 2026, month: 12, day: 4)
         }
@@ -112,7 +111,10 @@ struct ThreadTimeLabelTests {
 
         #expect(inThread == "Yesterday at 9:00 AM")
         #expect(inConversation == "9:00 AM")
-        #expect(sending == "Today at 9:00 AM")
+        let today = message.withHeader { $0.day = try? DayStamp(year: 2026, month: 12, day: 5) }
+        #expect(sending == "9:00 AM")
+        #expect(time(of: today, in: thread) == time(of: today, in: main))
+        #expect(TranscriptRowTests.withoutIsolates(TimelineRowDescription(item: today, context: thread).label).hasPrefix("Alice, 9:00 AM, "))
         #expect(spoken.hasPrefix("Alice, Yesterday at 9:00 AM, "), "\(spoken)")
         #expect(spokenInConversation.hasPrefix("Alice, 9:00 AM, "), "\(spokenInConversation)")
     }

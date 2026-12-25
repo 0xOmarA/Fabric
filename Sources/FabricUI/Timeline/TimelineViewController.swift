@@ -56,8 +56,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     private var liveScrollObservations: [NotificationObservation] = []
     /// Whether the person is scrolling the list now (a live scroll: a gesture, the wheel, the scroller).
     package internal(set) var isLiveScrolling = false
-    /// The frame asked for when the clock's minute turns while a thread shows a time of the past hour.
-    private var minuteTick: ModelTask?
     package let table = TimelineTableView()
     /// Build each glass jump control only when this timeline has something to jump to.
     private(set) var jumpPills: [JumpPillKind: NewMessagesCapsule] = [:]
@@ -1121,10 +1119,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             intro: introForDisplay(model, among: target, today: today),
             liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
-            linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable, minute: Self.threadMinute(of: model.key.thread, reader: environment.today))
+            linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable)
         deferOpeningGapIfNeeded(in: target)
         context.deferredLoadingGap = deferredLoadingGap
-        followMinute(context.minute, rows: target)
         guard let width = layoutWidth else {
             return
         }
@@ -2722,43 +2719,6 @@ package enum ThreadRootAnchor: Sendable {
         switch self {
         case .repliesLine: .bottom
         case .top: .top
-        }
-    }
-}
-
-extension TimelineViewController {
-    /// The clock's minute a thread's times count back from; nil in the main timeline, whose times stand alone.
-    static func threadMinute(of thread: ThreadSelection, reader: any TranscriptDayReading) -> ServerInstant? {
-        guard case .thread = thread else {
-            return nil
-        }
-        return reader.minute()
-    }
-
-    /// The instant a row's name row counts back from, when it has one.
-    static func shownInstant(of item: TimelineItem) -> ServerInstant? {
-        if case .outgoing(let echo) = item.content {
-            return echo.stamp?.instant
-        }
-        return TimelineRowHeader.header(of: item.content)?.timestamp
-    }
-
-    /// Asks for a frame as the minute turns while any of `rows` reads "minutes ago", so the times count on as Slack's do.
-    private func followMinute(_ minute: ServerInstant?, rows: [TimelineItem]) {
-        minuteTick?.cancel()
-        minuteTick = nil
-        guard let minute, rows.contains(where: { ThreadTimeLabel.minutesAgo(of: Self.shownInstant(of: $0), now: minute) != nil }) else {
-            return
-        }
-        let wall = Int64((Date().timeIntervalSince1970 * 1_000).rounded())
-        let wait = max(minute.milliseconds + 60_000 - wall, 0) + 50
-        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
-        minuteTick = tasks.spawnCancellable { [weak self] in
-            do throws(CancellationError) {
-                try await clock.sleep(for: .milliseconds(wait))
-            } catch { return }
-            self?.minuteTick = nil
-            self?.requestFrame()
         }
     }
 }

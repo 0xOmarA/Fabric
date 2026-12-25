@@ -18,15 +18,6 @@ nonisolated package enum TranscriptToday: Sendable, Equatable {
 package protocol TranscriptDayReading: Sendable {
     /// The current local day.
     func today() -> TranscriptToday
-    /// The clock's current minute, which a thread's times count back from; nil when not known.
-    func minute() -> ServerInstant?
-}
-
-extension TranscriptDayReading {
-    /// Not known: a thread's times say their day.
-    package func minute() -> ServerInstant? {
-        nil
-    }
 }
 
 /// A reader that never knows the day: day dividers name every day in full, with its year.
@@ -78,11 +69,6 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
         refresh()
         registrar.access(self, keyPath: \.current)
         return current
-    }
-
-    /// The clock's current minute.
-    package func minute() -> ServerInstant? {
-        ServerInstant(milliseconds: clock.now().milliseconds / 60_000 * 60_000)
     }
 
     /// Reads the day again and tells observers when it moved.
