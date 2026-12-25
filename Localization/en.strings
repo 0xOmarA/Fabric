@@ -3161,6 +3161,9 @@
 /* Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made. */
 "composerForwardUnreadable" = "The message wasn't forwarded because it was removed or can't be read any more.";
 
+/* The message changed just as the user confirmed or retried a forward. */
+"composerForwardChanged" = "The message changed. Open Forward again to review the latest version.";
+
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
 
@@ -9871,6 +9874,15 @@
 
 /* Forward… shows the source for context. Matrix sends the copy as a new message from the person forwarding it. */
 "forwardModalCopyNotice" = "The copy will appear under your name, without the original sender or reactions.";
+
+/* A new edit appeared while a copy was being prepared. */
+"forwardModalChanged" = "This message changed. Review the updated message before forwarding.";
+
+/* Brings the new version into view without sending anything. */
+"forwardModalReview" = "Review";
+
+/* The message disappeared while the user was writing a comment. */
+"forwardModalUnavailable" = "This message is no longer available to forward. Nothing was sent.";
 
 /* Forward…'s search field placeholder, Slack's words in Fabric's room wording. */
 "forwardModalSearch" = "Search for room or person";

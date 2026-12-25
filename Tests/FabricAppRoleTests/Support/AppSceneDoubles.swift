@@ -1140,8 +1140,8 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var conversationChoices: [[ConversationChoice]] = []
     /// The message each chooser was about, in order.
     private(set) var forwardedMessages: [FabricUI.MessagePreview?] = []
-    /// Lets a fixture change the source card before the chooser confirms the destination.
-    var beforeConversationAnswer: () -> Void = {}
+    /// A fixture can keep a real target open across a sync before confirming.
+    var holdConversation: ((@escaping @MainActor (ConversationAnswer) -> Void) -> Void)?
 
     /// Records the offer and answers with `conversation`.
     func chooseConversation(
@@ -1149,7 +1149,15 @@ final class ScriptedPrompts: WindowPrompting {
     ) -> ShownPrompt {
         conversationChoices.append(choices)
         forwardedMessages.append(message?.preview)
-        beforeConversationAnswer()
+        if let holdConversation {
+            let prompt = ShownPrompt { answer(.cancelled) }
+            holdConversation { result in
+                guard prompt.isShown else { return }
+                prompt.answered()
+                answer(result)
+            }
+            return prompt
+        }
         answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
         return .gone
     }

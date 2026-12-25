@@ -1,6 +1,8 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricSQLite
 import FabricStore
@@ -123,12 +125,19 @@ struct ForwardFailureCompositionTests {
         let window = open.window
         let card = try #require(window.threadCard.timeline.model?.key)
         let conversationComposer = try #require(window.pane.composer)
-        let gone = try EventId("$gone:example.org")
+        let gone = ThreadCardCompositionTests.reply
         let destination = open.rooms[1]
-        open.scene.prompts.conversation = destination
-        open.scene.prompts.beforeConversationAnswer = { [weak window] in window?.closeThread() }
+        var confirm: ((ConversationAnswer) -> Void)?
+        open.scene.prompts.holdConversation = { confirm = $0 }
 
         await open.scene.settled { window.pane.forward(gone, card) }
+        await open.scene.settle { confirm != nil }
+        let choose = try #require(confirm)
+        let redaction = EditLifetimeCompositionTests.redactionResponse(of: gone, in: open.rooms[0])
+        open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: redaction)
+        await open.scene.settle { window.threadCard.timeline.model?.hidesRemovedMessage(gone) == true }
+        window.closeThread()
+        await open.scene.settled { choose(.chosen(destination)) }
         let failureLines = {
             window.windowHealth.footer.lines.filter {
                 if case .forwardFailure? = $0.dismissal { return true }
@@ -153,5 +162,34 @@ struct ForwardFailureCompositionTests {
         #expect(line.wrapsFullText && line.button == nil)
         #expect(conversationComposer.notice == nil && open.scene.prompts.informations.isEmpty)
         #expect(window.toasts.showing == nil && copies.isEmpty)
+    }
+
+    /// A local revision can arrive between the click and the read for submission.
+    /// Neither the unreviewed edit nor the accompanying comment may be sent.
+    @Test func forwardRechecksTheReviewedRevisionBeforeSendingItsComment() async throws {
+        let original = EditLifetimeCompositionTests.own
+        let open = try await OpenWindow.launch(rooms: 2, extra: [TimelineActionsTests.own(original.rawValue, body: "Print Monday")]) { scene, _ in
+            scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+            scene.transport.hold(.get, TimelineActionsTests.syncPath)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        var confirm: ((ConversationAnswer) -> Void)?
+        open.scene.prompts.holdConversation = { confirm = $0 }
+        await open.scene.settled { window.pane.forward(original, open.timelineKey) }
+        await open.scene.settle { confirm != nil }
+        let choose = try #require(confirm)
+        let edit = EditLifetimeCompositionTests.editResponse(of: original, in: open.rooms[0], body: "Wait until Thursday")
+        open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: edit)
+        await open.scene.settle { window.timeline.messagePreview(of: original)?.text.contains("Thursday") == true }
+        let comment = FirstMessage(content: ["msgtype": "m.text", "body": "Please confirm"])
+        await open.scene.settled { choose(.chosenWithComment(open.rooms[1], comment: comment)) }
+        await open.scene.settle { window.pane.composer?.notice != nil }
+        let notice = window.pane.composer?.notice
+        let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
+        await open.close()
+
+        #expect(notice == .forwardChanged)
+        #expect(copies.isEmpty)
     }
 }

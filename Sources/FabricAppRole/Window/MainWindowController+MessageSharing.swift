@@ -2,7 +2,9 @@ internal import AppKit
 internal import FabricAccount
 internal import FabricComponents
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
@@ -21,6 +23,8 @@ extension MainWindowController {
         let id = UUID()
         /// The original message.
         let event: EventId
+        /// The original event or the specific replacement the user reviewed.
+        let revision: EventId
         /// The source timeline, which may have since closed.
         let source: TimelineKey
         /// The exact room the user chose.
@@ -44,6 +48,8 @@ extension MainWindowController {
         let surface = session.surface
         let forwarding = MessageForwarding(user: surface.account.userId, readers: surface.readers, sends: surface.sends)
         let locale = parts.locale
+        let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
+        let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: locale)
         session.ui.spawn { [weak self, weak session] ui in
             guard let self, let session else { return }
             let destinations: [ConversationChoice]
@@ -57,34 +63,64 @@ extension MainWindowController {
                 self.sayForwardFailure(.forwardNoDestination, from: timeline, in: session)
                 return
             }
-            guard self.session === session else { return }
+            let kinds: Set<InputKind> = [.relations, .redactions, .decryption, .outgoing, .accountData]
+            let changes = surface.feed.subscribe(kinds)
+            let original: ForwardMessagePreview
+            do throws(CommandSubmitFailure) {
+                guard let read = try await forwarding.preview(event, room: timeline.room, own: own, formatter: formatter) else {
+                    self.sayForwardFailure(.forwardUnreadable, from: timeline, in: session)
+                    return
+                }
+                original = read
+            } catch {
+                self.sayForwardFailure(.forwardFailed(error), from: timeline, in: session)
+                return
+            }
+            guard self.session === session, ui.isLive else { return }
             let presence = Self.ownPresence(of: session)
             var choices = destinations.filter(\.own)
             for index in choices.indices { choices[index].presence = presence }
             choices += destinations.filter { !$0.own }
             let origin = choices.first { $0.room == timeline.room }
-            let message = self.forwardSubject(of: event, in: timeline, origin: origin, session: session)
-            ui.chooseConversation(from: choices, about: message, on: self.window) { [weak self, weak session] choice in
+            var revision: EventId? = original.revision
+            let message = self.forwardSubject(of: event, item: original.item, in: timeline, origin: origin, session: session)
+            let prompt = ui.chooseConversation(from: choices, about: message, on: self.window) { [weak self, weak session] choice in
                 let picked: (room: RoomId, comment: FirstMessage?)? =
                     switch choice {
                     case .chosen(let room): (room, nil)
                     case .chosenWithComment(let room, let comment): (room, comment)
                     case .cancelled: nil
                     }
-                guard let self, let session, let picked, let index = choices.firstIndex(where: { $0.room == picked.room }) else {
+                guard let self, let session, let picked, let revision, let index = choices.firstIndex(where: { $0.room == picked.room }) else {
                     return
                 }
                 let name = ConversationChoice.display(choices)[index].menuTitle
-                var attempt = ForwardAttempt(event: event, source: timeline, destination: picked.room, name: name)
+                var attempt = ForwardAttempt(event: event, revision: revision, source: timeline, destination: picked.room, name: name)
                 attempt.comment = picked.comment
                 self.submitForward(attempt, in: session, through: forwarding)
             }
+            guard let prompt, prompt.isShown, let modal = ForwardMessageModal.showing(in: self.window) else { return }
+            let watch = self.tasks.spawnCancellable { [weak self, weak session, weak modal] in
+                for await _ in changes.wakeups {
+                    guard changes.drain().contains(where: { ChangeMatch.touches($0.changes, kinds: kinds, room: timeline.room) }) else { continue }
+                    let current = try? await forwarding.preview(event, room: timeline.room, own: own, formatter: formatter)
+                    guard let self, let session, self.session === session, let modal, modal.isShown else { return }
+                    guard current?.revision != revision else { continue }
+                    revision = current?.revision
+                    modal.card.refreshMessage(current.map {
+                        self.forwardSubject(of: event, item: $0.item, in: timeline, origin: origin, session: session, makeComment: false)
+                    })
+                }
+            }
+            prompt.whenGone { watch.cancel() }
         }
     }
 
     /// What Forward…'s modal shows of `event` of `timeline`: its sender, time and body as the transcript draws it, where
     /// it was sent ("Direct Message" for a person's conversation), whether Slack calls it private, and Copy Link.
-    private func forwardSubject(of event: EventId, in timeline: TimelineKey, origin: ConversationChoice?, session: AccountSession) -> ForwardSubject {
+    private func forwardSubject(
+        of event: EventId, item: TimelineItem, in timeline: TimelineKey, origin: ConversationChoice?, session: AccountSession, makeComment: Bool = true
+    ) -> ForwardSubject {
         let source: ForwardSource
         if let origin {
             switch origin.face {
@@ -97,17 +133,15 @@ extension MainWindowController {
             source = .unknown
         }
         let isPrivate = if case .room(_, .open) = source { false } else { true }
-        let item = [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0?.displayedItem(of: event) }.first
-        let body = item.map { item in
-            ForwardPreviewBody(item: item, rows: PinsTabRows(
-                timeline: timeline, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest),
-                people: TimelinePeoplePhotos(source: peoplePhotos), locale: parts.locale))
-        }
+        let body = ForwardPreviewBody(item: item, rows: PinsTabRows(
+            timeline: timeline, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest),
+            people: TimelinePeoplePhotos(source: peoplePhotos), locale: parts.locale))
+        let preview = self.timeline.messagePreview(for: item) ?? deletePreview(of: event)
         return ForwardSubject(
-            preview: deletePreview(of: event), room: timeline.room, avatars: session.avatars, body: body, source: source,
+            preview: preview, room: timeline.room, avatars: session.avatars, body: body, source: source,
             isPrivate: isPrivate,
             copyLink: { [weak self] in self?.pane.copyLink(to: event, in: timeline.room) },
-            comment: pane.composer.map { ($0.makeComment(), parts.formatting) })
+            comment: makeComment ? pane.composer.map { ($0.makeComment(), parts.formatting) } : nil)
     }
 
     /// Reports a copy's result to its originating account. A retry rechecks the exact destination before submitting.
@@ -131,11 +165,13 @@ extension MainWindowController {
                 }
             }
             // A retry sends the copy only: the comment went, or was said not to, with the first attempt.
-            switch await forwarding.forward(attempt.event, to: attempt.destination, comment: retry ? nil : attempt.comment) {
+            switch await forwarding.forward(attempt.event, revision: attempt.revision, to: attempt.destination, comment: retry ? nil : attempt.comment) {
             case .sent:
                 if ui.isLive, self.session === session { self.showToast(.forwarded(destination: attempt.name)) }
             case .notForwardable:
                 self.sayForwardFailure(.forwardUnreadable, from: attempt.source, in: session, attempt: attempt)
+            case .changed:
+                self.sayForwardFailure(.forwardChanged, from: attempt.source, in: session, attempt: attempt)
             case .failed(let failure):
                 self.sayForwardFailure(.forwardFailed(failure), from: attempt.source, in: session, attempt: attempt, retryThrough: forwarding)
             }

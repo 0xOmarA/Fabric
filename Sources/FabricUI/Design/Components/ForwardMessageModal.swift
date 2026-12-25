@@ -74,7 +74,7 @@ package final class ForwardMessageModal {
         modal.scrim.addSubview(modal.card)
         modal.scrim.onResize = { [weak modal] in modal?.place() }
         modal.card.onAnswer = { [weak modal] answer in modal?.close(answer) }
-        modal.card.onHeightChange = { [weak modal] in modal?.place() }
+        modal.card.onHeightChange = { [weak modal] in modal?.place(keepingTop: true) }
         modal.scrim.onClick = { [weak modal] in modal?.close(.cancelled) }
         modal.place()
         // ShellWindow routes these keys itself. Only other hosts need an application monitor.
@@ -95,13 +95,17 @@ package final class ForwardMessageModal {
         return modal
     }
 
-    /// Sizes the card to its content within the window and centres it.
-    private func place() {
+    /// Centre on open and resize. While composing, let the preview change below
+    /// the comment without shifting the text or the selected recipient.
+    private func place(keepingTop: Bool = false) {
         let bounds = scrim.bounds
         let width = scrim.fittedWidth(ForwardModalLayout.width)
-        let height = card.fittedHeight(within: bounds.height - 2 * ForwardModalLayout.windowMargin, width: width)
+        let margin = ForwardModalLayout.windowMargin
+        let available = bounds.height - margin - (keepingTop ? card.frame.minY : margin)
+        let height = card.fittedHeight(within: available, width: width)
+        let top = keepingTop ? card.frame.minY : ((bounds.height - height) / 2).rounded()
         card.frame = NSRect(
-            x: ((bounds.width - width) / 2).rounded(), y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
+            x: ((bounds.width - width) / 2).rounded(), y: top, width: width, height: height)
         card.layoutSubtreeIfNeeded()
         scrim.ringAround = card.frame
     }
@@ -179,7 +183,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     /// The conversations offered.
     package let recipients: [ForwardRecipient]
     /// The message forwarded.
-    package let subject: ForwardSubject
+    package private(set) var subject: ForwardSubject
     /// The conversation chosen.
     package private(set) var chosen: ForwardRecipient?
     /// The search field's box.
@@ -190,7 +194,8 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     package let comment: ForwardCommentBox?
     /// What the comment's composer asks of the card.
     private let commentHost = ForwardCommentHost()
-    package let preview: ForwardPreviewCard
+    package private(set) var preview: ForwardPreviewCard
+    private var needsReview = false
     package let copyLinkButton: SlackModalButton
     package let forwardButton: SlackModalButton
     /// ✕.
@@ -265,10 +270,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         box.input.onClick = { [weak self] in self?.openList() }
         box.input.onRemove = { [weak self] in self?.choose(nil) }
         list.onChoose = { [weak self] recipient in self?.choose(recipient) }
-        preview.body?.onHeightChange = { [weak self] in
-            self?.needsLayout = true
-            self?.onHeightChange()
-        }
+        observeHeight()
         forwardButton.setColours { native, state, enabled in
             let appearance = DesignAppearance(native)
             guard enabled else {
@@ -307,9 +309,44 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     /// The heading's font.
     private static var titleFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.headingSize, weight: .black, design: .standard) }
 
+    private func observeHeight() {
+        preview.body?.onHeightChange = { [weak self] in
+            self?.needsLayout = true
+            self?.onHeightChange()
+        }
+    }
+
+    /// Replace only the message. A correction never takes the recipient, the
+    /// comment or its selection away, and a press already underway cannot send it.
+    package func refreshMessage(_ updated: ForwardSubject?) {
+        preview.removeFromSuperview()
+        if let updated {
+            subject = updated
+            preview = ForwardPreviewCard(subject: updated)
+            content.addSubview(preview)
+            observeHeight()
+        } else {
+            preview.isHidden = true
+        }
+        needsReview = updated != nil
+        let text = needsReview ? L10n.forwardModalChanged() : L10n.forwardModalUnavailable()
+        notice.stringValue = text
+        notice.textColor = FabricColor.color(.bodyText)
+        copyLinkButton.isHidden = updated?.copyLink == nil
+        forwardButton.title = needsReview ? L10n.forwardModalReview() : L10n.forwardModalConfirm()
+        updateAction()
+        needsLayout = true
+        onHeightChange()
+        SystemAccessibilityPoster().announce(text, priority: .medium, from: notice)
+    }
+
+    private func updateAction() {
+        forwardButton.isEnabled = !preview.isHidden && chosen != nil && search.stringValue.isEmpty
+    }
+
     /// The comment box and message scroll together between the fixed recipient and actions.
     private func contentHeight(for width: CGFloat) -> CGFloat {
-        2 * ForwardModalLayout.documentInset + commentSpace + preview.height(for: width)
+        2 * ForwardModalLayout.documentInset + commentSpace + (preview.isHidden ? 0 : preview.height(for: width))
     }
 
     /// The comment box's height and the gap under it; nothing without one.
@@ -340,12 +377,19 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         let header = headerHeight(for: width)
         let top = ForwardModalLayout.noticeTop
         notice.frame = NSRect(x: inset, y: top, width: width, height: header - top - 8)
-        let footerTop = bounds.height - ForwardModalLayout.footer
         let documentTop = header + ForwardModalLayout.recipientHeight
+        // Use the spare space around the buttons and above the comment tools
+        // before making the message scroll under the footer.
+        let previewHeight = preview.isHidden ? 0 : preview.height(for: width)
+        let room = bounds.height - documentTop - ForwardModalLayout.footer
+        let wanted = 2 * ForwardModalLayout.documentInset + commentSpace + min(previewHeight, ForwardPreviewCard.twoLines)
+        let shortage = max(0, wanted - room)
+        let trim = min(shortage, ForwardModalLayout.footerTop)
+        let footerTop = bounds.height - ForwardModalLayout.footer + trim
         scroll.frame = NSRect(x: 0, y: documentTop, width: bounds.width, height: max(footerTop - documentTop, 0))
         rule.frame = NSRect(x: 0, y: footerTop, width: bounds.width, height: 1)
         rule.layer?.backgroundColor = FabricColor.resolved(.threadsCardEdge, in: DesignAppearance(effectiveAppearance)).color.cgColor
-        let buttons = footerTop + ForwardModalLayout.footerTop
+        let buttons = footerTop + ForwardModalLayout.footerTop - floor(trim / 2)
         let copy = copyLinkButton.intrinsicContentSize
         copyLinkButton.frame = NSRect(x: inset, y: buttons, width: copy.width, height: copy.height)
         let send = forwardButton.intrinsicContentSize
@@ -354,10 +398,11 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         let face = NSRect(x: inset, y: header + ForwardModalLayout.fieldTop, width: width, height: ForwardModalLayout.fieldHeight)
         box.frame = face.insetBy(dx: -halo, dy: -halo)
         let commentTop = ForwardModalLayout.documentInset
-        comment?.frame = NSRect(x: inset, y: commentTop, width: width, height: comment?.height ?? 0)
-        let previewTop = commentTop + commentSpace
-        preview.frame = NSRect(x: inset, y: previewTop, width: width, height: preview.height(for: width))
-        content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight(for: width))
+        let reduce = min(shortage - trim, comment?.spareHeight ?? 0)
+        comment?.frame = NSRect(x: inset, y: commentTop, width: width, height: (comment?.height ?? 0) - reduce)
+        let previewTop = commentTop + commentSpace - reduce
+        preview.frame = NSRect(x: inset, y: previewTop, width: width, height: previewHeight)
+        content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: preview.frame.maxY + ForwardModalLayout.documentInset)
         list.frame = list.frame(under: face, endingBy: footerTop - 4)
     }
 
@@ -400,7 +445,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     func escape() {
         if !list.isHidden {
             search.stringValue = ""
-            forwardButton.isEnabled = chosen != nil
+            updateAction()
             closeList()
         } else {
             onAnswer(.cancelled)
@@ -412,7 +457,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
         list.show(found)
         list.isHidden = false
-        forwardButton.isEnabled = chosen != nil && search.stringValue.isEmpty
+        updateAction()
         scroll.contentView.scroll(to: .zero)
         needsLayout = true
     }
@@ -428,7 +473,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         box.input.show(recipient, avatars: subject.avatars)
         search.stringValue = ""
         if recipient == nil { openList() } else { closeList() }
-        forwardButton.isEnabled = recipient != nil
+        updateAction()
         FormKit.window(of: self)?.makeFirstResponder(search)
     }
 
@@ -470,10 +515,23 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
 
     /// Forward was pressed.
     @objc func forward(_ sender: Any?) {
+        guard !preview.isHidden else { return }
         // A partial recipient search cannot silently send to the previously selected room.
         guard let chosen, search.stringValue.isEmpty else {
             FormKit.window(of: self)?.makeFirstResponder(search)
             openList()
+            return
+        }
+        if needsReview {
+            needsReview = false
+            closeList()
+            forwardButton.title = L10n.forwardModalConfirm()
+            notice.stringValue = L10n.forwardModalCopyNotice()
+            notice.textColor = FabricColor.color(.metaText)
+            needsLayout = true
+            onHeightChange()
+            content.scrollToVisible(NSRect(x: preview.frame.minX, y: preview.frame.minY, width: 1, height: min(scroll.contentSize.height, preview.frame.height)))
+            SystemAccessibilityPoster().moveScreenReader(to: preview)
             return
         }
         onAnswer(.forward(chosen.room, comment: comment?.composer.writtenMessage()))
@@ -481,7 +539,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
 
     /// Copy Link was pressed: the link is copied and the modal stays.
     @objc private func copyLink(_ sender: Any?) {
-        subject.copyLink?()
+        if !preview.isHidden { subject.copyLink?() }
     }
 
     /// ✕ was pressed.
@@ -1012,6 +1070,12 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
         (formatting.shown ? ComposerLayout.formattingBarHeight : 0) + Self.textHeight + Self.toolRowHeight + ComposerFieldMetrics.edge
     }
 
+    /// Preserve two complete lines of comment text, including at larger type sizes.
+    fileprivate var spareHeight: CGFloat {
+        let twoLines = 2 * composer.textView.typography.lineHeight(of: nil)
+        return max(0, height - textTop - twoLines - ComposerLayout.textAboveToolRow - Self.toolRowHeight - ComposerFieldMetrics.edge)
+    }
+
     /// Places the bar, the comment and the tools.
     package override func layout() {
         super.layout()
@@ -1141,6 +1205,7 @@ package final class ForwardPreviewCard: FlippedProgrammaticView {
     private static let padding: CGFloat = 13
     static let avatarSide: CGFloat = 36
     private static let bodyTop: CGFloat = 61
+    fileprivate static var twoLines: CGFloat { bodyTop + 2 * ComposerLayout.lineHeight + padding }
     private static let nameTop: CGFloat = 9
     /// The source line's top.
     private static let sourceTop: CGFloat = 31

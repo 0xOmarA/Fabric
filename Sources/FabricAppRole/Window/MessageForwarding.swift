@@ -29,7 +29,7 @@ internal import os
 /// ```swift
 /// let forwarding = MessageForwarding(user: me, readers: surface.readers, sends: surface.sends)
 /// let choices = try await forwarding.destinations(locale: locale)
-/// _ = await forwarding.forward(event, to: choices[0].room)
+/// _ = await forwarding.forward(event, revision: preview.revision, to: choices[0].room)
 /// ```
 nonisolated package struct MessageForwarding: Sendable {
     private let user: UserId
@@ -101,17 +101,34 @@ nonisolated package struct MessageForwarding: Sendable {
         }
     }
 
+    func preview(_ event: EventId, room: RoomId, own: OwnDevice, formatter: TimeFormatter) async throws(CommandSubmitFailure) -> ForwardMessagePreview? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in
+                try ForwardMessagePreview.read(event, room: room, own: own, formatter: formatter, in: snapshot)
+            }.value
+        } catch {
+            throw CommandSubmitFailure(error)
+        }
+    }
+
     /// Sends a copy of `event`'s content to `destination` (see the type's documentation), after `comment`, formatted as
     /// the composer sends it, as a message of its own when one was written, as Slack sends a forward's comment.
-    package func forward(_ event: EventId, to destination: RoomId, comment: FirstMessage? = nil) async -> ForwardOutcome {
-        let content: JSONObject?
+    package func forward(_ event: EventId, revision: EventId, to destination: RoomId, comment: FirstMessage? = nil) async -> ForwardOutcome {
+        let checked: (revision: EventId?, content: JSONObject?)
         do {
-            content = try await readers.read { snapshot throws(StoreFailure) in try Self.forwardedContent(of: event, in: snapshot) }.value
+            // A change can win the race with a click or an explicit retry.
+            // Check the reviewed version before submitting even the comment.
+            checked = try await readers.read { snapshot throws(StoreFailure) -> (EventId?, JSONObject?) in
+                let current = try ForwardMessagePreview.revision(of: event, in: snapshot)
+                guard current == revision else { return (current, nil) }
+                return (current, try Self.forwardedContent(of: event, revision: revision, in: snapshot))
+            }.value
         } catch {
             Log.ui.error("a forwarded message could not be read: \(cases: error)")
             return .failed(CommandSubmitFailure(error))
         }
-        guard let content, let type = ForwardDestinations.messageType else {
+        guard checked.revision == revision else { return .changed }
+        guard let content = checked.content, let type = ForwardDestinations.messageType else {
             return .notForwardable
         }
         if let comment {
@@ -136,17 +153,17 @@ nonisolated package struct MessageForwarding: Sendable {
 
     /// The content a copy of `event` carries, read in `snapshot`; nil when the store does not hold the event, it is not
     /// an `m.room.message` (or not decrypted yet), or it was removed.
-    static func forwardedContent(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONObject? {
+    private static func forwardedContent(of event: EventId, revision: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONObject? {
         guard case .interned(let reference) = try snapshot.lookup(event), let original = try readable(reference.nid, in: snapshot),
-            original.type == "m.room.message"
+            original.type == "m.room.message", case .string = original.content["body"]
         else {
             return nil
         }
         var edit: JSONObject?
-        if case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot), case .edited(let editing) = effective.edit,
-            case .interned(let stored) = try snapshot.lookup(editing), let replacement = try readable(stored.nid, in: snapshot),
-            case .object(let newContent) = replacement.content["m.new_content"]
-        {
+        if revision != event {
+            guard case .interned(let stored) = try snapshot.lookup(revision), let replacement = try readable(stored.nid, in: snapshot),
+                case .object(let newContent) = replacement.content["m.new_content"]
+            else { return nil }
             edit = newContent
         }
         return copy(of: original.content, relation: original.relation, edit: edit)
@@ -329,6 +346,8 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
 nonisolated package enum ForwardOutcome: Sendable, Equatable {
     /// The copy is in the destination's send queue.
     case sent
+    /// A newer version has not been reviewed.
+    case changed
     /// The message cannot be forwarded: it is not stored, not a message, not decrypted yet, or removed.
     case notForwardable
     /// The store could not be read, or the send could not be recorded, for this reason; nothing was sent.

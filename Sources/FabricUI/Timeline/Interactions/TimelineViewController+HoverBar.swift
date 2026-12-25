@@ -1036,9 +1036,12 @@ extension TimelineViewController {
     /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
     /// the rows' locale; nil when this card does not show it.
     package func messagePreview(of event: EventId) -> MessagePreview? {
-        guard let item = TimelineItem.row(.item(.event(event)), in: displayed), let header = TimelineRowHeader.header(of: item.content) else {
-            return nil
-        }
+        displayedItem(of: event).flatMap(messagePreview(for:))
+    }
+
+    /// Forward can show a stored event even when its source card has closed.
+    package func messagePreview(for item: TimelineItem) -> MessagePreview? {
+        guard let header = TimelineRowHeader.header(of: item.content) else { return nil }
         return MessagePreview(
             sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
             dated: CardTimeLabel.text(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),

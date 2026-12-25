@@ -1,10 +1,10 @@
-internal import FabricCore
-internal import FabricE2EE
+package import FabricCore
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricNotify
 internal import FabricProtocol
 internal import FabricRichText
-internal import FabricStore
+package import FabricStore
 internal import FabricSync
 
 /// Decides how one stored event shows in a timeline (DC 7.8 "Displayable items"; ES 1.8.5): as an item, as a
@@ -455,7 +455,7 @@ nonisolated struct EventClassifier {
 
     /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`. It replaces the
     /// original's content entirely (`event_replacements.md` 130 to 134): nothing of the original merges into it.
-    private static func replacement(of edit: EditSource) -> RoomMessageContent? {
+    fileprivate static func replacement(of edit: EditSource) -> RoomMessageContent? {
         guard let content = edit.content, case .valid(let message, _) = Decoded<RoomMessageContent>.decode(from: content),
             case .valid(let replacement, _)? = message.replacementContent()
         else {
@@ -557,4 +557,37 @@ nonisolated private enum KeywordMarks {
     case drawnText
     /// None: the row draws no text of the event's document (a media row shows the file, not its caption).
     case nothing
+}
+
+/// The exact message shown for approval in Forward. The item and the identity of
+/// the applied edit must come from the same read, even off the active timeline.
+nonisolated package struct ForwardMessagePreview: Sendable {
+    package let item: TimelineItem
+    package let revision: EventId
+
+    /// An unsent edit has no server revision to forward yet.
+    package static func revision(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EventId? {
+        guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot) else { return event }
+        guard effective.queuedEdit == .none else { return nil }
+        if case .edited(let edit) = effective.edit { return edit }
+        return event
+    }
+
+    package static func read(
+        _ event: EventId, room: RoomId, own: OwnDevice, formatter: TimeFormatter, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> Self? {
+        var rooms = MessageRooms(own: own)
+        guard let source = try rooms.room(room, in: snapshot),
+            case .stored(let message) = try source.events.referenced(event, in: snapshot),
+            message.redaction == .none, let revision = try revision(of: event, in: snapshot)
+        else { return nil }
+        // A broken or still encrypted replacement must not let the preview fall
+        // back to the original while the send uses the replacement.
+        if revision != event {
+            guard let edit = EventClassifier.replacement(of: message.edit), !source.notices.ignores(edit.kind) else { return nil }
+        }
+        let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: source.notices, formatter: formatter)
+        guard case .shown(let content) = classifier.referenced(.stored(message)) else { return nil }
+        return Self(item: TimelineItem(id: .item(.event(event)), content: content), revision: revision)
+    }
 }

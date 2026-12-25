@@ -20,6 +20,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     /// Forward… of a message on this card sent no copy: the message was removed, or can no longer be read, by the
     /// time the copy was made.
     case forwardUnreadable
+    case forwardChanged
     /// New Message's conversation could not be started; the text was restored, and the sentence says why.
     case conversationNotStarted(String)
     /// The draft could not be saved on this Mac: the text stays in the box and Fabric keeps trying to save it.
@@ -53,6 +54,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .forwardFailed(.sealingKeyUnavailable): L10n.composerForwardFailedKeyUnavailable()
         case .forwardFailed(.storage): L10n.composerForwardFailedStorage()
         case .forwardUnreadable: L10n.composerForwardUnreadable()
+        case .forwardChanged: L10n.composerForwardChanged()
         case .conversationNotStarted(let sentence): sentence
         case .draftNotSaved: L10n.composerDraftNotSaved()
         case .draftReading: L10n.composerDraftReading()

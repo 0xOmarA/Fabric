@@ -108,6 +108,21 @@ struct ForwardCommentTests {
         #expect(card.frame.width == fullWidth)
     }
 
+    @Test func aShortWindowStillShowsTheMessageBeingForwarded() throws {
+        let (modal, comment, window) = try Self.modal { _ in }
+        defer { modal.close(.cancelled) }
+        window.setContentSize(NSSize(width: 687, height: 539))
+        window.layoutIfNeeded()
+        let card = modal.card
+        let visible = card.preview.visibleRect
+        #expect(visible.height >= card.preview.bounds.height - 1)
+        let viewport = try #require(comment.textView.enclosingScrollView)
+        #expect(viewport.contentSize.height >= 2 * ComposerLayout.lineHeight)
+        let top = card.frame.minY
+        card.refreshMessage(nil)
+        #expect(card.frame.minY == top)
+    }
+
     @Test func aCommentBoldedFromTheBarForwardsFormatted() throws {
         var answers: [ForwardModalAnswer] = []
         let (modal, comment, window) = try Self.modal { answers.append($0) }
@@ -136,5 +151,45 @@ struct ForwardCommentTests {
         comment.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
 
         #expect(answers == [.forward(Self.destination, comment: nil)])
+    }
+
+    @Test func aChangedMessageNeedsReviewWithoutLosingTheCommentOrDestination() throws {
+        var answers: [ForwardModalAnswer] = []
+        let (modal, comment, window) = try Self.modal { answers.append($0) }
+        defer { window.orderOut(nil) }
+        window.makeFirstResponder(comment.textView)
+        Self.type("Please check", into: comment)
+        comment.textView.setSelectedRange(NSRange(location: 7, length: 5))
+        let edit = ForwardSubject(
+            preview: MessagePreview(sender: "Ava", senderID: "@ava:example.org", time: "4:04 AM", text: "Hold printing"), room: nil, avatars: nil)
+        modal.card.refreshMessage(edit)
+        #expect(window.firstResponder === comment.textView)
+        #expect(comment.textView.selectedRange() == NSRange(location: 7, length: 5))
+        #expect(modal.card.preview.accessibilityLabel()?.contains("Hold printing") == true)
+        comment.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(answers.isEmpty && modal.isShown)
+        modal.card.forwardButton.performClick(nil)
+        guard case .forward(Self.destination, let message?) = answers.first else {
+            Issue.record("The reviewed message did not reach the selected destination")
+            return
+        }
+        #expect(message.content["body"] == "Please check")
+        #expect(answers.count == 1)
+    }
+
+    @Test func aRemovedOriginalCannotSendEvenAfterEditingTheRecipient() throws {
+        var answers: [ForwardModalAnswer] = []
+        let (modal, comment, window) = try Self.modal { answers.append($0) }
+        defer { modal.close(.cancelled); window.orderOut(nil) }
+        Self.type("Please check", into: comment)
+        modal.card.refreshMessage(nil)
+        let field = modal.card.search
+        field.stringValue = "des"
+        modal.card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        _ = modal.card.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        comment.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(!modal.card.forwardButton.isEnabled && modal.card.preview.isHidden)
+        #expect(answers.isEmpty && modal.isShown)
+        #expect(comment.textView.string == "Please check")
     }
 }

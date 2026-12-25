@@ -847,6 +847,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerForwardFailedKeyUnavailable
     case composerForwardFailedStorage
     case composerForwardUnreadable
+    case composerForwardChanged
     case composerDraftNotSaved
     case composerDraftReading
     case composerDraftReadUnavailable
@@ -2506,6 +2507,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case forwardModalTitle
     case forwardModalPrivateTitle
     case forwardModalCopyNotice
+    case forwardModalChanged
+    case forwardModalReview
+    case forwardModalUnavailable
     case forwardModalSearch
     case forwardModalComment
     case forwardModalConfirm
@@ -3368,6 +3372,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerForwardFailedKeyUnavailable: return .literal("The message wasn't forwarded because Fabric can't unlock its storage right now.")
         case .composerForwardFailedStorage: return .literal("The message wasn't forwarded because of a storage problem.")
         case .composerForwardUnreadable: return .literal("The message wasn't forwarded because it was removed or can't be read any more.")
+        case .composerForwardChanged: return .literal("The message changed. Open Forward again to review the latest version.")
         case .composerDraftNotSaved: return .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
         case .composerDraftReading: return .literal("Reading your saved draft…")
         case .composerDraftReadUnavailable: return .literal("Fabric couldn't read your saved draft on this Mac.")
@@ -5027,6 +5032,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .forwardModalTitle: return .literal("Forward this message")
         case .forwardModalPrivateTitle: return .literal("Forward this private message")
         case .forwardModalCopyNotice: return .literal("The copy will appear under your name, without the original sender or reactions.")
+        case .forwardModalChanged: return .literal("This message changed. Review the updated message before forwarding.")
+        case .forwardModalReview: return .literal("Review")
+        case .forwardModalUnavailable: return .literal("This message is no longer available to forward. Nothing was sent.")
         case .forwardModalSearch: return .literal("Search for room or person")
         case .forwardModalComment: return .literal("Add a message, if you’d like.")
         case .forwardModalConfirm: return .literal("Forward")
