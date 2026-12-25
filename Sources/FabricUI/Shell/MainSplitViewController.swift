@@ -146,10 +146,12 @@ package final class MainSplitViewController: NSSplitViewController {
         listItem.preferredThicknessFraction = NSSplitViewItem.unspecifiedDimension
         listItem.canCollapse = true
         listItem.canCollapseFromWindowResize = true
+        listItem.collapseBehavior = .useConstraints
         listItem.holdingPriority = NSLayoutConstraint.Priority(rawValue: 260)
         listItem.titlebarSeparatorStyle = .none
         conversationItem.automaticallyAdjustsSafeAreaInsets = false
         conversationItem.minimumThickness = Self.contentMinimum
+        conversationItem.collapseBehavior = .useConstraints
         conversationItem.holdingPriority = NSLayoutConstraint.Priority(rawValue: 251)
         conversationItem.titlebarSeparatorStyle = .none
         rightCardItem.canCollapse = true
@@ -717,8 +719,7 @@ package final class MainSplitViewController: NSSplitViewController {
             let follows = directMessagesLayout ? directMessagesFollowsWindow : listFollowsWindow
             width = follows ? nil : previousListWidth
         }
-        listCollapse = previousListCollapse ?? .shown
-        listItem.isCollapsed = listCollapse != .shown
+        restoreList(previousListCollapse ?? .shown)
         fitSidebar(restoring: width)
         previousListCollapse = nil
     }
@@ -753,15 +754,43 @@ package final class MainSplitViewController: NSSplitViewController {
         guard listCollapse == .search else {
             return
         }
-        listCollapse = .shown
-        if activityDetail != nil { fitActivity(width: splitView.bounds.width) } else { listItem.isCollapsed = false }
+        restoreList(.shown)
         fitListToWindow()
+    }
+
+    /// The window may have crossed the sidebar threshold while another page
+    /// occupied its space. Restore the person's choice at the current width.
+    private func restoreList(_ prior: ListPaneCollapse) {
+        listCollapse = prior
+        if activityDetail != nil {
+            fitActivity(width: splitView.bounds.width)
+            return
+        }
+        if prior == .shown || prior == .narrowWindow {
+            listCollapse = splitView.bounds.width >= Self.listMinimum + Self.contentMinimum ? .shown : .narrowWindow
+        }
+        listItem.isCollapsed = listCollapse != .shown
     }
 
     /// Show Sidebar: the person collapses or shows the list pane.
     package func toggleListPane() {
         let collapse = !listItem.isCollapsed
         if collapse { keepFocusOutOfList() }
+        if !collapse {
+            // Only an explicit Show Sidebar can ask for more room. A sidebar
+            // narrower than its minimum can lose every conversation name.
+            let minimum = activityDetail == true ? Self.activitySplitMinimum : Self.listMinimum + Self.contentMinimum
+            if splitView.bounds.width < minimum, let window = ShellWindow.holding(splitView) {
+                guard !window.styleMask.contains(.fullScreen) else { return }
+                var frame = window.frame
+                frame.size.width += minimum - splitView.bounds.width
+                if let area = window.screen?.visibleFrame {
+                    guard area.width >= frame.width else { return }
+                    frame.origin.x = max(area.minX, min(frame.minX, area.maxX - frame.width))
+                }
+                window.setFrame(frame, display: true)
+            }
+        }
         listCollapse = collapse ? .byPerson : .shown
         listItem.isCollapsed = collapse
         fitListToWindow()

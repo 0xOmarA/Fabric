@@ -261,7 +261,9 @@ extension MainWindowController {
         let navigation = startNavigation()
         let target = action == .detail && !detached ? group.preview.target : group.open
         let opensBesideFeed = action != .home && !detached
-        let keepsFeedFocus = action == .detail && !detached && !split.listItem.isCollapsed
+        // The full-width feed always starts with the sidebar collapsed. Only
+        // the layout after presenting the detail tells us if the rows remain.
+        var keepsFeedFocus: Bool { action == .detail && !detached && !split.listItem.isCollapsed }
         switch target {
         case .message(let room, let event, let thread):
             let timeline = thread.map(ThreadSelection.thread) ?? .main
@@ -284,6 +286,7 @@ extension MainWindowController {
                         guard let self, let session, self.session === session, self.isLatestNavigation(navigation),
                               self.lockedSlots.state == .active, session.listView.tab == .mentions else { return }
                         self.presentActivityDetail()
+                        let keepsFeedFocus = !self.split.listItem.isCollapsed
                         self.showActivityMessage(event, room: room, account: account, action: action,
                                                  navigation: navigation, keepsFeedFocus: keepsFeedFocus, prepared: prepared)
                         if keepsFeedFocus { self.activityInbox?.focusRows() }

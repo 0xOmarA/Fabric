@@ -82,6 +82,7 @@ package final class SearchCardPresenter {
         host = SearchResultsCardHost(content: results, options: options)
         item = NSSplitViewItem(viewController: host)
         item.canCollapse = true
+        item.collapseBehavior = .useConstraints
         item.titlebarSeparatorStyle = .none
         item.holdingPriority = NSLayoutConstraint.Priority(260)
     }

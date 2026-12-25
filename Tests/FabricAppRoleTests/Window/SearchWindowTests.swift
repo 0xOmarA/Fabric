@@ -16,6 +16,31 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchWindowTests {
+    @Test func cancellingSearchInANarrowWindowRestoresTheConversationWithoutMovingTheWindow() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        let window = try #require(controller.window)
+        let search = try #require(controller.search)
+        Self.resize(window, to: NSSize(width: 1220, height: 747))
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { !search.page.cards.isEmpty }
+        Self.resize(window, to: NSSize(width: 513, height: 747))
+        let chosen = window.frame
+        await open.scene.settled { controller.searchField.escape() }
+        window.layoutIfNeeded()
+        #expect(window.frame == chosen)
+        #expect(controller.split.listItem.isCollapsed)
+
+        // An explicit request for the sidebar still needs usable room names.
+        controller.perform(.toggleSidebar)
+        window.layoutIfNeeded()
+        #expect(!controller.split.listItem.isCollapsed)
+        #expect(controller.split.listItem.viewController.view.frame.width >= MainSplitViewController.listMinimum)
+        #expect(controller.split.conversationItem.viewController.view.frame.width >= MainSplitViewController.contentMinimum)
+        await open.close()
+    }
+
     /// ⌘F makes the toolbar's field first responder inside the shortcut handler, so twenty keys posted in the same
     /// main-actor turn, with no wait, all reach the field in order.
     @Test func twentyFastKeysAfterCommandFAllReachTheSearchField() async throws {

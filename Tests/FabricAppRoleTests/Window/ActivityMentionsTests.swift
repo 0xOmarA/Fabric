@@ -14,6 +14,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
+    @Test(arguments: [508, 707, 921])
+    func returningHomeAfterNarrowingAnActivityDetailKeepsTheWindow(width: Int) async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1220, height: 747))
+        controller.perform(.activityInbox)
+        controller.activitySourceShown = true
+        controller.showActivityFeed(true)
+        window.layoutIfNeeded()
+        try #require(!controller.split.listItem.isCollapsed)
+        SearchWindowTests.resize(window, to: NSSize(width: width, height: 747))
+        let before = window.frame
+        var resizes = 0
+        let observation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+            resizes += 1
+        }
+        await open.scene.settled { controller.chooseRailTab(.home) }
+        window.layoutIfNeeded()
+        observation.cancel()
+        #expect(window.frame == before)
+        #expect(resizes == 0)
+        #expect(controller.split.listItem.isCollapsed == (width == 508))
+        #expect(controller.split.conversationItem.viewController.view.frame.width >= MainSplitViewController.contentMinimum)
+        await open.close()
+    }
+
     @Test func backThroughSearchAndActivityReturnsToTheThreadEditor() async throws {
         let open = try await ThreadCardCompositionTests.launch(replies: 3, messagesPerRoom: 1)
         let controller = open.window
@@ -42,6 +70,9 @@ struct ActivityMentionsTests {
         inbox.stepActivity(.next, unreadOnly: false)
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         let source = try #require(inbox.opened)
+        // Opening the first result moves the feed into the sidebar. Continue
+        // traversing it just as when the detail was already open.
+        #expect(window.firstResponder === inbox.keyboardTarget)
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
         controller.commitSearchResult(.event(open.account.key, open.rooms[0], try EventId("$m0-0:fabric.test"), .main))
