@@ -33,6 +33,8 @@ nonisolated package enum ThemePaneCopy {
     package static let builtIn = "Aubergine"
     /// Import Theme….
     package static let importTheme = "Import Theme…"
+    static let importHelp = "Choose a Fabric theme file (.json) to add it to this Mac."
+    static let schemaHelp = "Making your own theme? The JSON schema describes the colors and fields your file can use."
     /// Export….
     package static let export = "Export…"
     package static let remove = "Remove"
@@ -160,15 +162,21 @@ struct ThemeRows: View {
                 PrefsErrorLine(notice)
             }
             DisclosureGroup("Theme Tools") {
-                PrefsButtonRow(
-                    [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
-                        + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen),
-                                                 PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
-                    .disabled(write.isSaving)
-                PrefsButtonRow([
-                    PrefsButton(ThemePaneCopy.copySchema, action: model.copySchema),
-                    PrefsButton(ThemePaneCopy.saveSchema, action: model.saveSchema),
-                ])
+                VStack(alignment: .leading, spacing: 8) {
+                    PrefsText(ThemePaneCopy.importHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                    PrefsButtonRow(
+                        [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
+                            + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen),
+                                                     PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
+                        .disabled(write.isSaving)
+                    PrefsText(ThemePaneCopy.schemaHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                    PrefsButtonRow([
+                        PrefsButton(ThemePaneCopy.copySchema, action: model.copySchema),
+                        PrefsButton(ThemePaneCopy.saveSchema, action: model.saveSchema),
+                    ])
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
             }
             if !write.belongsToChoice && !write.belongsToReview {
                 writeFeedback(write)

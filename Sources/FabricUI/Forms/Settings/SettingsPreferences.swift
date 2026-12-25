@@ -162,6 +162,7 @@ package final class SettingsLocalModel {
         case .toggleAutomaticSpelling:
             return { self.change { $0.correctsSpelling.toggle() } }
         case .clearMediaCache:
+            guard facts.mediaCache != .measured(0), facts.mediaCache != .clearing else { return nil }
             return self.actions.clearMediaCache
         case .downloadNever:
             return { self.change { $0.downloadLimit = SettingsLocalPanes.limits[0] } }

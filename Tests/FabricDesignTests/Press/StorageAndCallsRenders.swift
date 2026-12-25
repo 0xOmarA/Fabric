@@ -39,7 +39,9 @@ struct StorageAndCallsRenders {
             let model = StorageSettingsModel(access: KeptFiles(files: files), drafts: NoRestore(), time: ManualTimeSource().timeSource)
             model.load()
             await model.settled()
-            let window = SettingsPressWindow(account: ava, pane: .storage) { _ in SettingsPaneBody.storage(model, accounts: accounts) }
+            let local = SettingsLocalModel(values: .standard, actions: .inert)
+            local.showMediaCache(.measured(131_072))
+            let window = SettingsPressWindow(account: ava, pane: .storage) { _ in SettingsPaneBody.storage(model, local: local, accounts: accounts) }
             for appearance in SnapshotAppearance.allCases {
                 outputs.append(try Self.render(window, state: state, appearance: appearance))
             }

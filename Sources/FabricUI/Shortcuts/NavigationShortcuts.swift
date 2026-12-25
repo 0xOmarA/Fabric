@@ -60,12 +60,15 @@ nonisolated package enum NavigationShortcuts {
         (1, command("nextRail", .activityInboxNextDestination, [MenuKeyEquivalent(MenuKeyEquivalent.pageDown, [.control])], rows: [52])),
     ]
 
+    /// A second binding for the Threads tab, in addition to View › Threads.
+    static let threadsTab = command("threadsTab", .shortcutThreadsTab, [], rows: [53])
+
     /// The conversation tabs in the order their header shows them.
     package static let tabs: [(HeaderTab, ShortcutCommand)] = [
         (.messages, ShortcutCommand(
             "navigation.messagesTab", title: .shortcutMessagesTab, keys: [],
             scope: .conversationTabs, helpRows: [53], menu: .view)),
-        (.threads, command("threadsTab", .shortcutThreadsTab, [], rows: [53])),
+        (.threads, threadsTab),
         (.pins, command("pinsTab", .shortcutPinsTab, [], rows: [53])),
         (.files, command("filesTab", .shortcutFilesTab, [], rows: [53])),
     ]

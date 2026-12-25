@@ -14,6 +14,7 @@ struct ShortcutRecorder: View {
     /// Applies the recorded candidate through Settings validation.
     let record: (MenuKeyEquivalent) -> Void
     var recordClick: ((MenuModifiers) -> Void)?
+    var dismissPrompt: (() -> Void)?
     /// The enabled Clear and Reset controls beside the recorder.
     let rowActions: [ShortcutEditorRowAction: () -> Void]
     @Environment(\.fabricContrast) private var contrast
@@ -31,6 +32,7 @@ struct ShortcutRecorder: View {
         }, update: { view in
             view.setAssignment(label, commandName: commandName, record: record, rowActions: rowActions)
             view.recordClick = recordClick
+            view.dismissPrompt = dismissPrompt
             view.contentTintColor = FabricColor.color(.fixed(label == L10n.shortcutsUnbound() ? .metaText : .nameText), contrast: contrast)
         })
         .background {
@@ -126,12 +128,17 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
     /// Starts recording with this button as the first responder.
     @objc private func beginRecording() {
         guard let host = FormKit.window(of: self), host.makeFirstResponder(self) else { return }
+        dismissPrompt?()
         recording = true
         showTitle(L10n.shortcutsRecord())
     }
 
     /// Records a key before AppKit performs an existing menu action.
     package func recordIfActive(_ event: NSEvent) -> Bool {
+        if !recording, SheetWindow.isPlainEscape(event), let dismissPrompt {
+            dismissPrompt()
+            return true
+        }
         guard recording, event.type == .keyDown else { return false }
         recording = false
         showTitle(assignment)
@@ -143,6 +150,7 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
     }
 
     var recordClick: ((MenuModifiers) -> Void)?
+    var dismissPrompt: (() -> Void)?
 
     override package func mouseDown(with event: NSEvent) {
         let modifiers = MenuModifiers(event.modifierFlags)

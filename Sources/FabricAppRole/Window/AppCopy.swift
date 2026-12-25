@@ -348,8 +348,9 @@ nonisolated package enum AppCopy {
     package static let clearMediaCache = "Clear Media Cache…"
     /// The question before the media cache is cleared.
     package static let clearMediaCacheQuestion = Confirmation(
-        message: "Clear the media cache?", detail: "Downloaded pictures, videos and files are removed from this Mac. Fabric downloads them again when you open them.",
-        confirmTitle: "Clear Media Cache")
+        message: "Clear the media cache?",
+        detail: "This removes cached pictures, videos and files for all accounts on this Mac. Fabric can download them again if they’re still on the server.",
+        confirmTitle: "Clear Media Cache", defaultButton: .cancel)
     /// The question before Sign Out… signs `user` out of this Mac (3.24.2), saying what the sign-out loses (EI 1.11's
     /// logout confirmation): the message keys no backup this Mac trusts holds and whether such a backup exists, with
     /// where to keep them first; `risk` nil when it could not be read, which is never said to be safe.

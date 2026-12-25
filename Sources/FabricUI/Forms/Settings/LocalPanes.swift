@@ -54,6 +54,7 @@ nonisolated package enum LocalPaneCopy {
         }
     }
     package static let logs = "Logs"
+    static let logsHelp = "Save a copy to troubleshoot a problem. You decide whether to share it."
 
     /// The download limit's items, in `SettingsLocalPanes.limits`' order: Never, then each limit in whole megabytes.
     package static var limits: [String] {
@@ -140,12 +141,7 @@ struct AppearancePane: View {
                 }
             }
             ThemeRows(model: themes)
-            PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
-                PrefsTextSizeRow(
-                    LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),
-                    itemTitle: LocalPaneCopy.step)
-                PrefsExampleCard(SettingsCopy.example) { ExampleMessage(scale: values.textScale) }
-            }
+            MessageTextSizeSection(model: model)
         }
     }
 
@@ -171,32 +167,43 @@ struct AppearancePane: View {
     }
 }
 
-/// Settings › Accessibility, with a local animation choice or the Mac's setting.
+/// Appearance and Accessibility edit the same text size, with a live preview.
+private struct MessageTextSizeSection: View {
+    let model: SettingsLocalModel
+
+    var body: some View {
+        PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
+            PrefsTextSizeRow(
+                LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),
+                itemTitle: LocalPaneCopy.step)
+            PrefsExampleCard(SettingsCopy.example) { ExampleMessage(scale: model.values.textScale) }
+        }
+    }
+}
+
+/// Settings › Accessibility, with message text and the animation choice.
 struct AccessibilityPane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
     /// Whether the Mac plays animated images now, followed while the pane shows.
     @State private var systemPlays = AccessibilityNotificationIsland.animatedImagesEnabled
 
-    /// The animation choice in the display section; while it follows the Mac, a line says what the Mac's setting does now
-    /// and where it is (C-397).
     var body: some View {
         let choices = AnimatedImagePreference.allCases
         let followsSystem = model.values.animatedImagePreference == .system
-        // The pane's one choice is its section's title, as Camera's and Text Size's are: a second bold line under a title
-        // read as two equal labels, and "Other display options" named a first section the pane never had (A106).
-        PrefsSection(L10n.settingsAllowAnimatedImages(), leads: true) {
-            SectionPopUpRow(
-                label: L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
-                selection: Binding(
-                    get: { choices.firstIndex(of: model.values.animatedImagePreference) ?? choices.startIndex },
-                    set: { index in
-                        guard choices.indices.contains(index) else {
-                            return
-                        }
-                        model.change { $0.animatedImagePreference = choices[index] }
-                    }),
-                help: followsSystem ? Self.systemLine(plays: systemPlays) : nil)
+        PrefsSectionStack {
+            MessageTextSizeSection(model: model)
+            PrefsSection(L10n.settingsAllowAnimatedImages()) {
+                SectionPopUpRow(
+                    label: L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
+                    selection: Binding(
+                        get: { choices.firstIndex(of: model.values.animatedImagePreference) ?? choices.startIndex },
+                        set: { index in
+                            guard choices.indices.contains(index) else { return }
+                            model.change { $0.animatedImagePreference = choices[index] }
+                        }),
+                    help: followsSystem ? Self.systemLine(plays: systemPlays) : nil)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AccessibilityNotificationIsland.animatedImagesEnabledDidChangeNotification)) { _ in
             systemPlays = AccessibilityNotificationIsland.animatedImagesEnabled
@@ -214,6 +221,22 @@ struct AccessibilityPane: View {
         case .system: L10n.settingsAnimatedImagesFollowSystem()
         case .on: L10n.settingsAnimatedImagesOn()
         case .off: L10n.settingsAnimatedImagesOff()
+        }
+    }
+}
+
+/// Storage and Messages & media offer the same action on this Mac's cached files.
+struct MediaCacheRow: View {
+    let model: SettingsLocalModel
+
+    var body: some View {
+        let use = model.facts.mediaCache
+        PrefsStatusLine(LocalPaneCopy.mediaCache(use),
+                        button: use == .measured(0) ? nil : PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
+                        placement: .trailingWhenFits)
+            .disabled(use == .clearing)
+        if model.facts.mediaCacheNotCleared, use != .clearing {
+            PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
         }
     }
 }
@@ -262,16 +285,7 @@ struct MessagesAndMediaPane: View {
                         get: { SettingsLocalPanes.limits.firstIndex(of: values.downloadLimit) ?? 1 },
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
-                let clearing = model.facts.mediaCache == .clearing
-                // An empty cache offers nothing to clear (C-275: the button stayed at 0 bytes).
-                let empty = model.facts.mediaCache == .measured(0)
-                PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache),
-                                button: empty ? nil : PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache),
-                                placement: .trailingWhenFits)
-                    .disabled(clearing)
-                if model.facts.mediaCacheNotCleared, !clearing {
-                    PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
-                }
+                MediaCacheRow(model: model)
             }
             PrefsSection(LocalPaneCopy.typing) {
                 PrefsCheckboxRow(
@@ -380,24 +394,6 @@ nonisolated package enum CameraRow {
     /// The camera the pop-up's `index` names: nil for System Default.
     package static func camera(at index: Int, in cameras: [CameraDescription]) -> String? {
         index > 0 && index <= cameras.count ? cameras[index - 1].uniqueID : nil
-    }
-}
-
-/// Settings › Advanced (3.24.12): Export Logs.
-struct AdvancedPane: View {
-    /// The app-wide settings.
-    let model: SettingsLocalModel
-    /// Export Logs….
-    let logs: LogExportModel
-    /// The save panel.
-    let chooser: any FileChoosing
-
-    var body: some View {
-        PrefsSectionStack {
-            PrefsSection(LocalPaneCopy.logs) {
-                LogExportRows(model: logs, chooser: chooser)
-            }
-        }
     }
 }
 

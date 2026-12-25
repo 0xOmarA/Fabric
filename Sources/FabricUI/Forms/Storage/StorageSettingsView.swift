@@ -29,14 +29,17 @@ nonisolated package enum StorageCopy {
     package static let tryAgain = "Try Again"
     /// The account section's title.
     package static let onThisMac = "On this Mac"
+    static let databaseScope = "Each total shows the space used by that account’s local database. Downloaded media is counted separately."
+    static let mediaCache = "Media cache"
+    static let mediaCacheScope = "Cached pictures, videos and files across all accounts signed in on this Mac."
     /// A figure being measured.
     package static let measuring = "Measuring…"
     /// An account whose store's report could not be read.
     package static let unmeasured = "Fabric couldn't measure this account's storage."
 
-    /// The encrypted share of an account's space.
+    /// The raw event size is measured separately from the database pages.
     package static func encryptedShare(_ bytes: Int64) -> String {
-        "Encrypted conversations use \(Self.bytes(bytes)) of it."
+        "Events from encrypted conversations total \(Self.bytes(bytes))."
     }
 
     /// A number of bytes in the system's file style, in figures also when there are none ("0 bytes", never "Zero kB").
@@ -166,6 +169,7 @@ struct StoragePane {
             return PrefsListItem(.account(figures, photo: photo, avatars: avatars, remeasure: { remeasure(figures.account.key) }))
         }
         let accounts = SettingsListSectionContent(id: Section.accounts, title: StorageCopy.onThisMac,
+            description: stores.isEmpty ? nil : StorageCopy.databaseScope,
             list: stores.isEmpty ? nil : PrefsList(items: stores, empty: SettingsCopy.signInFirst),
             feedback: stores.isEmpty ? .description(SettingsCopy.signInFirst) : nil)
         guard showsDamaged else { return [accounts] }

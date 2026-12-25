@@ -99,9 +99,10 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             repetition: .singlePress, perform: { [weak panes, weak window] in panes?.accountShortcut(action, on: window)?() })
         }
         for (command, pane, action) in SearchCallFileShortcuts.localSettings {
-            window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == pane },
-                                      isEnabled: { [weak panes] in panes?.localShortcut(action) != nil },
-                                      perform: { [weak panes] in panes?.localShortcut(action)?() })
+            window.shortcuts.register(command, isInScope: { [weak model] in
+                model?.pane == pane || (action == .clearMediaCache && model?.pane == .storage)
+            }, isEnabled: { [weak panes] in panes?.localShortcut(action) != nil },
+            perform: { [weak panes] in panes?.localShortcut(action)?() })
         }
         for (command, action) in SearchCallFileShortcuts.notificationSettingsActions {
             window.shortcuts.register(command, isInScope: { [weak model] in model?.pane == .notifications },
@@ -655,7 +656,7 @@ package final class SettingsPanes {
             return .agents(agents)
         case .storage:
             return .storage(
-                storage(), accounts: storageFigures(),
+                storage(), local: local, accounts: storageFigures(),
                 remeasure: { [weak self] key in self?.remeasure(key) },
                 warning: window.storageWarning(), bannerActions: window.bannerActions,
                 confirm: confirmDamagedStoreRemoval,
@@ -676,7 +677,7 @@ package final class SettingsPanes {
         case .softwareUpdates:
             return .softwareUpdates(window.softwareUpdates, open: window.openURL)
         case .advanced:
-            return .advanced(local, logs: logExport(), chooser: window.chooser)
+            return .advanced(logs: logExport(), chooser: window.chooser)
         }
     }
 

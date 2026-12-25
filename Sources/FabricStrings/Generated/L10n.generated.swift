@@ -2014,7 +2014,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case shortcutsClearFocused
     case shortcutsResetFocused
     case shortcutsMove
-    case shortcutsClashTitle
+    case shortcutsThreadsTab
+    case shortcutsThreadsAlternate
+    case shortcutsSelectedOrLatest
+    case shortcutsFocusedMessage
     case shortcutsReserved
     case shortcutsReservedTextEditing
     case shortcutsReservedSnippet
@@ -4266,7 +4269,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .settingsPaneAgents: return .literal("Agents")
         case .settingsPaneStorage: return .literal("Storage")
         case .settingsPaneSync: return .literal("Sync")
-        case .settingsPaneAdvanced: return .literal("Advanced")
+        case .settingsPaneAdvanced: return .literal("Diagnostics")
         case .settingsLinkPreviews: return .literal("Link previews")
         case .settingsShowLinkPreviews: return .literal("Show link previews")
         case .settingsShowLinkPreviewsHelp: return .literal("Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it.")
@@ -4523,7 +4526,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .shortcutsClearFocused: return .literal("Clear Shortcut for Focused Command")
         case .shortcutsResetFocused: return .literal("Reset Shortcut for Focused Command")
         case .shortcutsMove: return .literal("Move Shortcut")
-        case .shortcutsClashTitle: return .literal("Shortcut already assigned")
+        case .shortcutsThreadsTab: return .literal("Open the Threads tab in this conversation.")
+        case .shortcutsThreadsAlternate: return .literal("A second shortcut for this conversation’s Threads tab.")
+        case .shortcutsSelectedOrLatest: return .literal("Uses the selected message, or the latest if none is selected.")
+        case .shortcutsFocusedMessage: return .literal("When a message has keyboard focus.")
         case .shortcutsReserved: return .literal("macOS reserves this key combination.")
         case .shortcutsReservedTextEditing: return .literal("This key combination is used for standard text editing.")
         case .shortcutsReservedSnippet: return .literal("This key combination is kept for creating a snippet, which Fabric doesn’t support yet.")
@@ -5592,7 +5598,10 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case a11yAuthenticityUnverifiedIdentity
     case shortcutsRestoreMessage
     case shortcutsCustomizedDefault
+    case shortcutsClashTitle
     case shortcutsClashMessage
+    case shortcutsClashRemaining
+    case shortcutsClashReplaces
     case roomListSpaceNotLoaded
     case activityInboxReacted
     case activityInboxInvitation
@@ -8890,11 +8899,33 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Customized · Default "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .shortcutsClashTitle:
+            return L10nTemplate(segments: [
+                .literal("Move "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to “"),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("”?"),
+            ])
         case .shortcutsClashMessage:
             return L10nTemplate(segments: [
-                .literal("Currently used by "),
+                .literal("“"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(". Moving it clears the other assignment."),
+                .literal("” will no longer have a shortcut."),
+            ])
+        case .shortcutsClashRemaining:
+            return L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” will keep "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
+            ])
+        case .shortcutsClashReplaces:
+            return L10nTemplate(segments: [
+                .literal("This replaces "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .roomListSpaceNotLoaded:
             return L10nTemplate(segments: [
@@ -12551,8 +12582,23 @@ extension L10n {
     }
 
     /// Keyboard shortcut settings and help.
-    package static func shortcutsClashMessage(commands: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.shortcutsClashMessage, arguments: [.plain(commands)])
+    package static func shortcutsClashTitle(keys: String, command: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.shortcutsClashTitle, arguments: [.plain(keys), .plain(command)])
+    }
+
+    /// The command losing its last shortcut.
+    package static func shortcutsClashMessage(command: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.shortcutsClashMessage, arguments: [.plain(command)])
+    }
+
+    /// The original command retains its other shortcuts.
+    package static func shortcutsClashRemaining(command: String, keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.shortcutsClashRemaining, arguments: [.plain(command), .plain(keys)])
+    }
+
+    /// The destination command is already assigned.
+    package static func shortcutsClashReplaces(keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.shortcutsClashReplaces, arguments: [.plain(keys)])
     }
 
     /// The sidebar's notice when a space's conversations could not be read: the list stays on what was open. The space's name as the rail shows it (N28M-18).

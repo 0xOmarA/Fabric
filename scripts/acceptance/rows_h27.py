@@ -1,4 +1,4 @@
-"""H27. The search panel, results and Advanced settings offer no earlier-search control."""
+"""H27. The search panel, results and Diagnostics offer no earlier-search control."""
 
 from __future__ import annotations
 
@@ -33,8 +33,8 @@ def h27(t: Row) -> None:
     problems["results with no matches"] = offers(app)
 
     b20.act(app, "menu", f"{kit.plist_value(t.bundle, 'CFBundleName')}/Settings…")
-    app.wait_for("the Advanced settings section", 20, role="AXCell", exact="Advanced")
-    app.press("role=AXCell;exact=Advanced")
-    app.wait_for("the Advanced pane's logs", 20, label="Logs")
-    problems["Advanced settings"] = offers(app)
+    app.wait_for("the Diagnostics section", 20, role="AXCell", exact="Diagnostics")
+    app.press("role=AXCell;exact=Diagnostics")
+    app.wait_for("the Diagnostics pane's logs", 20, label="Logs")
+    problems["Diagnostics"] = offers(app)
     t.check(not any(problems.values()), f"earlier-search controls by surface: {problems}")

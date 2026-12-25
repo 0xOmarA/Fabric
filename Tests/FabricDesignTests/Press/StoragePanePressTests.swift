@@ -23,8 +23,12 @@ struct StoragePanePressTests {
         let measured = StorageAccountFigures(account: Self.ben, store: .measured(StorageReport(usedBytes: 2_048, encryptedBytes: 1_024)))
         let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         var remeasured: [AccountKey] = []
+        var askedToClear = false
+        let local = SettingsLocalModel(values: .standard, actions: SettingsLocalActions(
+            write: { _, _ in }, clearMediaCache: { askedToClear = true }, openPrivacySettings: { _ in }))
+        local.showMediaCache(.measured(1_048_576))
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
-            SettingsPaneBody.storage(model, accounts: [unmeasured, measured], remeasure: { remeasured.append($0) })
+            SettingsPaneBody.storage(model, local: local, accounts: [unmeasured, measured], remeasure: { remeasured.append($0) })
         }
         let sentence = window.shows(StorageCopy.unmeasured)
         let share = window.shows(StorageCopy.encryptedShare(1_024))
@@ -32,12 +36,14 @@ struct StoragePanePressTests {
         let removal = window.labels().contains { $0.contains("Keep all") || $0.contains("remove older messages") }
 
         _ = window.press(AccountFormCopy.tryAgain)
+        _ = window.press(LocalPaneCopy.clearMediaCache)
         window.close()
 
         #expect(sentence, "the window shows \(window.labels())")
         #expect(share)
         #expect(!measuring)
         #expect(!removal)
+        #expect(askedToClear)
         #expect(remeasured == [Self.ava.key])
     }
 

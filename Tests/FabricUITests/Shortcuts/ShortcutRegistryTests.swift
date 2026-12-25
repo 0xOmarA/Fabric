@@ -229,6 +229,26 @@ struct ShortcutRegistryTests {
         #expect(bindings.keys(for: first) == [to] && bindings.keys(for: second).isEmpty)
     }
 
+    /// Moving ⌘K away from Jump to Conversation must keep ⌘T live.
+    @Test(.scratchDirectory)
+    func movingOneShortcutKeepsTheOtherAfterRelaunch() throws {
+        let suite = try TestScratch.newDefaultsDomain(named: "shortcut-move")
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let from = NavigationShortcuts.switcher
+        let to = WindowShortcuts.replyInThreadEllipsis
+        let settings = ShortcutBindings(defaults: defaults, commands: [from, to])
+        let moved = MenuKeyEquivalent("k", [.command])
+        let retained = MenuKeyEquivalent("t", [.command])
+
+        #expect(settings.set([moved], for: to) == .conflict([from.id]))
+        #expect(settings.keys(for: from) == [moved, retained] && settings.keys(for: to).isEmpty)
+        settings.set([moved], for: to, movingConflicts: true)
+        let reopened = ShortcutBindings(defaults: defaults, commands: [from, to])
+        #expect(reopened.keys(for: from) == [retained] && reopened.keys(for: to) == [moved])
+        reopened.set(from.defaultKeys, for: from, movingConflicts: true)
+        #expect(reopened.keys(for: from) == [moved, retained] && reopened.keys(for: to).isEmpty)
+    }
+
     /// Application commands clash with Settings and sheet shortcuts that can act in the same windows.
     @Test func applicationCommandsOverlapSettingsAndSheets() throws {
         let app = WindowShortcuts.settings

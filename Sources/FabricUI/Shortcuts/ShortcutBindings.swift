@@ -75,7 +75,10 @@ package final class ShortcutBindings {
     /// The keys the menus and the shortcut list show for a command: its own, without the other keyboard layouts'
     /// versions it also takes (`ShortcutCommand.alternates`); a person's own assignment as they set it.
     package func shownKeys(for command: ShortcutCommand) -> [MenuKeyEquivalent] {
-        clicks[command.id] != nil ? [] : overrides[command.id] ?? command.defaultKeys.filter { !command.alternates.contains($0) }
+        let active = keys(for: command)
+        // A single recorded key is the person's own choice, even when it is
+        // also how another keyboard layout types one of the defaults.
+        return active.count <= 1 ? active : active.filter { !command.alternates.contains($0) }
     }
 
     /// The keys in effect for a command identity.
@@ -162,14 +165,23 @@ package final class ShortcutBindings {
         }
     }
 
-    /// Applies a valid change, optionally clearing the commands named in a confirmed clash.
+    /// Preview and apply the same transfer. Layout variants of a shortcut
+    /// aren't independent assignments when its displayed key goes away.
+    func remainingKeys(for command: ShortcutCommand, moving keys: [MenuKeyEquivalent]) -> [MenuKeyEquivalent] {
+        let remaining = self.keys(for: command).filter { !keys.contains($0) }
+        return remaining.allSatisfy(command.alternates.contains) ? [] : remaining
+    }
+
+    /// A confirmed move transfers only the requested shortcuts.
     @discardableResult
     package func set(_ keys: [MenuKeyEquivalent], for command: ShortcutCommand, movingConflicts: Bool = false) -> ShortcutBindingCheck {
         let result = check(keys, for: command)
         switch result {
         case .available: break
         case .conflict(let ids) where movingConflicts:
-            for id in ids { overrides[id] = [] }
+            for other in commands where ids.contains(other.id) {
+                overrides[other.id] = remainingKeys(for: other, moving: keys)
+            }
         case .conflict, .reserved, .modifierRequired: return result
         }
         clicks[command.id] = nil

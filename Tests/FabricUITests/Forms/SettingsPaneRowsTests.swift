@@ -25,8 +25,7 @@ struct SettingsPaneRowsTests {
         SecurityOverview(identity: identity, recovery: recovery, keyStorage: keyStorage, flows: [], serverBackup: backup)
     }
 
-    /// Storage words an account's encrypted share in figures, also when it holds none ("Encrypted conversations use
-    /// 0 bytes of it.", never "Zero kB") (3.24.11).
+    /// Show a numeric size even when there are no events in encrypted conversations.
     @Test func storageWordsAnEmptyShareInFigures() {
         let bytes: Int64 = 0
 

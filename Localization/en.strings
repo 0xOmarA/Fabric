@@ -7339,8 +7339,8 @@
 /* The Settings pane list’s row and pane title for message history and sync. */
 "settingsPaneSync" = "Sync";
 
-/* The Settings pane list's row and pane title for advanced settings. */
-"settingsPaneAdvanced" = "Advanced";
+/* The Settings pane list's row and pane title for exporting diagnostic logs. */
+"settingsPaneAdvanced" = "Diagnostics";
 
 /* Settings › Messages & Media: the heading of the link previews section. */
 "settingsLinkPreviews" = "Link previews";
@@ -8291,12 +8291,33 @@
 /* Keyboard shortcut settings and help. */
 "shortcutsMove" = "Move Shortcut";
 
-/* Keyboard shortcut settings and help. */
-"shortcutsClashTitle" = "Shortcut already assigned";
+/* A shortcut used by both a menu command and the equivalent tab command. */
+"shortcutsThreadsTab" = "Open the Threads tab in this conversation.";
+
+/* Another configurable shortcut for the same tab. */
+"shortcutsThreadsAlternate" = "A second shortcut for this conversation’s Threads tab.";
+
+/* A command in the conversation menu. */
+"shortcutsSelectedOrLatest" = "Uses the selected message, or the latest if none is selected.";
+
+/* A command handled by the message list. */
+"shortcutsFocusedMessage" = "When a message has keyboard focus.";
 
 /* Keyboard shortcut settings and help. */
-/* @args commands:text */
-"shortcutsClashMessage" = "Currently used by %1$@. Moving it clears the other assignment.";
+/* @args keys:text, command:text */
+"shortcutsClashTitle" = "Move %1$@ to “%2$@”?";
+
+/* The command losing its last shortcut. */
+/* @args command:text */
+"shortcutsClashMessage" = "“%1$@” will no longer have a shortcut.";
+
+/* The original command retains its other shortcuts. */
+/* @args command:text, keys:text */
+"shortcutsClashRemaining" = "“%1$@” will keep %2$@.";
+
+/* The destination command is already assigned. */
+/* @args keys:text */
+"shortcutsClashReplaces" = "This replaces %1$@.";
 
 /* Keyboard shortcut settings and help. */
 "shortcutsReserved" = "macOS reserves this key combination.";

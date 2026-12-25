@@ -6,12 +6,10 @@ import Testing
 
 @testable import FabricUI
 
-/// Settings › Accessibility titles its one section with the choice it holds, as Camera and Text Size do: no second bold
-/// label repeats it under the title, and no "Other display options" names a first section the pane never had (A106).
+/// Each accessibility control has one heading, including the shared text size control.
 @MainActor
 struct AccessibilityPaneSectionTests {
-    /// The pane's first line is the choice's name, said once among its lines.
-    @Test func theOneChoiceIsTheSectionTitle() async {
+    @Test func textAndMotionEachHaveOneHeading() async {
         let model = SettingsLocalModel(values: .standard, actions: SettingsLocalActions(write: { _, _ in }, clearMediaCache: {}, openPrivacySettings: { _ in }))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -27,7 +25,7 @@ struct AccessibilityPaneSectionTests {
         let lines = Self.staticTexts(in: window)
 
         #expect(!lines.isEmpty, "the pane's lines were not read")
-        #expect(lines.first == title, "\(lines)")
+        #expect(lines.filter { $0 == LocalPaneCopy.textSize }.count == 1, "\(lines)")
         #expect(lines.filter { $0 == title }.count == 1, "\(lines)")
         #expect(!lines.contains("Other display options"), "\(lines)")
     }

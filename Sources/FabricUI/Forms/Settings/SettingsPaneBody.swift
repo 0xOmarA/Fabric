@@ -33,7 +33,7 @@ package enum SettingsPaneBody {
     /// Requests for application access.
     case agents(AgentsPaneModel)
     /// Local account usage, retained files and their independent remedies.
-    case storage(StorageSettingsModel, accounts: [StorageAccountFigures], remeasure: (AccountKey) -> Void = { _ in },
+    case storage(StorageSettingsModel, local: SettingsLocalModel, accounts: [StorageAccountFigures], remeasure: (AccountKey) -> Void = { _ in },
                  warning: HealthCard? = nil, bannerActions: (any BannerActions)? = nil,
                  confirm: PresentSettingsConfirmation = { _, answer in answer(false) },
                  picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) })
@@ -43,13 +43,13 @@ package enum SettingsPaneBody {
     case softwareUpdates(UpdateCoordinator?, open: (URL) -> Void)
     /// Assistive presentation preferences.
     case accessibility(SettingsLocalModel)
-    /// Advanced settings, log export and file selection.
-    case advanced(SettingsLocalModel, logs: LogExportModel, chooser: any FileChoosing)
+    /// Diagnostic log export and file selection.
+    case advanced(logs: LogExportModel, chooser: any FileChoosing)
     /// Feedback before the account's form can be shown.
     case line(String)
 
     /// Rendered only inside the column that supplies the width and scrolling region.
-    @ViewBuilder fileprivate var rows: some View {
+    @ViewBuilder fileprivate func rows(in scroll: ScrollViewProxy) -> some View {
         switch self {
         case .accountInformation(let form, let settings):
             AccountInformationTab(model: form, settings: settings)
@@ -67,24 +67,31 @@ package enum SettingsPaneBody {
         case .messagesAndMedia(let model, let activity, let settings):
             MessagesAndMediaPane(model: model, activity: activity, accountPicker: .whenNeeded(for: settings))
         case .keyboardShortcuts:
-            ShortcutSettingsView()
+            ShortcutSettingsView(scroll: scroll)
         case .calls(let model):
             CallsPane(model: model)
         case .privacy(let model, let settings, let chooser, let avatars, let transfer):
             PrivacyPane(model: model, accountPicker: .whenNeeded(for: settings), chooser: chooser, avatars: avatars, presentTransfer: transfer)
         case .agents(let model):
             AgentsPane(model: model)
-        case .storage(let model, let accounts, let remeasure, let warning, let actions, let confirm, let picture):
+        case .storage(let model, let local, let accounts, let remeasure, let warning, let actions, let confirm, let picture):
             let storage = StoragePane(model: model, accounts: accounts, remeasure: remeasure, warning: warning, bannerActions: actions, confirm: confirm, picture: picture)
-            SettingsListPage(sections: storage.sections, warning: warning, warningAction: storage.warningAction)
+            PrefsSectionStack {
+                SettingsListPage(sections: storage.sections, warning: warning, warningAction: storage.warningAction)
+                PrefsSection(StorageCopy.mediaCache, description: StorageCopy.mediaCacheScope) {
+                    MediaCacheRow(model: local)
+                }
+            }
         case .sync(let watch, let settings):
             SyncPane(watch: watch, accountPicker: .whenNeeded(for: settings))
         case .softwareUpdates(let updates, let open):
             SoftwareUpdatesPane(updates: updates, open: open)
         case .accessibility(let model):
             AccessibilityPane(model: model)
-        case .advanced(let model, let logs, let chooser):
-            AdvancedPane(model: model, logs: logs, chooser: chooser)
+        case .advanced(let logs, let chooser):
+            PrefsSection(LocalPaneCopy.logs, description: LocalPaneCopy.logsHelp, leads: true) {
+                LogExportRows(model: logs, chooser: chooser)
+            }
         case .line(let text):
             PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         }
@@ -159,11 +166,13 @@ struct SettingsColumnView: View {
 
     var body: some View {
         let pane = model.pane
-        SettingsPaneLayout(
-            identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
-            header: accountHeader(for: pane), notice: authenticationNotice, surface: contrast.colour(.cardBackground), separator: contrast.colour(.hairline)
-        ) {
-            content.pane(pane).rows
+        ScrollViewReader { scroll in
+            SettingsPaneLayout(
+                identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
+                header: accountHeader(for: pane), notice: authenticationNotice, surface: contrast.colour(.cardBackground), separator: contrast.colour(.hairline)
+            ) {
+                content.pane(pane).rows(in: scroll)
+            }
         }
     }
 

@@ -6,6 +6,7 @@ package import SwiftUI
 package struct ShortcutSettingsView: View {
     /// The current assignment database, shared with the menu and the dispatchers.
     private let bindings: ShortcutBindings
+    private let scroll: ScrollViewProxy
     /// Search by command name, default keys or current keys.
     @State private var query = ""
     /// The confirmation or explanation for the proposed change.
@@ -14,7 +15,8 @@ package struct ShortcutSettingsView: View {
     @Environment(\.fabricContrast) private var contrast
 
     /// A pane over the live local assignments.
-    package init(bindings: ShortcutBindings = .shared) {
+    package init(scroll: ScrollViewProxy, bindings: ShortcutBindings = .shared) {
+        self.scroll = scroll
         self.bindings = bindings
     }
 
@@ -45,6 +47,7 @@ package struct ShortcutSettingsView: View {
             }
             matchingCommands
         }
+        .onChange(of: query) { cancelPrompt() }
         .background(FormSheetShortcutHost(actions: [
             SheetShortcutAction(SearchCallFileShortcuts.restoreShortcutDefaults,
                                 enabled: bindings.changedCount != 0, perform: askToRestore),
@@ -89,7 +92,8 @@ package struct ShortcutSettingsView: View {
 
     /// Places the confirmation or explanation next to the affected controls.
     private func confirmation(for choice: Prompt) -> some View {
-        VStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
+        let target = "shortcut-prompt-" + (choice.commandID ?? SearchCallFileShortcuts.restoreShortcutDefaults.id)
+        return VStack(alignment: .leading, spacing: 10) {
             PrefsText(choice.title, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
             PrefsText(choice.message, role: .prefsBody, colour: .fixed(.bodyText))
             HStack {
@@ -110,7 +114,10 @@ package struct ShortcutSettingsView: View {
                 }
             }
         }
+        .padding(.vertical, 6)
         .background(FormSheetShortcutHost(actions: confirmationActions(for: choice), bindings: bindings).frame(width: 0, height: 0))
+        .id(target)
+        .onAppear { scroll.scrollTo(target) }
     }
 
     /// Presents the current number of overrides before restoring defaults.
@@ -175,10 +182,25 @@ package struct ShortcutSettingsView: View {
         }
     }
 
+    /// Menu actions can fall back to the last message. The corresponding
+    /// message shortcut requires keyboard focus on a row.
+    private static func context(for command: ShortcutCommand) -> String? {
+        switch command.id {
+        case WindowShortcuts.threads.id: L10n.shortcutsThreadsTab()
+        case NavigationShortcuts.threadsTab.id: L10n.shortcutsThreadsAlternate()
+        case WindowShortcuts.replyInThreadEllipsis.id, WindowShortcuts.replyEllipsis.id, WindowShortcuts.tapback.id:
+            L10n.shortcutsSelectedOrLatest()
+        case MessageShortcuts.thread.id, MessageShortcuts.react.id: L10n.shortcutsFocusedMessage()
+        default: nil
+        }
+    }
+
     /// A command's name, live assignments, default and reset controls.
     private func row(_ command: ShortcutCommand) -> some View {
         let keys = bindings.keys(for: command)
         let name = ShortcutCatalog.title(command)
+        let context = Self.context(for: command)
+        let dismiss: (() -> Void)? = prompt?.commandID == command.id ? { cancelPrompt() } : nil
         let pointer = bindings.pointerGesture(for: command)
         let assignment = ShortcutCatalog.assignment(for: command, bindings: bindings)
         let clear = {
@@ -199,16 +221,17 @@ package struct ShortcutSettingsView: View {
             .reset: assignment.customized ? reset : nil,
         ]
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(ShortcutHelpView.title(name, marking: words, contrast: contrast))
                     .font(Font(FabricFont.font(.prefsBody)))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ShortcutRecorder(
-                    label: assignment.current, commandID: command.id, commandName: name,
+                    label: assignment.current, commandID: command.id, commandName: context.map { name + ", " + $0 } ?? name,
                     record: { propose([$0], for: command) },
                     recordClick: command.pointerDefault == nil ? nil : { bindings.setClick($0, for: command) },
+                    dismissPrompt: dismiss,
                     rowActions: rowActions.compactMapValues { $0 })
                     .fixedSize()
                 if canClear {
@@ -216,6 +239,9 @@ package struct ShortcutSettingsView: View {
                 } else {
                     Color.clear.frame(width: 28, height: 28)
                 }
+            }
+            if let context {
+                PrefsText(context, role: .prefsHelp, colour: .fixed(.metaText))
             }
             if assignment.customized {
                 HStack(spacing: 12) {
@@ -238,8 +264,17 @@ package struct ShortcutSettingsView: View {
         switch bindings.set(keys, for: command) {
         case .available: cancelPrompt()
         case .conflict(let ids):
-            let names = ShortcutRegistry.commands.filter { ids.contains($0.id) }.map(ShortcutCatalog.title).joined(separator: ", ")
-            prompt = .move(command, keys, names)
+            var effects = ShortcutRegistry.commands.filter { ids.contains($0.id) }.map { other in
+                let name = ShortcutCatalog.title(other)
+                let kept = bindings.remainingKeys(for: other, moving: keys).filter { !other.alternates.contains($0) }
+                return kept.isEmpty ? L10n.shortcutsClashMessage(command: name)
+                    : L10n.shortcutsClashRemaining(command: name, keys: ShortcutCatalog.keyLabels(kept))
+            }
+            if !bindings.keys(for: command).isEmpty || bindings.pointerGesture(for: command) != nil {
+                let current = ShortcutCatalog.assignment(for: command, bindings: bindings).current
+                effects.append(L10n.shortcutsClashReplaces(keys: current))
+            }
+            prompt = .move(command, keys, effects.joined(separator: "\n"))
         case .reserved:
             prompt = .invalid(command.id, Self.reservationReason(for: keys))
         case .modifierRequired:
@@ -260,7 +295,7 @@ package struct ShortcutSettingsView: View {
     private enum Prompt {
         /// Restore every default.
         case restore(Int)
-        /// Clear conflicting commands and assign their key here.
+        /// Transfer the proposed combination and explain what the previous commands keep.
         case move(ShortcutCommand, [MenuKeyEquivalent], String)
         /// Explain why a combination cannot be used.
         case invalid(String, String)
@@ -277,9 +312,11 @@ package struct ShortcutSettingsView: View {
         /// The confirmation or explanation heading.
         var title: String {
             switch self {
-            case .restore: L10n.shortcutsRestoreTitle()
-            case .move: L10n.shortcutsClashTitle()
-            case .invalid: L10n.shortcutsInvalidTitle()
+            case .restore: return L10n.shortcutsRestoreTitle()
+            case .move(let command, let keys, _):
+                let visible = keys.count == 1 ? keys : keys.filter { !command.alternates.contains($0) }
+                return L10n.shortcutsClashTitle(keys: ShortcutCatalog.keyLabels(visible), command: ShortcutCatalog.title(command))
+            case .invalid: return L10n.shortcutsInvalidTitle()
             }
         }
 
@@ -288,7 +325,7 @@ package struct ShortcutSettingsView: View {
             switch self {
             case .restore(let count):
                 count == 1 ? L10n.shortcutsRestoreOneMessage() : L10n.shortcutsRestoreMessage(count: count)
-            case .move(_, _, let names): L10n.shortcutsClashMessage(commands: names)
+            case .move(_, _, let effects): effects
             case .invalid(_, let message): message
             }
         }

@@ -19,7 +19,7 @@ from kit import Fail, Row, row
 from rows_activity_inbox import capture
 
 PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
-         "Sync", "Software Updates", "Advanced", "Accessibility"]
+         "Sync", "Software Updates", "Diagnostics", "Accessibility"]
 
 
 # What the last read of the windows found, for the evidence when a wait runs out.

@@ -288,7 +288,7 @@ def submit_password(t: Row, app: kit.App, password: str) -> None:
 
 # The Settings list's fixed panes after the account rows, Add Account… and the hairline (SettingsPaneKind's order).
 SETTINGS_PANES = ["Notifications", "Appearance", "Messages & media", "Keyboard Shortcuts", "Calls", "Privacy & security", "Agents", "Storage",
-                  "Sync", "Software Updates", "Advanced", "Accessibility"]
+                  "Sync", "Software Updates", "Diagnostics", "Accessibility"]
 
 
 def label(node: Dict[str, Any]) -> str:
