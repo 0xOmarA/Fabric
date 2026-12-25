@@ -26,6 +26,12 @@ package final class MediaViewerPictureView: NSScrollView {
     package var onZoom: (MediaViewerZoom) -> Void = { _ in }
     /// Duration of a keyboard or double-click zoom. Zero changes the geometry immediately.
     package var zoomDuration: TimeInterval = 0
+    private weak var hostWindow: NSWindow?
+
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        hostWindow = newWindow
+    }
     /// Hears a press on the area around the picture, which is the backdrop's.
     var onBackgroundPress: (NSEvent) -> Void = { _ in }
     /// Hears release from the blank portion of the picture viewport.
@@ -270,7 +276,9 @@ package final class MediaViewerPictureView: NSScrollView {
         self.zoom = zoom
         minMagnification = CGFloat(zoom.minimum)
         maxMagnification = CGFloat(MediaViewerZoom.maximum)
-        if let point, zoomDuration > 0 {
+        // AppKit can suspend an obscured scroll view's magnification animation,
+        // leaving the clip and the controls at different scales when it returns.
+        if let point, zoomDuration > 0, hostWindow?.occlusionState.contains(.visible) == true {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = zoomDuration
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)

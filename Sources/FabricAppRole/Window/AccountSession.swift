@@ -1731,9 +1731,11 @@ package final class AccountSession {
         if !preview {
             selectRow(of: room)
             if focusConversation {
-                services.focus.roomOpened(room)
-                services.timeline.resumeInlineEdit()
-                ReturningComposer.waitForDraft(in: composer)
+                services.focus.roomOpened(room, activeTab: pane.tabContent?.view)
+                if !pane.showsTabContent {
+                    services.timeline.resumeInlineEdit()
+                    ReturningComposer.waitForDraft(in: composer)
+                }
             }
         }
         // Restoring a viewport is still a visit to the conversation, not a jump to a specific message.

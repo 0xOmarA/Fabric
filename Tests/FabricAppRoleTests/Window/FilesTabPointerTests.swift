@@ -124,6 +124,33 @@ struct FilesTabPointerTests {
         #expect(litAfterLeaving.isEmpty)
     }
 
+    /// An upload must not transfer a stationary pointer's action to an adjacent file.
+    @Test func newFileKeepsTheTargetOfShowInConversation() async throws {
+        let (open, tab) = try await Self.filesTab(of: (0..<30).map(Self.document), count: 0)
+        tab.choose(.documents)
+        await open.scene.settle { tab.shownEntries.count == 30 }
+        open.window.window?.layoutIfNeeded()
+        let target = tab.shownEntries[3].id
+        let pointer = Pointer(tab)
+        let frame = try #require(tab.windowFrame(of: target))
+        pointer.move(to: CGPoint(x: frame.midX, y: frame.midY))
+        let button = try #require(tab.windowFrame(of: .showInConversation, on: target))
+        let point = CGPoint(x: button.midX, y: button.midY)
+        pointer.move(to: point)
+
+        let upload = #"{"type":"m.room.message","event_id":"$extra:fabric.test","sender":"@alice:fabric.test","origin_server_ts":1700000990000,"content":{"msgtype":"m.file","body":"extra.pdf","url":"mxc://fabric.test/extra"}}"#
+        PinsTabCompositionTests.sync([upload], in: open)
+        await open.scene.settle { tab.shownEntries.count == 31 }
+        open.window.window?.layoutIfNeeded()
+        let under = Self.under(point, in: tab)
+        let buttonAfter = tab.windowFrame(of: .showInConversation, on: target)
+        let lit = tab.litItems
+        await open.close()
+
+        #expect(under == [target] && lit == [target])
+        #expect(buttonAfter == button)
+    }
+
     /// The document's two lines have the same reading measure before, during and after showing actions.
     @Test func documentTextKeepsItsWidthWhenTheActionBarAppears() async throws {
         let (open, tab) = try await Self.filesTab(of: [Self.document(1)], count: 0)

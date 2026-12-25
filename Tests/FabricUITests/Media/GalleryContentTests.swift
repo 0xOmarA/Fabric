@@ -138,6 +138,7 @@ struct GalleryContentTests {
         tile.draw(thumbnail)
         let afterFiles = !filesMark.isHidden
         let filesFrame = filesMark.frame
+        let preview = try #require(tile.view.subviews.first { $0.subviews.contains(filesMark) }?.bounds)
         filesMark.updateLayer()
         let filesTint = filesMark.layer?.backgroundColor
         tile.configure(picture, files: files, limit: 0) {}
@@ -148,7 +149,8 @@ struct GalleryContentTests {
 
         #expect(beforeFiles && afterFiles && !photoHasMark)
         #expect(filesMark.image != nil)
-        #expect(filesFrame == NSRect(x: 38, y: 38, width: 44, height: 44))
+        #expect(preview.height < tile.view.bounds.height)
+        #expect(filesFrame == NSRect(x: preview.midX - 22, y: preview.midY - 22, width: 44, height: 44))
         #expect(filesTint == FabricColor.resolved(.mediaDim, in: appearance).color.cgColor)
     }
 

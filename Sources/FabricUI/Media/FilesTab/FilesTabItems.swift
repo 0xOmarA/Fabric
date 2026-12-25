@@ -15,6 +15,9 @@ class FilesThumbnailItem: FileCardItem {
     private(set) var preparingOriginal = false
     /// Refreshes the controls for the current file when preparation changes.
     var originalChanged: () -> Void = {}
+    /// AppKit also restores selection when reusing rows, without calling the
+    /// collection view's selection delegate.
+    var selectionChanged: () -> Void = {}
     /// What opening the entry does.
     private var onOpen: () -> Void = {}
     /// The thumbnail's subscription task.
@@ -51,6 +54,7 @@ class FilesThumbnailItem: FileCardItem {
     override var isSelected: Bool {
         didSet {
             view.setAccessibilitySelected(isSelected)
+            if oldValue != isSelected { selectionChanged() }
             drawLook()
         }
     }
@@ -175,6 +179,7 @@ class FilesThumbnailItem: FileCardItem {
         tasks.cancelAll()
         preparingOriginal = false
         originalChanged = {}
+        selectionChanged = {}
         entry = nil
         hovered = false
         bar.isHidden = true
@@ -244,7 +249,7 @@ final class FilesTileItem: FilesThumbnailItem {
             playable = false
         }
         tile.showPlaceholder(FabricSymbol.image(SymbolUse(entry.kind == .video ? .filmFill : .photoFill, FileEntryMetrics.visualGlyph)),
-                             playable: playable)
+                             playable: playable, name: entry.shownName, font: FabricFont.font(size: FileEntryMetrics.documentMeta, weight: .regular, design: .standard))
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 
@@ -254,7 +259,7 @@ final class FilesTileItem: FilesThumbnailItem {
     /// Updates the shared selection and keyboard outline.
     override func drawLook() {
         guard isViewLoaded else { return }
-        tile.showSelection(isSelected, focused: focused)
+        tile.showSelection(isSelected, focused: focused, hovered: hovered)
     }
 
     /// The measured selection edge for this item.
@@ -312,8 +317,11 @@ final class FilesDocumentItem: FilesThumbnailItem {
     func configure(_ entry: MediaItem, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         let sender = entry.header.senderLabel.userText.revealForDisplay()
-        let pdf = TimelineRowLines.fileTile(named: entry.shownName, audio: false) == .fileTilePDF
-        row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day), pdf: pdf)
+        let audio = entry.kind == .audio
+        let fill = TimelineRowLines.fileTile(named: entry.shownName, audio: audio)
+        let icon = audio ? FabricSymbol.image(SymbolUse(.playFill, FileEntryMetrics.fileGlyph)) : nil
+        row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day),
+                 pdf: fill == .fileTilePDF, fill: FabricColor.color(fill), icon: icon)
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 

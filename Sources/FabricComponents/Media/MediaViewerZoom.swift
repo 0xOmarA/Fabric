@@ -9,6 +9,9 @@ nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     package static let maximum: CGFloat = 8
     /// The closest two scales are taken as the same: a step reached by a pinch to within this counts as that step.
     private static let tolerance: CGFloat = 0.001
+    /// Fit is a stop of its own. Omit a preset less than ten percent above it
+    /// in both directions so a press makes a visible change and reverses cleanly.
+    private var firstPreset: CGFloat { minimum * 1.10 }
 
     /// The picture's actual size in points.
     package let picture: CGSize
@@ -64,14 +67,13 @@ nonisolated package struct MediaViewerZoom: Sendable, Equatable {
 
     /// ⌘+: the next step above the scale, at most the maximum.
     package mutating func zoomIn() {
-        let next = Self.steps.first { $0 > scale + Self.tolerance } ?? Self.maximum
+        let next = Self.steps.first { $0 >= firstPreset && $0 > scale + Self.tolerance } ?? Self.maximum
         scale = clamped(next)
     }
 
     /// ⌘−: the next step below the scale, at least the minimum.
     package mutating func zoomOut() {
-        let next = Self.steps.last { $0 < scale - Self.tolerance } ?? minimum
-        scale = clamped(max(next, minimum))
+        scale = Self.steps.last { $0 >= firstPreset && $0 < scale - Self.tolerance } ?? minimum
     }
 
     /// ⌘0: actual size.

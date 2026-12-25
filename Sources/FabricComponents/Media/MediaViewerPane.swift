@@ -77,6 +77,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package let toolbar = NSView()
     /// The continuous zoom between the fitted size and the largest.
     package let zoomSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let magnification = NSTextField(labelWithString: "")
     /// Backdrop for the displayed image, independent of foreground zoom or rotation.
     private var backing: MediaViewerBacking?
     package let zoomOutButton: ActionButtonView
@@ -176,7 +177,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
 
     /// A viewer with nothing shown.
     package init(
-        avatar: NSView, controlTitle: @escaping (MediaViewerCommand) -> String, playTitle: String, stopTitle: String, loadingTitle: String,
+        avatar: NSView, controlTitle: @escaping (MediaViewerCommand) -> String, zoomTitle: String, playTitle: String, stopTitle: String, loadingTitle: String,
         waitingForDownload: String, makeButton: @escaping () -> ActionButtonView,
         symbol: (String, CGFloat, NSFont.Weight) -> NSImage?,
         fonts: MediaViewerFonts, palette: @escaping (NSAppearance, Bool) -> MediaViewerPalette,
@@ -213,7 +214,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         wantsLayer = true
         identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer")
         buildHeader(fonts)
-        buildControls()
+        buildControls(zoomTitle: zoomTitle)
         buildPicture(loadingTitle, font: fonts.secondary)
         buildFailure(
             fonts, symbol: symbol("exclamationmark.triangle", MediaViewerMetrics.failureGlyph, .regular))
@@ -597,6 +598,11 @@ open class MediaViewerPane: FlippedProgrammaticView {
         zoomSlider.frame = CGRect(x: step, y: 0, width: metrics.sliderWidth, height: groupHeight)
         zoomInButton.frame = CGRect(x: step + metrics.sliderWidth, y: 0, width: step, height: groupHeight)
         fitButton.frame = CGRect(x: zoomGroup.frame.maxX + metrics.fitGap, y: groupY, width: step, height: groupHeight)
+        let percentX = fitButton.frame.maxX + metrics.fitGap
+        let size = magnification.intrinsicContentSize
+        magnification.isHidden = zoomGroup.isHidden || percentX + size.width + metrics.fitGap > toolbar.frame.minX
+        magnification.frame = CGRect(x: percentX, y: (fitButton.frame.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+        magnification.textColor = colours.tool
         for view in [rotateButton, zoomGroup, fitButton] {
             view.wantsLayer = true
             view.layer?.cornerRadius = metrics.zoomRadius
@@ -751,6 +757,12 @@ open class MediaViewerPane: FlippedProgrammaticView {
         zoomOutButton.isEnabled = zoom?.canZoomOut ?? false
         zoomSlider.isEnabled = zoom.map { $0.minimum < MediaViewerZoom.maximum } ?? false
         zoomSlider.doubleValue = zoom.map { Double(MediaViewerZoom.sliderPosition(of: $0)) } ?? 0
+        let percent = zoom.map { Double($0.scale).formatted(.percent.precision(.fractionLength(0))) } ?? ""
+        if magnification.stringValue != percent {
+            magnification.stringValue = percent
+            zoomSlider.setAccessibilityValueDescription(percent)
+            zoomSlider.cell?.setAccessibilityValueDescription(percent)
+        }
         let fitted = zoom?.isFitted ?? true
         let command: MediaViewerCommand = fitted ? .actualSize : .zoomToFit
         let fitTitle = controlTitle(command)
@@ -877,7 +889,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
     }
 
     /// Close at the top, the actions at the lower right, the zoom group and Fit at the lower left, and the glass arrows.
-    private func buildControls() {
+    private func buildControls(zoomTitle: String) {
         toolbar.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-controls")
         for button in [saveButton, copyButton, shareButton, moreButton] {
             toolbar.addSubview(button)
@@ -900,8 +912,10 @@ open class MediaViewerPane: FlippedProgrammaticView {
         zoomSlider.isContinuous = true
         zoomSlider.target = self
         zoomSlider.action = #selector(sliderMoved(_:))
-        zoomSlider.toolTip = controlTitle(.zoomIn)
-        Self.label(zoomSlider, controlTitle(.zoomIn))
+        zoomSlider.toolTip = zoomTitle
+        Self.label(zoomSlider, zoomTitle)
+        magnification.setAccessibilityElement(false)
+        magnification.cell?.setAccessibilityElement(false)
         for view in [zoomOutButton, zoomSlider, zoomInButton] {
             zoomGroup.addSubview(view)
         }
@@ -952,6 +966,8 @@ open class MediaViewerPane: FlippedProgrammaticView {
         addSubview(spinner)
         addSubview(paging)
         addSubview(zoomGroup)
+        magnification.font = font
+        addSubview(magnification)
     }
 
     /// The failure's symbol, lines and Try Again.

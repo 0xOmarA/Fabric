@@ -42,6 +42,7 @@ extension MainWindowController {
         guard let window else {
             return
         }
+        if let files = content as? FilesTabViewController, files.resumeEditing(in: window) { return }
         if ShellWindow.keyboardNavigation(for: header),
             let index = HeaderTab.allCases.firstIndex(of: header.selectedTab),
             window.makeFirstResponder(header.tabs[index])
@@ -309,13 +310,19 @@ extension MainWindowController {
         let account = surface.key
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
         let key = TimelineKey(account: account, room: room, thread: .main)
+        let place = history.current.flatMap { entry -> FilesTabPlace? in
+            guard entry.account == account, entry.room == room, entry.target.tab == .files else { return nil }
+            return entry.files
+        }
+        let depth = place?.depth ?? .initial
         let model: GalleryModel
-        if let preparedTabs, preparedTabs.key == key, let prepared = preparedTabs.files {
+        if depth == .initial, let preparedTabs, preparedTabs.key == key, let prepared = preparedTabs.files {
             model = prepared
             self.preparedTabs?.files = nil
             model.openPrepared()
         } else {
-            model = GalleryModel(context: galleryContext(in: session, formatter: formatter), room: room, startImmediately: true, includesLinks: true)
+            model = GalleryModel(context: galleryContext(in: session, formatter: formatter), room: room,
+                                 startImmediately: true, includesLinks: true, depth: depth)
         }
         let reach = session.forwardReach()
         let actions = FilesTabActions(
@@ -339,7 +346,7 @@ extension MainWindowController {
             })
         let files = FilesTabViewController(
             model: model, files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
+            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity, returning: place)
         pane.showTabContent(files)
         if let window = window as? ShellWindow {
             files.installShortcuts(in: window)

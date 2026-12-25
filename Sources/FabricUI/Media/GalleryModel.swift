@@ -90,7 +90,7 @@ package final class GalleryModel {
     /// The gallery of `room`, listing every kind.
     package init(
         context: GalleryContext, room: RoomId, filter: GalleryFilter = .all, startImmediately: Bool = false, defersHistory: Bool = false,
-        includesLinks: Bool = false
+        includesLinks: Bool = false, depth: GalleryDepth = .initial
     ) {
         self.room = room
         self.defersHistory = defersHistory
@@ -98,7 +98,7 @@ package final class GalleryModel {
         eviction = context.eviction
         query = LiveQuery(
             definition: GalleryDefinition(own: context.own),
-            parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter, includesLinks: includesLinks),
+            parameters: GalleryParameters(room: room, filter: filter, depth: depth, formatter: context.formatter, includesLinks: includesLinks),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         query.previousOutput = { [weak self] in self?.storedContent.displayed }
         query.start(readImmediately: startImmediately, preparing: defersHistory) { [weak self] application in
@@ -144,6 +144,8 @@ package final class GalleryModel {
     package var backward: PaginationActivity {
         storedBackward
     }
+
+    var depth: GalleryDepth { query.parameters.depth }
 
     /// The kinds listed now.
     package var filter: GalleryFilter {

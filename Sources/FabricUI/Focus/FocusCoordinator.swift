@@ -104,9 +104,12 @@ package final class FocusCoordinator {
         return outcome
     }
 
-    /// Tracks the opened room and gives focus to its visible composer or the sidebar list.
-    package func roomOpened(_ room: RoomId, keepingListFocus: Bool = false) {
+    /// A returning tab can already have its editor by the time the room finishes opening.
+    /// Track the new room without taking the keyboard away from that tab.
+    package func roomOpened(_ room: RoomId, keepingListFocus: Bool = false, activeTab: NSView? = nil) {
         activeRoom = room
+        if let activeTab, let responder = FormKit.window(of: activeTab)?.firstResponder as? NSView,
+            responder.isDescendant(of: activeTab) { return }
         if keepingListFocus || focus(.mainComposer(room)) == .notRegistered {
             focus(.roomList)
         }

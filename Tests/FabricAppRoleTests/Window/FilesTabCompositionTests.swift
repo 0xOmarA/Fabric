@@ -18,6 +18,72 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabCompositionTests {
+    @Test func backFromAnotherRoomContinuesEditingTheFileQuery() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, extra: (1...12).map(FilesTabPointerTests.document))
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { controller.shownFacts?.room == open.rooms[0] }
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: controller)
+        await open.scene.settle { controller.filesTab?.shownEntries.count == 12 }
+        let files = try #require(controller.filesTab)
+        files.choose(.documents)
+        files.searchField.stringValue = "doc1"
+        _ = files.searchField.sendAction(files.searchField.action, to: files.searchField.target)
+        let window = try #require(controller.window)
+        try #require(window.makeFirstResponder(files.searchField))
+        let lastDigit = NSRange(location: 3, length: 1)
+        files.searchField.currentEditor()?.selectedRange = lastDigit
+        open.session.openFromConversationList(open.rooms[1], origin: .pointer)
+        await open.scene.settle { controller.shownFacts?.room == open.rooms[1] }
+        controller.perform(.back)
+        await open.scene.settle { controller.filesTab?.showsNothingYet == false }
+        let returned = try #require(controller.filesTab)
+        window.layoutIfNeeded()
+        _ = await open.scene.rest()
+        #expect(returned.searchField.stringValue == "doc1")
+        #expect(returned.searchField.currentEditor()?.selectedRange == lastDigit)
+        await open.close()
+    }
+
+    @Test func backFromAFileKeepsTheFilteredSelection() async throws {
+        let docs = (1...32).map(FilesTabPointerTests.document)
+        let open = try await OpenWindow.launch(rooms: 1, extra: docs + [Self.photo(42)])
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { controller.shownFacts?.room == open.rooms[0] }
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: controller)
+        await open.scene.settle { controller.filesTab?.shownEntries.count == 33 }
+        let files = try #require(controller.filesTab)
+        files.choose(.documents)
+        files.searchField.stringValue = "doc1"
+        _ = files.searchField.sendAction(files.searchField.action, to: files.searchField.target)
+        controller.window?.layoutIfNeeded()
+        let index = IndexPath(item: 9, section: 0)
+        let target = try #require(files.shownEntries.dropFirst(index.item).first)
+        controller.window?.makeFirstResponder(files.grid)
+        files.grid.selectionIndexPaths = [index]
+        files.grid.scrollToItems(at: [index], scrollPosition: .bottom)
+        controller.window?.layoutIfNeeded()
+        let place = files.readingPlace()
+
+        files.perform(.showInConversation, on: target)
+        await open.scene.settle { controller.filesTab == nil && controller.history.current?.target == .message(target.id) }
+        controller.perform(.back)
+        await open.scene.settle { controller.filesTab?.showsNothingYet == false }
+        let returned = try #require(controller.filesTab)
+        controller.window?.layoutIfNeeded()
+        returned.view.layoutSubtreeIfNeeded()
+        _ = await open.scene.rest()
+        #expect(returned.segment == .documents && returned.searchField.stringValue == "doc1")
+        #expect(returned.grid.selectionIndexPaths == [index])
+        #expect(returned.grid.focused)
+        #expect(controller.window?.firstResponder === returned.grid)
+        #expect(returned.windowFrame(of: target.id) != nil)
+        #expect(returned.litItems == [target.id])
+        #expect(returned.readingPlace() == place)
+        await open.close()
+    }
+
     /// A round trip to Messages keeps an unchanged file listing ready for the very next paint.
     @Test func returningToFilesDoesNotScanTheSameHistoryAgain() async throws {
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.photo(1)])

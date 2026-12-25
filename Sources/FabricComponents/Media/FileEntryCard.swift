@@ -60,6 +60,7 @@ package final class FilePreviewTile: FileEntryCard {
     private let square = NSView()
     /// What to show before the thumbnail arrives.
     private let placeholder = NSImageView()
+    private let filename = NSTextField(labelWithString: "")
     /// The shared passive play mark.
     private let play: NSView
     /// Gives the shared mark the whole picture area.
@@ -67,6 +68,7 @@ package final class FilePreviewTile: FileEntryCard {
     /// Resolves the normal fill, foreground and all three outline roles.
     private let colours: (NSAppearance) -> (fill: NSColor, placeholder: NSColor, edge: NSColor, selected: NSColor, focused: NSColor)
     private var selected = false
+    private var hovered = false
     /// Whether the grid holds focus.
     private var focused = false
 
@@ -82,7 +84,12 @@ package final class FilePreviewTile: FileEntryCard {
         square.wantsLayer = true
         square.layer?.cornerRadius = FileEntryMetrics.radius
         square.layer?.masksToBounds = true
-        square.layer?.contentsGravity = .resizeAspectFill
+        square.layer?.contentsGravity = .resizeAspect
+        filename.maximumNumberOfLines = 1
+        filename.lineBreakMode = .byTruncatingMiddle
+        filename.alignment = .center
+        filename.setAccessibilityElement(false)
+        filename.cell?.setAccessibilityElement(false)
         placeholder.imageScaling = .scaleProportionallyDown
         placeholder.setAccessibilityElement(false)
         placeholder.cell?.setAccessibilityElement(false)
@@ -90,13 +97,18 @@ package final class FilePreviewTile: FileEntryCard {
         play.isHidden = true
         square.addSubview(play)
         addSubview(square)
+        addSubview(filename)
         addSubview(actions)
         paint()
     }
 
     /// Resets thumbnail, video affordance and placeholder when a cell is reused.
-    package func showPlaceholder(_ image: NSImage?, playable: Bool) {
+    package func showPlaceholder(_ image: NSImage?, playable: Bool, name: String = "", font: NSFont? = nil) {
         square.layer?.contents = nil
+        filename.stringValue = name
+        filename.font = font
+        filename.toolTip = name.isEmpty ? nil : name
+        filename.isHidden = name.isEmpty
         placeholder.image = image
         placeholder.isHidden = playable
         play.isHidden = !playable
@@ -110,9 +122,10 @@ package final class FilePreviewTile: FileEntryCard {
     }
 
     /// Follows the gallery's selection and keyboard focus.
-    package func showSelection(_ selected: Bool, focused: Bool) {
+    package func showSelection(_ selected: Bool, focused: Bool, hovered: Bool = false) {
         self.selected = selected
         self.focused = focused
+        self.hovered = hovered
         paint()
     }
 
@@ -125,12 +138,14 @@ package final class FilePreviewTile: FileEntryCard {
     /// Centers the media glyphs and gives the overlay its trailing inset.
     override package func layout() {
         super.layout()
-        square.frame = bounds
+        let caption = filename.isHidden ? 0 : ceil(filename.intrinsicContentSize.height)
+        let gap = FileEntryMetrics.gap
+        square.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - caption - (caption > 0 ? gap : 0)))
+        filename.frame = CGRect(x: 0, y: bounds.height - caption, width: bounds.width, height: caption)
         let inset = FileEntryMetrics.placeholderInset
-        placeholder.frame = bounds.insetBy(dx: bounds.width * inset, dy: bounds.height * inset)
+        placeholder.frame = square.bounds.insetBy(dx: square.bounds.width * inset, dy: square.bounds.height * inset)
         placePlay(square.bounds)
         let width = actionWidth()
-        let gap = FileEntryMetrics.gap
         actions.frame = CGRect(x: max(bounds.width - gap - width, gap), y: gap, width: width, height: actionHeight)
     }
 
@@ -140,13 +155,14 @@ package final class FilePreviewTile: FileEntryCard {
         paint()
     }
 
-    /// The thumbnail uses the native layer's aspect-fill and rounded clip.
+    /// Keep the whole thumbnail in view, with an outline on hover or selection.
     private func paint() {
         let resolved = colours(effectiveAppearance)
         square.layer?.backgroundColor = resolved.fill.cgColor
         // At rest the tile blends into the pane with no keyline, as Slack's.
-        square.layer?.borderWidth = selected ? FileEntryMetrics.selectedEdge : 0
+        square.layer?.borderWidth = selected ? FileEntryMetrics.selectedEdge : (hovered ? FileEntryMetrics.edge : 0)
         square.layer?.borderColor = (selected ? (focused ? resolved.focused : resolved.selected) : resolved.edge).cgColor
         placeholder.contentTintColor = resolved.placeholder
+        filename.textColor = resolved.placeholder
     }
 }

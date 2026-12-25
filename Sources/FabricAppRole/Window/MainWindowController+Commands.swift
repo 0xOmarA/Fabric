@@ -379,7 +379,7 @@ extension MainWindowController: MenuCommandHandling {
         let space: RoomId? = if let session, session.listView.tab == .home,
             case .space(let id, _, _) = session.list.scope, let room = session.shownRoom, session.list.space.contains(room)
         { id } else { nil }
-        return LeftPlaces(main: timeline.readingPlace(), thread: thread, space: space)
+        return LeftPlaces(main: timeline.readingPlace(), thread: thread, space: space, files: filesTab?.readingPlace())
     }
 
     /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's

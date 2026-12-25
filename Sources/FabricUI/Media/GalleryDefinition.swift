@@ -171,7 +171,7 @@ nonisolated package struct GalleryParameters: Sendable, Equatable {
 
 /// How many windows of 400 rows one gallery read may walk: 25 windows, 10,000 rows, to begin with, and 25 more for
 /// each request for older media.
-nonisolated package struct GalleryDepth: Sendable, Equatable {
+nonisolated package struct GalleryDepth: Sendable, Hashable {
     /// The windows added by each request.
     package static let step = 25
     /// The first budget.

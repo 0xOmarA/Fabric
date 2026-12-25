@@ -4,6 +4,18 @@ import Testing
 
 /// Tests the viewer's fit, resize and zoom limits.
 struct MediaViewerZoomTests {
+    @Test(arguments: [CGFloat(0.24), 0.32, 0.49, 0.658, 0.743, 0.98])
+    func fittedZoomSkipsANearbyPresetInBothDirections(_ fit: CGFloat) {
+        var zoom = MediaViewerZoom(picture: CGSize(width: 1600, height: 900), area: CGSize(width: fit * 1600, height: 900))
+        let initial = zoom.scale
+        zoom.zoomIn()
+        #expect(zoom.scale >= initial * 1.10)
+        zoom.zoomOut()
+        #expect(zoom.scale == initial)
+        zoom.actualSize()
+        #expect(zoom.scale == 1)
+    }
+
     /// Steps and pinch stay between the fitted scale and 800 percent.
     @Test func zoomStepsStayWithinTheLimits() {
         var zoom = MediaViewerZoom(picture: CGSize(width: 4000, height: 3000), area: CGSize(width: 1000, height: 1000))

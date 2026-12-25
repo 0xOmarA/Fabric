@@ -8,6 +8,21 @@ package import FabricRichText
 internal import FabricStrings
 internal import FabricTextLayout
 
+/// A per-visit location in Files & links. The next visit resolves these identifiers
+/// against the live gallery and never keeps a document, thumbnail or controller.
+nonisolated package struct FilesTabPlace: Hashable, Sendable {
+    package let room: RoomId
+    package let depth: GalleryDepth
+    fileprivate let segment: FilesTabSegment
+    fileprivate let filter: FilesTabVisualFilter
+    fileprivate let query: String
+    fileprivate let editing: NSRange?
+    fileprivate let selected: FilesTabRowID?
+    fileprivate let anchor: FilesTabRowID?
+    fileprivate let offset: CGFloat
+    fileprivate let scrollY: CGFloat
+}
+
 /// The conversation header's Files tab (DESIGN.md 3.13.8, 3.26.4): the conversation's gallery inside the card, in place
 /// of the message list. A 44 pt top row holds the "Photos & Videos | Documents" switch, for Photos & Videos the filter
 /// button (Photos, Videos, All) and the count; under it a grid of square tiles (Photos & Videos) or 56 pt rows
@@ -27,7 +42,7 @@ internal import FabricTextLayout
 ///     files: repository, limit: limit, formatter: formatter, clock: clock, actions: actions)
 /// pane.showTabContent(tab)
 /// ```
-package final class FilesTabViewController: ProgrammaticViewController, NSCollectionViewDelegateFlowLayout, TabContentWait {
+package final class FilesTabViewController: ProgrammaticViewController, NSCollectionViewDelegateFlowLayout, NSSearchFieldDelegate, TabContentWait {
     package let model: GalleryModel
     /// Thumbnails.
     private let files: any MediaFiles
@@ -56,6 +71,9 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     package let searchField = FilesTabViewController.makeSearchField()
     /// The words typed into the search field.
     private var query = ""
+    private var lastSelection: NSRange?
+    private var returning: FilesTabPlace?
+    private var drawnFilter: GalleryFilter?
     /// The pills, one per segment in their order.
     package let pills: [FilterPill] = FilesTabSegment.allCases.map { segment in
         FilterPill(title: segment.label, font: FabricFont.font(size: 13, weight: .bold, design: .standard)) { native, chosen in
@@ -121,7 +139,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// days, `clock` times the loading wait, and `actions` does what the items ask in the window.
     package init(
         model: GalleryModel, files: any MediaFiles, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(), formatter: TimeFormatter,
-        clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil
+        clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil, returning: FilesTabPlace? = nil
     ) {
         self.model = model
         self.files = files
@@ -131,6 +149,74 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         self.actions = actions
         self.originals = originals
         super.init()
+        if let returning, returning.room == model.room {
+            self.returning = returning
+            segment = returning.segment
+            visualFilter = returning.filter
+            query = returning.query
+            lastSelection = returning.editing
+            searchField.stringValue = query
+            model.setFilter(currentFilter)
+        }
+    }
+
+    package func readingPlace() -> FilesTabPlace {
+        if let returning { return returning }
+        let visible = scroll.contentView.bounds
+        let pointed = hover.current.flatMap { loaded($0.event) }
+        let first = pointed ?? grid.visibleItems().filter { $0.view.frame.intersects(visible) }.min {
+            let a = $0.view.frame
+            let b = $1.view.frame
+            return a.minY == b.minY ? a.minX < b.minX : a.minY < b.minY
+        }
+        let anchor = first.flatMap { grid.indexPath(for: $0) }.flatMap { dataSource?.itemIdentifier(for: $0) }
+        return FilesTabPlace(
+            room: model.room, depth: model.depth, segment: segment, filter: visualFilter, query: query,
+            editing: searchField.currentEditor()?.selectedRange ?? lastSelection,
+            selected: grid.selectionIndexPaths.first.flatMap { dataSource?.itemIdentifier(for: $0) }, anchor: anchor,
+            offset: visible.minY - (first?.view.frame.minY ?? 0), scrollY: visible.minY)
+    }
+
+    /// A cold sidebar jump takes focus before it can show the incoming room.
+    /// Remember the caret until the user actually starts navigating the grid.
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        let editor = notification.userInfo?["NSFieldEditor"] as? NSText
+        lastSelection = !query.isEmpty && editor?.string == query ? editor?.selectedRange : nil
+    }
+
+    /// Restore the native editor when the tab takes focus. Waiting for the grid's
+    /// layout would send the first keystroke after Back into the collection.
+    package func resumeEditing(in window: NSWindow) -> Bool {
+        guard let range = lastSelection, window.makeFirstResponder(searchField) else { return false }
+        searchField.currentEditor()?.selectedRange = range
+        return true
+    }
+
+    /// Let the first actual listing establish the grid's size before applying the scroll offset.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        guard let place = returning, !showsNothingYet, !view.isHiddenOrHasHiddenAncestor,
+            FormKit.window(of: view) != nil, scroll.bounds.width > 0 else { return }
+        if case .loading = model.content { return }
+        returning = nil
+        grid.layoutSubtreeIfNeeded()
+        restoreOffset(place)
+        focusMoved()
+    }
+
+    private func restoreOffset(_ place: FilesTabPlace) {
+        var target = scroll.contentView.bounds
+        target.origin.y = place.scrollY
+        if let id = place.anchor, let path = dataSource?.indexPath(for: id),
+            let frame = grid.collectionViewLayout?.layoutAttributesForItem(at: path)?.frame {
+            target.origin.y = frame.minY + place.offset
+        }
+        scroll.contentView.scroll(to: scroll.contentView.constrainBoundsRect(target).origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        grid.layoutSubtreeIfNeeded()
+        if let selected = place.selected, let path = dataSource?.indexPath(for: selected) {
+            grid.selectionIndexPaths = [path]
+        }
     }
 
     /// Builds the top row, the grid and the footer.
@@ -147,6 +233,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             KeyStopButton.installShellInput(on: pill, pointerHand: hand)
         }
         searchField.target = self
+        searchField.delegate = self
         searchField.action = #selector(searchChanged)
         statusLabel.font = FabricFont.font(size: FileEntryMetrics.tabMetaType, weight: .regular, design: .standard)
         statusLabel.textColor = FabricColor.color(.metaText)
@@ -168,8 +255,10 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         grid.setDraggingSourceOperationMask([], forLocal: true)
         grid.focusActions = { [weak self] in
             guard let self, let path = grid.selectionIndexPaths.first,
-                  let item = grid.item(at: path) as? FilesThumbnailItem,
-                  let button = item.bar.buttons.first(where: { $0.isEnabled && !$0.isHiddenOrHasHiddenAncestor }),
+                  let item = grid.item(at: path) as? FilesThumbnailItem, item.showsBar else { return false }
+            hover.pauseUntilPointerMoves()
+            showBars()
+            guard let button = item.bar.buttons.first(where: { $0.isEnabled && !$0.isHiddenOrHasHiddenAncestor }),
                   let window = FormKit.window(of: grid) else { return false }
             return window.makeFirstResponder(button)
         }
@@ -215,7 +304,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         hover.install(on: scroll)
         view = root
         followOriginals()
-        model.onUpdate = { [weak self] in self?.redraw() }
+        model.onUpdate = { [weak self] in self?.redraw(live: true) }
         refreshFilterButton()
         redraw()
         scheduleLoadingState()
@@ -274,8 +363,13 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     /// Draws the model's content: the items, the count, the footer and the state.
-    private func redraw() {
+    private func redraw(live: Bool = false) {
         let content = model.content
+        let pointed = hover.current?.event
+        let keep = live && returning == nil && drawnFilter == currentFilter && !scroll.isHidden
+            && (pointed != nil || scroll.contentView.bounds.minY > 0)
+        let position = keep ? readingPlace() : nil
+        drawnFilter = currentFilter
         let selected = grid.selectionIndexPaths.first.flatMap { dataSource?.itemIdentifier(for: $0) }
         // The query can still hold the preceding segment while its new read is in flight.
         // Never put document rows in a section being measured as a grid of pictures.
@@ -311,6 +405,10 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         }
         dataSource?.apply(snapshot, animatingDifferences: false)
         grid.collectionViewLayout?.invalidateLayout()
+        if let position {
+            grid.layoutSubtreeIfNeeded()
+            restoreOffset(position)
+        }
         // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
         if let selected, let path = dataSource?.indexPath(for: selected), grid.selectionIndexPaths != [path] {
             grid.selectionIndexPaths = [path]
@@ -325,6 +423,11 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         showState(visibleState, content: content)
         view.needsLayout = true
         hover.recompute()
+        // If the hovered item disappeared or moved to another column, don't offer
+        // the incoming file's actions under a pointer that hasn't moved.
+        if keep, let pointed, hover.current?.event != pointed {
+            hover.pauseUntilPointerMoves()
+        }
     }
 
     /// Gives a configured item the bar's answer, the focus, and what its bar, its menu and its VoiceOver actions do.
@@ -343,10 +446,17 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         item.menuActions = { [weak self] in self?.availableMenuActions(for: entry) ?? [] }
         item.originalChanged = { [weak self] in self?.showBars() }
         item.onMenuAction = { [weak self] action in self?.perform(action, on: entry) }
-        item.showHover(barTarget(), actions: barActions(for: entry))
-        if item.hovered {
-            item.bar.applyOriginalAvailability(originalState(for: entry))
+        item.selectionChanged = { [weak self, weak item] in
+            guard let self, let item, item.showsBar, grid.focused, hover.current == nil else { return }
+            showBar(for: item, target: item.isSelected ? .item(entry.id) : nil)
         }
+        showBar(for: item, target: barTarget())
+    }
+
+    private func showBar(for item: FilesThumbnailItem, target: FilesHoverTarget?) {
+        guard let entry = item.entry else { return }
+        if item.showHover(target, actions: barActions(for: entry)) { lookChanges += 1 }
+        if item.hovered { item.bar.applyOriginalAvailability(originalState(for: entry)) }
     }
 
     /// The bar's actions for `entry`: Save…, Forward… while a conversation qualifies, Show in Conversation, and ⋯.
@@ -402,17 +512,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// Shows the bar on the loaded item `barTarget()` names and on no other, the button the hover is on lit.
     private func showBars() {
         let target = barTarget()
-        for item in grid.visibleItems() {
-            guard let item = item as? FilesThumbnailItem, let entry = item.entry else {
-                continue
-            }
-            if item.showHover(target, actions: barActions(for: entry)) {
-                lookChanges += 1
-            }
-            if item.hovered {
-                item.bar.applyOriginalAvailability(originalState(for: entry))
-            }
-        }
+        for case let item as FilesThumbnailItem in grid.visibleItems() { showBar(for: item, target: target) }
     }
 
     /// Follows active opens in the same account without creating a download demand.
@@ -596,6 +696,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Draws the selected item's edge for the grid holding the focus or not, and moves the bar with the focus.
     private func showFocus(_ focused: Bool) {
+        if focused { lastSelection = nil }
         for item in grid.visibleItems() {
             (item as? FilesThumbnailItem)?.focused = focused
         }
@@ -723,7 +824,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         }
         showsNothingYet =
             switch state {
-            case .waiting: true
+            case .waiting: returning?.editing == nil
             case .grid, .loading, .empty, .earlier, .noMatches, .failed: false
             }
         mayShowSomething?()
@@ -768,6 +869,8 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Narrows the shown files to the typed words.
     @objc private func searchChanged() {
+        returning = nil
+        if query != searchField.stringValue { lastSelection = nil }
         query = searchField.stringValue
         redraw()
     }
@@ -777,6 +880,8 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         guard segment != self.segment else {
             return
         }
+        returning = nil
+        lastSelection = nil
         self.segment = segment
         for (pill, shown) in zip(pills, FilesTabSegment.allCases) {
             pill.isChosen = shown == segment
@@ -787,6 +892,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Shows `filter` in Photos & Videos (tests, the menu and its shortcuts), moving to Media, where the filter lives.
     package func choose(_ filter: FilesTabVisualFilter) {
+        returning = nil
         visualFilter = filter
         guard segment == .photosAndVideos else {
             choose(FilesTabSegment.photosAndVideos)
@@ -1110,7 +1216,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 }
 
 /// Keeps file event IDs and shared-link IDs distinct in the collection view.
-private enum FilesTabRowID: Hashable {
+nonisolated fileprivate enum FilesTabRowID: Hashable, Sendable {
     case file(EventId)
     case link(GalleryLink)
 }
@@ -1236,7 +1342,7 @@ final class FilesMenuPick: NSObject {
 }
 
 /// The Files tab's segments, in their pills' order.
-package enum FilesTabSegment: Sendable, CaseIterable {
+nonisolated package enum FilesTabSegment: Sendable, CaseIterable, Hashable {
     /// Every file: a row of photos and videos, then the other files.
     case all
     /// Documents and audio in rows.
@@ -1247,7 +1353,7 @@ package enum FilesTabSegment: Sendable, CaseIterable {
     case links
 
     /// The pill's label.
-    var label: String {
+    @MainActor var label: String {
         switch self {
         case .all: MediaStrings.allPill
         case .documents: MediaStrings.filesPill
@@ -1258,7 +1364,7 @@ package enum FilesTabSegment: Sendable, CaseIterable {
 }
 
 /// The filter of Photos & Videos, in its menu's order.
-package enum FilesTabVisualFilter: Sendable, CaseIterable {
+nonisolated package enum FilesTabVisualFilter: Sendable, CaseIterable, Hashable {
     /// Photos only.
     case photos
     /// Videos only.
@@ -1267,7 +1373,7 @@ package enum FilesTabVisualFilter: Sendable, CaseIterable {
     case all
 
     /// The menu item's title.
-    var label: String {
+    @MainActor var label: String {
         switch self {
         case .photos: MediaStrings.filterPhotos
         case .videos: MediaStrings.filterVisualVideos

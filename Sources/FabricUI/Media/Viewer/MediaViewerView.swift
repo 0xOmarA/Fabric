@@ -18,7 +18,8 @@ package final class MediaViewerView: MediaViewerPane {
     /// An empty viewer with the main window's keyboard and accessibility policies.
     package init() {
         super.init(
-            avatar: senderPicture, controlTitle: Self.controlTitle, playTitle: MediaStrings.viewerPlay, stopTitle: L10n.mediaTileStopAnimation(),
+            avatar: senderPicture, controlTitle: Self.controlTitle, zoomTitle: L10n.menuZoom(),
+            playTitle: MediaStrings.viewerPlay, stopTitle: L10n.mediaTileStopAnimation(),
             loadingTitle: MediaStrings.viewerLoading,
             waitingForDownload: MediaStrings.viewerAvailableAfterDownload, makeButton: { ViewerToolButton() },
             symbol: { name, size, weight in

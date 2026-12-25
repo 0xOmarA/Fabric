@@ -10,6 +10,7 @@ package final class FileDocumentRow: FileEntryCard {
     private let symbol: NSImage?
     /// The entry is a PDF, shown as Slack's red tile under its Acrobat mark.
     private var pdf = false
+    private var fallbackFill: NSColor?
     /// The filename can use a second line at compact widths.
     package let nameLabel = NSTextField(wrappingLabelWithString: "")
     /// The sender and date line.
@@ -63,7 +64,7 @@ package final class FileDocumentRow: FileEntryCard {
     }
 
     /// Shows the new name and metadata while clearing a recycled thumbnail; a PDF shows Slack's red tile and mark.
-    package func show(name: String, metadata: String, pdf: Bool = false) {
+    package func show(name: String, metadata: String, pdf: Bool = false, fill: NSColor? = nil, icon: NSImage? = nil) {
         nameLabel.stringValue = name
         nameLabel.toolTip = name
         nameLabel.maximumNumberOfLines = 1
@@ -73,7 +74,8 @@ package final class FileDocumentRow: FileEntryCard {
         thumbnail.layer?.contents = nil
         glyph.isHidden = false
         self.pdf = pdf
-        glyph.image = pdf ? IconOutline.pdfMark.image(side: FileEntryMetrics.documentThumbnail) : symbol
+        fallbackFill = fill
+        glyph.image = pdf ? IconOutline.pdfMark.image(side: FileEntryMetrics.documentThumbnail) : (icon ?? symbol)
         thumbnail.layer?.cornerRadius = pdf ? FileEntryMetrics.radius : FileEntryMetrics.documentThumbnailRadius
         paint()
         needsLayout = true
@@ -84,6 +86,7 @@ package final class FileDocumentRow: FileEntryCard {
         guard !pdf else { return }
         thumbnail.layer?.contents = image
         glyph.isHidden = true
+        paint()
     }
 
     /// Updates the document's selection and hover treatment.
@@ -130,8 +133,9 @@ package final class FileDocumentRow: FileEntryCard {
     /// Resolves the shared card and state colours once for each refresh.
     private func paint() {
         let roles = colours(effectiveAppearance)
-        thumbnail.layer?.backgroundColor = (pdf ? roles.pdfTile : roles.thumbnail).cgColor
-        glyph.contentTintColor = pdf ? roles.pdfMark : roles.metadata
+        let fill = glyph.isHidden ? roles.thumbnail : (fallbackFill ?? roles.thumbnail)
+        thumbnail.layer?.backgroundColor = (pdf ? roles.pdfTile : fill).cgColor
+        glyph.contentTintColor = pdf || fallbackFill != nil ? roles.pdfMark : roles.metadata
         nameLabel.textColor = roles.name
         lineLabel.textColor = roles.metadata
         layer?.backgroundColor = roles.fill.cgColor

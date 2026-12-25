@@ -360,7 +360,7 @@ struct MediaViewerGalleryTests {
 
     static func makeViewer() -> MediaViewerPane {
         MediaViewerPane(
-            avatar: NSView(), controlTitle: Self.title, playTitle: "Play", stopTitle: "Stop Animation", loadingTitle: "Loading",
+            avatar: NSView(), controlTitle: Self.title, zoomTitle: "Zoom", playTitle: "Play", stopTitle: "Stop Animation", loadingTitle: "Loading",
             waitingForDownload: "Available after download", makeButton: { ActionButtonView() },
             symbol: { name, size, weight in
                 NSImage(systemSymbolName: name, accessibilityDescription: nil)?
