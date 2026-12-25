@@ -124,12 +124,10 @@ struct HoverThroughOverlaysTests {
         #expect(below.hovered != nil && below.hovered == below.under, "\(below)")
     }
 
-    /// A thread root's replies bar lies at the root's bottom, and the next message's hover bar rises over its lower part.
-    /// With the pointer inside that hover bar over the replies bar, the replies bar shows no hover (the hover bar takes
-    /// the click there); once the pointer leaves the hover bar sideways onto the uncovered part of the replies bar, the
-    /// replies bar shows its hover, and the root takes the message hover.
+    /// Crossing from a message's actions to the lower edge of the preceding replies must
+    /// switch the target, even in the horizontal span shared by the two controls.
     @Test(arguments: PointerPath.Order.allCases)
-    func repliesBarUnderTheNextMessagesBarShowsNoHover(order: PointerPath.Order) async throws {
+    func theWholeRepliesButtonIsReachableBesideTheNextMessagesBar(order: PointerPath.Order) async throws {
         let scene = try await HoverScene.make(direction: .leftToRight, threadOn: 0)
         let root = try #require(scene.row(scene.upper))
         let replies = root.repliesBar
@@ -137,13 +135,13 @@ struct HoverThroughOverlaysTests {
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let bar = scene.barFrame()
         let repliesFrame = replies.convert(replies.bounds, to: nil)
-        let covered = bar.intersection(repliesFrame)
-        try #require(!replies.isHidden && !covered.isEmpty && repliesFrame.minX < bar.minX - 12, "the hover bar covers part of the replies bar: \(bar), \(repliesFrame)")
+        let crossing = bar.minX + 16
+        try #require(!replies.isHidden && crossing < repliesFrame.maxX && crossing > repliesFrame.minX)
+        #expect(!bar.intersects(repliesFrame))
 
-        pointer.move(to: CGPoint(x: bar.minX + 4, y: bar.minY + 2))
-        pointer.move(to: CGPoint(x: covered.midX, y: covered.midY))
+        pointer.move(to: CGPoint(x: crossing, y: bar.midY))
         let underBar = (hovered: replies.hovered, state: scene.state())
-        pointer.move(to: CGPoint(x: bar.minX - 8, y: covered.midY))
+        pointer.move(to: CGPoint(x: crossing, y: repliesFrame.minY + 3))
         let beside = (hovered: replies.hovered, state: scene.state())
         await scene.close()
 

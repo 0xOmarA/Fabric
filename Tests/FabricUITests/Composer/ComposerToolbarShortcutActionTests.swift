@@ -60,8 +60,12 @@ struct ComposerToolbarShortcutActionTests {
         let added = fixture.controller.attachments
         let stickerKey = try keys.press(ComposerControlCommand.stickers.shortcut)
         let locationKey = try keys.press(ComposerControlCommand.location.shortcut)
+        // A keyboard removal must act on a visible chip. The synthetic chooser
+        // returned within this turn, before AppKit could lay out the new tray.
+        ComposerSurfaceTests.lay(surface)
         let chip = try #require(surface.chips.first)
         let tookFocus = keys.window.makeFirstResponder(chip.remove)
+        #expect(chip.remove.visibleRect.contains(CGPoint(x: chip.remove.bounds.midX, y: chip.remove.bounds.midY)))
         let removed = try keys.press(ComposerControlCommand.removeAttachment.shortcut)
 
         #expect(photos && openedVisualChooser && added == [.file(file)])

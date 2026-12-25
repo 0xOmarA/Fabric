@@ -7,6 +7,7 @@ import FabricRichText
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricTextLayout
 import Foundation
 import Testing
@@ -20,6 +21,35 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessageLinkRenders {
+    /// Exercise both crops in a narrow transcript with Hide Preview showing. The bands expose cropping and distortion.
+    @Test(arguments: [120, 600])
+    func previewPictureLeavesTheHideControlClear(width: Int) throws {
+        let item = try Self.message(html: "See <a href='https://example.org/plan'>the layout</a>.")
+        let metadata = #"{"og:title":"Workshop layout","og:site_name":"Studio","og:image":"mxc://example.org/plan","og:image:width":\#(width),"og:image:height":80}"#
+        let preview = try #require(LinkPreview(url: try PreviewURL("https://example.org/plan"), body: Data(metadata.utf8)))
+        let graphic = try #require(ViewTreeIsland.bitmapContext(width: width, height: 80))
+        let bands = [NSColor.systemBlue, .systemYellow, .systemTeal, .systemIndigo, .systemOrange, .systemMint]
+        for (index, colour) in bands.enumerated() {
+            graphic.setFillColor(colour.cgColor)
+            graphic.fill(CGRect(x: index * width / bands.count, y: 0, width: width / bands.count, height: 80))
+        }
+        let card = LinkPreviewCard(preview, image: graphic.makeImage())
+        let state = width == 120 ? "link-preview-thumbnail" : "link-preview-wide-crop"
+        for appearance in SnapshotAppearance.allCases {
+            let (window, row, _) = try Self.window(
+                showing: item, dark: appearance == .dark, names: TimelineMentionNames(), previews: [card], width: 320)
+            defer { window.close() }
+            let view = try #require(row.previewCards.first)
+            view.setHovering(true)
+            let size = DesignSize(width: 320, height: Int(window.frame.height))
+            let key = try RenderKey(surface: "s8", state: state, appearance: appearance, size: size)
+            _ = try WindowRenderer.render(window, RenderRequest(key: key))
+            #expect(!view.picture.isHidden && view.hideButton.image != nil)
+            #expect(width == 120 ? view.picture.frame.size == CGSize(width: 80, height: 80) : view.picture.frame.width > 160)
+            #expect(view.bounds.contains(view.picture.frame) && !view.picture.frame.intersects(view.hideButton.frame))
+        }
+    }
+
     /// A message with two previewable links shows the first card while the second request is still pending.
     @Test func aPartlyLoadedPreviewRowKeepsTheResolvedCard() throws {
         let url = try PreviewURL("https://example.org/first")

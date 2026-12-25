@@ -169,7 +169,9 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
             addSubview(self.detail)
         }
         remove.focusChanged = { [weak self] focused in
-            self?.removeControl.focusChanged(focused)
+            guard let self else { return }
+            self.removeControl.focusChanged(focused)
+            if focused { (self.enclosingScrollView as? ComposerAttachmentBand)?.reveal(self) }
         }
         removeControl.overlay.follow = { [weak self] event in self?.followPointer(event) }
         if visual {

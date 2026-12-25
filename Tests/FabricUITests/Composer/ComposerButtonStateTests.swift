@@ -202,6 +202,33 @@ struct ComposerButtonStateTests {
         #expect(surface.chips.first?.removeOverlay.alphaValue == 0)
     }
 
+    @Test func aFocusedFileStaysInViewOrIsRevealedBeforeRemoval() throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 480), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let fixture = ComposerControllerFixture()
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        fixture.controller.attach(["a", "b", "c", "d"].map { .file(URL(fileURLWithPath: "/\($0).txt")) })
+        ComposerSurfaceTests.lay(surface)
+        let last = try #require(surface.chips.last)
+        let band = try #require(last.enclosingScrollView as? ComposerAttachmentBand)
+        try #require(window.makeFirstResponder(last.remove))
+
+        surface.frame.size.width = 420
+        ComposerSurfaceTests.lay(surface)
+        #expect(band.documentVisibleRect.contains(last.frame))
+
+        band.contentView.scroll(to: .zero)
+        try #require(!band.documentVisibleRect.intersects(last.frame))
+        last.remove.performClick(nil)
+        #expect(surface.chips.count == 4 && band.documentVisibleRect.contains(last.frame))
+        last.remove.performClick(nil)
+        #expect(surface.chips.map(\.content.name) == ["a.txt", "b.txt", "c.txt"])
+        #expect(window.firstResponder === fixture.controller.textView)
+    }
+
     /// The overhang is a sibling and can get its entry before or after the chip's
     /// exit. Neither order may hide the button on the way to its outer half.
     @Test(arguments: ["proof.png", "Gallery one review copy.pdf"])

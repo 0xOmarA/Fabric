@@ -2291,7 +2291,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let fragment = portraitInTable.maxY - band.maxY
         guard portraitInTable.minY < band.maxY, fragment > 0, fragment <= 8 else { return 0 }
         let under = CGRect(x: band.minX, y: band.maxY, width: band.width, height: fragment)
-        return visibleTextFrames(near: under).contains { $0.intersects(under) } ? 0 : fragment
+        return obscuresContent(under) ? 0 : fragment
     }
 
     /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller
@@ -2360,12 +2360,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         return layout
     }
 
-    /// Keep the day visible through a gesture. At rest, give an overlapping line and
-    /// its links back to the reader without changing the viewport or reflowing text.
+    /// Keep the day visible through a gesture. At rest, leave the message readable and clickable.
     private func showStickyDate(_ layout: DatePillLayout) {
         if !isLiveScrolling, scrollHoverRest == nil, !stickyDate.isInteracting {
             let plate = table.convert(layout.frame, from: stickyDate)
-            if visibleTextFrames(near: plate).contains(where: { $0.intersects(plate) }) {
+            if obscuresContent(plate) {
                 stickyDate.show(.hidden)
                 return
             }
@@ -2415,21 +2414,19 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         })
     }
 
-    /// The words of the loaded rows that `rect` (in the table) crosses, in the table's coordinates; a day divider's own
-    /// pill is the one the sticky pill stands for, so a divider's label never counts.
-    func visibleTextFrames(near rect: NSRect) -> [NSRect] {
+    /// Ignore the divider that a floating date replaces. Work in each visible row's coordinates
+    /// so a long message only needs to check the lines that meet the overlay.
+    private func obscuresContent(_ rect: NSRect) -> Bool {
         let rows = table.rows(in: rect)
-        guard rows.length > 0 else {
-            return []
-        }
-        return (rows.location..<(rows.location + rows.length)).flatMap { index -> [NSRect] in
+        guard rows.length > 0 else { return false }
+        for index in rows.lowerBound..<rows.upperBound {
             guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]), !isCoveredByUnreadLanding(index),
-                let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
-            else {
-                return []
-            }
-            return view.textFrames.map { table.convert($0, from: view) }
+                  let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
+            let local = row.convert(rect, from: table)
+            if row.overlayObstacles(in: local).contains(where: { $0.intersects(local) }) { return true }
+            if let editor = row.inlineEditor, editor.convert(rect, from: table).intersects(editor.bounds) { return true }
         }
+        return false
     }
 
     /// Whether `item` is a day divider.

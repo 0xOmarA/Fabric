@@ -16,9 +16,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LinkPreviewHoverTests {
-    /// The card of the second of three messages: hovered when the pointer is over it; not under a view laid over the
-    /// window, and hovered again once that view goes; not where the third message's hover bar lies over it (the window
-    /// is narrowed so the bar reaches the card), and hovered again beside the bar.
+    /// Only the uncovered preview shows its controls. The lower edge remains
+    /// accessible even when the next message's toolbar is in the same column.
     @Test(arguments: PointerPath.Order.allCases)
     func cardIsHoveredOnlyWhereAClickWouldReachIt(order: PointerPath.Order) async throws {
         let scene = try await PreviewScene.make(LinkPreviewTimelineTests.messages(3, links: [1]))
@@ -40,24 +39,25 @@ struct LinkPreviewHoverTests {
         content.addSubview(overlay)
         pointer.move(to: CGPoint(x: cardFrame.minX + 24, y: cardFrame.midY))
         let underOverlay = card.hovering
+        let coveredShape = card.pointerCursor.shown
         overlay.removeFromSuperview()
         pointer.move(to: CGPoint(x: cardFrame.minX + 20, y: cardFrame.midY))
         let overlayGone = card.hovering
         pointer.move(to: CGPoint(x: lower.midX, y: lower.minY + 4))
         let bar = scene.window.timeline.hoverBar.convert(scene.window.timeline.hoverBar.bounds, to: nil)
-        let covered = bar.intersection(cardFrame)
-        try #require(!covered.isEmpty && cardFrame.minX < bar.minX - 12, "the next message's bar lies over the card: \(bar), \(cardFrame)")
-        pointer.move(to: CGPoint(x: bar.minX + 4, y: bar.minY + 2))
-        pointer.move(to: CGPoint(x: covered.midX, y: covered.midY))
+        let crossing = bar.minX + 16
+        try #require(crossing < cardFrame.maxX && crossing > cardFrame.minX)
+        #expect(!bar.intersects(cardFrame))
+        pointer.move(to: CGPoint(x: crossing, y: bar.midY))
         let underBar = (card.hovering, card.hideButton.image != nil)
         let handUnderBar = card.pointerCursor.shown
-        pointer.move(to: CGPoint(x: bar.minX - 8, y: covered.midY))
+        pointer.move(to: CGPoint(x: crossing, y: cardFrame.minY + 6))
         let besideBar = card.hovering
         scene.close()
 
         #expect(uncovered == (true, true))
         #expect(handUncovered == .pointingHand)
-        #expect(handUnderBar == .arrow)
+        #expect(coveredShape == .arrow && handUnderBar == nil)
         #expect(!underOverlay)
         #expect(overlayGone)
         #expect(underBar == (false, false))

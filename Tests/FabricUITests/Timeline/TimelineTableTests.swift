@@ -184,6 +184,34 @@ struct TimelineTableTests {
         await store.release()
     }
 
+    @Test func theDateLeavesTheWholeImageVisibleAtRest() async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Proofs", members: [ListsStore.alice])
+        let photo = ListsMessage(
+            "$proof", in: Self.room, from: ListsStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.image","body":"Cover","url":"mxc://example.org/cover","info":{"w":1600,"h":900}}"#,
+            at: 1_700_000_109_500)
+        try await store.sync(Self.messages(10) + [photo] + Self.messages(24, from: 10))
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let timeline = window.timeline
+        let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$proof"))) })
+        let scroll = timeline.scrollView
+        scroll.contentView.scroll(to: .init(x: 0, y: timeline.table.rect(ofRow: index).minY))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        window.layout()
+        let row = try #require(timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        let image = timeline.table.convert(try #require(row.mediaFrame), from: row)
+        scroll.contentView.scroll(to: .init(x: 0, y: image.minY))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        window.layout()
+        timeline.placeStickyDate()
+        let overlaps = timeline.stickyDate.presentation.pill.map { timeline.table.convert($0.frame, from: timeline.stickyDate).intersects(image) }
+        #expect(overlaps != true)
+        window.close()
+        await store.release()
+    }
+
     /// During a gesture keep the same date visible. Once the reader stops, expose the whole line.
     @Test func stickyDateClearsTheLineWhenReadingResumes() async throws {
         let store = try await ListsStore.make()

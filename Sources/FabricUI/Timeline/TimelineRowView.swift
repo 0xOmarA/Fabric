@@ -430,8 +430,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         return short + message
     }
 
-    /// Text and controls that need to stay usable under a nearby message's action strip.
-    func hoverObstacles(in band: CGRect) -> [NSRect] {
+    /// Message content and controls that must stay clear of floating dates and actions.
+    func overlayObstacles(in band: CGRect) -> [NSRect] {
         var occupied = drawnLines.filter { !$0.text.isEmpty }.map(\.frame) + pillFrames
         if !messageText.isHidden, let text = messageText.text {
             let local = messageText.convert(band, from: self)
@@ -444,6 +444,10 @@ package final class TimelineRowView: TranscriptRowChrome {
             }
         }
         if let mediaFrame { occupied.append(mediaFrame) }
+        if let openTargetFrame { occupied.append(openTargetFrame) }
+        if !repliesBar.isHidden { occupied.append(repliesBar.frame) }
+        for preview in previewCards where !preview.isHidden { occupied.append(preview.frame) }
+        for option in pollButtons where !option.isHidden { occupied.append(option.frame) }
         if let messageReceipt, !messageReceipt.isHidden { occupied.append(messageReceipt.frame) }
         return occupied
     }

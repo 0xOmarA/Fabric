@@ -1047,8 +1047,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     @objc private func revealFile(_ sender: NSMenuItem) {
         guard !showingSubmittedFiles, let chip = sender.representedObject as? ComposerChipView, chips.contains(where: { $0 === chip }) else { return }
-        chipScroll.reveal(chip)
-        composer?.window?.makeFirstResponder(chip.remove)
+        if composer?.window?.firstResponder === chip.remove {
+            chipScroll.reveal(chip)
+        } else {
+            composer?.window?.makeFirstResponder(chip.remove)
+        }
     }
 
     /// The new-line hint as Slack writes it, "**Shift + Return** to add a new line": the whole line in the role's one grey,
@@ -1296,10 +1299,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let x = userInterfaceLayoutDirection == .rightToLeft ? field.maxX - width : field.minX
             reviewFiles.frame = CGRect(x: x, y: field.maxY + 5, width: width, height: reviewHeight)
         }
+        let previousBand = chipScroll.frame.size
         chipScroll.place(
             chipViews: chips, sizes: chips.map { $0.content.size },
             under: field.offsetBy(dx: 0, dy: reviewHeight),
             height: ComposerAttachmentBand.visibleHeight(rows: measured.chipRows), direction: userInterfaceLayoutDirection)
+        // Wrapping moves the focused file to a different row. Keep its full name
+        // and action visible without undoing a deliberate scroll on the next layout.
+        if previousBand != chipScroll.frame.size, let focused = composer?.window?.firstResponder as? NSButton,
+           let chip = chips.first(where: { $0.remove === focused }) {
+            chipScroll.reveal(chip)
+        }
         if let removal = lastRemoval {
             lastRemoval = nil
             if chips.indices.contains(removal.index) {
@@ -1853,6 +1863,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             lastRemoval = (index, event.locationInWindow)
         }
         let focused = editor.window?.firstResponder === sender
+        // A wheel gesture can move the current keyboard target out of sight.
+        // Reveal it on the first press so removal always has a visible target.
+        if focused, !sender.visibleRect.contains(CGPoint(x: sender.bounds.midX, y: sender.bounds.midY)) {
+            chipScroll.reveal(chips[index])
+            return
+        }
         editor.removeAttachment(at: index)
         if focused { editor.window?.makeFirstResponder(editor.textView) }
     }

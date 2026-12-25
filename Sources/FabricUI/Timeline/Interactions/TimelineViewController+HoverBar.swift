@@ -625,7 +625,7 @@ extension TimelineViewController {
                     if copy.intersects(bar) { copyTarget = copy }
                 }
             }
-            for frame in rowView.hoverObstacles(in: rowView.convert(band, from: table)) {
+            for frame in rowView.overlayObstacles(in: rowView.convert(band, from: table)) {
                 let rect = table.convert(frame, from: rowView).insetBy(dx: -2, dy: -0.5)
                 if rect.intersects(band) { occupied.append(rect) }
             }
