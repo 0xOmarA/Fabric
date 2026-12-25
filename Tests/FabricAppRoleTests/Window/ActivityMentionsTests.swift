@@ -14,6 +14,31 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
+    @Test func anActivityViewNameNeedsAnExplicitCommit() throws {
+        let editor = ActivityViewNameController(title: "Printing", summary: "Threads", excludesSearch: false)
+        var saved: [String] = []
+        editor.isAvailable = { $0 != "Threads" }
+        editor.save = { saved.append($0) }
+        let window = NSWindow(contentViewController: editor)
+        defer { window.orderOut(nil) }
+        editor.focus()
+        try #require(window.makeFirstResponder(nil))
+        #expect(saved.isEmpty)
+        func type(_ value: String) {
+            editor.name.text = value
+            editor.name.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: editor.name.field))
+        }
+        for invalid in ["  ", " Threads ", String(repeating: "x", count: 61)] {
+            type(invalid)
+            #expect(!editor.confirm.isEnabled)
+            editor.name.onReturn?()
+        }
+        type("  Print schedule ")
+        #expect(editor.confirm.isEnabled)
+        editor.name.onReturn?()
+        #expect(saved == ["Print schedule"])
+    }
+
     @Test(arguments: [508, 707, 921])
     func returningHomeAfterNarrowingAnActivityDetailKeepsTheWindow(width: Int) async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)

@@ -939,7 +939,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         feed.show(
             ActivityFeedState(
                 tabs: tabs(), selectedTab: selected, rows: entries(rows), density: density, unreadOnly: query.unreadOnly,
-                activeFilterCount: filterCount, filterNames: filterCount > 0 ? selectedFilterNames : [], cleared: query.cleared,
+                activeFilterCount: filterCount, filterNames: filterCount > 0 ? Self.filterNames(query) : [], cleared: query.cleared,
                 checkedCount: count, pageCheck: selection, canMarkRead: matchingUnread,
                 isLoading: page == nil && failureMessage == nil, canLoadMore: !readFailed && !loadingMore && page?.more != nil, query: search,
                 emptyTitle: failureMessage ?? (!search.isEmpty ? L10n.activityInboxNoMatches() : query.cleared ? L10n.activityInboxNoCleared()
@@ -1123,7 +1123,7 @@ extension ActivityInboxController {
     }
 
     /// The filter button uses the same names and grouping as its checklist.
-    private var selectedFilterNames: [String] {
+    private static func filterNames(_ query: ActivityQuery) -> [String] {
         var names: [String] = []
         if !query.types.isEmpty {
             for (_, title, reason) in Self.typeOptions where !query.types.intersection(reason).isEmpty {
@@ -1323,19 +1323,30 @@ extension ActivityInboxController {
 
     private func saveView(renaming: Bool = false) {
         let existing = renaming ? views[selected] : nil
-        let controller = ActivityViewNameController(title: existing.map { ActivityFeedCopy.title($0.title) } ?? "")
-        controller.validate = { [weak self] label in
-            guard let self, (1...60).contains(label.count) else { return false }
+        let filters = existing?.query ?? effectiveQuery
+        let dense = existing?.dense ?? (density == .dense)
+        var names = Self.filterNames(filters)
+        if filters.unreadOnly { names.append(L10n.activityFeedUnreads()) }
+        if names.isEmpty { names.append(L10n.activityInboxAllActivity()) }
+        names.append(dense ? L10n.activityFeedDense() : L10n.activityFeedDetailed())
+        let controller = ActivityViewNameController(
+            title: existing.map { ActivityFeedCopy.title($0.title) }, summary: names.joined(separator: " · "),
+            excludesSearch: !renaming && !search.isEmpty)
+        controller.isAvailable = { [weak self] label in
+            guard let self else { return false }
             let names = self.views.values.filter { $0.id != existing?.id }.map { ActivityFeedCopy.title($0.title) }
                 + ActivityInboxMetrics.builtInViews.map(self.builtInTitle)
             return !names.contains { $0.compare(label, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
         }
+        controller.cancel = { [weak self] in self?.popover?.close() }
         controller.save = { [weak self] label in
             guard let self else { return }
             let id = existing?.id ?? UUID().uuidString
-            let saved = ActivitySavedView(id: id, title: UserText(label), query: existing?.query ?? self.effectiveQuery,
-                                          dense: existing?.dense ?? (self.density == .dense))
-            self.store(saved) { [weak self] in self?.select(id) }
+            let saved = ActivitySavedView(id: id, title: UserText(label), query: filters, dense: dense)
+            self.store(saved) { [weak self] in
+                guard let self else { return }
+                if renaming { self.render() } else { self.select(id) }
+            }
             self.popover?.close()
         }
         showPopover(controller, at: feed.addViewAnchor)
@@ -1507,55 +1518,79 @@ extension ActivityInboxController {
     }
 }
 
-/// The anchored view editor keeps invalid names in place so the user can correct them.
-private final class ActivityViewNameController: ProgrammaticViewController {
-    private let field: NSTextField
-    private let error = NSTextField(labelWithString: L10n.activityInboxInvalidViewName())
-    var validate: (String) -> Bool = { _ in false }
+/// Only Return or Save commits a name. Tabbing between controls, losing the
+/// key window and cancelling must never create or rename a saved view.
+final class ActivityViewNameController: ProgrammaticViewController {
+    let name: FormTextBox
+    let confirm = FormKit.dialogButton(L10n.activityInboxSave(), style: .green)
+    private let feedback = FormKit.label("", font: FormKit.helpFont, ink: .metaText)
+    private let heading: String
+    private let summary: String
+    private let hint: String
+    var isAvailable: (String) -> Bool = { _ in false }
     var save: (String) -> Void = { _ in }
+    var cancel: () -> Void = {}
 
-    init(title: String) {
-        field = NSTextField(string: title)
+    init(title: String?, summary: String, excludesSearch: Bool) {
+        heading = title == nil ? L10n.activityInboxCreateView() : L10n.activityInboxRenameView()
+        name = FormTextBox(dialogInput: title ?? "", placeholder: L10n.activityInboxViewName())
+        self.summary = summary
+        hint = excludesSearch ? L10n.activityInboxViewSearchExcluded() : L10n.activityInboxInvalidViewName()
         super.init()
         preferredContentSize = ActivityInboxMetrics.nameSize
     }
 
     override func loadView() {
         view = NSView()
-        field.placeholderString = L10n.activityInboxViewName()
-        field.setVoiceOverLabel(L10n.activityInboxViewName())
-        field.target = self
-        field.action = #selector(submit)
-        error.textColor = FabricColor.color(.failure)
-        error.maximumNumberOfLines = 2
-        error.isHidden = true
-        let button = NSButton(title: L10n.activityInboxSave(), target: self, action: #selector(submit))
-        let form = NSStackView(views: [field, button, error])
-        form.orientation = .vertical
-        form.alignment = .leading
-        form.spacing = ActivityInboxMetrics.formSpacing
-        form.translatesAutoresizingMaskIntoConstraints = false
+        let title = FormKit.label(heading, font: FormKit.fieldLabelFont, ink: .nameText)
+        let scope = FormKit.label(summary, font: FormKit.helpFont, ink: .metaText)
+        scope.toolTip = summary
+        name.field.setVoiceOverLabel(L10n.activityInboxViewName())
+        name.onChange = { [weak self] _ in self?.validate() }
+        name.onReturn = { [weak self] in self?.submit() }
+        name.onEscape = { [weak self] in self?.cancel(); return true }
+        confirm.target = self
+        confirm.action = #selector(submit)
+        let dismiss = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
+        dismiss.target = self
+        dismiss.action = #selector(cancelPressed)
+        let space = ActivityInboxMetrics.formSpacing
+        let form = FormKit.column([title, scope, name, feedback], spacing: space)
+        FormKit.fillWidth(form)
+        let actions = FormKit.row([dismiss, confirm], spacing: space)
         view.addSubview(form)
+        view.addSubview(actions)
         let inset = ActivityInboxMetrics.formInset
         NSLayoutConstraint.activate([
             form.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
             form.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
             form.topAnchor.constraint(equalTo: view.topAnchor, constant: inset),
-            field.widthAnchor.constraint(equalTo: form.widthAnchor),
-            error.widthAnchor.constraint(equalTo: form.widthAnchor),
+            actions.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -inset),
+            actions.trailingAnchor.constraint(equalTo: form.trailingAnchor),
         ])
+        validate()
     }
 
-    func focus() { field.selectText(nil) }
+    func focus() { name.field.selectText(nil) }
+
+    private var trimmed: String { name.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func validate() {
+        let text = trimmed
+        let fits = (1...60).contains(text.count)
+        confirm.isEnabled = fits && isAvailable(text)
+        let invalid = !confirm.isEnabled && !name.text.isEmpty
+        feedback.stringValue = invalid ? (fits ? L10n.activityInboxDuplicateViewName() : L10n.activityInboxInvalidViewName()) : hint
+        feedback.textColor = FabricColor.color(invalid ? .failure : .metaText)
+        name.field.setAccessibilityHelp(feedback.stringValue)
+    }
+
+    @objc private func cancelPressed() { cancel() }
 
     @objc private func submit() {
-        let label = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard validate(label) else {
-            error.isHidden = false
-            field.selectText(nil)
-            return
-        }
-        save(label)
+        validate()
+        guard confirm.isEnabled else { return }
+        save(trimmed)
     }
 }
 

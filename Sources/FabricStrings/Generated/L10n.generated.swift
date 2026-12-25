@@ -2359,6 +2359,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxRenameView
     case activityInboxRemoveView
     case activityInboxInvalidViewName
+    case activityInboxDuplicateViewName
+    case activityInboxAllActivity
+    case activityInboxViewSearchExcluded
     case activityInboxMarkRead
     case activityInboxMarkUnread
     case activityInboxRestore
@@ -4887,7 +4890,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .activityInboxSave: return .literal("Save")
         case .activityInboxRenameView: return .literal("Rename This View")
         case .activityInboxRemoveView: return .literal("Delete This View")
-        case .activityInboxInvalidViewName: return .literal("Choose a unique name between 1 and 60 characters.")
+        case .activityInboxInvalidViewName: return .literal("Use a name with 1 to 60 characters.")
+        case .activityInboxDuplicateViewName: return .literal("A view already has this name.")
+        case .activityInboxAllActivity: return .literal("All activity")
+        case .activityInboxViewSearchExcluded: return .literal("Search text won’t be saved.")
         case .activityInboxMarkRead: return .literal("Mark as Read")
         case .activityInboxMarkUnread: return .literal("Mark as Unread")
         case .activityInboxRestore: return .literal("Restore")

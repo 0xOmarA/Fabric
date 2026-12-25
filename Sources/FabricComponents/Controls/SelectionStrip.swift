@@ -151,15 +151,18 @@ package struct TabStripStyle {
     package let padding: CGFloat
     /// The room above a tab's title inside the tab.
     package let topPadding: CGFloat
+    /// Space for a changing unread indicator without moving the next tab.
+    package let badgeSpace: CGFloat
 
     /// Applies an existing tab placement's title and underline measurements.
     package init(
         font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat, glyphGap: CGFloat = 6,
-        countFont: NSFont? = nil, padding: CGFloat = 0, topPadding: CGFloat = 0
+        countFont: NSFont? = nil, padding: CGFloat = 0, topPadding: CGFloat = 0, badgeSpace: CGFloat = 0
     ) {
         self.countFont = countFont
         self.padding = padding
         self.topPadding = topPadding
+        self.badgeSpace = badgeSpace
         self.font = font
         self.spacing = spacing
         self.underlineGap = underlineGap
@@ -179,9 +182,11 @@ package struct TabStripColours {
 
     /// Optional hover surface for padded tabs.
     package let hover: NSColor?
+    package let badge: CountBadgeColours?
 
     /// Resolves the strip's roles in the effective appearance.
-    package init(rest: NSColor, selected: NSColor, underline: NSColor, hover: NSColor? = nil) {
+    package init(rest: NSColor, selected: NSColor, underline: NSColor, hover: NSColor? = nil, badge: CountBadgeColours? = nil) {
+        self.badge = badge
         self.hover = hover
         self.rest = rest
         self.selected = selected
@@ -193,6 +198,8 @@ package struct TabStripColours {
 package final class TabStripView: ProgrammaticView {
     /// The live tab views keyed by the same IDs used for selection.
     private var tabs: [String: StripTabButton] = [:]
+    /// Only a host with an overflow menu limits the visible strip.
+    private var fittedWidth: CGFloat?
     /// The current available sections and chosen ID.
     private var selection = StripSelection([], selected: nil)
     /// The placement's measured title and underline.
@@ -272,20 +279,22 @@ package final class TabStripView: ProgrammaticView {
         selection.items.compactMap { tabs[$0.id] }
     }
 
-    /// Show whole tabs, reserving room for the selected tab before taking earlier ones.
-    /// The host supplies access to the rest through its overflow menu.
+    /// Keep the first view available as a way back. A long selected name
+    /// takes the remaining width and the other views stay in the menu.
     package func fitTabs(in width: CGFloat) {
+        fittedWidth = width
         let selected = selection.selected.flatMap { tabs[$0] }
-        let selectedFits = (selected?.intrinsicContentSize.width ?? 0) <= width
+        let ordered = buttons
         var remaining = width
-        if selectedFits, let selected { remaining -= selected.intrinsicContentSize.width + style.spacing }
-        for tab in buttons {
+        if let selected { remaining -= selected.intrinsicContentSize.width + style.spacing }
+        for tab in ordered {
             if tab === selected {
-                tab.isHidden = !selectedFits
+                tab.isHidden = width <= 0
                 continue
             }
             let tabWidth = tab.intrinsicContentSize.width
-            tab.isHidden = tabWidth > remaining
+            let keepsFirst = tab === ordered.first && tabWidth + style.spacing <= width / 2
+            tab.isHidden = !keepsFirst && tabWidth > remaining
             if !tab.isHidden { remaining -= tabWidth + style.spacing }
         }
         needsLayout = true
@@ -308,7 +317,13 @@ package final class TabStripView: ProgrammaticView {
         super.layout()
         var x = bounds.minX
         for tab in buttons where !tab.isHidden {
-            let size = tab.intrinsicContentSize
+            var size = tab.intrinsicContentSize
+            if let fittedWidth {
+                let available = max(0, fittedWidth - x)
+                let help = size.width > available ? tab.title : nil
+                if tab.toolTip != help { tab.toolTip = help }
+                size.width = min(size.width, available)
+            }
             tab.frame = CGRect(origin: CGPoint(x: x, y: bounds.minY), size: size)
             x += size.width + style.spacing
         }
@@ -351,6 +366,9 @@ package final class TabStripView: ProgrammaticView {
             return false
         }
         select(next)
+        // A hidden destination must become a keyboard stop before the host
+        // replaces the old pane. Otherwise the next arrow goes to overflow.
+        if tab.isHidden, !selectionFollowsHost { fitTabs(in: bounds.width) }
         if !tab.isHidden { moveFocus(tab) }
         return true
     }
@@ -375,7 +393,10 @@ private final class StripTabButton: ActionButtonView {
     /// Whether the current mark paints a dot instead of digits.
     private var showsDot = false
     private let badgeGap: CGFloat = 6
-    private var badgeWidth: CGFloat { badge.map { $0.fittingSize.width + badgeGap } ?? countWidth }
+    private var badgeWidth: CGFloat {
+        if style.badgeSpace > 0 { return style.badgeSpace }
+        return badge.map { $0.fittingSize.width + badgeGap } ?? countWidth
+    }
     /// The count drawn as text after the title, for a style with a `countFont`.
     private var textCount: NSAttributedString?
     /// The gap before a text count.
@@ -452,6 +473,7 @@ private final class StripTabButton: ActionButtonView {
         let mark = badge ?? CountBadgeView(style: .hidden) { [weak self] appearance in
             guard let self else { return CountBadgeColours(fill: .clear, ink: .labelColor) }
             let palette = self.colours(appearance)
+            if let badge = palette.badge { return badge }
             return CountBadgeColours(
                 fill: self.showsDot ? palette.underline : (self.selected ? palette.underline.withAlphaComponent(0.18) : .clear),
                 ink: self.selected ? palette.selected : palette.rest)
@@ -510,7 +532,8 @@ private final class StripTabButton: ActionButtonView {
         let size = badge.fittingSize
         let titleWidth = NSAttributedString(string: title, attributes: titleAttributes).size().width
         let foot = style.underlineHeight + style.underlineGap
-        badge.frame = CGRect(x: titleStart + titleWidth + badgeGap, y: foot + (bounds.height - foot - style.topPadding - size.height) / 2,
+        let x = min(titleStart + titleWidth + badgeGap, bounds.maxX - size.width - 2)
+        badge.frame = CGRect(x: x, y: foot + (bounds.height - foot - style.topPadding - size.height) / 2,
                              width: size.width, height: size.height)
     }
 
@@ -531,7 +554,17 @@ private final class StripTabButton: ActionButtonView {
         let title = NSAttributedString(string: title, attributes: attributes)
         let lineSpace = style.underlineHeight + style.underlineGap
         let centre = bounds.minY + lineSpace + (bounds.height - lineSpace - style.topPadding) / 2
-        title.draw(at: CGPoint(x: titleStart, y: centre - title.size().height / 2))
+        let origin = CGPoint(x: titleStart, y: centre - title.size().height / 2)
+        let available = max(0, bounds.width - titleStart - badgeWidth - style.padding)
+        if title.size().width > available + 0.5 {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingMiddle
+            attributes[.paragraphStyle] = paragraph
+            let rect = CGRect(origin: origin, size: CGSize(width: available, height: ceil(title.size().height)))
+            (self.title as NSString).draw(in: rect, withAttributes: attributes)
+        } else {
+            title.draw(at: origin)
+        }
         if let textCount {
             let count = NSMutableAttributedString(attributedString: textCount)
             count.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: count.length))

@@ -9391,7 +9391,16 @@
 "activityInboxRemoveView" = "Delete This View";
 
 /* Inline validation below the name of a custom Activity view. */
-"activityInboxInvalidViewName" = "Choose a unique name between 1 and 60 characters.";
+"activityInboxInvalidViewName" = "Use a name with 1 to 60 characters.";
+
+/* A saved or built-in Activity view already uses the proposed name. */
+"activityInboxDuplicateViewName" = "A view already has this name.";
+
+/* A view includes every type of notification. */
+"activityInboxAllActivity" = "All activity";
+
+/* Search text is private to the current Activity window. */
+"activityInboxViewSearchExcluded" = "Search text won’t be saved.";
 
 /* Activity inbox MarkRead. */
 "activityInboxMarkRead" = "Mark as Read";

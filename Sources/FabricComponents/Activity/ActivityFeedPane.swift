@@ -113,7 +113,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         density = ActivityDensityToggle(
             detailed: IconButtonView(image: ActivityFeedGlyphs.detailed(), label: labels.detailed, tooltip: labels.multiLine, shape: IconButtonShape(side: 30, radius: 8), colours: style.icon),
             dense: IconButtonView(image: ActivityFeedGlyphs.dense(), label: labels.dense, tooltip: labels.singleLine, shape: IconButtonShape(side: 30, radius: 8), colours: style.icon))
-        tabs = TabStripView(style: Self.tabStyle(style)) { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent, hover: style.hover) }
+        tabs = TabStripView(style: Self.tabStyle(style)) { _ in Self.tabColours(style) }
         super.init(frame: .zero)
         wantsLayer = true
         configureHeading()
@@ -138,7 +138,12 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     /// Slack's page tabs: 13 pt bold words 8 pt in from each side of a 33 pt tab whose 2 pt bar spans it.
     private static func tabStyle(_ style: ActivityFeedStyle) -> TabStripStyle {
         TabStripStyle(font: style.controlFont(13, emphasized: true), spacing: 0, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0, glyphGap: 4,
-                      padding: 8, topPadding: 8.5)
+                      padding: 8, topPadding: 8.5, badgeSpace: 28)
+    }
+
+    private static func tabColours(_ style: ActivityFeedStyle) -> TabStripColours {
+        TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent,
+                        hover: style.hover, badge: CountBadgeColours(fill: style.badgeFill, ink: style.badgeText))
     }
 
     package override func setFrameSize(_ newSize: NSSize) {
@@ -371,7 +376,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
 
     private func updateTabs() {
         let items = state.tabs.map {
-            StripItem(id: $0.id, title: $0.title, image: $0.image, accessibilityTitle: $0.accessibilityTitle)
+            StripItem(id: $0.id, title: $0.title, image: $0.image, count: $0.unread, showsDot: $0.showsUnreadDot,
+                      accessibilityTitle: $0.accessibilityTitle)
         }
         tabs.show(items, selected: state.selectedTab) { [weak self] id in
             self?.onAction(.selectTab(id))
@@ -451,7 +457,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
             label.font = style.controlFont(13)
             label.textColor = style.rowMeta
         }
-        tabs.setColours { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent, hover: style.hover) }
+        tabs.setColours { _ in Self.tabColours(style) }
         tabs.setStyle(Self.tabStyle(style))
         guard !state.tabs.isEmpty else { return }
         show(state)
@@ -930,7 +936,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         if let focusedTab, focusedTab.isHidden, tabs.buttons.contains(where: { $0 === focusedTab }) {
             hostingWindow?.makeFirstResponder(viewOverflow)
         }
-        let shown = tabs.buttons.filter { !$0.isHidden }.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width }
+        let shown = min(tabWidth, tabs.buttons.filter { !$0.isHidden }.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width })
         // The hover circle is wider than the plus, centred where the plus stands.
         let addInset = (Self.addViewSide - 16) / 2
         place(addView, x: 16 + shown + 8 - addInset, y: Self.tabsTop + 8.5 - addInset, w: Self.addViewSide, h: Self.addViewSide)

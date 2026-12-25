@@ -288,18 +288,58 @@ struct ActivityFeedTests {
         #expect(!first.hovered)
     }
 
-    @Test func anUnreadTabKeepsItsButtonAndSpokenCountWithoutABadge() throws {
+    @Test func arrowsRevealAnOversizedSavedViewAndMoveBackOutOfIt() throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 520), styleMask: .borderless, backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let feed = ActivityFeedPane()
+        window.contentView = feed
+        let full = "Invitations for international production and distribution"
+        let tabs = [ActivityFeedTab(id: "all", title: "All"), ActivityFeedTab(id: "mine", title: full, unread: 3)]
+        feed.show(ActivityFeedState(tabs: tabs, selectedTab: "all", rows: []))
+        feed.layoutSubtreeIfNeeded()
+        let strip = try #require(feed.subviews.flatMap(\.subviews).compactMap { $0 as? TabStripView }.first)
+        let first = try #require(strip.buttons.first)
+        let last = try #require(strip.buttons.last)
+        try #require(last.isHidden)
+        var focused: NSView?
+        strip.moveFocus = { focused = $0 }
+        func arrow(_ code: UInt16, from tab: NSButton) throws {
+            tab.keyDown(with: try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)))
+        }
+        try arrow(124, from: first)
+        #expect(focused === last && !last.isHidden)
+        feed.show(ActivityFeedState(tabs: tabs, selectedTab: "mine", rows: []))
+        feed.layoutSubtreeIfNeeded()
+        #expect(!last.isHidden && strip.bounds.contains(last.frame))
+        #expect(!first.isHidden && first.frame.maxX <= last.frame.minX)
+        #expect(last.accessibilityLabel() == "\(full), 3 unread")
+        try arrow(123, from: last)
+        #expect(focused === first && !first.isHidden)
+    }
+
+    @Test func anUnreadTabShowsItsSpokenCountAndKeepsItsButtonWhenTheCountChanges() throws {
         let feed = ActivityFeedPane()
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 2)], selectedTab: "threads", rows: []))
         let strip = try #require(feed.subviews.flatMap(\.subviews).compactMap { $0 as? TabStripView }.first)
         let button = try #require(strip.buttons.first)
         let counted = button.accessibilityLabel()
+        let width = button.intrinsicContentSize.width
+        let mark = try #require(button.subviews.compactMap { $0 as? CountBadgeView }.first)
+        #expect(!mark.isHidden && mark.digitsLabel.stringValue == "2")
+        feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 106)], selectedTab: "threads", rows: []))
+        #expect(button.intrinsicContentSize.width == width)
+        #expect(mark.digitsLabel.stringValue == "99+" && button.accessibilityLabel() == "Threads, 106 unread")
 
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", showsUnreadDot: true)], selectedTab: "threads", rows: []))
 
         #expect(counted == "Threads, 2 unread")
         #expect(strip.buttons.first === button)
         #expect(button.accessibilityLabel() == "Threads, unread messages")
+        #expect(!mark.isHidden && mark.digitsLabel.isHidden)
+        feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads")], selectedTab: "threads", rows: []))
+        #expect(button.intrinsicContentSize.width == width)
         #expect(!button.subviews.contains { $0 is CountBadgeView && !$0.isHidden })
     }
 
