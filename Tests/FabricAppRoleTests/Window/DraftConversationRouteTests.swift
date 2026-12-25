@@ -29,6 +29,60 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct DraftConversationRouteTests {
+    /// Choosing an existing recipient is reversible until the user commits.
+    /// In particular Activity must never cover the newly addressed composer.
+    @Test(arguments: ["activity", "threads", "drafts", "directory", "files"])
+    func cancelReopensTheSurfaceThatAskedForANewMessage(_ source: String) async throws {
+        let open = try await DetailsActionsCompositionTests.launchWithDirectChat()
+        let window = open.window
+        await open.openRoom(open.rooms[0])
+        switch source {
+        case "activity": window.showActivityView()
+        case "threads": window.presentThreadsPage()
+        case "drafts": window.presentDraftsPage()
+        case "directory": window.presentDirectory()
+        default: window.chooseTab(.files)
+        }
+        let current = window.history.position
+        let history = window.history.entries.count
+        window.perform(.newMessage)
+        let pane = try #require(window.newMessage?.pane)
+        pane.field.add(PersonToken(user: DetailsActionsCompositionTests.carol, name: "Carol"))
+        await open.scene.settle { window.newMessage?.originalDraft != nil }
+        let composer = try #require(window.pane.composer)
+        pane.onRequest?(.focusComposer)
+        #expect(composer.model.room == DetailsActionsCompositionTests.direct)
+        #expect(!composer.textView.isHiddenOrHasHiddenAncestor)
+        #expect(window.window?.firstResponder === composer.textView)
+        pane.onRequest?(.cancel)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        #expect(window.history.position == current && window.history.entries.count == history)
+        switch source {
+        case "activity": #expect(window.showsActivityFeedOnly)
+        case "threads": #expect(window.threadsPage != nil)
+        case "drafts": #expect(window.draftsPage != nil)
+        case "directory": #expect(window.directoryPage != nil)
+        default: await open.scene.settle { window.filesTab != nil }
+        }
+        await open.close()
+    }
+
+    @Test func newMessageTakesTheKeyboardInFrontOfResultsAndBackReturnsToThem() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let search = try #require(window.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.isOpen && !search.page.cards.isEmpty }
+        window.perform(.newMessage)
+        let pane = try #require(window.newMessage?.pane)
+        #expect(!search.isOpen && !pane.view.isHiddenOrHasHiddenAncestor)
+        window.perform(.back)
+        #expect(window.newMessage == nil)
+        #expect(search.isOpen && search.page.model.text.text == "message")
+        await open.close()
+    }
+
     /// The routes to a person.
     enum Route: String, CaseIterable, Sendable {
         /// The search field's "Message <person>" row (the owner's route, 2026-11-13).

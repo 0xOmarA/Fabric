@@ -138,6 +138,32 @@ struct ThreadCardCompositionTests {
         #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == .string(Self.root.rawValue))
     }
 
+    /// Cancel and immediate typing must not publish a fragment to the parent room.
+    @Test func cancellingNewMessageResumesTheSelectedWordInTheReply() async throws {
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let window = open.window
+        let shell = try #require(window.window as? ShellWindow)
+        let reply = try #require(window.threadCard.composer)
+        await open.scene.settle { reply.draftRestored }
+        try #require(shell.makeFirstResponder(reply.textView))
+        reply.textView.insertText("Print at 9?", replacementRange: reply.textView.selectedRange())
+        reply.textView.setSelectedRange(NSRange(location: 9, length: 1))
+        let keys = try [("1", UInt16(18)), ("0", 29), ("\r", 36)].map { try ComposerFocusRealWindowTests.key($0.0, shell, code: $0.1) }
+        window.perform(.newMessage)
+        let pane = try #require(window.newMessage?.pane)
+        #expect(!window.split.isRightCardShown)
+        pane.onRequest?(.cancel)
+        for event in keys { shell.sendEvent(event) }
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { _ in true }
+        let channel = window.pane.composer?.textView.string
+        await open.close()
+
+        #expect(sent?.content["body"] == "Print at 10?")
+        #expect(sent?.thread == .thread(root: Self.root))
+        #expect(channel == "")
+    }
+
     /// A paste may be offered as a key equivalent while the old box still has focus. A later
     /// clipboard change must never substitute different content into a reply.
     @Test(arguments: [false, true], [false, true])

@@ -47,6 +47,8 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     package var onHeaderHeightChange: (() -> Void)?
     /// The title and recipient rows, plus any visible notice.
     private let header = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
+    private let titleLabel = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
+    private let privacy = PrivacyBadgeStyle.make()
     /// The header's last height.
     private var lastHeight: CGFloat = 0
     /// A draft without a destination has its own field. The previous room stays covered and
@@ -90,15 +92,16 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         pane.onCancel = { [weak self] in self?.escape() ?? false }
         pane.passesThrough = { [weak self] point in self?.passesThrough(point) ?? true }
         pane.onLayout = { [weak self] in self?.reportHeight() ?? false }
-        let title = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
         let to = FormKit.label(L10n.newMessageTo(), font: FabricFont.font(.messageBody), ink: .metaText)
         to.hideFromVoiceOver()
         cancelButton.target = self
         cancelButton.action = #selector(cancelPressed)
         let titleRule = FormSurfaceView(fill: .newMessageRule, edge: nil, radius: 0)
         noticeHeight = NewMessageHeader.attach(
-            header: header, to: pane, title: title, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, notice: notice, suggestions: picker.panel,
+            header: header, to: pane, title: titleLabel, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
+        privacy.isHidden = true
+        header.addSubview(privacy)
         picker.panel.onRoom = { [weak self] room in
             self?.picker.hideSuggestions()
             self?.onRequest?(.room(room))
@@ -121,6 +124,14 @@ package final class NewMessagePaneController: ProgrammaticViewController {
 
     /// Ends the header below the recipients while the notice is hidden.
     private var noticeHeight: NSLayoutConstraint?
+
+    /// This header replaces the conversation's own privacy badge while addressing a message.
+    package func showNotEncrypted(_ shown: Bool, contrast: ContrastSetting) {
+        if shown { privacy.material = PrivacyBadgeStyle.palette(contrast: contrast) }
+        guard privacy.isHidden == shown else { return }
+        privacy.isHidden = !shown
+        view.needsLayout = true
+    }
 
     /// The line that stays under the To row while the account cannot start conversations (a suspended account), shown
     /// whenever no other notice is; nil for none.
@@ -233,6 +244,12 @@ package final class NewMessagePaneController: ProgrammaticViewController {
 
     /// Tells the window when the header's height changed and reports a changed list height.
     private func reportHeight() -> Bool {
+        if !privacy.isHidden {
+            let x = titleLabel.frame.maxX + FabricMetric.headerBadgeGap
+            let width = privacy.width(fitting: cancelButton.frame.minX - x - FabricMetric.headerBadgeGap)
+            let height = HeaderPrivacyBadge.compactWidth
+            privacy.frame = CGRect(x: x, y: titleLabel.frame.midY - height / 2, width: width, height: height)
+        }
         if let draftSurface {
             let available = max(view.bounds.height - header.frame.height, 0)
             if draftSurface.frame.width != view.bounds.width {

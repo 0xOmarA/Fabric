@@ -39,6 +39,17 @@ package struct NewMessagePresence {
     let previous: RoomId?
     /// The original timeline and offset before the recipient pane or its new conversation changes the card.
     let previousPlace: ReadingPlace?
+    /// The page to reveal on cancellation. The history entry itself stays put
+    /// while the user is comparing recipients.
+    enum Origin {
+        case conversation(HeaderTab)
+        case thread(HistoryEntry)
+        case activity
+        case directory
+        case page(HistoryPage)
+    }
+    let origin: Origin
+    let returnsToResults: Bool
     /// The focus the person had before the recipient field took it.
     let previousFocus: WeakView?
     /// The room the window shows under the pane now: any other means the person moved on.
@@ -91,7 +102,11 @@ extension MainWindowController {
     /// conversation shown before shows again), when the window shows another conversation or account, when the
     /// account is locked, and once a message was sent, when it becomes that conversation.
     func showNewMessage(in session: AccountSession, choosingPeople: Bool = true) {
-        closeRoomBrowser()
+        let results = search?.isOpen == true
+        if results {
+            searchGivesWay()
+            searchField.giveWay()
+        }
         if choosingPeople, let shown = newMessage, shown.account == session.surface.key, shown.list === session.list, shown.hasUnsavedFirstMessage {
             if let editor = shown.composerUnder {
                 window?.makeFirstResponder(editor.textView)
@@ -100,9 +115,22 @@ extension MainWindowController {
             }
             return
         }
-        closeNewMessage(restoring: false)
+        keepPagePlace()
+        saveHistoryPlace()
+        let origin: NewMessagePresence.Origin
+        if directoryPage != nil { origin = .directory }
+        else if roomBrowser?.page.isDestination == true, let page = history.current?.page { origin = .page(page) }
+        else if case .thread = inspector.content, let entry = history.current, entry.threadPlace != nil { origin = .thread(entry) }
+        else if session.listView.tab == .mentions { origin = .activity }
+        else { origin = .conversation(header.selectedTab) }
         let previousPlace = timeline.readingPlace()
         let previousFocus = (window?.firstResponder as? NSView).map(WeakView.init)
+        let prior = newMessage.flatMap { $0.account == session.surface.key && $0.list === session.list ? $0 : nil }
+        closeRoomBrowser()
+        closeNewMessage(restoring: false)
+        if case .thread = inspector.content { closeThread(returningToActivity: false) }
+        leaveActivityForConversation(in: session)
+        if header.selectedTab != .messages { showMessagesTab() }
         closeDetailsOrRightCard()
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
@@ -122,8 +150,9 @@ extension MainWindowController {
             self.conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         }
         newMessage = NewMessagePresence(
-            pane: shown, photos: photos, account: session.surface.key, list: session.list, previous: session.shownRoom, previousPlace: previousPlace,
-            previousFocus: previousFocus, expected: session.shownRoom, body: .nothing)
+            pane: shown, photos: photos, account: session.surface.key, list: session.list, previous: prior?.previous ?? session.shownRoom,
+            previousPlace: prior?.previousPlace ?? previousPlace, origin: prior?.origin ?? origin, returnsToResults: results || prior?.returnsToResults == true,
+            previousFocus: prior?.previousFocus ?? previousFocus, expected: session.shownRoom, body: .nothing)
         shown.view.frame = conversationCard.view.bounds
         shown.restriction = Self.startRestriction(of: session)
         pane.setConversationCover(true)
@@ -134,6 +163,7 @@ extension MainWindowController {
         conversationCard.view.layoutSubtreeIfNeeded()
         shown.focus(suggesting: choosingPeople)
         refreshWindowTitle()
+        refreshNavigation()
     }
 
     /// Use the same joined destinations as the sidebar, with the most recently active ones first.
@@ -266,6 +296,7 @@ extension MainWindowController {
         shown.recipients = people
         if people.isEmpty { shown.resolvedTokens = [] }
         shown.resolving = !people.isEmpty
+        shown.pane.showNotEncrypted(false, contrast: parts.displayOptions.options.contrast)
         let ticket = shown.ticket
         newMessage = shown
         guard !people.isEmpty else {
@@ -336,7 +367,7 @@ extension MainWindowController {
         newMessage?.expected = room
         let current = timeline.model?.key
         if current?.room != room || current?.thread != .main || pane.composer == nil {
-            session.show(room, anchor: .liveEnd, thread: .main)
+            session.show(room, anchor: .liveEnd, thread: .main, recordingVisit: false)
         }
         guard let composer = pane.composer, composer.model.room == room, newMessage?.pane === shown.pane else { return }
         let ticket = shown.ticket
@@ -386,6 +417,7 @@ extension MainWindowController {
         show(.conversation(room), in: session)
         if fromRoomPicker {
             closeNewMessage(restoring: false)
+            session.acceptRecipient(room)
             focus.focus(.mainComposer(room))
         }
     }
@@ -408,10 +440,12 @@ extension MainWindowController {
             session.list.selectionCovered = true
             offerUnaddressedDraft(in: session)
             return
-        case .conversation:
+        case .conversation(let room):
             shown.originalDraft = pane.composer?.recipientDraft
             shown.resolvedTokens = shown.pane.field.tokens
             newMessage = shown
+            let unencrypted = header.content?.conversation == room.rawValue && header.content?.notEncrypted == true
+            shown.pane.showNotEncrypted(unencrypted, contrast: parts.displayOptions.options.contrast)
             pane.setConversationCover(false)
             session.list.selectionCovered = false
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
@@ -679,10 +713,11 @@ extension MainWindowController {
     /// A message went out from the shown conversation's composer while the pane showed it: the pane becomes that
     /// conversation.
     private func newMessageSent() {
-        guard let shown = newMessage, !shown.resolving, case .conversation = shown.body else {
+        guard let shown = newMessage, !shown.resolving, case .conversation(let room) = shown.body else {
             return
         }
         closeNewMessage(restoring: false)
+        session?.acceptRecipient(room)
     }
 
     /// Takes the New Message pane down, if one shows. `restoring` (Escape) shows the conversation shown before it opened
@@ -692,7 +727,10 @@ extension MainWindowController {
             return
         }
         newMessage = nil
-        defer { refreshWindowTitle() }
+        defer {
+            refreshWindowTitle()
+            refreshNavigation()
+        }
         shown.combineDraft?.dismiss()
         if case .newConversation(_, let starter, _, _) = shown.body {
             starter.dismissConfirmation()
@@ -711,22 +749,43 @@ extension MainWindowController {
         guard restoring, let session, session.surface.key == shown.account, session.drawsInWindow else {
             return
         }
-        guard let previous = shown.previous else {
-            if session.shownRoom != nil || pane.newConversationComposer != nil { session.showNoRoom() }
+        if case .thread(let entry) = shown.origin, !shown.returnsToResults {
+            // A click on Cancel can leave the field editor detached. Route the next
+            // keys to the original reply, even while its stored thread is loading.
+            window?.makeFirstResponder(nil)
+            showHistoryEntry(entry, direction: .back, resumingInput: true)
             return
         }
-        let place = shown.previousPlace
-        let thread = place?.timeline.thread ?? .main
-        if timeline.model?.key.room != previous || timeline.model?.key.thread != thread || pane.composer == nil {
-            if let place { timeline.expectReadingPlace(place) }
-            let anchor = place.flatMap { $0.pinned ? nil : $0.event }.map(TimelineAnchor.around) ?? .liveEnd
-            session.show(previous, anchor: anchor, thread: thread)
+        if let previous = shown.previous {
+            let place = shown.previousPlace
+            let thread = place?.timeline.thread ?? .main
+            if timeline.model?.key.room != previous || timeline.model?.key.thread != thread || pane.composer == nil {
+                let anchor = place.flatMap { $0.pinned ? nil : $0.event }.map(TimelineAnchor.around) ?? .liveEnd
+                session.show(previous, anchor: anchor, thread: thread, resuming: place, recordingVisit: false)
+            }
+        } else if session.shownRoom != nil || pane.newConversationComposer != nil {
+            session.showNoRoom()
         }
+        switch shown.origin {
+        case .conversation(let tab):
+            if tab != .messages { header.select(tab) }
+        case .thread: break
+        case .activity:
+            if let entry = history.current, entry.activity != nil { restoreActivityLayout(for: entry) }
+            else { showActivityView() }
+        case .directory: presentDirectory()
+        case .page(.threads(let place)): presentThreadsPage(restoring: place)
+        case .page(.drafts(let place)): presentDraftsPage(restoring: place)
+        }
+        if shown.returnsToResults, stepSearch(.back) { return }
+        guard case .conversation(.messages) = shown.origin, let previous = shown.previous else { return }
         if let first = shown.previousFocus?.view, let window, let root = window.contentView,
             first.isDescendant(of: root), !first.isHiddenOrHasHiddenAncestor, window.makeFirstResponder(first) {
             return
         }
-        focus.focus(.mainComposer(previous))
+        if focus.focus(.mainComposer(previous)) == .focused {
+            ReturningComposer.waitForDraft(in: pane.composer)
+        }
     }
 
     /// Closes the New Message pane when the window moved on from where it stood: another account or conversation is

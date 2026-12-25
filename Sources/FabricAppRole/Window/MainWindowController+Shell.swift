@@ -380,6 +380,9 @@ extension MainWindowController: MenuBarFacts {
             images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified,
             creation: facts.name == nil ? session.creationHeading(for: room) : nil)
         header.show(content)
+        if let shown = newMessage, !shown.resolving, case .conversation(let destination) = shown.body, destination == room {
+            shown.pane.showNotEncrypted(content.notEncrypted, contrast: parts.displayOptions.options.contrast)
+        }
         followBesideClose()
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
         timeline.introPresence = direct == nil ? nil : content.kindPresence

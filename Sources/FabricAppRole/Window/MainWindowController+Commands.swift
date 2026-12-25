@@ -87,7 +87,7 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             MediaViewer.showing(in: window).map(\.canShowActualSize) ?? (textLayout.style.textSize != .standard)
         case .back:
-            lockedSlots.state == .active && (activitySourceShown || roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
+            lockedSlots.state == .active && (newMessage != nil || activitySourceShown || roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
         case .forward:
             lockedSlots.state == .active && (searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward)))
         case .previousRoom:
@@ -179,6 +179,7 @@ extension MainWindowController: MenuCommandHandling {
             } else {
                 applyTextSize(.standard)
             }
+        case .back where newMessage != nil && !searchHoldsHistory: closeNewMessage(restoring: true)
         case .back where leaveRoomBrowserPage(): break
         case .back where stepSearch(.back): break
         case .back where !history.canStep(.back) && returnFromActivityDetail(): break
@@ -270,7 +271,7 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Shows an account's retained history entry without recording a new visit.
-    func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
+    func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection, resumingInput: Bool = false) {
         if entry.activity == .feed || entry.page != nil {
             stepping = nil
             arrivalTab = nil
@@ -295,7 +296,7 @@ extension MainWindowController: MenuCommandHandling {
                 await self?.showStoredEvent(event, in: entry.room, of: entry.account, navigation: ticket)
             }
         } else if let place = entry.place {
-            returnTo(place, thread: entry.threadPlace, of: entry)
+            returnTo(place, thread: entry.threadPlace, of: entry, resumingInput: resumingInput)
         } else {
             restoreActivityLayout(for: entry)
             show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room), interactive: true)
@@ -306,11 +307,11 @@ extension MainWindowController: MenuCommandHandling {
     /// still holds, put back at its offset (a message gone since, deleted or no longer readable, gives way to the nearest
     /// row still there, and nothing is said), new messages that arrived meanwhile below it; the newest message when the
     /// view followed it. The thread card open then opens again at its own place.
-    private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry) {
+    private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry, resumingInput: Bool) {
         let ticket = startNavigation()
         let shell = window as? ShellWindow
         let key = place.timeline
-        if let shell, session?.surface.key == entry.account, shell.firstResponder is ComposerTextView, !shell.isComposing {
+        if let shell, session?.surface.key == entry.account, resumingInput || shell.firstResponder is ComposerTextView, !shell.isComposing {
             let draft = thread?.timeline ?? key
             let destination = thread == nil ? timeline : threadCard.timeline
             shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft))

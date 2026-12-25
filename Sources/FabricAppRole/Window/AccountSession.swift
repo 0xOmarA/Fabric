@@ -1675,7 +1675,7 @@ package final class AccountSession {
     /// window moved on to another account, leaves the window as it is.
     package func show(
         _ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false, interactive: Bool = false,
-        prepared: PreparedTimelineOpening? = nil, resuming place: ReadingPlace? = nil
+        prepared: PreparedTimelineOpening? = nil, resuming place: ReadingPlace? = nil, recordingVisit: Bool = true
     ) {
         guard drawsInWindow else {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
@@ -1749,13 +1749,21 @@ package final class AccountSession {
             case .around(let event): .message(event)
             case .liveEnd, .readPosition, .before, .after, .threadBefore, .threadAfter: .conversation
             }
-        services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
+        if recordingVisit { services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving) }
         if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {
             if opening != nil { services.pane.view.layoutSubtreeIfNeeded() }
             services.timeline.drawNow(restoring: place)
         }
         readCallPeer(of: room)
-        keepSelection(showsPreview ? nil : room, restoring: composer)
+        keepSelection(showsPreview || !recordingVisit ? nil : room, restoring: composer)
+    }
+
+    /// New Message already has a live conversation and editor. Only the send or
+    /// an explicit room choice commits it to history and the next launch.
+    func acceptRecipient(_ room: RoomId) {
+        guard drawsInWindow, shownRoom == room else { return }
+        services.visited(HistoryEntry(account: surface.key, room: room), LeftPlaces(main: nil))
+        keepSelection(room, restoring: nil)
     }
 
     /// A preview is already a live message list. Accepting it only needs to make
