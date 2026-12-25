@@ -233,6 +233,22 @@ nonisolated package struct RoomActions: Sendable {
         IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user, firstMessage: firstMessage), lane: .independent)).id)
     }
 
+    /// Only changes to the message itself invalidate an open picker. Replies and other reactions do not.
+    func reactionTarget(_ event: EventId) async -> ReactionTarget {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> ReactionTarget in
+                guard case .interned(let reference) = try snapshot.lookup(event),
+                      let version = try snapshot.query(reactionVersion, Parameters(reference.nid, RedactionState.none)).first else {
+                    return .gone
+                }
+                return .current(version)
+            }.value
+        } catch {
+            Log.ui.error("could not check a reaction target: \(cases: error)")
+            return .unreadable
+        }
+    }
+
     /// Room › React: annotates `event` with `key` (qualified with the emoji presentation selector), unless the account
     /// already reacted to it with that key, confirmed or on its way, in which case nothing is sent.
     package func react(to event: EventId, in room: RoomId, with key: String) async throws(CommandSubmitFailure) {
@@ -499,6 +515,19 @@ nonisolated package enum EventSourceReading: Sendable, Equatable {
 /// By event integer.
 /// Binds the event.
 nonisolated let eventSourceQuery: some StoreQuery<Parameters<EventNid>, [UInt8]> = SyncModule.query("SELECT raw FROM event WHERE event_nid = ?")
+
+nonisolated enum ReactionTarget: Sendable, Equatable {
+    case current([UInt8])
+    case gone
+    case unreadable
+}
+
+/// The effective version of a message that can still receive a reaction.
+/// Runs on opening and confirming a picker.
+/// One version or no row.
+/// Binds the target and the unredacted state.
+nonisolated private let reactionVersion: some StoreQuery<Parameters<EventNid, RedactionState>, [UInt8]> = SyncModule.query(
+    "SELECT f.content_version FROM event AS e JOIN event_effective AS f USING (event_nid) WHERE e.event_nid = ? AND e.redaction = ?")
 
 /// A removal the window queued (`RoomActions.redact`): its command's intent, its room and its redaction's transaction,
 /// which a refusal is kept under.

@@ -150,15 +150,7 @@ struct ComponentTests {
         var announced: [String] = []
         var departures: [() -> Void] = []
         let presenter = ToastPresenter(
-            host: host, words: { toast in
-                switch toast {
-                case .linkCopied: "Link copied"
-                case .codeCopied: "Code copied"
-                case .forwarded(let destination): "Forwarded to \(destination)"
-                case .joinRequestWithdrawn: "Join request withdrawn"
-                case .invitationDeclined: "Invitation declined"
-                }
-            }, schedule: { _, fire in departures.append(fire); return ToastDeparture {} }, announce: { announced.append($0) })
+            host: host, schedule: { _, fire in departures.append(fire); return ToastDeparture {} }, announce: { announced.append($0) })
 
         presenter.show(.linkCopied, bottomInset: 60, options: .standard)
         let first = presenter.showing

@@ -178,7 +178,10 @@ struct ComponentRuleTests {
 
     /// Every C70 toast has the right words and symbol, takes no focus and carries no button.
     @Test func toastsOnlyForTheListedActions() {
-        let toasts: [Toast] = [.linkCopied, .codeCopied, .forwarded(destination: "design-review"), .joinRequestWithdrawn, .invitationDeclined]
+        let toasts: [Toast] = [
+            .linkCopied, .codeCopied, .forwarded(destination: "design-review"), .joinRequestWithdrawn, .invitationDeclined,
+            .reactionTargetGone, .reactionTargetChanged,
+        ]
 
         let views = toasts.flatMap { toast in
             TransparencySetting.allCases.map { ToastView(toast, text: toast.text, transparency: $0, appearance: .light) }
@@ -192,6 +195,8 @@ struct ComponentRuleTests {
             case .forwarded: ("Forwarded to \u{2068}design-review\u{2069}", .arrowshapeTurnUpRight)
             case .joinRequestWithdrawn: ("Join request withdrawn", .checkmark)
             case .invitationDeclined: ("Invitation declined", .checkmark)
+            case .reactionTargetGone: ("Message removed. Reaction not sent.", .infoCircle)
+            case .reactionTargetChanged: ("Message edited. Reaction not sent.", .infoCircle)
             }
             #expect(view.label.stringValue == expected.text)
             #expect(toast.symbol == expected.symbol)

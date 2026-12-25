@@ -498,12 +498,36 @@ extension MainWindowController: MenuCommandHandling {
         let actions = session.actions
         let ui = session.ui
         let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
+        // Let the picker take focus synchronously, even if the reader pool is busy.
+        let opening = TrackedStream<ReactionTarget>.makeStream()
+        tasks.spawn {
+            opening.continuation.yield(await actions.reactionTarget(event))
+            opening.continuation.finish()
+        }
         session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
                 return
             }
             let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
+                var versions = opening.stream.makeAsyncIterator()
+                guard let original = await versions.next() else { return }
+                let latest = await actions.reactionTarget(event)
+                guard ui.isLive, self?.session?.surface.key == timeline.account else { return }
+                guard case .current = original, latest == original else {
+                    guard let self else { return }
+                    if original == .unreadable || latest == .unreadable {
+                        ui.inform(L10n.reactionNotRecorded(), on: self.window)
+                    } else {
+                        let notice: Toast = original == .gone || latest == .gone ? .reactionTargetGone : .reactionTargetChanged
+                        if self.pane.body.isDescendant(of: self.shell.view), !self.pane.body.isHiddenOrHasHiddenAncestor {
+                            self.showToast(notice, avoiding: event)
+                        } else {
+                            ui.inform(notice.text, on: self.window)
+                        }
+                    }
+                    return
+                }
                 let removal = await ChosenReaction.record {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } otherwiseTell: { message in

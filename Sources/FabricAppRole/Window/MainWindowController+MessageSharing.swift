@@ -176,9 +176,17 @@ extension MainWindowController {
         }
     }
 
-    /// Shows `toast` over the conversation card, 12 pt above its composer (C70).
-    func showToast(_ toast: Toast) {
-        toasts.show(toast, bottomInset: pane.composerSurface.frame.maxY, options: shell.options.options)
+    /// Keep feedback about a changed message clear of the wording the person needs to reread.
+    func showToast(_ toast: Toast, avoiding event: EventId? = nil) {
+        var bottom = pane.composerSurface.frame.maxY
+        if let event, let row = timeline.shownRowView(of: .item(.event(event))), row.isDescendant(of: pane.body) {
+            let occupied = row.convert(row.bounds, to: pane.body)
+            let space = ToastView.aboveComposer + ToastView.height
+            if occupied.minY < bottom + space, occupied.maxY + space <= pane.body.bounds.maxY {
+                bottom = max(bottom, occupied.maxY)
+            }
+        }
+        toasts.show(toast, bottomInset: bottom, options: shell.options.options)
     }
 
     /// A toast's departure after its time on screen, slept on the window's clock (`time`) in the window's `tasks`, so a

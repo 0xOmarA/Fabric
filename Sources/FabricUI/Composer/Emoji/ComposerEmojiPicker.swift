@@ -447,6 +447,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
         ) { [weak self] in
             self?.refreshActiveSection()
+            self?.grid.clearChoiceOutsideViewport()
             self?.hoverUnderPointer()
         }
         addSubview(scroll)
@@ -600,6 +601,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     @objc private func tabChosen(_ sender: NSButton) {
         toneChooser.isHidden = true
         guard sender.tag > 0, let section = EmojiSection(rawValue: sender.tag - 1) else {
+            grid.choose(index: nil)
             if !search.stringValue.isEmpty {
                 search.stringValue = ""
                 filter("")
@@ -628,6 +630,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         guard let top = grid.layout.top(of: section) else {
             return
         }
+        grid.choose(index: nil)
         let limit = max(grid.frame.height - scroll.contentSize.height, 0)
         scroll.contentView.scroll(to: CGPoint(x: 0, y: min(top, limit)))
         scroll.reflectScrolledClipView(scroll.contentView)
@@ -646,8 +649,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         } else {
             point = window.mouseLocationOutsideOfEventStream
         }
-        let clip = scroll.contentView
-        grid.hover(at: clip.bounds.contains(clip.convert(point, from: nil)) ? grid.convert(point, from: nil) : nil)
+        grid.hover(at: grid.convert(point, from: nil))
     }
 
     /// The underline and the pinned heading follow the section at the grid's top.
@@ -801,6 +803,22 @@ nonisolated package struct EmojiGridLayout: Sendable {
         items.firstIndex { $0.frame.contains(point) }
     }
 
+    /// A section can end with a short row. Stay in the same column if the adjacent row has it.
+    func adjacentRow(from index: Int, direction: Int) -> Int {
+        let origin = items[index].frame.origin
+        var next = index
+        repeat {
+            next += direction
+            guard items.indices.contains(next) else { return index }
+        } while items[next].frame.minY == origin.y
+        let row = items[next].frame.minY
+        while items.indices.contains(next + direction), items[next + direction].frame.minY == row,
+              abs(items[next + direction].frame.minX - origin.x) < abs(items[next].frame.minX - origin.x) {
+            next += direction
+        }
+        return next
+    }
+
     /// The top of `section`'s heading.
     package func top(of section: EmojiSection) -> CGFloat? {
         headings.first { $0.section == section }?.frame.minY
@@ -914,16 +932,37 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         onPreview(highlightedEntry)
     }
 
-    /// Moves the keyboard choice by `step` cells, from the hovered or first cell when none is chosen.
+    /// The pinned heading covers the top of the scrolled grid. Its cells must not take input there.
+    private var visibleCells: CGRect? {
+        guard let viewport = enclosingScrollView?.documentVisibleRect, !viewport.isEmpty else { return nil }
+        return viewport.divided(atDistance: ComposerEmojiFrames.pinnedHeadingHeight, from: .minYEdge).remainder
+    }
+
+    /// A wheel or scrollbar can take the selection behind the pinned heading or off the bottom.
+    /// Return must never send a reaction the person can no longer see.
+    func clearChoiceOutsideViewport() {
+        guard let chosen, let viewport = visibleCells else { return }
+        let centre = layout.items[chosen].frame.midY
+        if centre < viewport.minY || centre >= viewport.maxY {
+            choose(index: nil)
+        }
+    }
+
+    /// Begin at the first visible row after scrolling or choosing a category.
     func moveChoice(by step: Int) {
         guard !layout.items.isEmpty else {
             return
         }
         guard let chosen = lit else {
-            choose(index: 0)
+            let top = visibleCells?.minY ?? 0
+            choose(index: layout.items.firstIndex { $0.frame.minY >= top } ?? layout.items.indices.last)
             return
         }
-        choose(index: min(max(chosen + step, 0), layout.items.count - 1))
+        if abs(step) == EmojiGridLayout.columns {
+            choose(index: layout.adjacentRow(from: chosen, direction: step.signum()))
+        } else {
+            choose(index: min(max(chosen + step, 0), layout.items.count - 1))
+        }
     }
 
     /// The headings and the cells under `dirtyRect`.
@@ -976,7 +1015,7 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
 
     /// Hovers the cell at `point`, or none; a pointer onto a new cell takes over from the keyboard's choice.
     package func hover(at point: CGPoint?) {
-        let index = point.flatMap(layout.index(at:))
+        let index = point.flatMap { cell(at: $0) }
         guard index != hovered else {
             return
         }
@@ -1021,7 +1060,12 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     /// Finds the measured cell at a native pointer event.
     private func index(at event: NSEvent) -> Int? {
         let point = convert(event.locationInWindow, from: nil)
-        return visibleRect.contains(point) ? layout.index(at: point) : nil
+        return visibleRect.contains(point) ? cell(at: point) : nil
+    }
+
+    private func cell(at point: CGPoint) -> Int? {
+        if let visibleCells, !visibleCells.contains(point) { return nil }
+        return layout.index(at: point)
     }
 
     /// The cells, as buttons VoiceOver reads by the emoji's names and presses to choose them.

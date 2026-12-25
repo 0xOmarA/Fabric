@@ -355,6 +355,38 @@ struct WindowCommandsTests {
         #expect(marks.map(\.room) == [bench.open.rooms[0]])
     }
 
+    /// A picker can stay open across an edit or withdrawal. Return must not react to different words or a missing row.
+    @Test(arguments: [true, false])
+    func aChangedMessageInvalidatesItsOpenReactionChoice(removed: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let event = SendQueueCompositionTests.received
+        let prompts = open.scene.prompts
+        prompts.holds = true
+        prompts.reaction = .chosen("🥳")
+        await open.scene.settled { open.window.perform(.react) }
+        let picker = try #require(prompts.held.last)
+        let edit = """
+            {"event_id":"$changed:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000500000,
+            "content":{"msgtype":"m.text","body":"* Cancelled","m.new_content":{"msgtype":"m.text","body":"Cancelled"},
+            "m.relates_to":{"rel_type":"m.replace","event_id":"\(event.rawValue)"}}}
+            """
+        PinsTabCompositionTests.sync([removed ? PinsTabCompositionTests.redaction(of: event.rawValue) : edit], in: open)
+        await open.scene.settle {
+            guard let row = TimelineItem.row(.item(.event(event)), in: open.window.timeline.displayed) else { return removed }
+            return TimelineRowHeader.header(of: row.content)?.edit == .edited
+        }
+        prompts.holds = false
+        await open.scene.settled { picker.answer(.confirmed) }
+        let outgoing = try await SendQueueCompositionTests.reactions(in: open)
+        let requests = open.scene.transport.requests(.put, under: SendQueueCompositionTests.reactionPrefix)
+        let notice = open.window.toasts.showing?.toast
+        await open.close()
+
+        #expect(outgoing.isEmpty && requests.isEmpty)
+        #expect(notice == (removed ? .reactionTargetGone : .reactionTargetChanged))
+    }
+
     /// Conversation › Add Reaction acts on the selected message, or on the last one while none is selected (DESIGN.md
     /// 3.29.4): with no conversation shown it is disabled; with one shown and nothing selected it is enabled and reacts
     /// to the last message; with the first message selected it reacts to that one. Each time the picker offers the

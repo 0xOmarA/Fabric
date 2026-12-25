@@ -116,17 +116,30 @@ struct EmojiPickerTests {
         view.layoutSubtreeIfNeeded()
         let grid = view.grid
 
-        view.scrollTo(.flags)
-        view.layoutSubtreeIfNeeded()
-        let flagged = view.activeSection
         let first = try #require(grid.layout.items.first)
         grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
+        #expect(view.previewGlyph.stringValue == first.entry.emoji)
+        #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")
+
+        view.scrollTo(.flags)
+        view.layoutSubtreeIfNeeded()
 
         #expect(grid.layout.headings.compactMap(\.section) == EmojiSection.allCases)
         #expect(view.tabs.map { $0.toolTip ?? "" } == [L10n.emojiPickerSearch()] + EmojiSection.allCases.map(\.title))
-        #expect(flagged == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue + 1].frame.minX)
-        #expect(view.previewGlyph.stringValue == first.entry.emoji)
-        #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")
+        #expect(view.activeSection == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue + 1].frame.minX)
+        #expect(view.previewGlyph.stringValue.isEmpty)
+    }
+
+    @Test func aCellBehindThePinnedHeadingIsNotAReactionTarget() throws {
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
+        let view = picker.pickerView
+        view.layoutSubtreeIfNeeded()
+        let first = try #require(view.grid.layout.items.first).frame
+        view.scroll.contentView.scroll(to: CGPoint(x: 0, y: first.minY))
+        view.grid.hover(at: CGPoint(x: first.midX, y: first.midY))
+        #expect(view.grid.hoveredEntry == nil)
+        view.grid.hover(at: CGPoint(x: first.midX, y: first.maxY - 1))
+        #expect(view.grid.hovered == 0)
     }
 
     /// Typing filters the grid to one "Search Results" section with its first emoji chosen; Return inserts it; a text
@@ -311,6 +324,33 @@ struct EmojiPickerTests {
         view.filter("grin")
         #expect(view.grid.hovered == nil)
         #expect(view.grid.chosen == 0)
+    }
+
+    @Test func changingCategoriesCannotConfirmAnOldReaction() throws {
+        let picker = EmojiPickerController(
+            preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()), frequentlyUsed: ["✅", "👍"])
+        picker.show(from: NSView())
+        let view = picker.pickerView
+        view.layoutSubtreeIfNeeded()
+        view.grid.choose(index: 0)
+        view.scrollTo(.foodAndDrink)
+        #expect(picker.handle(#selector(NSResponder.insertNewline(_:))))
+        #expect(picker.isShown && view.previewGlyph.stringValue.isEmpty)
+        #expect(picker.handle(#selector(NSResponder.moveDown(_:))))
+        #expect(view.activeSection == .foodAndDrink)
+        #expect(view.grid.chosenEntry?.emoji == "🍇")
+    }
+
+    @Test func arrowsFollowTheColumnAcrossAShortRowOfRecentEmoji() {
+        let picker = EmojiPickerController(
+            preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()), frequentlyUsed: ["✅", "👍"])
+        let grid = picker.pickerView.grid
+        grid.choose(index: 0)
+        #expect(picker.handle(#selector(NSResponder.moveDown(_:))))
+        #expect(grid.chosen == 2)
+        grid.choose(index: 7)
+        #expect(picker.handle(#selector(NSResponder.moveUp(_:))))
+        #expect(grid.chosen == 1)
     }
 
     /// Skin Tone's medium hand draws and inserts every emoji that takes a tone in it, keeps the choice for the boxes, and

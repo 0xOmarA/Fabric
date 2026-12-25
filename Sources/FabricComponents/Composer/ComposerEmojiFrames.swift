@@ -8,6 +8,7 @@ nonisolated package struct ComposerEmojiFrames {
     /// The tab strip's height.
     package static let stripHeight: CGFloat = 42
     package static let footerHeight: CGFloat = 60
+    package static let pinnedHeadingHeight: CGFloat = 26
     package static let tabGlyph: CGFloat = 20
     /// A tab's size; tabs sit side by side from the strip's leading inset, leaving any spare width after the last.
     package static let tabSize = CGSize(width: 34.3, height: 38)
@@ -84,7 +85,7 @@ nonisolated package struct ComposerEmojiFrames {
         search = CGRect(x: 10.5, y: 9.2, width: searchBox.width - 23, height: 20)
         let footerTop = size.height - Self.footerHeight
         grid = CGRect(x: 0, y: 99, width: width, height: max(footerTop - 99, 0))
-        stickyHeading = CGRect(x: 6, y: grid.minY, width: width - 24, height: 26)
+        stickyHeading = CGRect(x: 6, y: grid.minY, width: width - 24, height: Self.pinnedHeadingHeight)
         stickyTitle = CGRect(x: 12, y: 5, width: stickyHeading.width - 26, height: 16)
         empty = CGRect(x: Self.cellsLeading, y: grid.minY + 40, width: width - 2 * Self.cellsLeading, height: 18)
         footer = CGRect(x: 0, y: footerTop, width: width, height: Self.footerHeight)

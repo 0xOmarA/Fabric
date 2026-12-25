@@ -1260,6 +1260,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case actionsAddReactionTip
     case actionsMoreActions
     case reactionNotRecorded
+    case reactionTargetGone
+    case reactionTargetChanged
     case actionsQuoteWaiting
     case actionsQuoteNotLoaded
     case actionsQuoteRemoved
@@ -3777,6 +3779,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .actionsAddReactionTip: return .literal("Add reaction…")
         case .actionsMoreActions: return .literal("More Actions")
         case .reactionNotRecorded: return .literal("Fabric couldn't add your reaction. Try again.")
+        case .reactionTargetGone: return .literal("Message removed. Reaction not sent.")
+        case .reactionTargetChanged: return .literal("Message edited. Reaction not sent.")
         case .actionsQuoteWaiting: return .literal("Waiting for this message…")
         case .actionsQuoteNotLoaded: return .literal("Original message not loaded")
         case .actionsQuoteRemoved: return .literal("Message removed")
