@@ -92,6 +92,8 @@ package final class FirstRunController: ProgrammaticViewController {
     private var saveNotice: SetupNotice?
     /// The latest application-visible notification permission answer.
     private var notificationAnswer: FirstRunNotificationDecision?
+    /// The person chose Not Now before asking macOS.
+    package private(set) var deferredNotifications = false
     /// Why the last recording of the saved-key confirmation did not finish.
     private var confirmationRefusal: String?
     /// Security and notification permission each keep their own heading and status.
@@ -203,6 +205,7 @@ package final class FirstRunController: ProgrammaticViewController {
             guard stage != .requestingNotifications else {
                 return
             }
+            if step == .notify, notificationAnswer == nil { deferredNotifications = true }
             if step == .verify, stage == .waitingForOtherDevice {
                 handler?.skippedWhileAsking()
             }

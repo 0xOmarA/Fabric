@@ -827,7 +827,7 @@ package final class SetupCheckboxButton: SetupPointerButton {
 /// Slack's sign-in button does while it signs in; held while another of the page's requests runs, its title stays at 60
 /// percent. It never turns grey for a request. It sits under the page's fields, is the window's default button and
 /// Return presses it. On an onboarding step it is Slack's step primary ("Next", `states/012` at 1x: 200 × 44 pt; gallery
-/// `02-desktop-onboarding/05`: radius 8) at the leading edge, at least 200 pt wide and 30 pt beside a longer title.
+/// `02-desktop-onboarding/05`: radius 8) at the leading edge, at least 280 pt wide and 30 pt beside a longer title.
 /// Never glass.
 package final class SetupPrimaryButton: SetupPointerButton {
     /// What the primary does while a request of its page runs.

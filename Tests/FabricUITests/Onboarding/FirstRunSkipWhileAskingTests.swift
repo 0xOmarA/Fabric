@@ -51,6 +51,7 @@ struct FirstRunSkipWhileAskingTests {
         #expect(pending.notice == .status(SetupCopy.firstRunSecurityReading))
         #expect(handler.calls == ["retrySecurityOverview"])
         #expect(controller.step == .loginItems && controller.page.notice == nil)
+        #expect(controller.deferredNotifications)
     }
 
     /// The permission screen stays present until the simulated macOS answer lands.

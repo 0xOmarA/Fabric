@@ -9,8 +9,8 @@ internal import FabricPresentation
 /// its fields, the window's default button, and its leading button (Back, Cancel, Skip for Now) is Slack's quiet text
 /// button at the column's foot, which Escape presses; there is no footer bar. It draws exactly what its `SetupPage`
 /// holds; the column scrolls only when the page is taller than the window, and then opens at its top. A first-run page
-/// (`SetupLayout.step`) is Slack's onboarding step instead: a 660 pt column 77 pt in from the leading edge, everything
-/// in it at its leading edge, and the buttons on one row under the parts. Nothing in it is glass. The main window shows
+/// (`SetupLayout.step`) keeps the column centred at up to 660 pt, with the heading, text and button row aligned
+/// to its leading edge. The main window shows
 /// the page over its whole content while no account is signed in; a narrower page keeps 20 pt beside the column.
 ///
 /// A page change keeps the text fields and the region pop-up the window made: the one being edited stays in the window
@@ -35,8 +35,6 @@ package final class SetupPageView: SetupPageLayoutView {
     package static let headerCentre = SetupPageMetrics.headerCentre
     /// Top of the sign-in page's title.
     package static let titleTop = SetupPageMetrics.titleTop
-    /// Inset of a full-width onboarding step.
-    package static let stepLeadingInset = SetupPageMetrics.stepLeadingInset
 
     /// The page drawn.
     package private(set) var page: SetupPage

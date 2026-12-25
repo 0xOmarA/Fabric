@@ -212,10 +212,8 @@ open class SetupPageLayoutView: FlippedProgrammaticView {
         if arrangement == .sheet {
             return max(0, bounds.width - 2 * SetupPageMetrics.sheetInset)
         }
-        if arrangement == .step {
-            return min(SetupPageMetrics.stepColumnWidth, max(0, bounds.width - stepInset - SetupPageMetrics.sideMargin))
-        }
-        return min(SetupPageMetrics.columnWidth, max(0, bounds.width - 2 * SetupPageMetrics.sideMargin))
+        let width = arrangement == .step ? SetupPageMetrics.stepColumnWidth : SetupPageMetrics.columnWidth
+        return min(width, max(0, bounds.width - 2 * SetupPageMetrics.sideMargin))
     }
 
     /// The sign-in title can overhang the column. A step title follows the column.
@@ -224,12 +222,6 @@ open class SetupPageLayoutView: FlippedProgrammaticView {
             return fittedColumnWidth
         }
         return min(SetupPageMetrics.titleWidth, max(0, bounds.width - 2 * SetupPageMetrics.sideMargin))
-    }
-
-    /// The step's leading inset relaxes at widths that cannot also fit the sign-in column.
-    package var stepInset: CGFloat {
-        let threshold = SetupPageMetrics.stepLeadingInset + SetupPageMetrics.columnWidth + SetupPageMetrics.sideMargin
-        return bounds.width >= threshold ? SetupPageMetrics.stepLeadingInset : SetupPageMetrics.sideMargin
     }
 
     /// Fits the column and places each row. The callbacks bracket any move that could end field editing.
@@ -278,9 +270,8 @@ open class SetupPageLayoutView: FlippedProgrammaticView {
         }
         let width = fittedColumnWidth
         let x = switch arrangement {
-        case .step: stepInset
         case .sheet: SetupPageMetrics.sheetInset
-        case .centred: ((bounds.width - width) / 2).rounded()
+        case .step, .centred: ((bounds.width - width) / 2).rounded()
         }
         if showsHint, let deviceGrantScrollHint {
             if !footer.subviews.contains(scrollHint) {

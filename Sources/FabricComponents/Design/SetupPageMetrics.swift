@@ -16,8 +16,6 @@ nonisolated package enum SetupPageMetrics {
     package static let stepTitleTop: CGFloat = 120
     /// An onboarding step's column: Slack's step measure (`states/012` at 1x: the field 660 pt wide).
     package static let stepColumnWidth: CGFloat = 660
-    /// An onboarding step's column's leading inset.
-    package static let stepLeadingInset: CGFloat = 77
     /// The least space under the column's last row.
     package static let columnMargin: CGFloat = 32
     /// A sheet page's inset on every side, as every Settings sheet's (`sheetPadding`, V1N-2).

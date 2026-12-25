@@ -1342,6 +1342,15 @@ struct SidebarListTests {
         #expect(narrow == (false, true) && wide == (false, true))
         #expect(narrowTitle.maxX <= switchFrame.minX - 7)
         #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
+
+        header.frame.size.width = 179
+        header.show(ListHeaderContent(title: "localhost", topic: nil, filter: nil))
+        _ = read()
+        let nameFits = !header.titleTruncated
+        header.show(ListHeaderContent(title: "A workspace with an especially long name", topic: nil, filter: nil))
+        _ = read()
+        let separateTargets = header.scopeButton.frame.maxX <= header.filter.frame.minX
+        #expect(nameFits && separateTargets)
     }
 
     /// The gear always offers Manage my sidebar. An active filter adds emphasis and a spoken subtitle.

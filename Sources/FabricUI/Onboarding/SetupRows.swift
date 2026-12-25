@@ -88,7 +88,8 @@ struct SetupRowBuilder {
         let titleHeight = title.height(forWidth: width)
         rows.append(SetupRow(kind: .title, height: titleHeight, views: [title]) { frame in title.frame = frame })
         if let body = page.body {
-            rows.append(textRow(.body, sheet ? SetupText.sheetBody(body) : SetupText.stepBody(body), lines: 0))
+            rows.append(textRow(.body, sheet ? SetupText.sheetBody(body) : SetupText.stepBody(body), lines: 0,
+                                minimumHeight: sheet ? 0 : 2 * SetupText.lineHeight))
         }
         var methods: [SetupMethodButton] = []
         let spins = page.footer.trailing?.isRunning != true
@@ -169,8 +170,8 @@ struct SetupRowBuilder {
             return SetupActionSlot(view: button, size: size, gap: SetupDecorativeRows.stepActionGap) { button.frame = $0 }
         }
         if let leading {
-            let inset = ((leading.titleSize.width - leading.attributedTitle.size().width) / 2).rounded()
-            actions.append(SetupActionSlot(view: leading, size: leading.titleSize, gap: SetupDecorativeRows.stepSkipGap - inset) {
+            let size = CGSize(width: max(84, leading.titleSize.width), height: leading.titleSize.height)
+            actions.append(SetupActionSlot(view: leading, size: size, gap: SetupDecorativeRows.stepSkipGap) {
                 leading.place(titleFrame: $0)
             })
         }
@@ -234,11 +235,11 @@ struct SetupRowBuilder {
     }
 
     /// A row of wrapping text the column's width.
-    private func textRow(_ kind: SetupRowKind, _ text: NSAttributedString, lines: Int) -> SetupRow {
+    private func textRow(_ kind: SetupRowKind, _ text: NSAttributedString, lines: Int, minimumHeight: CGFloat = 0) -> SetupRow {
         let label = SetupLabel(text, lines: lines)
         let height = label.height(forWidth: width)
-        return SetupRow(kind: kind, height: height, views: [label]) { frame in
-            label.frame = frame
+        return SetupRow(kind: kind, height: max(height, minimumHeight), views: [label]) { frame in
+            label.frame = CGRect(origin: frame.origin, size: CGSize(width: frame.width, height: height))
         }
     }
 

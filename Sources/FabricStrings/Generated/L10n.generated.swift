@@ -1333,6 +1333,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case listFilterAll
     case listFilterByTag
     case listFindConversation
+    case listFindByName
     case listFindDirectMessage
     case listFindClear
     case listFindNothing
@@ -3832,6 +3833,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .listFilterAll: return .literal("All")
         case .listFilterByTag: return .literal("Filter by tag:")
         case .listFindConversation: return .literal("Find a conversation…")
+        case .listFindByName: return .literal("Find by name…")
         case .listFindDirectMessage: return .literal("Find a DM…")
         case .listFindClear: return .literal("Clear text")
         case .listFindNothing: return .literal("No conversations to show…")

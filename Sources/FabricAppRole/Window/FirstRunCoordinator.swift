@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricE2EE
 internal import FabricNotify
 package import FabricPresentation
+internal import FabricRuntime
 internal import FabricSync
 package import FabricUI
 internal import os
@@ -358,6 +359,9 @@ package final class FirstRunCoordinator: FirstRunHandling {
 
     /// Done: the pages close.
     package func finished() {
+        if controller?.deferredNotifications == true {
+            session.health.dismiss(.delivery(.notificationsNotAuthorized(.notDetermined)))
+        }
         close()
     }
 

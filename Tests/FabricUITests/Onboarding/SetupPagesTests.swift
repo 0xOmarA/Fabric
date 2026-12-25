@@ -371,11 +371,10 @@ struct SetupPagesTests {
         window.close()
     }
 
-    /// First run's pages are Slack's onboarding step (`states/012`, gallery `02-desktop-onboarding/05`): no header mark;
-    /// the kicker, title and lead at the column's leading edge 77 pt in, left-aligned, the title's line 120 pt down and
-    /// the kicker 28 pt over it; the primary 200 pt wide at the leading edge with the skip on the same row after it; the
-    /// verification methods on that row as Slack's outlined step buttons.
-    @Test func firstRunPagesAreSlacksOnboardingSteps() throws {
+    /// A centred column keeps the title, body and action leading edges aligned. Changing the
+    /// explanation or width of the action must not move the secondary button under the pointer.
+    @Test func firstRunKeepsThePermissionActionsInPlace() throws {
+        var deferral: CGRect?
         let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
         var problems: [String] = []
 
@@ -386,12 +385,13 @@ struct SetupPagesTests {
             view.layoutSubtreeIfNeeded()
             let labels = view.column.subviews.compactMap { $0 as? SetupLabel }
             let title = labels.first { $0.stringValue == page.title }
+            let start = ((view.bounds.width - view.fittedColumnWidth) / 2).rounded()
             if page.header != .none || view.column.subviews.contains(where: { $0 is SetupTileView || $0 is AvatarView }) {
                 problems.append("\(step): a header")
             }
             for label in labels where [page.title, page.kicker, page.body?.words].contains(label.stringValue) {
                 let alignment = ViewTreeIsland.paragraphStyle(of: label.attributedStringValue)?.alignment
-                if label.frame.minX != 77 || alignment != .left {
+                if label.frame.minX != start || alignment != .left {
                     problems.append("\(step): \(label.stringValue) at \(label.frame.minX), \(String(describing: alignment))")
                 }
             }
@@ -404,16 +404,18 @@ struct SetupPagesTests {
             let primary = view.trailingButton?.frame
             let skip = view.leadingButton?.frame
             let methods = view.column.subviews.compactMap { $0 as? SetupMethodButton }.map(\.frame)
-            if let primary, primary.minX != 77 || primary.width < 200 || primary.height != 44 {
+            if let primary, primary.minX != start || primary.width < 200 || primary.height != 44 {
                 problems.append("\(step): primary \(primary)")
             }
             let row = [primary].compactMap { $0 } + methods
             if let skip, let first = row.first, abs(skip.midY - first.midY) > 0.5 || skip.minX <= (row.last?.maxX ?? 0) {
                 problems.append("\(step): skip \(skip) beside \(row)")
             }
-            if let first = row.first, first.minX != 77 {
+            if let first = row.first, first.minX != start {
                 problems.append("\(step): the row starts at \(first.minX)")
             }
+            if step == .notify { deferral = skip }
+            if step == .loginItems { #expect(skip != nil && skip == deferral) }
             if methods.contains(where: { $0.width >= 400 || abs($0.midY - (row.first?.midY ?? 0)) > 0.5 }) {
                 problems.append("\(step): methods \(methods)")
             }

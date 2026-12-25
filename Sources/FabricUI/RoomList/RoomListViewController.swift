@@ -539,9 +539,19 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// Frames the header and the list down to the window's footer lines (C36), or the pane's foot while none show,
     /// and tracks the pointer over the list.
+    /// The empty Starred header stays a drop target even where the coaching row would push rooms out of sight.
+    private var showsFavouritesHint = true
+
     package override func viewDidLayout() {
         super.viewDidLayout()
         frameList()
+        let fits = view.bounds.height >= 580
+        if fits != showsFavouritesHint {
+            showsFavouritesHint = fits
+            if rows.contains(where: { $0.id == .header(.favourites) }) {
+                reloadRows(keepingScrollPosition: true)
+            }
+        }
         remeasurePreviews()
         if tracking == nil {
             let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
@@ -829,6 +839,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let direct = scope == .directMessages
         let words = direct ? L10n.listFindDirectMessage() : L10n.listFindConversation()
         findField.variant = direct ? .directMessages : .conversations
+        findField.compactPlaceholder = direct ? nil : L10n.listFindByName()
         findField.placeholderString = words
         findField.setVoiceOverLabel(words)
     }
@@ -2057,7 +2068,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 : SidebarLayout.rows(
                     of: items, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
                     locale: self.environment.locale, adding: self.findText.isEmpty,
-                    links: self.findText.isEmpty ? self.links : [])
+                    links: self.findText.isEmpty ? self.links : [], showsHint: self.showsFavouritesHint)
         }
         var next = layout(selectedSection)
         guard let room = selectedRoom else {

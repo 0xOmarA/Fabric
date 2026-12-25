@@ -91,7 +91,7 @@ struct SetupSlackPartsTests {
         #expect(buttons.map(\.method.title) == [SetupCopy.copyKey, SetupCopy.saveKey], "\(buttons.map(\.method.title))")
         #expect(buttons.allSatisfy { $0.frame.height == 36 && $0.cornerRadius == 8 && $0.edgeLine == 1 }, "\(buttons.map(\.frame))")
         #expect(fonts.allSatisfy { $0?.pointSize == 14 && $0.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true }, "\(fonts)")
-        #expect(buttons.first?.frame.minX == SetupPageView.stepLeadingInset, "\(buttons.map(\.frame))")
+        #expect(buttons.first?.frame.minX == ((view.bounds.width - view.fittedColumnWidth) / 2).rounded(), "\(buttons.map(\.frame))")
         #expect(buttons.count == 2 && buttons[1].frame.minX - buttons[0].frame.maxX == 20 && buttons[0].frame.minY == buttons[1].frame.minY)
         #expect(stepRadius == 8, "\(String(describing: stepRadius))")
         #expect(signInRadius == 12, "\(String(describing: signInRadius))")

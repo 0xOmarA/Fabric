@@ -139,25 +139,29 @@ package enum SidebarHeaderLayout {
         let top = (metrics.baseline - name.ascent).rounded()
         let centre = top + name.size.height / 2
         let buttonTop = (centre - metrics.button.height / 2).rounded()
-        var edge = width - metrics.trailing
+        let tight = chevron != nil && width < 220
+        let leading = tight ? min(metrics.leading, 10) : metrics.leading
+        let controlGap = tight ? 2 : buttonGap
+        let arrowGap = tight ? 3 : chevronGap
+        var edge = width - (tight ? min(metrics.trailing, 4) : metrics.trailing)
         var occupied = edge
         var buttons: [CGRect] = []
         for _ in 0..<count {
             let frame = CGRect(x: edge - metrics.button.width, y: buttonTop, width: metrics.button.width, height: metrics.button.height)
             buttons.append(frame)
             occupied = frame.minX
-            edge = occupied - buttonGap
+            edge = occupied - controlGap
         }
         let toggle = unread.map { item in
-            let x = edge - (switchToButton - buttonGap) - item.control.width
+            let x = edge - (switchToButton - controlGap) - item.control.width
             let control = CGRect(x: x, y: (centre - item.control.height / 2).rounded(), width: item.control.width, height: item.control.height)
             let caption = CGRect(x: x - captionGap - (item.caption.width - labelPadding), y: (centre - item.caption.height / 2).rounded(),
                                  width: item.caption.width, height: item.caption.height)
             return Toggle(caption: caption, control: control)
         }
         let textEnd = toggle?.caption.minX ?? occupied
-        let reserve = chevron.map { $0.width + chevronGap } ?? 0
-        let textStart = metrics.leading - labelPadding
+        let reserve = chevron.map { $0.width + arrowGap } ?? 0
+        let textStart = leading - labelPadding
         let maximum = max(textEnd - titleClearance - textStart - reserve, 0)
         let fittingName: Label? = if let compactName, name.size.width > maximum, compactName.size.width <= maximum {
             compactName
@@ -169,15 +173,17 @@ package enum SidebarHeaderLayout {
             x: textStart, y: (metrics.baseline - shownName.ascent).rounded(),
             width: min(shownName.size.width, maximum), height: shownName.size.height)
         let arrow = chevron.map { size in
-            CGRect(x: nameFrame.maxX + chevronGap, y: (centre - size.height / 2).rounded(), width: size.width, height: size.height)
+            CGRect(x: nameFrame.maxX + arrowGap, y: (centre - size.height / 2).rounded(), width: size.width, height: size.height)
         }
         let menu = arrow.map { frame in
-            CGRect(
-                x: metrics.leading - menuPadding, y: buttonTop - menuGrowth / 2, width: frame.maxX + 2 * menuPadding - metrics.leading,
+            let start = max(leading - menuPadding, 2)
+            let end = min(frame.maxX + menuPadding, textEnd - 2)
+            return CGRect(
+                x: start, y: buttonTop - menuGrowth / 2, width: max(0, end - start),
                 height: metrics.button.height + menuGrowth)
         }
-        let topicFrame = CGRect(x: metrics.leading - labelPadding, y: (metrics.baseline + topicBaseline - topic.ascent).rounded(),
-                                width: min(topic.size.width, max(width - metrics.leading - topicTrailing, 0)), height: topic.size.height)
+        let topicFrame = CGRect(x: textStart, y: (metrics.baseline + topicBaseline - topic.ascent).rounded(),
+                                width: min(topic.size.width, max(width - leading - topicTrailing, 0)), height: topic.size.height)
         return Frames(name: nameFrame, usesCompactName: fittingName != nil, truncated: shownName.size.width > maximum,
                       topic: topicFrame, chevron: arrow, menu: menu, buttons: buttons, unread: toggle)
     }

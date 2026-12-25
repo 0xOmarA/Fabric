@@ -147,6 +147,10 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
     private let clearGlyph: NSImage?
     /// The words drawn while the field holds none.
     private var placeholder = ""
+    /// A complete shorter prompt where the regular one would lose its last word.
+    package var compactPlaceholder: String? {
+        didSet { if compactPlaceholder != oldValue { applyColours() } }
+    }
 
     /// A field with its font, untinted glyphs and the clear button's spoken name.
     package init(
@@ -242,7 +246,13 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
                 attributes[.paragraphStyle] = paragraph
             }
             let room = (cell as? NSSearchFieldCell).map { $0.searchTextRect(forBounds: bounds).width } ?? .greatestFiniteMagnitude
-            placeholderAttributedString = NSAttributedString(string: Self.fitted(placeholder, attributes: attributes, in: room), attributes: attributes)
+            let full = NSAttributedString(string: placeholder, attributes: attributes)
+            if full.size().width <= room {
+                placeholderAttributedString = full
+            } else {
+                let short = Self.fitted(compactPlaceholder ?? placeholder, attributes: attributes, in: room)
+                placeholderAttributedString = NSAttributedString(string: short, attributes: attributes)
+            }
             fittedWidth = bounds.width
             if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let clearGlyph {
                 clear.image = ToolbarSearchField.tinted(clearGlyph, colours.text)

@@ -419,7 +419,7 @@ nonisolated package enum SidebarLayout {
     /// With all rooms shown, an empty Favourites section also offers its hint.
     package static func rows(
         of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
-        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent, adding: Bool = false, links: [SidebarLink] = []
+        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent, adding: Bool = false, links: [SidebarLink] = [], showsHint: Bool = true
     ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
         var sections = sections(of: items, tagFilter: filter.tag, space: space, locale: locale)
@@ -454,7 +454,7 @@ nonisolated package enum SidebarLayout {
             let first = rows.last.map { $0 == .divider } ?? true
             rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: first, count: listed.count, unread: unread)))
             rows += shown.map { .room($0, in: section) }
-            if listed.isEmpty, !isCollapsed {
+            if listed.isEmpty, !isCollapsed, showsHint {
                 rows.append(.hint(section))
             }
             if adding, section == .rooms, !isCollapsed, !filter.isOn {

@@ -5486,6 +5486,9 @@
 /* Placeholder of the find field under the Home list's header, as Slack's: typing narrows the list to the conversations whose names match. */
 "listFindConversation" = "Find a conversation…";
 
+/* Sidebar find placeholder for the narrowest panes. */
+"listFindByName" = "Find by name…";
+
 /* Placeholder of the find field under the DMs view's header, as Slack's: typing narrows the list to the direct conversations whose names match. */
 "listFindDirectMessage" = "Find a DM…";
 

@@ -25,7 +25,7 @@ nonisolated package enum SetupButtonMetrics {
     /// The gap around a titled onboarding primary action.
     package static let stepPrimaryPadding: CGFloat = 30
     /// The onboarding primary's minimum measure.
-    package static let stepPrimaryWidth: CGFloat = 200
+    package static let stepPrimaryWidth: CGFloat = 280
     /// The Slack progress arc in a busy primary.
     package static let spinnerSide = ProgressArcView.TrackedSize.primary.side
     /// The picture and symbol sizes beside a method title.
