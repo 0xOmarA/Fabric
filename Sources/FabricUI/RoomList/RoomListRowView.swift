@@ -761,7 +761,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let meta = sidebarPalette.color(ink == .unselected ? .listMeta : Self.selectedTextRole(ink), in: appearance)
         // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
         let inviter = density == .compact ? RoomListText.inviterSuffix(of: item) : nil
-        name.lineBreakMode = inviter == nil ? .byTruncatingTail : .byTruncatingMiddle
+        // Two groups can share their first person. Keep both ends of a one-line list of names.
+        let listsPeople = density == .compact && (item.otherMembers ?? 0) > 1
+        name.lineBreakMode = inviter != nil || listsPeople ? .byTruncatingMiddle : .byTruncatingTail
         suffix.stringValue = RoomListText.suffix(of: item) ?? inviter ?? ""
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)

@@ -441,7 +441,7 @@ extension MainWindowController: MenuBarFacts {
         return ConversationHeaderContent(
             name: name, kind: kind, star: .absent, notEncrypted: false, members: nil, alerts: .absent,
             tabs: invited || creation != nil ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: creation == nil, call: call, held: held,
-            audience: creation?.audience)
+            audience: creation?.audience, listsPeople: (item?.otherMembers ?? 0) > 1)
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot follows
@@ -544,12 +544,13 @@ extension MainWindowController: MenuBarFacts {
         case nil, .unrecognised?: creation?.audience
         default: nil
         }
+        let listsPeople = if case .heroes(let names, _)? = facts.name { names.count > 1 } else { false }
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
             verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted,
-            audience: direct == nil ? audience : nil)
+            audience: direct == nil ? audience : nil, listsPeople: listsPeople)
     }
 
     /// The bell of a room whose alerts show, as Slack's header picks it for the level (3.13.4): the ringing bell where

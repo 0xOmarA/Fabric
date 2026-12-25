@@ -8,6 +8,8 @@ internal import FabricTextLayout
 nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The conversation's name, as the list shows it.
     package let name: String
+    /// A list of people stays distinguishable at narrow widths by keeping its last name in view.
+    package let listsPeople: Bool
     /// The kind mark before the name.
     package let kind: HeaderKind
     /// Who else can join a room that requires membership or approval.
@@ -52,10 +54,11 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
         callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
-        held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil
+        held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil, listsPeople: Bool = false
     ) {
         self.held = held
         self.name = name
+        self.listsPeople = listsPeople
         self.verifiedPerson = verifiedPerson
         self.kind = kind
         self.audience = audience
@@ -601,7 +604,6 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         audience.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
         audience.hideFromVoiceOver()
         audience.isHidden = true
-        name.lineBreakMode = .byTruncatingTail
         name.maximumNumberOfLines = 1
         name.clipsToBounds = true
         kindMark.font = FabricFont.font(.headerTitle)
@@ -791,6 +793,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             selectedTab = .messages
             onTab(.messages)
         }
+        name.lineBreakMode = content.listsPeople ? .byTruncatingMiddle : .byTruncatingTail
         name.stringValue = content.name
         setAccessibilityValue(content.name)
         let kind: String
