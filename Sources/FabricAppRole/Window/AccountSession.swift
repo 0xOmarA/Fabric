@@ -1775,17 +1775,19 @@ package final class AccountSession {
         composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         composerModel.whenEchoDrawn = { [weak model] send, drawn in model?.whenEchoDrawn(of: send, drawn) ?? false }
         composerModel.onNotRecorded = { [weak model] transaction in model?.noteBoxSendNotRecorded(transaction) }
+        let candidates = MentionCandidates(readers: surface.readers, own: surface.account.userId)
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: model.key, drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    room: room, loading: surface.memberLoading, candidates: candidates,
                     people: surface.admin.people(for: capabilities.current), packs: surface.imagePacks, locale: services.locale,
                     presence: { [weak self] users in self?.suggestionPresence(of: users) ?? [:] },
                     recent: { [weak reactions = services.timeline.environment.reactions] in await MainActor.run { reactions?.recent ?? [] } }),
                 typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
+        composer.distinguishMentions = { users in await candidates.distinguishing(users, in: room) }
         composer.signalSink = composing
         composer.activityOccurrences = { [weak composer, activityOccurrences = services.activityOccurrences] mode in
             composer.map { activityOccurrences($0, mode) } ?? []

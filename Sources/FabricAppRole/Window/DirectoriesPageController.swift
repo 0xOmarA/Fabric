@@ -679,7 +679,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let found = DirectoriesPeople.merge(own: sources.ownPerson(), known: (known ?? []).filter(inScope), directory: directory.filter(inScope), text: text)
         localPeople = known
         displayedPeopleQuery = text
-        people.show(found, own: sources.own, presence: sources.presence())
+        people.show(found, own: sources.own, presence: sources.presence(), query: text)
         let empty: ContentStateView? =
             if !found.isEmpty { nil } else if known == nil { Self.emptyState(title: L10n.directoriesPagePeopleFailed(), detail: nil) } else if text.isEmpty { nil } else {
                 Self.emptyState(title: L10n.directoriesPageNoPeople(), detail: FormsCopy.noResultsBody)
@@ -1240,11 +1240,11 @@ package final class DirectoriesPeopleGrid {
     }
 
     /// Shows `people`, `own` marked as the account's, with each one's presence.
-    func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?) {
+    func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, query: String = "") {
         let selected = document.focusedPerson
         self.people = people
         document.showLoading(false)
-        document.show(people, own: own, presence: presence, photos: photos) { [weak self] person in self?.open(person) }
+        document.show(people, own: own, presence: presence, photos: photos, query: query) { [weak self] person in self?.open(person) }
         fit()
         // The directory can finish a search or update membership while a card holds the keyboard.
         // Never silently move Return to the person who took the old card's slot.
@@ -1979,7 +1979,7 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// Shows `people`, each card opening its person through `open`.
     func show(
-        _ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, photos: (any RoomAvatarImages)?,
+        _ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, photos: (any RoomAvatarImages)?, query: String,
         open: @escaping (SearchPerson) -> Void
     ) {
         if cards.count != people.count { needsLayout = true }
@@ -1994,8 +1994,11 @@ private final class DirectoriesPeopleGridView: NSView {
             cards.append(card)
             addSubview(card)
         }
+        let ambiguous = DisplayNames.ambiguousPeople(people.map { ($0.user, $0.name) })
         for (card, person) in zip(cards, people) {
-            card.show(person, own: person.user == own, presence: presence(person.user)?.presence, photos: photos)
+            let handleMatch = !query.isEmpty && !person.name.localizedStandardContains(query) && person.user.rawValue.localizedStandardContains(query)
+            let handle = (ambiguous.contains(person.user) || handleMatch) && person.name != person.user.rawValue ? person.user.rawValue : nil
+            card.show(person, own: person.user == own, presence: presence(person.user)?.presence, photos: photos, handle: handle)
             card.onPress = { open(person) }
         }
     }
@@ -2109,6 +2112,7 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
     /// The keyboard can move to a result before it scrolls into view.
     private var focused = false
     private(set) var person: SearchPerson?
+    private var handle: String?
     private var own = false
     private var presence: DetailsPresence?
     /// The pictures' source.
@@ -2150,13 +2154,16 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
     }
 
     /// Shows `person`; `own` marks the account's own card.
-    func show(_ person: SearchPerson, own: Bool, presence: DetailsPresence?, photos: (any RoomAvatarImages)?) {
+    func show(_ person: SearchPerson, own: Bool, presence: DetailsPresence?, photos: (any RoomAvatarImages)?, handle: String?) {
         showPresence(presence)
-        guard person != self.person || own != self.own || photos !== self.photos else { return }
+        guard person != self.person || own != self.own || photos !== self.photos || handle != self.handle else { return }
+        self.handle = handle
+        toolTip = handle
         self.person = person
         self.own = own
         self.photos = photos
-        setAccessibilityLabel(own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name)
+        let title = own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name
+        setAccessibilityLabel([title, handle].compactMap { $0 }.joined(separator: ", "))
         if let art { updatePhoto(in: art) }
         needsDisplay = true
     }
@@ -2249,6 +2256,10 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         }
         if let presence {
             drawPresence(presence, centre: NSPoint(x: end + 10, y: lineTop + 11.38))
+        }
+        if let handle {
+            DirectoriesText.draw(
+                handle, font: FormKit.metaFont, ink: FabricColor.color(.directoryDetail), x: x, baseline: baseline + 19, width: card.width - 32)
         }
     }
 

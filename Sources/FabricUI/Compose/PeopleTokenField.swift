@@ -11,6 +11,8 @@ nonisolated package struct PersonToken: Sendable, Equatable {
     package let user: UserId?
     /// The email address a chip invites by (DESIGN 3.17.4), nil for a person or unknown text.
     package let email: String?
+    /// The chooser resolved a collision even if only one of the two people was picked.
+    var distinguishesPerson = false
     /// What the chip reads: the display name, or the typed text.
     package let name: String
     /// Whether the person is ticked as a co-creator (3.17.2).
@@ -357,12 +359,12 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
     private func rebuildChips() {
         chips.forEach { $0.removeFromSuperview() }
         releasePhotos()
-        let names = Dictionary(grouping: tokens.filter { $0.user != nil }, by: { $0.name.lowercased() })
+        let names = Dictionary(grouping: tokens.filter { $0.user != nil }, by: { DisplayNames.key($0.name) })
         chips = tokens.map { token in
-            guard let user = token.user, let peers = names[token.name.lowercased()], peers.count > 1 else {
+            guard let user = token.user, let peers = names[DisplayNames.key(token.name)], token.distinguishesPerson || peers.count > 1 else {
                 return PersonChipView(token, compact: compact)
             }
-            let serverDistinguishes = peers.filter { $0.user?.server == user.server }.count == 1
+            let serverDistinguishes = !token.distinguishesPerson && peers.filter { $0.user?.server == user.server }.count == 1
             return PersonChipView(token, compact: compact, distinguishBy: serverDistinguishes ? user.server.rawValue : user.rawValue)
         }
         if let photos {

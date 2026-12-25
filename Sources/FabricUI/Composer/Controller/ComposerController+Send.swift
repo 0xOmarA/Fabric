@@ -239,7 +239,9 @@ extension ComposerController {
                 return
             }
         }
-        restore(document, position: saved.position, unsaved: unsaved)
+        let users = MentionExtractor.mentions(in: document).users
+        let handles: Set<UserId> = users.isEmpty ? [] : await distinguishMentions(users)
+        restore(document, position: saved.position, unsaved: unsaved, handles: handles)
     }
 
     /// Resume the displayed thread in the click's frame, before the next key arrives.
@@ -248,8 +250,11 @@ extension ComposerController {
         guard !draftRestored, let draftKey, let keeper = drafts as? DraftKeeper,
             let listed = keeper.listedReply(for: draftKey) else { return false }
         switch listed.read {
-        case .saved(let document): restore(document, position: listed.position, unsaved: false)
-        case .unsaved(let document): restore(document, position: listed.position, unsaved: true)
+        case .saved(let document) where MentionExtractor.mentions(in: document).users.isEmpty:
+            restore(document, position: listed.position, unsaved: false)
+        case .unsaved(let document) where MentionExtractor.mentions(in: document).users.isEmpty:
+            restore(document, position: listed.position, unsaved: true)
+        case .saved, .unsaved: return false
         case .sending, .none: return false
         }
         noteDraftRestored()
@@ -257,12 +262,12 @@ extension ComposerController {
     }
 
     /// Restores text and selection only if typing or input composition has not already begun.
-    private func restore(_ document: RichDocument, position: DraftEditingPosition?, unsaved: Bool) {
+    private func restore(_ document: RichDocument, position: DraftEditingPosition?, unsaved: Bool, handles: Set<UserId> = []) {
         showDraftRecovery(nil, protectsDraft: false)
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
-        textView.setDocument(document)
+        textView.setDocument(document, handles: handles)
         if let position {
             textView.restoreEditingPosition(position)
             restoreFileNames(position.fileNames)

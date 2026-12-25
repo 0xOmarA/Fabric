@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricRichText
 package import FabricProtocol
-internal import FabricCore
+package import FabricCore
 internal import FabricComponents
 
 /// The composer's own edits of its storage: each goes through `shouldChangeText`, `replaceCharacters` and
@@ -83,9 +83,9 @@ extension ComposerTextView {
     /// Replaces the whole text with `document`, as one undoable edit, with the caret at the end. The controller
     /// calls it to load a draft, an edited message or a failed send, so the view does not report it back: a loaded
     /// draft must not announce typing, and the controller schedules whatever a load needs itself.
-    package func setDocument(_ document: RichDocument) {
+    package func setDocument(_ document: RichDocument, handles: Set<UserId> = []) {
         pendingDraftPosition = nil
-        let text = ComposerSerializer.attributedString(from: document, typography: typography)
+        let text = ComposerDocumentWriter(typography: typography, handles: handles).write(document)
         asUndoGroup {
             replace(NSRange(location: 0, length: (string as NSString).length), with: text)
         }
@@ -149,15 +149,22 @@ extension ComposerTextView {
         addBlockAccessibility(to: text, for: range)
         let key = NSAttributedString.Key("AXAttachment")
         for run in ComposerRuns.runs(of: storage, in: range) {
-            guard case .emote(let emote) = run.attachment else {
-                continue
+            let element: Any
+            switch run.attachment {
+            case .emote(let emote): element = emoteElement(emote)
+            case .pill(let pill):
+                guard case .user(let user) = pill.target else { continue }
+                let name = VisibleText.atName(pill.displayText)
+                let label = name == user.rawValue ? name : name + ", " + user.rawValue
+                element = NSAccessibilityElement.element(withRole: .staticText, frame: .zero, label: label, parent: self)
+            default: continue
             }
             let start = run.range.location - range.location
             let span = NSRange(location: max(start, 0), length: min(run.range.length, text.length - max(start, 0)))
             guard span.length > 0 else {
                 continue
             }
-            text.addAttribute(key, value: emoteElement(emote), range: span)
+            text.addAttribute(key, value: element, range: span)
         }
         return text
     }
@@ -233,9 +240,10 @@ extension ComposerTextView {
 
     /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space, as one undoable edit
     /// the controller hears of.
-    package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange) {
+    package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange, showID: Bool = false) {
         let block = paragraph(at: range.location)
-        let pill = typography.attachmentText(PillAttachment(target: target, displayText: displayText), in: block, followedBySpace: true)
+        let attachment = PillAttachment(target: target, displayText: displayText, showID: showID)
+        let pill = typography.attachmentText(attachment, in: block, followedBySpace: true)
         asUserEdit {
             replace(range, with: pill)
             setSelectedRange(NSRange(location: range.location + pill.length, length: 0))

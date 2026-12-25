@@ -316,7 +316,17 @@ package final class PeoplePicker {
 
     /// Adds `suggestion`'s chip, as a click, an Accessibility press, Return or Tab on its row does.
     package func choose(_ suggestion: PersonSuggestion) {
-        field.add(PersonToken(user: suggestion.user, name: suggestion.name, photo: suggestion.photo))
+        var token = PersonToken(user: suggestion.user, name: suggestion.name, photo: suggestion.photo)
+        if let name = suggestion.name, name != suggestion.user.rawValue {
+            let key = DisplayNames.key(name)
+            token.distinguishesPerson = panel.suggestions.contains { other in
+                other.user != suggestion.user && other.name.map { DisplayNames.key($0) == key } == true
+            } || recent.contains { entry in
+                guard case .person(let user, _) = entry.face, user != suggestion.user else { return false }
+                return DisplayNames.key(entry.name) == key
+            }
+        }
+        field.add(token)
         people?.clear()
         panel.isHidden = true
     }

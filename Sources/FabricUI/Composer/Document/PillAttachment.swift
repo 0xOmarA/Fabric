@@ -21,11 +21,14 @@ nonisolated final class PillAttachment: NSTextAttachment {
     let target: MentionTarget
     /// The text the pill shows, which is also its plain-text form.
     let displayText: String
+    /// Never part of the authored label, exported text or outgoing mention.
+    private let showID: Bool
 
     /// Pills decode only their own classes.
     override static var supportsSecureCoding: Bool { true }
 
-    init(target: MentionTarget, displayText: String) {
+    init(target: MentionTarget, displayText: String, showID: Bool = false) {
+        self.showID = showID
         self.target = target
         self.displayText = displayText
         super.init(data: nil, ofType: nil)
@@ -41,6 +44,7 @@ nonisolated final class PillAttachment: NSTextAttachment {
         }
         self.target = target
         displayText = display
+        showID = coder.containsValue(forKey: PillCodingKey.showsUser) && coder.decodeBool(forKey: PillCodingKey.showsUser)
         super.init(data: nil, ofType: nil)
         configureGlyph()
     }
@@ -48,6 +52,7 @@ nonisolated final class PillAttachment: NSTextAttachment {
     /// Encodes the target and the display text.
     override func encode(with coder: NSCoder) {
         coder.encode(displayText as NSString, forKey: PillCodingKey.display)
+        if showID { coder.encode(true, forKey: PillCodingKey.showsUser) }
         PillTargetCoding.encode(target, into: coder)
     }
 
@@ -59,7 +64,10 @@ nonisolated final class PillAttachment: NSTextAttachment {
     /// Rebuilds the native attachment image when composed or decoded.
     private func configureGlyph() {
         let label: String
-        if case .user = target { label = VisibleText.atName(displayText) } else { label = displayText }
+        if case .user(let user) = target {
+            let name = VisibleText.atName(displayText)
+            label = showID && name != user.rawValue ? name + " · " + user.rawValue : name
+        } else { label = displayText }
         let glyph = ComposerMentionGlyph.render(
             label, font: FabricFont.font(.mentionOther), ink: ComposerFieldPalette.mentionInk, fill: ComposerFieldPalette.mentionFill)
         image = glyph.image
@@ -71,6 +79,7 @@ nonisolated final class PillAttachment: NSTextAttachment {
 nonisolated private enum PillCodingKey {
     /// The display text.
     static let display = "display"
+    static let showsUser = "showsUser"
     /// The target's kind: `user`, `room`, `event` or `roomNotification`.
     static let kind = "kind"
     /// The user, room ID or room alias.

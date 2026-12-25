@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricCore
 package import FabricRichText
 internal import FabricTextLayout
 
@@ -36,6 +37,9 @@ package struct ComposerTypography {
         let result = NSMutableAttributedString(attributedString: NSAttributedString(attachment: value))
         let style = attributes(for: .plain, in: paragraph)
         result.addAttributes(style, range: NSRange(location: 0, length: result.length))
+        if let pill = value as? PillAttachment, case .user(let user) = pill.target {
+            result.addAttribute(.toolTip, value: user.rawValue, range: NSRange(location: 0, length: result.length))
+        }
         if followedBySpace {
             result.append(NSAttributedString(string: " ", attributes: style))
         }

@@ -42,6 +42,21 @@ nonisolated package struct MentionCandidates: Sendable {
         self.own = own
     }
 
+    /// Reuse the transcript's local decision when restoring a mention. A cold
+    /// editor has no suggestions from which to recognise two people with one name.
+    package func distinguishing(_ users: [UserId], in room: RoomId) async -> Set<UserId> {
+        guard !users.isEmpty else { return [] }
+        return (try? await readers.read { snapshot throws(StoreFailure) in
+            var distinct = Set<UserId>()
+            for user in users {
+                if try PersonAsides.inConversation(of: user, in: room, own: own, store: snapshot) != nil {
+                    distinct.insert(user)
+                }
+            }
+            return distinct
+        }.value) ?? Set(users)
+    }
+
     /// The joined and invited members of `room` matching `text`, recent speakers first, at most `limit` (and `MentionCandidates.limit`).
     package func members(of room: RoomId, matching text: String, limit: Int) async -> [MemberCandidate] {
         let own = own

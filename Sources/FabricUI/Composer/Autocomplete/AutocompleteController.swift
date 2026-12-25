@@ -3,6 +3,7 @@ internal import AppKit
 internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricRichText
 
 /// The composer's autocomplete (ES 1.8.6 rule 4, I18N-03): finds the query at the caret after each committed change,
 /// asks the source off the main actor for at most 50 suggestions, cancelling the previous request, and shows them in
@@ -31,8 +32,7 @@ final class AutocompleteController {
     private var displayedQuery: AutocompleteQuery?
     /// The selected suggestion's index.
     private(set) var selection = 0
-    /// Whether the arrow keys have taken over the choice; until then the first row is the default, as in Slack, and the
-    /// first Down arrow marks that row rather than moving past it.
+    /// Keyboard movement strengthens the selection. The Enter keycap already marks the default row.
     private(set) var engaged = false
     /// The number of the latest query, so a late answer to an earlier one is dropped.
     private var generation: UInt64 = 0
@@ -121,12 +121,9 @@ final class AutocompleteController {
     /// Carries out a key the popup owns.
     func handle(_ command: AutocompleteCommand, in view: ComposerTextView) {
         switch command {
-        case .previous:
+        case .previous, .next:
             engage()
-            select(selection - 1)
-        case .next:
-            guard engaged else { return engage() }
-            select(selection + 1)
+            select(selection + (command == .next ? 1 : -1))
         case .accept: accept(in: view)
         case .dismiss: dismiss()
         }
@@ -151,9 +148,16 @@ final class AutocompleteController {
         let caret = view.selectedRange()
         guard displayedQuery == query, caret.length == 0, Self.query(in: view, at: caret.location) == query else { return }
         let suggestion = suggestions[selection]
+        let choices = suggestions
         dismiss()
         switch suggestion.insertion {
-        case .pill(let target, let display): view.insertPill(target, displayText: display, replacing: query.range)
+        case .pill(let target, let display):
+            let key = DisplayNames.key(display)
+            let ambiguous = choices.contains { item in
+                guard case .pill(let other, let name) = item.insertion, case .user = other, target != other else { return false }
+                return DisplayNames.key(name) == key
+            }
+            view.insertPill(target, displayText: display, replacing: query.range, showID: ambiguous)
         case .text(let text): view.replace(query.range, withPlain: text + " ")
         case .emote(let image): view.insertEmote(image, replacing: query.range)
         }

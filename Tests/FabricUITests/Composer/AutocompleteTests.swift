@@ -76,6 +76,21 @@ struct AutocompleteTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
+    /// The handle that distinguishes a draft mention must not become authored text.
+    @Test func anIdentifiedPillKeepsTheOriginalWordsAndSpeaksItsTarget() throws {
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        let user = ComposerFixture.alice
+        let message = RichDocument(blocks: [.paragraph([.text("ask "), .mention(.user(user), [.text("Sam Rivera")])])])
+        view.setDocument(message, handles: [user])
+        let range = NSRange(location: 0, length: view.string.utf16.count)
+        let read = try #require(view.accessibilityAttributedString(for: range))
+        let labels = try AttributedString(read, including: \.emoteAccessibility).runs.compactMap { $0.emoteAttachmentLabel }
+        #expect(labels == ["@Sam Rivera, \(user.rawValue)"])
+        #expect(view.document == message)
+        #expect(MentionExtractor.mentions(in: view.document).users == [user])
+    }
+
     /// Keyboard selection of an invitee survives later directory matches for the same prefix.
     @Test func roomMatchesRemainUsableWhileTheDirectoryIsLoading() async {
         let gate = ClockFreeLatch()
@@ -85,7 +100,6 @@ struct AutocompleteTests {
         await gate.untilHeld(atLeast: 1)
         let local = fixture.controller.suggestions.map(\.title)
 
-        fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
         fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
         gate.open()
         await fixture.controller.autocompleteSettled()
@@ -98,13 +112,14 @@ struct AutocompleteTests {
         ]))
     }
 
-    /// The first Down arrow marks the default first row rather than moving past it, as Slack's list does (audit G65).
-    @Test func firstDownArrowKeepsTheFirstSuggestion() async {
+    /// Return already chooses the row with the keycap. Each arrow moves one row.
+    @Test func upAfterDownReturnsToTheInitialSuggestion() async {
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
 
         fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
+        fixture.controller.composer(fixture.controller.textView, popupCommand: .previous)
         fixture.pressReturn()
 
         #expect(fixture.controller.textView.document == RichDocument(blocks: [
@@ -215,8 +230,7 @@ struct AutocompleteTests {
         #expect(!standIn)
     }
 
-    /// The first Down takes the first suggestion and the second Down the next, so Tab then accepts the second one, as in
-    /// Slack; Escape closes the popup without changing the text; the popup's panel can never become key.
+    /// One Down followed by Tab accepts the second row. Escape closes the popup without changing the text.
     @Test func popupKeysMoveAcceptAndDismiss() async throws {
         let alfred = try UserId("@alfred:example.org")
         let source = ListSuggestions(names: ["Alice", "Alfred"])
@@ -224,7 +238,6 @@ struct AutocompleteTests {
         fixture.type("@al")
         await fixture.controller.autocompleteSettled()
 
-        fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
         fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
         fixture.controller.textView.doCommand(by: #selector(NSResponder.insertTab(_:)))
         let accepted = fixture.controller.textView.document

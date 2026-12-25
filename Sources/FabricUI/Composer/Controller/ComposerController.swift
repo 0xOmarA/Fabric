@@ -121,6 +121,8 @@ package final class ComposerController: NSObject {
     let time: TimeSource
     /// Where autocomplete suggestions come from, which an edit in place shares.
     let suggestionSource: any AutocompleteSource
+    /// Display-only identifiers used when loading a saved mention.
+    package var distinguishMentions: ([UserId]) async -> Set<UserId> = { _ in [] }
     /// Whether the autocomplete popup goes on screen, which an edit in place shares.
     let presentation: SurfacePresentation
     /// Where the window's attention facts come from, which an edit in place shares.

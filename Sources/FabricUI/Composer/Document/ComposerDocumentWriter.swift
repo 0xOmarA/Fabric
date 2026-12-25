@@ -7,6 +7,7 @@ internal import FabricRichText
 struct ComposerDocumentWriter {
     /// The fonts and paragraph styles.
     let typography: ComposerTypography
+    var handles: Set<UserId> = []
 
     /// The composer text of `document`.
     func write(_ document: RichDocument) -> NSAttributedString {
@@ -130,7 +131,8 @@ struct ComposerDocumentWriter {
         case .text(let text, let format):
             return typography.text(text, format: format, in: block)
         case .pill(let target, let display):
-            return typography.attachmentText(PillAttachment(target: target, displayText: display), in: block)
+            let showID: Bool = if case .user(let user) = target { handles.contains(user) } else { false }
+            return typography.attachmentText(PillAttachment(target: target, displayText: display, showID: showID), in: block)
         case .emote(let emote):
             let attachment = EmoteAttachment(source: emote.source, alt: emote.alt, title: emote.title)
             return typography.attachmentText(attachment, in: block)

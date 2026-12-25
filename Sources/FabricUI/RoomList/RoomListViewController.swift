@@ -891,8 +891,13 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 return event
             }
         }
-        let matches = SidebarFind.matching(displayed, query: findText, locale: environment.locale)
-        let candidates = matches.map { item in
+        let named = displayed.map { item in (item, RoomListText.title(item.title, locale: environment.locale)) }
+        let ambiguous = DisplayNames.ambiguousPeople(named.compactMap { item, name in item.directPeer.map { ($0, name) } })
+        let candidates = named.compactMap { item, name -> ForwardRecipient? in
+            let byName = SidebarFind.matches(name, query: findText, locale: environment.locale)
+            let handle = item.directPeer?.rawValue
+            guard byName || handle?.localizedCaseInsensitiveContains(findText) == true else { return nil }
+            let showID = !byName || item.directPeer.map(ambiguous.contains) == true
             let face: ForwardRecipient.Face
             switch item.face {
             case .person(let user): face = .person(user, photo: item.personAvatar)
@@ -900,7 +905,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             case .personNotKnown, .room: face = .room(item.access)
             }
             return ForwardRecipient(
-                room: item.id, name: RoomListText.title(item.title, locale: environment.locale), face: face, own: item.ownConversation,
+                room: item.id, name: name, face: face, identity: showID && handle != name ? handle : nil, own: item.ownConversation,
                 presence: RoomListRowView.presenceMark(item.directPeer.flatMap(presence)))
         }
         if newQuery {

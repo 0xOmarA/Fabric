@@ -2,6 +2,27 @@ package import FabricCore
 package import FabricPresentation
 internal import Foundation
 
+extension DisplayNames {
+    /// A person can appear in both the DM and people sections. Only different
+    /// accounts with the same visible name require an extra identifier.
+    nonisolated package static func ambiguousPeople(_ entries: [(UserId, String)]) -> Set<UserId> {
+        var first: [String: UserId] = [:]
+        var ambiguous: Set<UserId> = []
+        for (user, name) in entries {
+            let nameKey = key(name)
+            if let other = first[nameKey] {
+                if other != user {
+                    ambiguous.insert(other)
+                    ambiguous.insert(user)
+                }
+            } else {
+                first[nameKey] = user
+            }
+        }
+        return ambiguous
+    }
+}
+
 /// A conversation Forward… can send its copy to, as its search lists it: the room, the name the room list shows (told
 /// apart from a namesake where one shares it), and what leads its row and its chip.
 nonisolated package struct ForwardRecipient: Sendable, Equatable {

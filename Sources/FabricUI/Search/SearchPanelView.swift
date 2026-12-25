@@ -200,6 +200,15 @@ package final class SearchPanelView: FlippedProgrammaticView {
             chipRow = row
             next.append(row)
         }
+        let ambiguous = DisplayNames.ambiguousPeople(content.rows.compactMap { row in
+            switch row {
+            case .person(let person, _): return (person.user, person.name)
+            case .conversation(let item, _), .recentConversation(let item):
+                if case .person(let user) = item.mark { return (user, item.name) }
+                return nil
+            default: return nil
+            }
+        })
         for section in content.sections {
             if let header = section.header {
                 let view = keptHeaders.removeValue(forKey: header) ?? SearchPanelHeaderView(header)
@@ -217,7 +226,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
                 let index = rowViews.count
                 let view = keptRows.removeValue(forKey: SearchPanelRowView.key(of: row))
                     ?? SearchPanelRowView(row, label: label, avatars: avatars, displayQuery: displayQuery, queryConversation: queryConversation)
-                view.show(row)
+                view.show(row, distinguishing: ambiguous)
                 view.pressed = { [weak self] in self?.rowClicked(index) }
                 view.removePressed = { [weak self] in
                     if case .recentSearch(let query) = row {
@@ -442,6 +451,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     private var text = SearchSuggestionStyle.empty
     /// The context, filter clause or person address.
     private var subtitle = ""
+    private var identity: String?
     /// Whether the leading glyph is on a tile.
     private var tiled = false
     /// Whether the leading part is the supplied portrait.
@@ -502,10 +512,17 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     }
 
     /// Shows `row` in this view: its parts are set again only when it differs from the row shown.
-    func show(_ row: SearchPanelRow) {
-        guard row != self.row else {
-            return
+    func show(_ row: SearchPanelRow, distinguishing ambiguous: Set<UserId> = []) {
+        var handle: String?
+        switch row {
+        case .conversation(let conversation, _), .recentConversation(let conversation):
+            if case .person(let user) = conversation.mark, ambiguous.contains(user), conversation.name != user.rawValue {
+                handle = user.rawValue
+            }
+        default: break
         }
+        guard row != self.row || identity != handle else { return }
+        identity = handle
         self.row = row
         apply()
     }
@@ -550,14 +567,15 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             if let space = SearchPanelWords.spaceLabel(conversation) {
                 subtitle = subtitle.isEmpty ? space : space + " · " + subtitle
             }
-            inlineSubtitle = conversation.mark == .space
+            if let identity { subtitle = identity }
+            inlineSubtitle = conversation.mark == .space || identity != nil
         default: inlineSubtitle = false
         }
         show(
             title: text, subtitle: subtitle, symbol: image, tiled: tiled,
             showsPortrait: showsAvatar, inlineSubtitle: inlineSubtitle, removable: isRecentSearch,
             accessibilityKind: SearchPanelWords.kind(of: row),
-            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery))
+            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery) + (identity.map { ", " + $0 } ?? ""))
     }
 
     /// Whether the row is a recent search.
