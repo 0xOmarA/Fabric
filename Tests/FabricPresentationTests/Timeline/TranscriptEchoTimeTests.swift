@@ -58,6 +58,62 @@ struct TranscriptEchoTimeTests {
         await store.release()
     }
 
+    @Test func reopeningAnOlderSendKeepsItsAgeAndNeverDisplaysAFutureTime() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        let now = ServerInstant(milliseconds: Self.mine)
+        let clock = SettableEchoClock(now)
+        let echoes = SteppedEchoes(room: Self.room)
+        var pending = echoes.item("old", .sending, .running)
+        pending.submittedAt = now.advanced(by: .seconds(-90))
+        var ahead = echoes.item("ahead", .queued, .waiting)
+        ahead.submittedAt = now.advanced(by: .seconds(60))
+        echoes.set([pending, ahead])
+        let context = store.timelineContext(frames: TestFrames(), echoes: echoes, clock: clock)
+        let model = TimelineModel(context: context, room: Self.room, thread: .main)
+        await Self.until(model) { $0.count == 2 }
+        let old = Self.echo("old", in: model.echoes)
+        let future = Self.echo("ahead", in: model.echoes)
+        #expect(old?.pendingLook == .shown && old?.stamp?.instant == pending.submittedAt)
+        #expect(future?.pendingLook == .notYet && future?.stamp?.instant == now)
+        await Self.untilSleeping(clock, count: 1)
+        let sleeps = clock.sleeps
+        clock.set(by: .seconds(-3_600))
+        clock.pass(.seconds(2))
+        await Self.until(model, orNextSleepOf: clock, after: sleeps) { Self.echo("ahead", in: $0)?.pendingLook == .shown }
+        #expect(Self.echo("old", in: model.echoes)?.stamp?.instant == now.advanced(by: .seconds(-3_690)))
+        await store.release()
+    }
+
+    @Test func firstDrawHasOnlyCurrentPendingSendsForThisTimeline() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
+        try await store.sync([TestMessage("$mine", in: Self.room, body: "before", at: Self.mine)])
+        let now = ServerInstant(milliseconds: Self.mine + 60_000)
+        let echoes = SteppedEchoes(room: Self.room)
+        var text = echoes.item("text", .sending, .running)
+        var reply = echoes.item("reply", .queued, .waiting, thread: .thread(root: try EventId("$mine")))
+        text.submittedAt = now.advanced(by: .seconds(-4))
+        reply.submittedAt = text.submittedAt
+        echoes.set([text, reply])
+        let context = store.timelineContext(frames: TestFrames(), echoes: echoes, clock: FixedEchoClock(now))
+        let key = TimelineKey(account: context.account, room: Self.room, thread: .main)
+        let page = try #require(await TimelineModel.prepareOpening(
+            context: context, key: key, at: .liveEnd, visibility: .everything, speculative: false, includingPending: true))
+        let showing = TimelineModel(context: context, room: Self.room, thread: .main, prepared: page)
+        #expect(showing.echoes.count == 1)
+        #expect(Self.echo("text", in: showing.echoes)?.pendingLook == .shown)
+        echoes.set([])
+        store.feed.publish(CommitRecord(
+            commitSeq: try CommitSeq(910), generation: try OwnershipGeneration(1), origin: .otherProcess,
+            changes: DirtySet([.outgoing: [.room(Self.room)]])))
+        #expect(!page.isCurrent)
+        let reopened = TimelineModel(context: context, room: Self.room, thread: .main, prepared: page)
+        #expect(reopened.echoes.isEmpty)
+        await Self.until(showing) { $0.isEmpty }
+        await store.release()
+    }
+
     /// Echoes a timeline first finds already sent, blocked or failed (sent before it opened) are stamped with the time
     /// it first showed them, as echoes on their way are, so each starts its run with a time in its name row (C40's
     /// `nameRowTimeIsAlwaysShown`).

@@ -1479,7 +1479,8 @@ package final class AccountSession {
         let key = TimelineKey(account: surface.key, room: room, thread: thread)
         let context = services.context(for: surface, capabilities: capabilities, forwarding: nil)
         async let opening = TimelineModel.prepareOpening(
-            context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room), speculative: speculative)
+            context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room),
+            speculative: speculative, includingPending: hasPendingSends(in: room))
         if thread == .main, preparedHeader(for: room) == nil {
             let dirty = ConversationWatch.changes(to: room, on: surface.feed)
             let facts = await ConversationWatch.read(room, of: surface.account.userId, readers: surface.readers)
@@ -1539,8 +1540,12 @@ package final class AccountSession {
         return opening
     }
 
+    private func hasPendingSends(in room: RoomId) -> Bool {
+        list.displayed.first { $0.id == room }?.sendQueue == .pending
+    }
+
     private func hasWarmWindow(for key: TimelineKey, at anchor: TimelineAnchor) -> Bool {
-        guard listModel.hasCurrentPage, activityLines.visibility(of: key.room) == .everything,
+        guard listModel.hasCurrentPage, activityLines.visibility(of: key.room) == .everything, !hasPendingSends(in: key.room),
               let window = services.warm.window(for: key) else { return false }
         switch anchor {
         case .liveEnd: return true

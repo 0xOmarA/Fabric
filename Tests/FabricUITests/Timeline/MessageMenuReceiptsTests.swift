@@ -35,6 +35,30 @@ struct MessageMenuReceiptsTests {
         #expect(besideFull.maxY == full.maxY)
     }
 
+    /// No flash for fast sends, no lingering clock on acceptance, and no
+    /// overlap when a long line has only enough room for the gutter clock.
+    @Test func delayedTextUsesOnlyUnusedSpaceUntilTheServerAcceptsIt() throws {
+        var echo = try TranscriptSendingTests.echoItem("queued", phase: .sending)
+        #expect(SendingState.pendingText(echo) == nil)
+        echo.pendingLook = .shown
+        let status = try #require(SendingState.pendingText(echo))
+        let short = CGRect(x: 60, y: 40, width: 90, height: 22)
+        let full = CGRect(x: 60, y: 40, width: 324, height: 22)
+        var wide = RowDrawing()
+        wide.showPending(status, beside: short, width: 400, scale: .standard)
+        var narrow = RowDrawing()
+        narrow.showPending(status, beside: full, width: 400, scale: .standard)
+        #expect(wide.lines.map(\.text) == [status])
+        #expect(wide.marks.count == 1 && wide.marks.allSatisfy { $0.frame.minX > short.maxX })
+        #expect(narrow.lines.isEmpty && narrow.marks.count == 1)
+        #expect(narrow.marks.allSatisfy { $0.frame.maxX <= TimelineRowMetrics.leadingInset })
+        var sent = try TranscriptSendingTests.echoItem("accepted", phase: .sent(EventId("$accepted")))
+        sent.pendingLook = .shown
+        #expect(SendingState.pendingText(sent) == nil)
+        echo.media = .file
+        #expect(SendingState.pendingText(echo) == nil)
+    }
+
     /// The delivery row says where the account's message stands: "Delivered" and its server's time on a placed message
     /// (the row's time on the message's own day, the day and time on a later one),
     /// "Sending…" from an echo's first moment, its wait, "Delivered" once its server accepted it, and its failure words

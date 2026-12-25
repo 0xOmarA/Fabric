@@ -178,6 +178,8 @@ package struct OutgoingItem: Sendable, Equatable {
     package private(set) var heldAct: HeldAct?
     /// Whether an older or another build wrote it (U-A-1): held, it says so instead of the hour without a connection.
     package var writtenInOlderVersion = false
+    /// The original time of this send where the queue recorded it.
+    package internal(set) var submittedAt: ServerInstant?
     /// Its position in the room's lane, nil for an item not stored yet (behind every stored one).
     private(set) var laneSequence: Int64?
 
@@ -250,7 +252,9 @@ package struct OutgoingItem: Sendable, Equatable {
             queue = .finished
             withdrawal = .tooLate
         case .found(let header):
-            queue = OutgoingQueueState(header, lastFailure: try IntentRecords.lastFailure(of: record.intent, in: snapshot))
+            let send = try IntentRecords.pendingSend(record.intent, in: snapshot)
+            submittedAt = send.since
+            queue = OutgoingQueueState(header, lastFailure: send.failure)
             withdrawal = try OutgoingWithdrawal.of(header, in: snapshot)
             if case .parked(.noConnection) = queue {
                 writtenInOlderVersion = try IntentRecords.writtenInOlderVersion(record.intent, in: snapshot)

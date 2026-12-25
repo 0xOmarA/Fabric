@@ -255,6 +255,11 @@ package final class TimelineModel: Observable {
         query.start(readImmediately: startImmediately, readOnWake: true, verifying: verifying) { [weak self] application in
             self?.applied(application)
         }
+        if let pending = opening?.pending {
+            recordedEchoes = pending.records
+            stampEchoes(from: pending.items)
+            showEchoes()
+        }
         let echoWakeups = echoChanges.wakeups
         tasks.spawn { [weak self] in
             await self?.refreshEchoes()
@@ -291,7 +296,8 @@ package final class TimelineModel: Observable {
 
     /// Computes the first local page without starting a live model, history fetch, or read receipt.
     package static func prepareOpening(
-        context: TimelineContext, key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, speculative: Bool
+        context: TimelineContext, key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, speculative: Bool,
+        includingPending: Bool = false
     ) async -> PreparedTimelineOpening? {
         let definition = TimelineDefinition(own: context.own, documents: context.warm.documents)
         // A centred window spends half its rows above the saved top row. A compact live-end
@@ -299,17 +305,28 @@ package final class TimelineModel: Observable {
         let rows: TimelineRows = if case .around = anchor { .page } else { .opening }
         let parameters = openingParameters(
             room: key.room, thread: key.thread, anchor: anchor, rows: rows, formatter: context.formatter, visibility: visibility)
-        let dirty = speculative ? context.feed.latch {
+        let dirty = speculative || includingPending ? context.feed.latch {
             definition.touches($0.changes, parameters: parameters)
+                || ChangeMatch.touches($0.changes, kinds: [.outgoing], room: key.room)
                 || (key.thread == .main && ChangeMatch.touches($0.changes, kinds: [.roomState], room: key.room))
         } : nil
+        async let outgoing = includingPending ? try? context.echoes.echoes(in: key.room) : nil
         guard let (window, intro) = await readOpening(definition, parameters: parameters, reader: context.reader),
             dirty?.isSet != true, !Task.isCancelled, !window.value.items.isEmpty
         else { return nil }
         if let placement = window.value.openingPlacement {
             parameters.opening?.apply(placement)
         }
-        return PreparedTimelineOpening(key: key, parameters: parameters, window: window, intro: intro, dirty: dirty)
+        var opening = PreparedTimelineOpening(key: key, parameters: parameters, window: window, intro: intro, dirty: dirty)
+        // A warm window contains only placed events. Include durable in-flight sends on
+        // the first draw, while the usual live read picks up submissions and delivery.
+        if let items = await outgoing {
+            let local = items.filter {
+                $0.submittedAt != nil && isOnItsWay($0.phase) && matches($0.thread, in: key.thread)
+            }
+            if !local.isEmpty { opening.pending = (local, await records(for: local, refused: [])) }
+        }
+        return opening.isCurrent && !Task.isCancelled ? opening : nil
     }
 
     @concurrent private nonisolated static func readOpening(
@@ -1795,19 +1812,8 @@ package final class TimelineModel: Observable {
             return
         }
         refusedDeletes.formIntersection(items.map(\.transaction))
-        let refused = refusedDeletes
-        let local = items.filter(isInThisTimeline)
-        let formatted = local.filter { $0.kind == .message && $0.content["formatted_body"] != nil }
-        let documents = formatted.isEmpty ? [:] : await Self.outgoingDocuments(formatted)
-        let records: [OutgoingEchoItem] = local.compactMap { item in
-            guard var echo = Self.echo(item) else { return nil }
-            echo.document = documents[item.transaction]
-            if refused.contains(echo.transaction) {
-                echo.deleteRefused = .tooLate
-                echo.withdrawal = .tooLate
-            }
-            return echo
-        }
+        let local = items.filter { Self.matches($0.thread, in: thread) }
+        let records = await Self.records(for: local, refused: refusedDeletes)
         let current = Set(records.map(\.transaction))
         // `recordedEchoes` already lists the placed echoes kept by the read before: each send once, or a placed send
         // would be kept twice and listed twice until the window shows its event.
@@ -1850,17 +1856,22 @@ package final class TimelineModel: Observable {
         }
         recordedThreadUploads = threadUploads
         heldBy = held
-        stampEchoes()
+        stampEchoes(from: local)
         followUploads()
         showEchoes()
     }
 
-    /// Reads the clock for each echo a read finds for the first time, in whatever phase, and forgets the readings of
-    /// echoes gone: every echo's name row shows a time (C40's `nameRowTimeIsAlwaysShown`). An echo first found failed,
-    /// blocked or sent was sent at a time the store does not record, so it takes the time the timeline first showed it.
-    /// The stamp is told from the reading each time the echoes show (`showEchoes`), so it follows a change of the Mac's
-    /// clock (`EchoClock.wallTime(of:)`).
-    private func stampEchoes() {
+    /// Keep a send's original time while it is in the room, falling back
+    /// to first display for records with no usable submission time.
+    private func stampEchoes(from items: [OutgoingItem]) {
+        // A room or thread can reopen while the send is still waiting. Give
+        // its first local reading the age already recorded by the queue.
+        for item in items where echoReadings[item.transaction] == nil {
+            guard let sent = item.submittedAt else { continue }
+            let now = echoClock.reading()
+            guard sent.milliseconds > 0, sent < now.wall else { continue }
+            echoReadings[item.transaction] = EchoClockReading(wall: sent, steady: now.steady?.advanced(by: now.wall.duration(to: sent)))
+        }
         var readings: [TransactionId: EchoClockReading] = [:]
         for echo in recordedEchoes {
             readings[echo.transaction] = echoReadings[echo.transaction] ?? echoClock.reading()
@@ -1868,8 +1879,7 @@ package final class TimelineModel: Observable {
         echoReadings = readings
     }
 
-    /// The stamp of the echo of `transaction`: the wall time, as the clock is set now, of the moment the timeline first
-    /// showed it.
+    /// The send's stamp follows adjustments to the Mac's clock while it is visible.
     private func stamp(of transaction: TransactionId) -> EchoStamp? {
         echoReadings[transaction].map { reading in
             let instant = echoClock.wallTime(of: reading)
@@ -1986,7 +1996,7 @@ package final class TimelineModel: Observable {
     /// Runs `drawn` once the list has drawn the echo of `send`, in that update; false when this timeline draws no row for
     /// it (a reply into a thread from the main timeline, a reaction).
     package func whenEchoDrawn(of send: SendRoomEventCommand, _ drawn: @escaping @MainActor () -> Void) -> Bool {
-        guard Self.drawsRow(send.kind), isInThisTimeline(send.thread) else {
+        guard Self.drawsRow(send.kind), Self.matches(send.thread, in: thread) else {
             return false
         }
         drawWaiters[send.transaction] = EchoDrawWaiter(read: lastEchoRead, action: drawn)
@@ -2106,17 +2116,25 @@ package final class TimelineModel: Observable {
         pendingLookWake = .at(instant, sleeper)
     }
 
-    /// Whether an outgoing item goes into this timeline.
-    private func isInThisTimeline(_ item: OutgoingItem) -> Bool {
-        isInThisTimeline(item.thread)
-    }
-
-    /// Whether a send into `sent` goes into this timeline.
-    private func isInThisTimeline(_ sent: SendThread) -> Bool {
+    private static func matches(_ sent: SendThread, in thread: ThreadSelection) -> Bool {
         switch (sent, thread) {
         case (.main, .main): true
         case (.thread(let root), .thread(let shown)): root == shown
         case (.main, .thread), (.thread, .main): false
+        }
+    }
+
+    private static func records(for items: [OutgoingItem], refused: Set<TransactionId>) async -> [OutgoingEchoItem] {
+        let formatted = items.filter { $0.kind == .message && $0.content["formatted_body"] != nil }
+        let documents = formatted.isEmpty ? [:] : await outgoingDocuments(formatted)
+        return items.compactMap { item in
+            guard var echo = echo(item) else { return nil }
+            echo.document = documents[item.transaction]
+            if refused.contains(echo.transaction) {
+                echo.deleteRefused = .tooLate
+                echo.withdrawal = .tooLate
+            }
+            return echo
         }
     }
 
@@ -2523,6 +2541,7 @@ package struct PreparedTimelineOpening {
     fileprivate let parameters: TimelineParameters
     package let window: LoadedTimeline
     fileprivate let intro: TranscriptIntro?
+    fileprivate var pending: (items: [OutgoingItem], records: [OutgoingEchoItem])?
     private let dirty: CommitLatch?
 
     fileprivate init(key: TimelineKey, parameters: TimelineParameters, window: LoadedTimeline, intro: TranscriptIntro?, dirty: CommitLatch?) {

@@ -143,6 +143,20 @@ struct TranscriptRunsTests {
         #expect(placed.last?.placement.ownSender == own)
     }
 
+    @Test func theFirstPendingTextAfterADeliveredLineKeepsItsStatus() throws {
+        let first = try Self.message("$1", from: Self.me, at: 0)
+        let pair = try (1...2).map { index -> TimelineItem in
+            let id = try TransactionId("wait\(index)")
+            var send = OutgoingEchoItem(transaction: id, kind: .message, body: UserText("Hi"), phase: .queued, queue: .waiting)
+            send.pendingLook = .shown
+            send.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_001_000), time: "09:00")
+            return TimelineItem(id: .item(.outgoing(id)), content: .outgoing(send))
+        }
+        let rows = TranscriptRuns.placed([first] + pair)
+        #expect(rows.map(\.placement.followsPendingText) == [false, false, true])
+        #expect(TranscriptRuns.placed([first, pair[1]]).last?.placement.followsPendingText == false)
+    }
+
     /// An echo of transaction `id` stamped `seconds` after the fixed instant, or unstamped.
     static func echo(_ id: String, at seconds: Int64?) throws -> TimelineItem {
         let transaction = try TransactionId(id)

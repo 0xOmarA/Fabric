@@ -20,13 +20,13 @@ package enum IntentRecords {
         IntentLookup(try store.query(IntentSQL.byID, id.bytes).first?.header)
     }
 
-    /// The failure class the last failed attempt of an intent's current step recorded, if it has one: what the window says
-    /// of a send that waits for a retry (a rate limit's wait is the server's, not a failure). A name this build does not
-    /// know reads as none.
-    package static func lastFailure(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> FailureClassName?
+    /// The last failure and time of the act, read together for a pending send.
+    /// Older records and completed intents may have no usable timestamp.
+    package static func pendingSend(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> (failure: FailureClassName?, since: ServerInstant?)
     {
-        try snapshot.query(WorkSQL.lastFailure, id.bytes).first.flatMap(FailureClassName.init(rawValue:))
+        let record = try snapshot.query(pendingSendQuery, id.bytes).first
+        return (record?.failure, record?.since)
     }
 
     /// Whether the act of the intent `id` was written by an older or another build (its bound's mark has no act instant,
@@ -161,3 +161,19 @@ struct LoadedIntent: Sendable {
     /// The kind's payload, still to be decoded at `header.payloadVersion`.
     let state: JSONView
 }
+
+private struct PendingSendRow: SQLRowDecodable, Sendable {
+    let failure: FailureClassName?
+    let since: ServerInstant?
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        failure = try row.optionalText(0).flatMap(FailureClassName.init(rawValue:))
+        let instant = try row.optionalInt64(1).map(ServerInstant.init(milliseconds:))
+        since = instant == IntentBoundMark.unknownAct ? nil : instant
+    }
+}
+
+/// The timeline's send state. The left join also keeps intents without a connectivity bound.
+private let pendingSendQuery: some StoreQuery<[UInt8], PendingSendRow> = WorkModule.query(
+    "SELECT i.last_failure, b.since_ms FROM intent i LEFT JOIN intent_bound b ON i.intent_id = b.intent_id WHERE i.intent_id = ?"
+)

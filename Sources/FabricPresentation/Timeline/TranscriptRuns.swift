@@ -1,5 +1,7 @@
 package import FabricCore
 internal import FabricE2EE
+internal import FabricStore
+internal import FabricSync
 
 /// The transcript's grouping rules (DESIGN C40, D46).
 nonisolated package enum TranscriptRules {
@@ -38,6 +40,8 @@ nonisolated package struct OwnSender: Sendable, Hashable {
 /// and readers live in its More actions menu (owner 2026-11-08).
 nonisolated package struct RowPlacement: Sendable, Hashable {
     package var run: RunPosition = .first
+    /// Avoid repeating the same sending label on each line of a batch.
+    package var followsPendingText = false
     /// The account's label for an echo row, when the window holds one of its events.
     package var ownSender: OwnSender?
 
@@ -63,6 +67,7 @@ nonisolated package enum TranscriptRuns {
     package static func placed(_ rows: [TimelineItem], own: OwnSender? = nil, interval: Duration = TranscriptRules.runInterval) -> [TimelineItem] {
         let own = own ?? ownSender(in: rows)
         var previous: RunMember?
+        var pendingText = false
         var result = rows
         for index in result.indices {
             let member = RunMember(result[index])
@@ -70,8 +75,14 @@ nonisolated package enum TranscriptRuns {
             if let member, let previous, member.continues(previous, interval: interval) {
                 placement.run = .continuation
             }
-            if case .outgoing = result[index].content {
+            if case .outgoing(let echo) = result[index].content {
                 placement.ownSender = own
+                let ordinary = echo.pendingLook == .shown && echo.kind == .message && echo.media == nil &&
+                    (echo.phase == .sending || echo.phase == .queued) && (echo.queue == .waiting || echo.queue == .running)
+                placement.followsPendingText = placement.run == .continuation && pendingText && ordinary
+                pendingText = ordinary
+            } else {
+                pendingText = false
             }
             result[index].placement = placement
             previous = member

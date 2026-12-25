@@ -952,11 +952,6 @@ package final class TimelineRowView: TranscriptRowChrome {
             return
         }
         mirrored.begin(parts)
-        defer {
-            mirrored.end(parts, LayoutMirror(self))
-            attachVisibleParts()
-            placeMessageReceipt()
-        }
         let width = contentWidth
         let measurement = configuration.measurement
         let textWidth = measurement?.textWidth ?? configuration.columnWidth
@@ -993,7 +988,6 @@ package final class TimelineRowView: TranscriptRowChrome {
                 for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale, upload: upload)
         }
         senderLine = drawing.senderLine
-        lines.show(isNewLine && readMarkerLabelOverlaid ? [] : drawing.lines, marks: drawing.marks)
         placeDatePill(item, context: configuration.context)
         if let shown = drawing.avatar {
             avatar.isHidden = false
@@ -1101,6 +1095,15 @@ package final class TimelineRowView: TranscriptRowChrome {
             identityHeight: TimelineRowMetrics.identityHeight(of: item, textWidth: textWidth, scale: scale))
         layoutChrome()
         applyThreadBar()
+        let mirror = LayoutMirror(self)
+        mirrored.end(parts, mirror)
+        if case .outgoing(let echo) = item.content, let status = SendingState.pendingText(echo), inlineEditor == nil,
+           let anchor = receiptAnchor {
+            drawing.showPending(item.placement.followsPendingText ? nil : status, beside: mirror(anchor), width: width, scale: scale)
+        }
+        lines.show(isNewLine && readMarkerLabelOverlaid ? [] : drawing.lines, marks: drawing.marks)
+        attachVisibleParts()
+        placeMessageReceipt()
     }
 
     /// Only a room's first row can need these controls. Keep them for reuse once made.

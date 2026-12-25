@@ -3,6 +3,7 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricTextLayout
 
 struct MessageReceiptTarget: Equatable {
     let row: TimelineRowID
@@ -21,6 +22,24 @@ nonisolated enum MessageReceiptLayout {
         // Leave room for the time at the gutter's trailing edge on a grouped message.
         let x: CGFloat = after + side <= contentWidth - 14 ? after : 3
         return CGRect(x: x, y: max(line.minY, line.maxY - side), width: side, height: side)
+    }
+}
+
+extension RowDrawing {
+    /// A clock and, where they fit, the actual status words. Reuse the
+    /// receipt's placement so a late send never changes line breaks or height.
+    mutating func showPending(_ words: String?, beside line: CGRect, width: CGFloat, scale: TranscriptScale) {
+        let frame = MessageReceiptLayout.frame(beside: line, contentWidth: width)
+        let clock = CGRect(x: frame.minX + 1, y: max(0, (line.midY - 6).rounded()), width: 12, height: 12)
+        marks.append(RowMark(frame: clock, shape: .symbol(.clock, size: 12, weight: .regular, colour: .metaText)))
+        guard let words, frame.minX > line.maxX else { return }
+        let font = FabricFont.font(.receiptLine, scale: scale)
+        let size = ceil(TimelineRowLines.measure(words, font: font)) + 2
+        let x = clock.maxX + 4
+        let height = ceil(font.ascender - font.descender) + 1
+        guard x + size <= width - 14 else { return }
+        let rect = CGRect(x: x, y: (line.midY - height / 2).rounded(), width: size, height: height)
+        lines.append(RowLine(text: words, frame: rect, style: .status, font: font))
     }
 }
 
