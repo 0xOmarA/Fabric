@@ -14,7 +14,7 @@ import Testing
 
 /// Slack's edit in place (DESIGN.md C61, `message-actions/033`): the message is edited by a composer of its own in its
 /// row, the conversation's box stays live and keeps its draft, Return or Save records one `m.replace`, an unchanged text
-/// and Escape record nothing, and the editor is Slack's box with its bar on top and Cancel and Save inside at the bottom.
+/// and Escape record nothing. The tools, Cancel and Save share one row under the text.
 @MainActor
 struct InlineEditorTests {
     /// Disabled Save keeps the C61 target and the readable C67 disabled-primary pair.
@@ -178,10 +178,8 @@ struct InlineEditorTests {
         #expect(view.string == "keep this draft" && fixture.sender.sent.isEmpty)
     }
 
-    /// The bar on top is the message box's own (its band, its cells and rules in its order); Aa is underlined while the bar
-    /// shows, as the message box's is, and hides it: the text then starts 9 pt from the top and the box is 39 pt shorter
-    /// less the 1 pt the plain top inset adds.
-    @Test func editorBarIsTheMessageBoxsBarAndAaHidesIt() throws {
+    /// Aa shares the draft's formatting order without moving the text or Save.
+    @Test func editorToolsStayBesideSaveWithoutMovingTheText() throws {
         let fixture = ComposerControllerFixture()
         let formatting = ComposerFormattingPreference()
         let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: formatting, in: Self.key)
@@ -190,7 +188,8 @@ struct InlineEditorTests {
         view.layoutSubtreeIfNeeded()
         let bar = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
 
-        let shown = (aa: view.formattingButton.isUnderlined, box: view.boxHeight(cardHeight: 700), fill: view.formattingRow.fill)
+        let shown = (aa: view.formattingButton.isUnderlined, box: view.boxHeight(cardHeight: 700), save: view.saveButton.frame,
+                     text: editor.composer.textView.enclosingScrollView?.frame, tools: view.formattingRow.frame)
         formatting.shown = false
         view.frame.size.height = view.height(cardHeight: 700)
         view.layoutSubtreeIfNeeded()
@@ -200,9 +199,36 @@ struct InlineEditorTests {
         )
 
         #expect(view.formattingRow.formats == bar.formats && view.formattingRow.style.groupStarts == bar.style.groupStarts)
-        #expect(shown.aa && shown.fill == .composerBand && view.box.fill == .composerEditFill)
+        #expect(shown.aa && shown.tools.midY == shown.save.midY && shown.tools.maxX < view.cancelButton.frame.minX)
+        #expect(shown.save == view.saveButton.frame && shown.text == editor.composer.textView.enclosingScrollView?.frame)
         #expect(!hidden.aa && hidden.row && hidden.text == 9)
-        #expect(abs(shown.box - hidden.box - 38) < 0.001, "\(shown.box) against \(hidden.box)")
+        #expect(shown.box == hidden.box)
+    }
+
+    @Test func anEditKeepsTheToolsInItsOwnWindow() throws {
+        let choice = ComposerFormattingPreference(shown: true)
+        let main = ComposerSurfaceBehaviourTests.window()
+        let other = ComposerSurfaceBehaviourTests.window()
+        defer { main.close(); other.close() }
+        let room = ComposerControllerFixture()
+        let reply = ComposerControllerFixture()
+        let second = ComposerControllerFixture()
+        let boxes = [room, reply, second].map { fixture in
+            let box = ComposerSurfaceView(formatting: choice)
+            let window = fixture.controller === second.controller ? other : main
+            fixture.controller.window = window
+            window.contentView?.addSubview(box)
+            box.bind(fixture.controller)
+            return box
+        }
+        let edit = InlineEditor(message: try Self.message(), from: reply.controller, formatting: choice, in: Self.key)
+        main.contentView?.addSubview(edit.view)
+        main.makeFirstResponder(edit.composer.textView)
+        #expect(boxes.map(\.formattingShown) == [false, false, true])
+        other.makeFirstResponder(second.controller.textView)
+        #expect(boxes.map(\.formattingShown) == [false, false, true])
+        main.makeFirstResponder(room.controller.textView)
+        #expect(boxes.map(\.formattingShown) == [true, true, true])
     }
 
     /// With the focus in the editor its bar's glyphs are Slack's dark focused grey and its edge darkens to the message

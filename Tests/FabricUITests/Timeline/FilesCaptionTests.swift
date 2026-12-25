@@ -29,7 +29,7 @@ struct FilesCaptionTests {
         }
         let fileHeight = TimelineRowMetrics.height(of: files[0], textHeight: 18, textWidth: 600)
         let pictureHeights = [18.0, 44.0].map { TimelineRowMetrics.height(of: picture, textHeight: $0, textWidth: 600) }
-        let top = TimelineRowMetrics.contentTop(of: files[0])
+        let top = TimelineRowMetrics.contentTop(of: files[0], textWidth: 600)
 
 
         #expect(captions.allSatisfy { $0.count == 1 && $0[0].minX == TimelineRowMetrics.textLeading && $0[0].minY == top }, "\(captions)")

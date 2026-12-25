@@ -200,7 +200,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     /// formatting bar choice.
     package init(timeline: TimelineViewController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.timeline = timeline
-        composerSurface = ComposerSurfaceView(formatting: formatting)
+        composerSurface = ComposerSurfaceView(formatting: formatting, protectionInHeader: true)
         uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
         super.init()
         timeline.actions = self

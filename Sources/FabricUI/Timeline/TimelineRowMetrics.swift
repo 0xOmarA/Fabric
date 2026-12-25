@@ -177,6 +177,14 @@ nonisolated package enum TimelineRowMetrics {
         TextScaling.roundedToHalf(headerHeight * scale.factor)
     }
 
+    /// Give a disambiguating ID its own line in narrow columns. Base this on
+    /// column width and text size so a changing relative time cannot reflow rows.
+    static func identityHeight(of item: TimelineItem, textWidth: CGFloat, scale: TranscriptScale) -> CGFloat {
+        guard textWidth.rounded(.down) < 300 * scale.factor, item.placement.run == .first,
+            TimelineRowHeader.header(of: item.content)?.senderAside != nil else { return 0 }
+        return TextScaling.roundedToHalf(18 * scale.factor)
+    }
+
     /// The room above a run's first row's name row and avatar: the pinned label's on a pinned message, none elsewhere.
     package static func lead(of item: TimelineItem, scale: TranscriptScale = .standard) -> CGFloat {
         guard item.placement.run == .first, TimelineRowHeader.header(of: item.content)?.pinned.isPinned == true else {
@@ -190,10 +198,12 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation, and
     /// below a rich reply's quote when it shows one.
-    package static func contentTop(of item: TimelineItem, scale: TranscriptScale = .standard) -> CGFloat {
+    package static func contentTop(of item: TimelineItem, textWidth: CGFloat, scale: TranscriptScale = .standard) -> CGFloat {
         let quote = drawsInteractions(item) ? RowInteractionsLayout.quoteHeight(of: item.content.reply) : 0
         switch item.placement.run {
-        case .first: return lead(of: item, scale: scale) + runTop + nameLineHeight(at: scale) + headerToBody + quote
+        case .first:
+            let identity = identityHeight(of: item, textWidth: textWidth, scale: scale)
+            return lead(of: item, scale: scale) + runTop + nameLineHeight(at: scale) + identity + headerToBody + quote
         case .continuation: return continuationTop + quote
         }
     }
@@ -240,28 +250,36 @@ nonisolated package enum TimelineRowMetrics {
         previews: CGFloat, historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting,
         mediaBox: CGFloat, thread: ThreadSelection
     ) -> CGFloat {
+        func eventHeight(_ body: CGFloat) -> CGFloat {
+            let height = contentTop(of: item, textWidth: textWidth, scale: scale) + body + blocks + runBottom
+            switch item.placement.run {
+            case .first: return max(height, lead(of: item, scale: scale) + avatarTop + avatarSide + runBottom)
+            case .continuation: return height
+            }
+        }
+
         switch kind(of: item) {
         case .message:
-            return eventHeight(of: item, body: CGFloat(textHeight) + previews, blocks: blocks, scale: scale)
+            return eventHeight(CGFloat(textHeight) + previews)
         case .echo:
             if case .outgoing(let echo) = item.content, case .notice(let title, let text) = SendingState(echo) {
-                return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), blocks: blocks, scale: scale)
+                return eventHeight(TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth))
             }
             guard case .outgoing(let echo) = item.content, let media = echo.media else {
-                return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
+                return eventHeight(CGFloat(textHeight))
             }
             // Files on their way take a caption line in the stored picture's name slot, and no text.
             let caption = SendingState.filesCaption(of: echo) != nil
             let text: CGFloat = caption ? fileNameAbove + fileNameHeight : media == .file ? 0 : CGFloat(textHeight)
-            return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, blocks: blocks, scale: scale)
+            return eventHeight(text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height)
         case .notice:
             let history = historyKeys.map { TranscriptNoticeLayout.historyGap + TimelineRowLines.historyLayout($0, width: textWidth).height } ?? 0
-            return eventHeight(of: item, body: noticeHeight + history, blocks: blocks, scale: scale)
+            return eventHeight(noticeHeight + history)
         case .roomChange:
-            return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
+            return eventHeight(CGFloat(textHeight))
         case .media(let box):
             let media = fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth, within: mediaBox).height + mediaBelow
-            return eventHeight(of: item, body: media, blocks: blocks, scale: scale)
+            return eventHeight(media)
         case .file:
             let height: CGFloat
             if case .location(let item) = item.content, let location = LocationCard(item) {
@@ -269,12 +287,12 @@ nonisolated package enum TimelineRowMetrics {
             } else {
                 height = fileCardHeight
             }
-            return eventHeight(of: item, body: mediaAbove + height, blocks: blocks, scale: scale)
+            return eventHeight(mediaAbove + height)
         case .poll:
             guard case .poll(let poll) = item.content else {
-                return eventHeight(of: item, body: noticeHeight, blocks: blocks, scale: scale)
+                return eventHeight(noticeHeight)
             }
-            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth, voting: pollVoting), blocks: blocks, scale: scale)
+            return eventHeight(mediaAbove + PollCard.height(of: poll, textWidth: textWidth, voting: pollVoting))
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
@@ -290,16 +308,6 @@ nonisolated package enum TimelineRowMetrics {
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight
-        }
-    }
-
-    /// The height of a message row whose body is `body` tall: the top of its content, the body, the blocks under it
-    /// and the bottom space; a run's first row is at least as tall as its avatar.
-    private static func eventHeight(of item: TimelineItem, body: CGFloat, blocks: CGFloat, scale: TranscriptScale) -> CGFloat {
-        let height = contentTop(of: item, scale: scale) + body + blocks + runBottom
-        switch item.placement.run {
-        case .first: return max(height, lead(of: item, scale: scale) + avatarTop + avatarSide + runBottom)
-        case .continuation: return height
         }
     }
 

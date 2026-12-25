@@ -232,6 +232,14 @@ package final class HeaderPrivacyBadge: ProgrammaticView {
         return leadingText + words.frame.width + HeaderControlMetrics.badgeTrailing
     }
 
+    /// The crossed shield stays visible when the title needs the space for the words.
+    package static let compactWidth = HeaderControlMetrics.badgeHeight
+
+    package func width(fitting space: CGFloat) -> CGFloat {
+        let full = fittingWidth
+        return full <= space ? full : Self.compactWidth
+    }
+
     /// Where the text follows the icon.
     private var leadingText: CGFloat {
         HeaderControlMetrics.badgeLeading + HeaderControlMetrics.badgeIcon + HeaderControlMetrics.badgeGap
@@ -242,7 +250,9 @@ package final class HeaderPrivacyBadge: ProgrammaticView {
         super.layout()
         words.sizeToFit()
         let side = HeaderControlMetrics.badgeIcon
-        shield.frame = CGRect(x: HeaderControlMetrics.badgeLeading, y: (bounds.height - side) / 2, width: side, height: side)
+        words.isHidden = bounds.width <= Self.compactWidth
+        let leading = words.isHidden ? (bounds.width - side) / 2 : HeaderControlMetrics.badgeLeading
+        shield.frame = CGRect(x: leading, y: (bounds.height - side) / 2, width: side, height: side)
         words.frame = CGRect(x: leadingText, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
         HorizontalLayoutMirror(self).apply(to: [shield, words])
     }

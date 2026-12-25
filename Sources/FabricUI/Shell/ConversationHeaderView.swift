@@ -1009,21 +1009,20 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         name.sizeToFit()
         // The name keeps its whole width or the floor before the trailing controls do (A148): each level drops one
         // more control that has another place, the first level that leaves the name its room is the one drawn.
-        let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor)
+        let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
+        let minimumBadge = content.notEncrypted ? HeaderPrivacyBadge.compactWidth + FabricMetric.headerBadgeGap : 0
+        let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
         var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
         for level in 1...Self.droppingLevels where trailingStart - x - ConversationHeaderChrome.titleGap < wanted {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
-        let badgeWidth = badge.fittingWidth + FabricMetric.headerBadgeGap
-        // The seal never hides while it applies (3.14.5): the name gives up its room first.
-        seal.isHidden = content.verifiedPerson == nil
-        let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
-        // The badge is decided before the name takes its room: it shows only where it leaves the name its whole width or
-        // at least 120 pt, so a narrow header (the thread card open, a result beside the search results) drops the badge
-        // rather than truncating the name for a badge it would then hide.
-        badge.isHidden = !content.notEncrypted || room - sealWidth - badgeWidth < min(name.frame.width, ConversationHeaderChrome.minimumNameForBadge)
-        let ownRoom = (badge.isHidden ? room : room - badgeWidth) - sealWidth
+        // Keep protection visible while typing, even when there is only room
+        // for the shield. Its title still opens the explanation in Details.
+        badge.isHidden = !content.notEncrypted
+        let available = room - sealWidth - FabricMetric.headerBadgeGap - min(name.frame.width, ConversationHeaderChrome.minimumNameForBadge)
+        let badgeWidth = badge.isHidden ? 0 : badge.width(fitting: available)
+        let ownRoom = room - sealWidth - (badge.isHidden ? 0 : badgeWidth + FabricMetric.headerBadgeGap)
         let nameWidth = min(name.frame.width, max(ownRoom, 0))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         x = nameInkEnd()
@@ -1041,7 +1040,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         if !badge.isHidden {
             x += FabricMetric.headerBadgeGap
-            badge.frame = CGRect(x: x, y: centre - 10, width: badge.fittingWidth, height: 20)
+            badge.frame = CGRect(x: x, y: centre - 10, width: badgeWidth, height: 20)
             // The badge is part of the title (B-119): the title's button, its hover and its pointer reach over it, so a
             // click on the words opens the details where they are explained, as a click on the name does.
             if offersDetails {

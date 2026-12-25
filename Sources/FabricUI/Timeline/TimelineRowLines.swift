@@ -176,7 +176,7 @@ nonisolated package enum TimelineRowLines {
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
                 photo: header.senderAvatar, time: shownTime(header.time, day: header.day, instant: header.timestamp, context: context), textWidth: textWidth, reveal: reveal,
-                locale: context.locale, scale: scale, into: &drawing)
+                context: context, scale: scale, into: &drawing)
             badges(of: item, header: header, at: badgeSlot, scale: scale, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, scale: scale, into: &drawing)
             // A reaction, edit or deletion of the message held for want of a connection: the unsent message's line.
@@ -192,18 +192,18 @@ nonisolated package enum TimelineRowLines {
             let sender = item.placement.ownSender.map { TimelineText.sender($0.label).revealForDisplay() } ?? L10n.timelineYou()
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, photo: item.placement.ownSender?.avatar,
-                time: echo.stamp.map { shownTime($0.time, day: $0.day, instant: $0.instant, context: context) } ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale,
+                time: echo.stamp.map { shownTime($0.time, day: $0.day, instant: $0.instant, context: context) } ?? "", textWidth: textWidth, reveal: reveal, context: context,
                 scale: scale, into: &drawing)
             // An upload cancelled after its file reached the server: the quiet notice takes the message's place.
             if case .notice(let title, let text) = SendingState(echo) {
                 cancelNotice(
-                    title: title, text: text, fixes: SendingFixes.of(item), top: TimelineRowMetrics.contentTop(of: item, scale: scale), textWidth: textWidth,
+                    title: title, text: text, fixes: SendingFixes.of(item), top: TimelineRowMetrics.contentTop(of: item, textWidth: textWidth, scale: scale), textWidth: textWidth,
                     into: &drawing)
                 return drawing
             }
             let state = SendingState(echo)
             if let caption = SendingState.filesCaption(of: echo) {
-                let top = TimelineRowMetrics.contentTop(of: item, scale: scale) + TimelineRowMetrics.fileNameAbove
+                let top = TimelineRowMetrics.contentTop(of: item, textWidth: textWidth, scale: scale) + TimelineRowMetrics.fileNameAbove
                 drawing.lines.append(
                     RowLine(
                         text: caption, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top, width: textWidth, height: TimelineRowMetrics.fileNameHeight),
@@ -233,7 +233,7 @@ nonisolated package enum TimelineRowLines {
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
                 photo: header.senderAvatar, time: shownTime(header.time, day: header.day, instant: header.timestamp, context: context), textWidth: textWidth, reveal: reveal,
-                locale: context.locale, scale: scale, into: &drawing)
+                context: context, scale: scale, into: &drawing)
             return drawing
         case .compact:
             if case .call(let call) = item.content, TimelineRowMetrics.isCallStart(call) {
@@ -321,7 +321,7 @@ nonisolated package enum TimelineRowLines {
     /// shield. A continuation has no name row; a message that draws it starts a run (`TranscriptRuns`). A mention of you
     /// with no pill in its body draws nothing here, as Slack's rows draw nothing; VoiceOver still says it.
     private static func badges(of item: TimelineItem, header: EventHeader, at slot: CGFloat?, scale: TranscriptScale = .standard, into drawing: inout RowDrawing) {
-        guard let time = drawing.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
+        guard item.placement.run == .first, let time = drawing.time ?? drawing.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
             return
         }
         let baseline = nameBaseline(at: scale, lead: TimelineRowMetrics.lead(of: item, scale: scale))
@@ -479,7 +479,7 @@ nonisolated package enum TimelineRowLines {
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.
     private static func nameRow(
         of item: TimelineItem, sender: String, aside: String? = nil, user: String, photo: MxcUri?, time: String, textWidth: CGFloat, reveal: RowReveal,
-        locale: Locale, scale: TranscriptScale, into drawing: inout RowDrawing
+        context: TimelineRowContext, scale: TranscriptScale, into drawing: inout RowDrawing
     ) {
         let leading = TimelineRowMetrics.textLeading
         switch item.placement.run {
@@ -493,19 +493,37 @@ nonisolated package enum TimelineRowLines {
             let nameFont = FabricFont.font(.senderName, scale: scale)
             let timeFont = FabricFont.font(.messageTime, scale: scale)
             let baseline = nameBaseline(at: scale, lead: lead)
-            let timeInk = time.isEmpty ? 0 : measure(time, font: timeFont)
-            let timeWidth = time.isEmpty ? 0 : ceil(timeInk) + 2
+            let header = TimelineRowHeader.header(of: item.content)
+            let identity = TimelineRowMetrics.identityHeight(of: item, textWidth: textWidth, scale: scale)
             let warningWidth: CGFloat
-            if case .sentInClear? = TimelineRowHeader.header(of: item.content)?.authenticity {
+            if case .sentInClear? = header?.authenticity {
                 warningWidth = badgeSlotWidth(of: item) + nameToTime
             } else {
                 warningWidth = 0
             }
-            // Preserve a readable piece of the name and the end of the identity when all three cannot fit in full.
-            let headerWidth = max(textWidth - timeWidth - nameToTime - warningWidth, 0)
             let fullNameWidth = measure(sender, font: nameFont)
+            // A long relative date shouldn't take the space needed to identify
+            // the sender. Keep the precise time on hover and in the spoken label.
+            var stamp = time
+            var timeInk = time.isEmpty ? 0 : measure(time, font: timeFont)
+            let inlineAside = identity > 0 ? nil : aside
+            let needed = ceil(fullNameWidth) + 1 + (inlineAside.map { ceil(measure($0, font: timeFont)) + 1 + nameToTime } ?? 0)
+            let room = textWidth - warningWidth - needed - nameToTime - 2
+            if let header, !context.datesTimes, !time.isEmpty, ceil(timeInk) > room {
+                if !header.time.isEmpty && time != header.time {
+                    let short = measure(header.time, font: timeFont)
+                    if short < timeInk { stamp = header.time; timeInk = short }
+                }
+                if ceil(timeInk) > room && textWidth < 225 * scale.factor {
+                    let clock = gutterTime(of: header.timestamp, locale: context.locale)
+                    let short = measure(clock, font: timeFont)
+                    if short < timeInk { stamp = clock; timeInk = short }
+                }
+            }
+            let timeWidth = stamp.isEmpty ? 0 : ceil(timeInk) + 2
+            let headerWidth = max(textWidth - timeWidth - nameToTime - warningWidth, 0)
             let senderWidth = min(ceil(fullNameWidth) + 1, headerWidth / 2)
-            let fittedAside = aside.map { fit($0, font: timeFont, width: headerWidth - senderWidth - nameToTime - 1, keepsEnd: true) }
+            let fittedAside = inlineAside.map { fit($0, font: timeFont, width: headerWidth - senderWidth - nameToTime - 1, keepsEnd: true) }
             let shownAside = fittedAside.flatMap { $0.text.isEmpty || $0.text == "…" ? nil : $0 }
             let asideWidth = shownAside.map { ceil($0.width) + 1 } ?? 0
             let available = max(headerWidth - (shownAside == nil ? 0 : asideWidth + nameToTime), 0)
@@ -521,11 +539,16 @@ nonisolated package enum TimelineRowLines {
                 let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: asideWidth, height: asideHeight)
                 drawing.lines.append(RowLine(text: aside.text, frame: frame, style: .secondary, font: timeFont, measuredWidth: aside.width))
                 timeX = frame.maxX + nameToTime
+            } else if identity > 0, let aside {
+                let detail = fit(aside, font: timeFont, width: textWidth - 1, keepsEnd: true)
+                let top = lead + TimelineRowMetrics.runTop + TimelineRowMetrics.nameLineHeight(at: scale)
+                let frame = NSRect(x: leading, y: top, width: ceil(detail.width) + 1, height: identity)
+                drawing.lines.append(RowLine(text: detail.text, frame: frame, style: .secondary, font: timeFont, measuredWidth: detail.width))
             }
-            if !time.isEmpty {
+            if !stamp.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: timeWidth, height: timeHeight)
-                let line = RowLine(text: time, frame: frame, style: .secondary, font: timeFont, measuredWidth: timeInk)
+                let line = RowLine(text: stamp, frame: frame, style: .secondary, font: timeFont, measuredWidth: timeInk)
                 drawing.lines.append(line)
                 drawing.time = line
             }
@@ -538,7 +561,7 @@ nonisolated package enum TimelineRowLines {
             let baseline = TimelineRowMetrics.continuationTop + baseline(inLineOf: TimelineRowMetrics.noticeHeight, font: bodyFont)
             let trailing = TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide
             let frame = NSRect(x: trailing - gutterTimeWidth, y: top(of: font, onBaseline: baseline), width: gutterTimeWidth, height: ceil(font.ascender - font.descender) + 1)
-            let line = RowLine(text: gutterTime(of: header.timestamp, locale: locale), frame: frame, style: .gutterTime, alignment: .trailing)
+            let line = RowLine(text: gutterTime(of: header.timestamp, locale: context.locale), frame: frame, style: .gutterTime, alignment: .trailing)
             drawing.lines.append(line)
             drawing.time = line
         }
@@ -548,7 +571,7 @@ nonisolated package enum TimelineRowLines {
     /// or media's file name line.
     private static func body(of item: TimelineItem, textWidth: CGFloat, context: TimelineRowContext, scale: TranscriptScale, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
-        let line = TimelineRowMetrics.contentTop(of: item, scale: scale)
+        let line = TimelineRowMetrics.contentTop(of: item, textWidth: textWidth, scale: scale)
         // A one-line body sits on the baseline the message text would, in its 22 pt line.
         let top = line + (TimelineRowMetrics.noticeHeight - (bodyFont.ascender - bodyFont.descender)) / 2
         let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
@@ -813,8 +836,8 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// The frame of a media row's box: under the file name line, in the text column.
-    package static func mediaFrame(of item: TimelineItem, box: CGSize, scale: TranscriptScale = .standard) -> NSRect {
-        let top = TimelineRowMetrics.contentTop(of: item, scale: scale) + TimelineRowMetrics.fileNameLine(of: item) + TimelineRowMetrics.mediaAbove
+    package static func mediaFrame(of item: TimelineItem, textWidth: CGFloat, box: CGSize, scale: TranscriptScale = .standard) -> NSRect {
+        let top = TimelineRowMetrics.contentTop(of: item, textWidth: textWidth, scale: scale) + TimelineRowMetrics.fileNameLine(of: item) + TimelineRowMetrics.mediaAbove
         return NSRect(x: TimelineRowMetrics.textLeading, y: top, width: box.width, height: box.height)
     }
 
@@ -1434,7 +1457,9 @@ nonisolated package enum TimelineRowLines {
         let sentenceTop = top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont))
         let lines = introSentence(naming: title, x: leading, top: sentenceTop, width: width, into: &drawing)
         var below = sentenceLine + CGFloat(lines) * 22
-        if intro.encryption != .unknown {
+        // The direct conversation header already names a lack of encryption.
+        // Keep the affirmative explanation when the conversation is encrypted.
+        if intro.encryption == .encrypted {
             encryptionLine(intro.encryption, x: leading, top: below + 6, width: width, into: &drawing)
             below += 6 + 18
         }
@@ -1552,7 +1577,7 @@ nonisolated package enum TimelineRowLines {
         }
         let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
         var height = TimelineRowMetrics.introAvatarTop + TimelineRowMetrics.introAvatarSide + TimelineRowMetrics.introSentenceGap + CGFloat(lines) * 22
-        if intro.encryption != .unknown {
+        if intro.encryption == .encrypted {
             height += 6 + 18
         }
         if intro.person != nil {

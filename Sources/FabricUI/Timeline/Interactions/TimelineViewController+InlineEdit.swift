@@ -48,7 +48,7 @@ extension TimelineViewController {
         guard let editor = activeEditor else { return }
         if editor.hasChanges {
             // A sidebar click can have moved first responder to the list already.
-            editor.resumeFocus = editor.composer.editOrigin?.focusedEdit === editor.composer && editor.composer.textView.isEditable
+            editor.resumeFocus = editor.view.ownsTools && editor.composer.textView.isEditable
             parkedEdits[editor.timeline] = editor
         }
         closeActiveEdit()
@@ -215,6 +215,8 @@ extension TimelineViewController {
         let focused = composer.window.map { $0.firstResponder === composer.textView || $0.firstResponder === $0 } ?? false
         self.inlineEdit = nil
         inlineEdit.cover.removeFromSuperview()
+        let view = inlineEdit.editor.view
+        if view.ownsTools { view.formatting.showTools(for: nil, in: composer.window) }
         table.onTile = {}
         listEditorInItsRow()
         if focused, inlineEdit.editor.saved { focusOrigin(of: inlineEdit.editor) }

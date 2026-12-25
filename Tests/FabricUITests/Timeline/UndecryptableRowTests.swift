@@ -212,7 +212,7 @@ struct UndecryptableRowTests {
         #expect(handler.performed == [.restoreFromRecoveryKey])
         #expect(!button.isTransparent && words.text == history.words)
         #expect(abs(buttonBaseline - baseline) <= 0.5)
-        #expect(words.frame.midY == (TimelineRowMetrics.contentTop(of: item) + TimelineRowMetrics.noticeHeight + height) / 2)
+        #expect(words.frame.midY == (TimelineRowMetrics.contentTop(of: item, textWidth: TimelineRowMetrics.textWidth(inTableOf: width)) + TimelineRowMetrics.noticeHeight + height) / 2)
     }
 
     /// An account without key storage (the owner's account: no backup line in his log) is never offered the recovery key,

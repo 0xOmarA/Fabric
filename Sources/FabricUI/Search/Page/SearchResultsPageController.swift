@@ -1000,7 +1000,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
         // Show more follows the folded text's last line, a space after it, as Slack's does.
         card.foldAfter = shown?.lines.last.map { line in
-            let top = TimelineRowMetrics.contentTop(of: item)
+            let top = TimelineRowMetrics.contentTop(of: item, textWidth: CGFloat(layoutWidth.points))
             let leading = TimelineRowMetrics.textLeading
             return (leading + CGFloat(line.origin.x + line.metrics.width) + SearchPageMetrics.foldGap, top + CGFloat(line.origin.y), leading + CGFloat(layoutWidth.points))
         }

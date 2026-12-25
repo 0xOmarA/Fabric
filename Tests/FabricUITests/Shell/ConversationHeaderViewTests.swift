@@ -520,13 +520,8 @@ struct ConversationHeaderViewTests {
         #expect(badgeElements.isEmpty)
     }
 
-    /// The "Not encrypted" badge is decided before the name takes its room: where keeping it would leave the name less
-    /// than 120 pt though the name fits whole without it (a narrow header: the thread card open, a result beside the
-    /// search results), the badge is left out and the name keeps its whole width, never truncated for a badge that is
-    /// then hidden; where both fit, both show. The narrow header is the wide one less what the wide one leaves between
-    /// the badge's leading edge and the capsules' 12 pt margin, plus 10 pt: room for the whole name, too little for the
-    /// badge.
-    @Test func badgeGivesWayToTheWholeName() throws {
+    /// Collapse the label to a shield before shortening the conversation name.
+    @Test func badgeKeepsItsShieldBesideTheWholeName() throws {
         let content = ConversationHeaderContent(
             name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
@@ -545,7 +540,9 @@ struct ConversationHeaderViewTests {
 
         #expect(wide.nameFrame.frame.width.rounded(.up) >= wide.nameFrame.whole)
         #expect(wideBadge.minX > wide.nameFrame.frame.maxX)
-        #expect(narrow.notEncryptedBadgeFrame == nil)
+        let compact = try #require(narrow.notEncryptedBadgeFrame)
+        #expect(compact.width == HeaderPrivacyBadge.compactWidth && compact.minX >= narrow.nameFrame.frame.maxX)
+        #expect(narrow.titleButton.accessibilityLabel()?.contains(L10n.detailsNotEncrypted()) == true)
         #expect(narrow.nameFrame.frame.width.rounded(.up) >= narrow.nameFrame.whole, "the name is truncated at \(narrowWidth) pt")
     }
 }

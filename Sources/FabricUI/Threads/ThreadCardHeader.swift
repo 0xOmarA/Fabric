@@ -34,6 +34,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package let back: IconButton
     /// The room after "Thread", while the card fills the conversation's place.
     package let room: NSTextField
+    private let privacy = PrivacyBadgeStyle.make()
+    private var notEncrypted = false
     /// The back button's leading inset, the conversation header's.
     static let backLeading: CGFloat = 18
     /// The gap between the back button and "Thread".
@@ -83,7 +85,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         title.setVoiceOverHeading()
         room.lineBreakMode = .byTruncatingTail
         room.hideFromVoiceOver()
-        for view in [back, room] as [NSView] {
+        for view in [back, room, privacy] as [NSView] {
             view.isHidden = true
             addSubview(view)
         }
@@ -101,6 +103,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     /// Gives VoiceOver the thread's room as the header's value.
     package func show(_ content: ThreadCardContent) {
         more.isHidden = false
+        notEncrypted = content.notEncrypted
         setAccessibilityValue(content.roomName.isEmpty ? nil : content.roomName)
         room.stringValue = content.kind == .channel ? "# " + content.roomName : content.roomName
         needsLayout = true
@@ -109,6 +112,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     /// Keeps Close visible while there is no root to act on.
     package func showAwaitingRoot() {
         more.isHidden = true
+        notEncrypted = false
+        room.stringValue = ""
         setAccessibilityValue(nil)
         needsLayout = true
     }
@@ -117,19 +122,26 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     override package func layout() {
         super.layout()
         layoutHeader()
-        guard stacked else { return }
-        if !closesToActivity {
+        privacy.isHidden = !notEncrypted || !(stacked || closesToActivity)
+        guard stacked || !privacy.isHidden else { return }
+        if stacked && !closesToActivity {
             more.frame = close.frame
             let side = Self.buttonSide
             back.frame = CGRect(x: Self.backLeading, y: ((Self.titleRow - side) / 2).rounded(), width: side, height: side)
             title.frame.origin.x = back.frame.maxX + Self.stackedGap
         }
         let end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
-        let size = room.fittingSize
+        let size = room.isHidden ? CGSize.zero : room.fittingSize
         let start = title.frame.maxX + Self.roomGap
+        let space = end - start - Self.roomGap - min(size.width, ConversationHeaderChrome.minimumNameForBadge)
+        let badgeWidth = privacy.isHidden ? 0 : privacy.width(fitting: space)
+        let roomEnd = privacy.isHidden ? end : end - badgeWidth - Self.roomGap
         room.frame = CGRect(
             x: start, y: (title.frame.minY + title.firstBaselineOffsetFromTop - room.firstBaselineOffsetFromTop).rounded(.down),
-            width: max(0, min(size.width, end - start)), height: size.height)
+            width: max(0, min(size.width, roomEnd - start)), height: size.height)
+        if !privacy.isHidden {
+            privacy.frame = CGRect(x: room.isHidden ? start : room.frame.maxX + Self.roomGap, y: Self.titleRow / 2 - 10, width: badgeWidth, height: 20)
+        }
     }
 
     /// Colours follow the appearance.

@@ -309,21 +309,22 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
 
     /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws; a
     /// Paragraph cell that doesn't fit comes first, its menu a submenu.
-    package func moreMenu() -> NSMenu {
+    package func moreMenu(all: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        if paragraph != nil, !paragraphShown {
+        if paragraph != nil, all || !paragraphShown {
             let item = NSMenuItem(title: L10n.composerParagraphMenu(), action: nil, keyEquivalent: "")
             item.image = ComposerParagraphSymbols.image(.paragraph)
             item.submenu = paragraphMenu()
             menu.addItem(item)
         }
-        for index in shownCount..<cells.count {
+        for index in (all ? 0 : shownCount)..<cells.count {
             let format = style.formats[index]
             let item = NSMenuItem(title: format.label, action: action, keyEquivalent: "")
             item.target = target
             item.tag = index
             item.isEnabled = cells[index].isEnabled
+            item.state = active.contains(format) ? .on : .off
             item.image = format.templateGlyph ?? FabricSymbol.image(SymbolUse(format.symbol, 15))
             menu.addItem(item)
         }

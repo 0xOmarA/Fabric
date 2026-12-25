@@ -3,17 +3,13 @@ package import FabricComponents
 internal import FabricStrings
 internal import FabricTextLayout
 
-/// Slack's edit in place (DESIGN.md C61, `message-actions/033`, `messages/049`): a message box in the edited row, its
-/// edge on the text column, running to the column's end as Slack's does. Top to bottom inside the box: the message box's own
-/// formatting bar (Slack's band and cells, shown while Aa is on), the message's text, and a row with Aa and Emoji
-/// at its leading end and Cancel and Save at its trailing end, as Slack's current editor lays them out. The conversation's
-/// box stays live under the list.
+/// The message being edited stays in its row. As in the draft below the list, the
+/// formatting tools sit under the text. Cancel and Save keep their places when
+/// moving between the two fields or toggling the formatting tools.
 ///
 /// The box is Slack's: `composerEditFill` at its 4 pt radius, tighter than the message box's, with an opaque 1 pt
 /// `composerEditEdge` that darkens to `composerEdgeFocused` while its text has the focus, so all four sides always read
-/// one colour. The text sits
-/// as far in and under the bar as the message box's, with Slack's padding above the row. The bar's glyphs
-/// are dark while the text has the focus and grey without it, as the message box's bar is. A save that fails shows its
+/// one colour. A save that fails shows its
 /// reason under the box, as the message box's notice row would.
 ///
 /// The view draws an edit composer (`ComposerController.makeEditor(for:)`) and asks `InlineEditor` to save or cancel; it
@@ -25,10 +21,8 @@ internal import FabricTextLayout
 /// view.frame.size = CGSize(width: column, height: view.height(cardHeight: card.height, width: column))
 /// ```
 package final class InlineEditorView: ComposerFlippedView {
-    /// The text from the box's top edge while the formatting bar is hidden, the message box's.
+    /// The text from the box's top edge.
     package static let textTop: CGFloat = ComposerLayout.textTop
-    /// The text under the formatting bar, the message box's.
-    package static let textUnderBar: CGFloat = ComposerLayout.textUnderBand
     /// The last line above the tool row, Slack's (`message-actions/033`).
     package static let textBottom = ComposerInlineMetrics.textBottom
     /// The text from the box's leading and trailing edges, the message box's.
@@ -37,8 +31,6 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let trailingMargin = ComposerInlineMetrics.trailingMargin
     /// The box's corner radius, tighter than the message box's, as Slack's edit box (`original-064`).
     package static let radius: CGFloat = 4
-    /// The formatting bar along the box's top, the message box's.
-    package static let barHeight: CGFloat = ComposerLayout.formattingBarHeight
     /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, inset as Slack's.
     package static let toolRowHeight = ComposerInlineMetrics.toolRowHeight
     /// Aa's and Emoji's cells, the message box's.
@@ -66,9 +58,14 @@ package final class InlineEditorView: ComposerFlippedView {
     private lazy var textTrack = ComposerTextTrack(following: textScroll)
     /// Whether the track showed at the last measure.
     private var trackShown = false
-    /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
+    private var compactFormatting = false
+    var ownsTools: Bool { formatting.editor(in: composer.window) === composer }
+    private var showsFormats: Bool {
+        formatting.shown && (composer.window == nil || ownsTools)
+    }
+
     package private(set) lazy var formattingRow = ComposerFormattingRow(
-        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
+        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: .inline)
     /// Aa: shows or hides the formatting bar, as the conversation's Aa does; underlined while the bar shows.
     package let formattingButton = IconButton(
         image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(),
@@ -164,7 +161,7 @@ package final class InlineEditorView: ComposerFlippedView {
         addSubview(edge)
         feedback.install(in: self)
         view.focusChanged = { [weak self] focused in
-            if focused, let composer = self?.composer { composer.editOrigin?.focusedEdit = composer }
+            if focused, let composer = self?.composer { self?.formatting.showTools(for: composer, in: composer.window) }
             self?.textFocused = focused
             self?.refresh()
         }
@@ -188,12 +185,7 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The text's first line from the view's top.
     package var textTopInView: CGFloat {
-        box.frame.minY + textTopInBox
-    }
-
-    /// The space above the text: the bar and the gap under it while the bar shows, the plain top inset otherwise.
-    private var textTopInBox: CGFloat {
-        formatting.shown ? Self.barHeight + Self.textUnderBar : Self.textTop
+        box.frame.minY + Self.textTop
     }
 
     /// The box's height for a card `cardHeight` tall, at the view's width.
@@ -203,7 +195,7 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The box's height for a card `cardHeight` tall in a view `width` wide.
     package func boxHeight(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
-        let fixed = textTopInBox + Self.textBottom + Self.toolRowHeight
+        let fixed = Self.textTop + Self.textBottom + Self.toolRowHeight
         let windowHeight = unsafe window?.contentView?.bounds.height
         let available = windowHeight.map(ComposerLayout.textRoom(windowHeight:)) ?? cardHeight * ComposerLayout.capShare - fixed
         let bottoms = fittedLines(width: width).bottoms
@@ -243,9 +235,7 @@ package final class InlineEditorView: ComposerFlippedView {
         let boxHeight = max(0, bounds.height - noticeHeight(width: width))
         box.frame = CGRect(x: 0, y: 0, width: width, height: boxHeight)
         edge.frame = box.frame
-        formattingRow.isHidden = !formatting.shown
-        formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)
-        let top = textTopInBox
+        let top = Self.textTop
         let textHeight = max(0, boxHeight - top - Self.textBottom - Self.toolRowHeight)
         let fitted = fittedLines(width: width)
         let track = fitted.tracked ? ComposerTextTrack.width : 0
@@ -257,12 +247,29 @@ package final class InlineEditorView: ComposerFlippedView {
         let buttonsTop = boxHeight - Self.buttonsInset - Self.buttonHeight
         let centre = buttonsTop + Self.buttonHeight / 2
         let cell = Self.cell
-        formattingButton.frame = CGRect(x: Self.toolsLeading, y: centre - cell.height / 2, width: cell.width, height: cell.height)
-        emojiButton.frame = CGRect(x: formattingButton.frame.maxX + Self.toolGap, y: centre - cell.height / 2, width: cell.width, height: cell.height)
         let save = saveButton.fittingWidth
         saveButton.frame = CGRect(x: width - Self.buttonsInset - save, y: buttonsTop, width: save, height: Self.buttonHeight)
         let cancel = cancelButton.fittingWidth
         cancelButton.frame = CGRect(x: saveButton.frame.minX - Self.buttonSpacing - cancel, y: buttonsTop, width: cancel, height: Self.buttonHeight)
+        let y = centre - cell.height / 2
+        let space = cancelButton.frame.minX - Self.toolsLeading - Self.toolGap
+        emojiButton.isHidden = space < 2 * cell.width + Self.toolGap
+        emojiButton.frame = CGRect(x: Self.toolsLeading, y: y, width: cell.width, height: cell.height)
+        let start = emojiButton.isHidden ? Self.toolsLeading : emojiButton.frame.maxX + Self.toolGap
+        formattingButton.frame = CGRect(x: start, y: y, width: cell.width, height: cell.height)
+        let x = formattingButton.frame.maxX + Self.toolGap
+        let room = max(0, cancelButton.frame.minX - Self.buttonSpacing - x)
+        compactFormatting = room < formattingRow.style.cell.width
+        formattingRow.frame = CGRect(x: x, y: y, width: room, height: cell.height)
+        formattingRow.isHidden = !showsFormats || compactFormatting
+        formattingButton.isUnderlined = !formattingRow.isHidden
+        let label = compactFormatting ? L10n.composerFormatting() : showsFormats ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
+        if formattingButton.toolTip != label {
+            formattingButton.toolTip = label
+            formattingButton.setVoiceOverLabel(label)
+        }
+        LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
+            .apply(to: [emojiButton, formattingButton, formattingRow, cancelButton, saveButton])
         feedback.place(below: box.frame.maxY, width: width, height: noticeHeight(width: width))
     }
 
@@ -281,10 +288,7 @@ package final class InlineEditorView: ComposerFlippedView {
                 SystemAccessibilityPoster().announce(reason, priority: .medium, from: notice)
             }
         }
-        formattingButton.isUnderlined = formatting.shown
-        formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
-        formattingButton.setVoiceOverLabel(formattingButton.toolTip)
-        if formatting.shown {
+        if showsFormats || compactFormatting {
             formattingRow.show(
                 active: composer.textView.formatsCoveringSelection(), focused: textFocused, paragraph: composer.textView.paragraphStyleCoveringSelection())
         }
@@ -344,7 +348,13 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// Aa shows or hides the formatting bar.
     @objc private func toggleFormatting(_ sender: Any?) {
-        formatting.shown.toggle()
+        let wasShown = showsFormats
+        composer.window?.makeFirstResponder(composer.textView)
+        if compactFormatting {
+            formattingRow.moreMenu(all: true).popUp(positioning: nil, at: CGPoint(x: 0, y: formattingButton.bounds.height), in: formattingButton)
+        } else {
+            formatting.shown = !wasShown
+        }
     }
 
     /// Emoji opens the emoji picker from its cell, inserting at the edit's caret.

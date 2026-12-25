@@ -1,3 +1,5 @@
+internal import AppKit
+
 /// Whether the message boxes show Slack's formatting bar (Aa), one choice for every composer of a window's app
 /// (DESIGN.md 3.11.7): Aa in the conversation's box shows or hides the bar in the thread's box and in an edit too. Slack
 /// shows its bar until the person hides it, so it starts shown. The boxes' emoji picker keeps its default skin tone here
@@ -19,9 +21,30 @@ package final class ComposerFormattingPreference {
                 return
             }
             keep(shown)
-            observers = observers.filter { $0.target != nil }
-            observers.forEach { $0.changed() }
+            notify()
         }
+    }
+    /// An edit borrows the tools of the drafts in its window. Keep the owner
+    /// while opening a menu or a sheet, and never persist this focus change.
+    private let edits = NSMapTable<NSWindow, ComposerController>.weakToWeakObjects()
+
+    func editor(in window: NSWindow?) -> ComposerController? {
+        window.flatMap { edits.object(forKey: $0) }
+    }
+
+    func showTools(for editor: ComposerController?, in window: NSWindow?) {
+        guard let window, edits.object(forKey: window) !== editor else { return }
+        if let editor {
+            edits.setObject(editor, forKey: window)
+        } else {
+            edits.removeObject(forKey: window)
+        }
+        notify()
+    }
+
+    private func notify() {
+        observers = observers.filter { $0.target != nil }
+        observers.forEach { $0.changed() }
     }
     /// The emoji picker's default skin tone.
     package var skinTone: EmojiSkinTone {

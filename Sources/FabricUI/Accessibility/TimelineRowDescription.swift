@@ -108,7 +108,10 @@ package struct TimelineRowDescription {
         guard let header = TimelineRowHeader.header(of: item.content) else {
             return TimelineText.summary(of: item.content, context: context)
         }
-        let heading = [SenderText.text(of: header.senderLabel).revealForDisplay(), TimelineRowLines.shownTime(header.time, day: header.day, instant: header.timestamp, context: context)]
+        let heading = [
+            SenderText.text(of: header.senderLabel).revealForDisplay(), header.senderAside?.text ?? "",
+            TimelineRowLines.shownTime(header.time, day: header.day, instant: header.timestamp, context: context),
+        ]
         return (heading + eventDetails(of: item, header: header, context: context, spoilers: spoilers))
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }

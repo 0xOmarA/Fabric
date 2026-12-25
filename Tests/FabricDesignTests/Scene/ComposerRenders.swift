@@ -65,8 +65,8 @@ struct ComposerRenders {
         }
     }
 
-    /// Glass-experiments' empty composer, whose placeholder ends "(not encrypted)", and the invite bar of Book Club in
-    /// the composer's place, light and dark.
+    /// Glass Experiments identifies its protection in the header and the editor's
+    /// spoken label. Book Club shows its invitation in place of the editor.
     @Test func composerRendersOtherConversations() async throws {
         let cases: [(CorpusRow, CorpusRoom, String)] = [(.glassExperiments, .glassExperiments, "not-encrypted"), (.invites, .bookClub, "invite-bar")]
 
@@ -509,7 +509,10 @@ struct ComposerRenders {
             let outlinedChoices = sidecar.views.filter { $0.identifier == "fabric.part.poll-choice" && $0.hasBorder }
             if outlinedChoices.count != 1 { problems.append("the poll must show exactly one focused option") }
         case "not-encrypted":
-            if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }
+            if !drawn.contains(L10n.headerNotEncrypted()) { problems.append("no header protection label") }
+            if !drawn.contains(where: { $0.contains("Message Glass Experiments") && $0.hasSuffix(", not encrypted") }) {
+                problems.append("no protection in the spoken message field")
+            }
         case "invite-bar":
             if !drawn.contains(where: { text in text.localizedCaseInsensitiveContains("invite") }) { problems.append("no invite line in \(drawn)") }
         default:

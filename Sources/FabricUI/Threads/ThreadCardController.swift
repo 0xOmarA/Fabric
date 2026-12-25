@@ -53,7 +53,7 @@ package final class ThreadCardController: ProgrammaticViewController {
 
     package init(timeline: TimelineViewController, formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
         self.timeline = timeline
-        composerSurface = ComposerSurfaceView(formatting: formatting)
+        composerSurface = ComposerSurfaceView(formatting: formatting, protectionInHeader: true)
         composerSurface.sideInset = ThreadCardTokens.composerInset
         uploads = ComposerUploadsFollower(surface: composerSurface, timeline: timeline)
         super.init()
@@ -233,7 +233,7 @@ package final class ThreadCardController: ProgrammaticViewController {
     }
 
     /// The room's facts were read again (its encryption may have changed, or the thread opened before they were read):
-    /// the reply box's "(not encrypted)" follows the room, as the conversation's box does. Facts of another room are
+    /// the header and the reply's spoken label follow the room. Facts of another room are
     /// ignored.
     package func roomEncryptionChanged(notEncrypted: Bool, in room: RoomId) {
         guard let content, content.room == room, content.notEncrypted != notEncrypted else {
@@ -243,6 +243,7 @@ package final class ThreadCardController: ProgrammaticViewController {
             room: content.room, root: content.root, roomName: content.roomName, kind: content.kind, notEncrypted: notEncrypted,
             repliesWords: content.repliesWords)
         self.content = updated
+        header.show(updated)
         composerSurface.show(subject: updated.composerSubject)
     }
 

@@ -35,16 +35,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var subject = ComposerSubject(name: "", glyph: nil, notEncrypted: false)
     /// The app's formatting bar choice this surface follows.
     package let formatting: ComposerFormattingPreference
+    /// Room and thread headers show protection even after typing starts. Other
+    /// surfaces still need their own indication beside the writing prompt.
+    private let protectionInHeader: Bool
     /// Large drafts keep the transcript visible by putting the format choices in a native menu.
     private var restingTypography = ComposerTypography.standard
     /// Uses the mounted editor’s typography or the matching size for a resting reply.
     private var fieldTypography: ComposerTypography { composer?.textView.typography ?? restingTypography }
     /// Selects the layout for enlarged type even before this reply takes focus.
     private var usesLargeText: Bool { fieldTypography.pointSize >= 28 }
-    /// Whether the formatting bar shows (Aa on). An edit in place leaves it as it is, greyed while this field lacks the
-    /// focus, as Slack's message box stays beside an open edit: the box keeps its height as an edit opens and saves.
+    /// Keep the tools with the field being edited, without changing the draft's height.
     package var formattingShown: Bool {
-        formatting.shown && !usesLargeText
+        formatting.shown && !usesLargeText && formatting.editor(in: composer?.window) == nil
     }
     /// The placeholder as drawn, cut to its width.
     package private(set) var placeholder = ComposerPlaceholder(lead: "", glyph: nil, name: nil, suffix: nil)
@@ -290,8 +292,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var typingWidth: CGFloat = 0
 
     /// An empty composer surface following `formatting`, the app's formatting bar choice unless a test gives its own.
-    package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference()) {
+    package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference(), protectionInHeader: Bool = false) {
         self.formatting = formatting
+        self.protectionInHeader = protectionInHeader
         let retry = ContentLinkButton(title: L10n.designTryAgain(), font: FabricFont.font(.composerFillQuote))
         draftRetry = retry
         noticeRow = ComposerNoticeBand(
@@ -1313,7 +1316,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 ? ComposerPlaceholder(subject: subject, purpose: purpose)
                 : ComposerPlaceholder(lead: L10n.newMessagePaneTitle(), glyph: nil, name: nil, suffix: nil)
             let ink: ColourRole = .composerPlaceholder
-            placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
+            let visual = protectionInHeader
+                ? ComposerPlaceholder(lead: full.lead, glyph: full.glyph, name: full.name, suffix: nil) : full
+            placeholder = visual.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
             placeholderField.attributedStringValue = Self.visiblePlaceholder(placeholder, ink: ink, typography: typography, width: textFrame.width)
             composer?.textView.setAccessibilityPlaceholderValue(full.spoken)
@@ -1652,6 +1657,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Aa shows or hides the formatting row.
     @objc private func toggleFormatting(_ sender: Any?) {
+        if let composer, formatting.editor(in: composer.window) != nil {
+            composer.window?.makeFirstResponder(composer.textView)
+            if !usesLargeText && !compactFormatting {
+                setFormattingShown(true)
+                return
+            }
+        }
         guard usesLargeText || compactFormatting else {
             animateFormatting = FormKit.window(of: self) != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             setFormattingShown(!formattingShown)
@@ -1833,7 +1845,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func observeText(of view: ComposerTextView) {
         textFocused = composer?.window?.firstResponder === view
         view.focusChanged = { [weak view, weak self] focused in
-            if focused { self?.composer?.focusedEdit = nil }
+            if focused { self?.formatting.showTools(for: nil, in: self?.composer?.window) }
             // Hiding the glass resigns the field without anyone leaving it; the row is hidden with it and keeps the
             // focus it showed until the field really loses or gains the focus.
             self?.textFocused = focused || view?.isHiddenOrHasHiddenAncestor == true

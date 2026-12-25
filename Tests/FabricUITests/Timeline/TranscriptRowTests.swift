@@ -53,6 +53,41 @@ struct TranscriptRowTests {
         #expect(measurement.height >= bodyTop + 44)
     }
 
+    /// A room can have two members called Sam. The narrow thread must keep their
+    /// identities distinct without moving text when the relative date changes.
+    @Test(arguments: TranscriptScale.allCases)
+    func threadHeadersKeepNamesAndHandlesReadable(_ scale: TranscriptScale) throws {
+        let root = try EventId("$root")
+        let context = TimelineRowContext(
+            backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale,
+            thread: .thread(root: root), today: ThreadTimeLabelTests.today)
+        let width: CGFloat = 320
+        let column = TimelineRowMetrics.textWidth(inTableOf: width)
+        for account in ["@sam.r:example.org", "@sam.v:example.org"] {
+            let user = try UserId(account)
+            var header = EventHeader(
+                event: try EventId("$reply"), sender: user, senderLabel: .named(UserText("Sam Rivera")), authorship: .others,
+                timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM", edit: .unedited, reactions: [], thread: .none,
+                authenticity: .notEncrypted)
+            header.day = try DayStamp(year: 2026, month: 12, day: 4)
+            header.senderAside = .userId(user)
+            let message = MessageItem(
+                header: header, style: .text, document: RichContent.document(plainBody: "The other cover"), mentions: DocumentMentions(users: [], room: .absent),
+                reply: .none, mentionsOfYou: .unmentioned)
+            let item = TimelineItem(id: .item(.event(header.event)), content: .message(message))
+            let top = TimelineRowMetrics.contentTop(of: item, textWidth: column, scale: scale)
+            let drawing = TimelineRowLines.drawing(for: item, width: width, height: top + 60, context: context, reveal: .resting, scale: scale)
+            let sender = try #require(drawing.lines.first { $0.style == .sender })
+            let handle = try #require(drawing.lines.first { $0.text == account })
+            let time = try #require(drawing.time)
+            #expect(sender.text == "Sam Rivera")
+            #expect(!time.frame.intersects(sender.frame) && !time.frame.intersects(handle.frame))
+            #expect(handle.frame.maxY <= top && time.frame.maxX <= width - TimelineRowMetrics.trailingInset)
+            let spoken = TimelineRowDescription(item: item, context: context).label
+            #expect(spoken.contains(account) && spoken.contains("Yesterday"))
+        }
+    }
+
     /// A mention of you takes no tint and no mark in the name row, as Slack's rows draw none: a highlighted message
     /// with no pill of the user stays in its sender's run, and VoiceOver says it mentions you; one with the pill says
     /// nothing more. The open thread root alone keeps its yellow tint.
@@ -397,7 +432,7 @@ struct TranscriptRowTests {
         let frames = row.pills.pills.map(\.frame)
 
         #expect(laidOut.height > 24)
-        #expect(row.pills.frame.minY == TimelineRowMetrics.contentTop(of: item) + 18 + RowInteractionsLayout.reactionsAbove)
+        #expect(row.pills.frame.minY == TimelineRowMetrics.contentTop(of: item, textWidth: width) + 18 + RowInteractionsLayout.reactionsAbove)
         #expect(row.pills.frame.width == width)
         #expect(row.pills.frame.height == laidOut.height)
         #expect(frames == laidOut.pills.map(\.frame))

@@ -153,8 +153,6 @@ package final class ComposerController: NSObject {
     /// Only an in-place editor has an originating draft. Its view can still be
     /// focused while the saved message is waiting to replace the editor.
     weak var editOrigin: ComposerController?
-    /// The last of this composer's edits to hold focus. Selecting the draft again clears it.
-    weak var focusedEdit: ComposerController?
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
     /// Files still being staged and recorded locally. Uploads continue independently after this.

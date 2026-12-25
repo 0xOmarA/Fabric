@@ -114,6 +114,45 @@ struct EditInPlaceCompositionTests {
         #expect(kinds == before)
     }
 
+    /// Switching between two text destinations must not move Save or expose two Bold buttons.
+    @Test func formattingFollowsTheActiveFieldWithoutMovingTheEdit() async throws {
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = try #require(bench.window.window)
+        let pane = bench.window.pane
+        let draft = try #require(pane.composer)
+        let surface = pane.composerSurface
+        surface.setFormattingShown(true)
+        let row = try #require(bench.window.timeline.displayed.first { TimelineActionsTests.isOwnMessage($0) })
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let edit = try #require(bench.window.timeline.inlineEditor)
+        window.layoutIfNeeded()
+        let save = edit.saveButton.convert(edit.saveButton.bounds, to: nil)
+        let visible = { (!surface.formattingRow.isHiddenOrHasHiddenAncestor, !edit.formattingRow.isHiddenOrHasHiddenAncestor) }
+        let original = visible()
+        let field = edit.composer.textView
+        let selection = NSRange(location: 4, length: 3)
+        field.setSelectedRange(selection)
+        window.makeFirstResponder(draft.textView)
+        window.layoutIfNeeded()
+        let switched = visible()
+        let whileTyping = edit.saveButton.convert(edit.saveButton.bounds, to: nil)
+        window.makeFirstResponder(field)
+        window.layoutIfNeeded()
+        let returned = visible()
+        let kept = field.selectedRange()
+        edit.cancelButton.performClick(nil)
+        window.layoutIfNeeded()
+        let restored = !surface.formattingRow.isHiddenOrHasHiddenAncestor
+        await bench.close()
+
+        #expect(original == (false, true))
+        #expect(switched == (true, false))
+        #expect(whileTyping == save)
+        #expect(returned == original)
+        #expect(kept == selection && restored)
+    }
+
     /// Up in the empty box while the newest own message is loaded but scrolled out of view above the list (thirty later
     /// messages from Alice follow it): the list scrolls until the whole edited row shows, so the focused editor, its
     /// bar and Cancel and Save are all in the viewport, as Slack brings the edited message into view. Alice's thirty

@@ -982,7 +982,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let upload: CGImage? = if case .preview(let image)? = configuration.tile { image } else { nil }
         var drawing = TimelineRowLines.drawing(
             for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, scale: scale, upload: upload)
-        let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
+        let nameRowEnd = drawing.time?.frame.maxX ?? drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
         // shield is never drawn under it.
         let badgeRoom = replyContext.isHidden ? 0 : TimelineRowLines.badgeSlotWidth(of: item)
@@ -1030,14 +1030,14 @@ package final class TimelineRowView: TranscriptRowChrome {
         // The text's view reaches into the row's top and bottom space, in the text's own coordinates, so a code box that
         // starts or ends the message keeps its edge there.
         let overhang = TimelineRowMetrics.runBottom
-        let contentTop = TimelineRowMetrics.contentTop(of: item, scale: scale)
+        let contentTop = TimelineRowMetrics.contentTop(of: item, textWidth: textWidth, scale: scale)
         let textViewHeight = textHeight + 2 * overhang
         messageText.frame = NSRect(
             x: TimelineRowMetrics.textLeading, y: contentTop - overhang, width: textWidth, height: textViewHeight)
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textViewHeight)
         layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item), let media {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
+            media.frame = TimelineRowLines.mediaFrame(of: item, textWidth: textWidth, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
             pictureButtons.frame = MediaHoverButtons.frame(over: media.frame, leftToRight: true)
         } else {
             mediaButtons?.isHidden = true
@@ -1097,7 +1097,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         receiptDrawnAnchor = drawing.opens ?? lastBodyLine.map(Self.inkFrame(of:))
         layoutInteractions(
             nameTop: TimelineRowMetrics.lead(of: item, scale: scale) + TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
-            reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
+            reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale),
+            identityHeight: TimelineRowMetrics.identityHeight(of: item, textWidth: textWidth, scale: scale))
         layoutChrome()
         applyThreadBar()
     }

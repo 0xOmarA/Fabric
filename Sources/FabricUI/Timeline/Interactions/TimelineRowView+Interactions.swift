@@ -54,7 +54,8 @@ extension TimelineRowView {
     /// row's name and time end), the quote under the name row, the pills and the replies bar under the body
     /// (`bodyBottom`), all in the text column.
     func layoutInteractions(
-        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, reactions: ReactionLayout?, nameHeight: CGFloat
+        nameTop: CGFloat, nameRowEnd: CGFloat, contextWidth: CGFloat, bodyBottom: CGFloat, textWidth: CGFloat, reactions: ReactionLayout?, nameHeight: CGFloat,
+        identityHeight: CGFloat
     ) {
         let inset = TimelineRowMetrics.textLeading
         if !replyContext.isHidden {
@@ -62,7 +63,7 @@ extension TimelineRowView {
         }
         if !replyQuote.isHidden {
             replyQuote.frame = CGRect(
-                x: inset, y: nameTop + nameHeight + TimelineRowMetrics.headerToBody,
+                x: inset, y: nameTop + nameHeight + identityHeight + TimelineRowMetrics.headerToBody,
                 width: min(textWidth, 820), height: RowInteractionsLayout.quoteHeight)
         }
         var cursor = bodyBottom

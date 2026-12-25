@@ -102,9 +102,9 @@ struct ThreadReplyBoxCompositionTests {
         #expect(visible.minY <= root.minY && visible.maxY >= root.maxY)
     }
 
-    /// In a room without encryption the thread's box says "(not encrypted)" as the conversation's box does, from the room's
-    /// facts as the header reads them.
-    @Test func threadBoxSaysNotEncryptedAsTheConversationBoxDoes() async throws {
+    /// The status travels with a thread that takes over the window. Both writing
+    /// fields still announce it without repeating it in the visible placeholder.
+    @Test func threadKeepsProtectionVisibleWhileTyping() async throws {
         let open = try await ThreadCardCompositionTests.launch()
         let window = open.window
 
@@ -113,12 +113,28 @@ struct ThreadReplyBoxCompositionTests {
         window.pane.composerSurface.layoutSubtreeIfNeeded()
         window.threadCard.composerSurface.layoutSubtreeIfNeeded()
         let conversation = window.pane.composerSurface.placeholder
-        let thread = window.threadCard.composerSurface.placeholder
+        let card = window.threadCard
+        let thread = card.composerSurface.placeholder
+        let badge = try #require(card.header.subviews.compactMap { $0 as? HeaderPrivacyBadge }.first)
+        let field = try #require(card.composer?.textView)
+        let room = try #require(window.pane.composer?.textView)
+        let spoken = [room, field].map { $0.accessibilityLabel() ?? "" }
+        card.header.stacked = false
+        card.header.layoutSubtreeIfNeeded()
+        let shared = badge.isHidden && window.header.notEncryptedBadgeFrame != nil
+        card.header.stacked = true
+        field.insertText("A reply", replacementRange: NSRange(location: 0, length: 0))
+        card.header.layoutSubtreeIfNeeded()
+        let separate = !badge.isHidden && badge.frame.minX >= card.header.room.frame.maxX && badge.frame.maxX < card.header.more.frame.minX
+        card.roomEncryptionChanged(notEncrypted: false, in: open.rooms[0])
+        card.header.layoutSubtreeIfNeeded()
+        let cleared = badge.isHidden
         await open.close()
 
-        #expect(conversation.suffix != nil)
+        #expect(shared && separate && cleared)
+        #expect(conversation.suffix == nil && thread.suffix == nil)
         #expect(thread.lead == "Reply to thread…")
-        #expect(thread.suffix == conversation.suffix)
+        #expect(spoken.allSatisfy { $0.contains("not encrypted") })
     }
 
     /// In a one-to-one conversation neither box carries a room glyph, as Slack's "Message The colleague" has no padlock
