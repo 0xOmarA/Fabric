@@ -264,17 +264,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
         }
     }
-    /// The viewport height the rows will have once they show, when the container sizes this timeline to its rows (the
-    /// thread card, whose list is as tall as the opening root alone until the replies come): a first screen is laid out
-    /// at the larger of this and the viewport now, so the replies the grown card shows are typeset before they show.
-    /// Zero for a timeline that keeps its height (the conversation).
-    package var firstScreenHeight: CGFloat = 0 {
-        didSet {
-            if firstScreenHeight != oldValue, showsNoWindowRow, model != nil {
-                requestFrame()
-            }
-        }
-    }
     /// The tasks the controller owns: layout and preparation jobs, media states.
     let tasks: ModelTasks
     package private(set) var model: TimelineModel?
@@ -306,11 +295,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     private var reportedThreadRoots: [EventId] = []
     /// Hears that a media tile changed so mounted reply previews can read the delivered pixels.
     package var mediaTileChanged: @MainActor (TimelineRowID) -> Void = { _ in }
-    /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
-    /// stay the same (the thread card sizes its list to its rows).
-    package var rowHeightsChanged: @MainActor () -> Void = {}
-    /// Lets a container fit its viewport to the updated rows before the reading position is restored.
-    package var fitViewportToRows: @MainActor () -> Void = {}
     /// The message edited in place over its row, if any (DESIGN.md C61).
     var inlineEdit: InlineEditPlacement?
     /// An unfinished edit belongs only to its account, room and thread. Never discard a typed edit for capacity.
@@ -560,11 +544,14 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
-        // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
+        // Short conversations grow up from the box. A thread grows down from the question
+        // under its header, keeping both the question and the reply control stationary.
         let clip = TimelineClipView()
-        clip.rowsHeight = { [weak table] in
-            guard let table, table.numberOfRows > 0 else { return nil }
-            return table.rowsHeight
+        if environment.slot == .conversation {
+            clip.rowsHeight = { [weak table] in
+                guard let table, table.numberOfRows > 0 else { return nil }
+                return table.rowsHeight
+            }
         }
         scrollView.contentView = clip
         scrollView.hasVerticalScroller = true
@@ -1421,7 +1408,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     private func firstScreen(
         of target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restoring place: ReadingPlace? = nil
     ) -> [TimelineItem] {
-        let viewport = max(scrollView.contentSize.height, firstScreenHeight, 1)
+        let viewport = max(scrollView.contentSize.height, 1)
         if let place, !place.pinned, let anchor = place.anchors.first(where: { saved in target.contains { $0.id == saved.row } }),
             let index = target.firstIndex(where: { $0.id == anchor.row })
         {
@@ -1651,7 +1638,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             }
         }
         statistics.previewUpdates += indices.count
-        rowHeightsChanged()
     }
 
     func configuration(at index: Int) -> TimelineRowConfiguration? {

@@ -7,15 +7,12 @@ import FabricTestScratchTesting
 import FabricUI
 import Testing
 
-/// The thread card's reply box through the production composition (DESIGN.md C54, C55): the same message box as the
-/// conversation's, with Slack's "Reply to thread…", which follows the last reply as Slack's thread pane places it and
-/// rests at the card's foot once the replies fill the card, under the clear band Slack leaves above the root.
+/// A thread keeps its own reply box at the foot of the card, with the root inset inside the scrolling list.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadReplyBoxCompositionTests {
-    /// The thread's 12 pt gap is measured from the replies to the editor. Its root inset lives
-    /// inside the scrolling timeline, so that a long thread can use the full height on scroll.
-    @Test func threadBoxFollowsTheRepliesThenRestsAtTheFoot() async throws {
+    /// No amount of arriving content should move the person's active writing surface.
+    @Test func shortAndLongThreadsKeepTheSameReplyTarget() async throws {
         let short = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(short)
         let shortCard = short.window.threadCard
@@ -31,7 +28,7 @@ struct ThreadReplyBoxCompositionTests {
         let rootInset = longCard.timeline.topInset
         await long.close()
 
-        #expect(shortFrames.box.minY > 100)
+        #expect(shortFrames.box.minY == longFrames.box.minY)
         #expect(shortFrames.list.minY == shortFrames.box.maxY + 12)
         #expect(shortFrames.lead == "Reply to thread…")
         #expect(longFrames.box.minY == 0)
@@ -79,7 +76,7 @@ struct ThreadReplyBoxCompositionTests {
     }
 
     /// A short thread whose root wraps onto more lines once the card narrows: the timeline measures its rows again at the
-    /// new width and the card sizes its list to the taller rows, so every row fits the list and the root shows whole
+    /// new width and the root still shows whole
     /// under the header (none of it scrolled away).
     @Test func shortThreadKeepsEveryRowInViewWhenItsRowsGrow() async throws {
         let body = "Sharing a few field notes from our launch research, the strongest signal is keeping the first week simple, visible and fun."

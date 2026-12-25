@@ -81,18 +81,11 @@ package final class ThreadCardController: ProgrammaticViewController {
         timeline.displayedChanged = { [weak self] in
             self?.followReplyCount()
             self?.composerSurface.replyPreviewMayHaveChanged()
-            self?.view.needsLayout = true
             if let self, let composer = self.composer {
                 self.timeline.refreshInlineEditor(for: composer)
             }
         }
         timeline.topInset = ThreadCardTokens.rowsTop
-        timeline.rowHeightsChanged = { [weak self] in
-            self?.view.needsLayout = true
-        }
-        timeline.fitViewportToRows = { [weak self] in
-            self?.layoutTimelineAndComposer()
-        }
         container.addSubview(composerSurface)
         rootState.isHidden = true
         container.addSubview(rootState)
@@ -114,53 +107,27 @@ package final class ThreadCardController: ProgrammaticViewController {
         onClose()
     }
 
-    /// Frames the timeline at the top, its rows under the scroll view's top inset that gives the root Slack's padding
-    /// above its avatar, and the message box under it. As in Slack's thread pane, the box follows the last reply while the thread is shorter than
-    /// the card, and rests at the card's foot once the replies fill it. The timeline is told the height its first screen
-    /// may take as replies arrive.
+    /// Reserve the foot of the card for the editor, just like the conversation. A reply, a
+    /// reaction or a newly measured image can change the transcript without moving Send.
     override package func viewDidLayout() {
         super.viewDidLayout()
-        layoutTimelineAndComposer()
-    }
-
-    /// Fits the card to the timeline's row heights and the composer's measured height.
-    private func layoutTimelineAndComposer() {
         let bounds = view.bounds
         if awaitsRoot {
             setReplyInteraction(false)
             rootState.frame = bounds
             return
         }
+        setReplyInteraction(composer != nil)
         guard composer != nil else {
-            setReplyInteraction(false)
-            let rows = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
-            timeline.firstScreenHeight = rows.height
-            timeline.view.frame = rows
+            timeline.view.frame = bounds
             return
         }
         composerSurface.frame.size.width = bounds.width
         let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
-        let placement = ThreadReplyPlacement(
-            size: bounds.size, editorHeight: height, gap: ThreadCardTokens.composerGap, rowsHeight: Self.rowsHeight(of: timeline), preparing: false)
-        let timelineChanged = timeline.view.frame != placement.transcript
-        timeline.firstScreenHeight = placement.capacity
-        setReplyInteraction(placement.showsEditor)
-        ComposerGrowth.place(
-            composer: composerSurface, at: placement.editor, transcript: timeline.view, at: placement.transcript)
-        if timelineChanged {
-            timeline.view.needsLayout = true
-            timeline.view.layoutSubtreeIfNeeded()
-        }
-    }
-
-    /// The height the timeline's rows take, their scroll view's top inset included; zero before any row shows.
-    private static func rowsHeight(of timeline: TimelineViewController) -> CGFloat {
-        let table = timeline.table
-        let count = table.numberOfRows
-        guard count > 0 else {
-            return 0
-        }
-        return table.rect(ofRow: count - 1).maxY + (table.enclosingScrollView?.contentInsets.top ?? 0)
+        let editor = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        let base = height + ThreadCardTokens.composerGap
+        let rows = CGRect(x: 0, y: base, width: bounds.width, height: max(0, bounds.height - base))
+        ComposerGrowth.place(composer: composerSurface, at: editor, transcript: timeline.view, at: rows)
     }
 
     /// Shows the thread of `content`: `model` (the thread's timeline) in the card's timeline, with `composer`, which

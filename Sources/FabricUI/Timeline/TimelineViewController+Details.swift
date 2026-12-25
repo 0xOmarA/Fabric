@@ -40,6 +40,5 @@ extension TimelineViewController {
                 reconfigure(rows: IndexSet(integer: index))
             }
         }
-        rowHeightsChanged()
     }
 }

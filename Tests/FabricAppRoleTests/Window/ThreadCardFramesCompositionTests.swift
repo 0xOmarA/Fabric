@@ -312,7 +312,8 @@ struct ThreadCardFramesCompositionTests {
         #expect(historyRequests == 1)
         #expect(finalRows == [root, reply])
         let viewport = try #require(firstReplyViewport)
-        #expect(abs(viewport.height - viewport.fitted) < 0.5, "\(viewport)")
+        #expect(viewport.height >= viewport.fitted, "\(viewport)")
+        #expect(abs(viewport.root.minY - viewport.clip.minY - ThreadCardTokens.rowsTop) < 0.5, "\(viewport)")
         #expect(viewport.clip.intersects(viewport.root) && viewport.clip.intersects(viewport.reply), "\(viewport)")
     }
 }

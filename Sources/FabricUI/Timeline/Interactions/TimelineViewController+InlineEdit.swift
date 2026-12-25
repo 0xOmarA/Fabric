@@ -122,7 +122,6 @@ extension TimelineViewController {
         editor.view.heightChanged = { [weak self, weak editor] in
             guard let self, let editor, self.inlineEdit?.editor === editor else { return }
             self.inlineEditorHeightChanged()
-            self.rowHeightsChanged()
         }
         editor.onDeleteRequested = { [weak self, weak editor] event in
             guard let self, let editor, self.activeEditor === editor, self.model?.key == editor.timeline,

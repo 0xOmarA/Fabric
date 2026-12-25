@@ -289,15 +289,9 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
 
     /// Builds the table and the status line.
     package override func loadView() {
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("thread"))
-        table.addTableColumn(column)
-        table.headerView = nil
         table.dataSource = self
         table.delegate = self
-        table.intercellSpacing = .zero
         table.setAccessibilityLabel(AppCopy.threadsLabel)
-        table.style = .plain
-        table.selectionHighlightStyle = .none
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }
@@ -590,12 +584,13 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     /// Applies `target` in one table update, the first row in view kept at its place.
     private func apply(_ target: [ThreadsTabRow]) {
         let plan = TableUpdatePlan(from: rows, to: target)
+        let changed = IndexSet(plan.updates)
         keepingReadingPlace(target) {
             let wasEmpty = rows.isEmpty
             rows = target
             services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
             if let width = layoutWidth {
-                for row in target where rowMeasurements[row.id] == nil || plan.updates.contains(where: { target.indices.contains($0) && target[$0].id == row.id }) {
+                for (index, row) in target.enumerated() where rowMeasurements[row.id] == nil || changed.contains(index) {
                     rowMeasurements[row.id] = measure(of: row, width: width)
                 }
             }
@@ -612,9 +607,9 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
                     table.beginUpdates()
                     plan.apply(to: table)
                     table.endUpdates()
-                    table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+                    table.noteHeightOfRows(withIndexesChanged: changed)
                 }
-                reconfigure(IndexSet(plan.updates))
+                reconfigure(changed)
             }
         }
         statistics.updates += 1
@@ -653,7 +648,10 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     /// edited above it. In that case keep the exchange together with the editor.
     func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
         let editing = visibleReplyBeingEdited
-        defer { if let editing { revealReply(in: editing) } }
+        defer {
+            if let editing { revealReply(in: editing) }
+            table.placeRowViews(afterUpdate: true)
+        }
         let visible = scrollView.contentView.bounds
         let first = table.rows(in: visible).location
         let anchor: (key: ThreadsTabRowKey, offset: CGFloat)?
@@ -810,11 +808,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         }
         if !changed.isEmpty {
             keepingReadingPlace(rows) {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0
-                    context.allowsImplicitAnimation = false
-                    table.noteHeightOfRows(withIndexesChanged: changed)
-                }
+                table.noteHeightOfRows(withIndexesChanged: changed)
             }
         }
         reconfigure(messages)

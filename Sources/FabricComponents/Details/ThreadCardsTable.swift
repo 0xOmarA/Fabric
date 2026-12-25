@@ -1,7 +1,8 @@
 public import AppKit
 
-/// The native thread-card field paints each card and its unread band behind the table's rows.
-open class ThreadCardsTable: NSTableView {
+/// Thread replies need the same measured row placement as the conversation. Inserting
+/// an unread divider above the viewport can otherwise stack two replies at the bottom.
+open class ThreadCardsTable: TimelineTableSurface {
     /// The current row intervals of cards ordered from top to bottom.
     package var cardSpans: () -> [ClosedRange<Int>] = { [] }
     /// Intervals tinted as unread within a card.
@@ -21,7 +22,7 @@ open class ThreadCardsTable: NSTableView {
     /// Uses the appearance roles supplied by the host.
     package init(palette: @escaping () -> ActivityCard.Palette) {
         self.palette = palette
-        super.init(frame: .zero)
+        super.init()
     }
 
     /// The Threads view supplies live card spans in code.

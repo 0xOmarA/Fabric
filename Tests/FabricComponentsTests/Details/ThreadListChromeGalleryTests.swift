@@ -50,13 +50,9 @@ struct ThreadListChromeGalleryTests {
         let palette = ActivityCard.Palette(fill: colours.card, border: colours.rule, hover: .clear,
                                            selection: .clear, focus: .clear, unread: .systemBlue.withAlphaComponent(0.18))
         let table = ThreadCardsTable(palette: { palette })
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("thread"))
+        let column = try #require(table.tableColumns.first)
         column.width = 360
-        table.addTableColumn(column)
-        table.headerView = nil
-        table.style = .plain
         table.rowHeight = 24
-        table.intercellSpacing = .zero
         table.dataSource = rows
         table.cardSpans = { [0...2] }
         table.unreadSpans = { [2...2] }

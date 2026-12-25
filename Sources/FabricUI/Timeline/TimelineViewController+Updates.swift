@@ -159,7 +159,6 @@ extension TimelineViewController {
                 reconfigureDayDividers()
             }
         }
-        fitViewportToRows()
         restore(before, keeping: held == nil ? .unchangedRow : .firstShown, opening: wasEmpty && !showsOpeningIndicator)
         if landsAtUnread {
             model.placedUnreadOpening()
@@ -351,7 +350,6 @@ extension TimelineViewController {
             reconfigure(rows: rows)
         }
         restore(before)
-        rowHeightsChanged()
     }
 
     /// Whether `item`'s row is the conversation's intro, whose drawing and height follow the intro's facts.
@@ -383,7 +381,6 @@ extension TimelineViewController {
         }
         restore(before)
         viewportChanged()
-        rowHeightsChanged()
     }
 
     /// The width changed: every visible or retained row view is laid out at the column's width in this frame, and
@@ -487,7 +484,6 @@ extension TimelineViewController {
         statistics.widthRowsLaidOut = laidOut
         if let anchor {
             repostFocus(previousView: anchor.focusedView)
-            rowHeightsChanged()
         }
     }
 
@@ -550,7 +546,7 @@ extension TimelineViewController {
     /// Scrolls to the last row, using the measured rows even while AppKit is resizing the table.
     func scrollToLiveEdge() {
         let clip = scrollView.contentView
-        let end = max(table.rowsHeight - clip.bounds.height, 0)
+        let end = max(table.rowsHeight - clip.bounds.height, -topInset)
         let y = min(end, compactIntroLimit ?? end)
         clip.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(clip)

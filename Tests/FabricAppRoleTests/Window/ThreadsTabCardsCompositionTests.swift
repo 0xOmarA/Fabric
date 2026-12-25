@@ -310,7 +310,11 @@ struct ThreadsTabCardsCompositionTests {
             guard let view = table.rowView(atRow: index, makeIfNecessary: false) else {
                 continue
             }
-            let frame = table.rect(ofRow: index)
+            // Partly clipped views can remain at an old offset even when the table's
+            // new row rectangles are correct. Measure what the user actually sees.
+            let frame = view.frame
+            let measured = table.rect(ofRow: index)
+            #expect(abs(frame.minY - measured.minY) < 0.5 && abs(frame.height - measured.height) < 0.5)
             let seen = Seen(view: ObjectIdentifier(view), top: frame.minY - visibleRect.minY)
             all[list.rows[index].id] = seen
             if visibleRect.contains(frame) {

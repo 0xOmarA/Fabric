@@ -136,11 +136,7 @@ extension ThreadListViewController {
             for index in replies {
                 rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
             }
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0
-                context.allowsImplicitAnimation = false
-                table.noteHeightOfRows(withIndexesChanged: replies)
-            }
+            table.noteHeightOfRows(withIndexesChanged: replies)
         }
     }
 
@@ -151,13 +147,7 @@ extension ThreadListViewController {
         }
         let follow = visibleReplyBeingEdited == root
         rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
-        // The card grows in the frame the box goes live in: NSTableView animates a changed height by default, which drew
-        // the rows below the box at their old places for a quarter of a second.
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0
-            context.allowsImplicitAnimation = false
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-        }
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)
         }
