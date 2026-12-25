@@ -286,8 +286,7 @@ struct PinsTabCompositionTests {
     }
 
     /// Each shown card is one stop of the window's key-view loop, the cards linked in the list's order and none of their
-    /// rows' own buttons a stop; Tab from the first card gives the focus to the second; Return on the focused card goes
-    /// to its message as a click does.
+    /// rows' own buttons a stop. Tab and the arrows move between cards. Return opens the focused message.
     ///
     /// Breakage (2026-11-15): with the row's buttons walked, the stop after the first card was a button inside it.
     @Test func pinnedCardsAreKeyViewStopsAndReturnGoesToTheMessage() async throws {
@@ -309,13 +308,17 @@ struct PinsTabCompositionTests {
         shell.makeFirstResponder(cards[0])
         shell.selectKeyView(following: cards[0])
         let afterTab = shell.firstResponder
-        let returnKey = try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: shell.windowNumber, context: nil, characters: "\r",
-                charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
-        cards[1].keyDown(with: returnKey)
+        let up = try #require(WindowFocusOrderTests.key(.upArrow, in: shell))
+        let down = try #require(WindowFocusOrderTests.key(.downArrow, in: shell))
+        let enter = try #require(WindowFocusOrderTests.key(.carriageReturn, in: shell))
+        shell.firstResponder?.keyDown(with: up)
+        let afterUp = shell.firstResponder
+        shell.firstResponder?.keyDown(with: down)
+        let afterDown = shell.firstResponder
+        let spokenFocus = cards.map { $0.target.isAccessibilityFocused() }
+        shell.firstResponder?.keyDown(with: enter)
         let b = try EventId("$b:fabric.test")
-        await open.scene.settle { window.shownTab == .messages && window.timeline.searchJump?.event == b }
+        await open.scene.settle { window.shownTab == .messages && window.timeline.searchJump != nil }
         let jumped = window.timeline.searchJump?.event
         await open.close()
 
@@ -324,7 +327,38 @@ struct PinsTabCompositionTests {
         let focusable = cards.map(\.canBecomeKeyView)
         #expect(focusable == [true, true])
         #expect(afterTab === cards[1])
+        #expect(afterUp === cards[0])
+        #expect(afterDown === cards[1])
+        #expect(spokenFocus == [false, true])
         #expect(jumped == b)
+    }
+
+    /// Scrolling away by hand must not leave Return pointing at an invisible message.
+    @Test func returnRevealsAnOffscreenPinBeforeFollowingIt() async throws {
+        let ids = (0..<18).map { "$pin\($0):fabric.test" }
+        let pins = "[" + ids.map { "\"" + $0 + "\"" }.joined(separator: ",") + "]"
+        let messages = ids.enumerated().map { index, id in
+            SceneMessage.text(id, in: Self.room, body: "Notice \(index)", at: 1_700_000_300_000 + Int64(index))
+        }
+        let open = try await Self.launch(state: [Self.pins(pins)], extra: messages)
+        let shell = try #require(open.window.window)
+        try Self.press(L10n.headerTabPins(), in: open.window)
+        await open.scene.settle { open.window.pinsTab?.shownCards.count == ids.count }
+        shell.layoutIfNeeded()
+        let card = try #require(open.window.pinsTab?.shownCards.last)
+        let scroll = try #require(card.enclosingScrollView)
+        shell.makeFirstResponder(card)
+        let revealed = scroll.documentVisibleRect.intersects(card.frame)
+        scroll.contentView.scroll(to: .zero)
+        let outside = !scroll.documentVisibleRect.intersects(card.frame)
+        let enter = try #require(WindowFocusOrderTests.key(.carriageReturn, in: shell))
+        card.keyDown(with: enter)
+        let stayed = open.window.shownTab == .pins && shell.firstResponder === card
+        let returned = scroll.documentVisibleRect.intersects(card.frame)
+        await open.close()
+
+        #expect(revealed && outside)
+        #expect(stayed && returned)
     }
 
     /// Revisiting a cached width needs to change the drawn lines as well as the row height, in the same frame.

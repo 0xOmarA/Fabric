@@ -179,6 +179,10 @@ package final class PinnedMessagesPane: TabContentFocusView {
 
 /// The passive message face inside a clickable pinned-message card.
 package final class PinnedMessageCard: FlippedProgrammaticView {
+    /// A keyboard destination keeps its outline inside the scrolling card.
+    package var focusColour: NSColor? {
+        didSet { needsDisplay = true }
+    }
     /// The host resolves the card fill and border roles for the current appearance.
     private let colours: (NSAppearance) -> (fill: NSColor, border: NSColor)
     /// A resolving message shows a C38 placeholder inside the same card.
@@ -200,7 +204,6 @@ package final class PinnedMessageCard: FlippedProgrammaticView {
         wantsLayer = true
         layer?.cornerRadius = PinnedMessagesLayout.radius
         layer?.cornerCurve = .circular
-        layer?.borderWidth = PinnedMessagesLayout.borderWidth
         setAccessibilityElement(false)
         addSubview(message)
     }
@@ -215,18 +218,13 @@ package final class PinnedMessageCard: FlippedProgrammaticView {
     override package func updateLayer() {
         let ink = colours(effectiveAppearance)
         layer?.backgroundColor = ink.fill.cgColor
-        layer?.borderColor = ink.border.cgColor
+        layer?.borderWidth = focusColour == nil ? PinnedMessagesLayout.borderWidth : 2
+        layer?.borderColor = (focusColour ?? ink.border).cgColor
     }
 
     /// The resolving placeholder occupies the same face.
     override package func layout() {
         super.layout()
         placeholder?.frame = bounds
-    }
-
-    /// Supplies the system focus mask used by the enclosing keyboard target.
-    package static func drawFocusMask(in bounds: CGRect) {
-        let radius = PinnedMessagesLayout.radius
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
     }
 }

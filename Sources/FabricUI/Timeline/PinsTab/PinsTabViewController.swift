@@ -488,7 +488,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
         cards[event]
     }
 
-    /// The cards in their shown order (tests).
+    /// The cards in their current display order, including after a remote reorder.
     package var shownCards: [PinCardView] {
         shownPins.compactMap { cards[$0.event] }.filter { !$0.isHidden }
     }
@@ -634,8 +634,7 @@ extension PinsTabViewController: TimelineRowHandling {
 /// One pinned message's card: the row in a rounded, edged card that takes every click, Return and its menu itself,
 /// and one element VoiceOver reads as the row reads its message, presses to go to it and offers the card's actions.
 /// Each card is one stop of the window's key-view loop (`KeyViewLeaf`: the row's own buttons are not), drawn with the
-/// system focus ring around its rounded edge while it has the keyboard focus, so Tab reaches it and Return goes to the
-/// message.
+/// focus ring inside the rounded edge. Arrows move between messages and Return opens the focused one.
 package final class PinCardView: KeyViewLeaf {
     weak var owner: PinsTabViewController?
     var pin: PinnedListItem? {
@@ -676,10 +675,12 @@ package final class PinCardView: KeyViewLeaf {
                     FabricColor.resolved(.pinsCardEdge, in: appearance).color)
         }
         super.init(frame: .zero)
+        focusRingType = .none
         addSubview(face)
         face.hideFromVoiceOver()
         target.install(in: self)
         target.role = .button
+        target.focused = { [weak self] in self?.face.focusColour != nil }
         target.read = { [weak self] in self?.row.accessibilityLabel() }
         target.press = { [weak self] in
             guard let self, let event = self.pin?.event, case .shown = self.pin else {
@@ -791,21 +792,47 @@ package final class PinCardView: KeyViewLeaf {
         }
     }
 
-    /// The focus ring follows the card's rounded edge.
-    override package func drawFocusRingMask() {
-        PinnedMessageCard.drawFocusMask(in: bounds)
+    override package func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        face.focusColour = FabricColor.color(.messageFocusRing)
+        // Tab and the arrows can move past the last card in view.
+        if !bounds.isEmpty, let scroll = enclosingScrollView, !scroll.documentVisibleRect.contains(frame) {
+            revealCard()
+        }
+        AccessibilityNotificationIsland.post(.focusedUIElementChanged, for: target)
+        return true
     }
 
-    /// The focus ring's extent: the card.
-    override package var focusRingMaskBounds: NSRect {
-        bounds
+    private func revealCard() {
+        scrollToVisible(bounds.insetBy(dx: 0, dy: -PinnedMessagesLayout.gap / 2))
     }
 
-    /// Return and Enter go to the message; every other key goes up the responder chain.
+    override package func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        face.focusColour = nil
+        return true
+    }
+
+    /// Follow the list's order, skipping cards whose messages have not arrived.
     override package func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.shift, .command, .control, .option]).isEmpty,
+            event.specialKey == .upArrow || event.specialKey == .downArrow
+        {
+            guard let cards = owner?.shownCards.filter(\.canBecomeKeyView),
+                let index = cards.firstIndex(where: { $0 === self }) else { return }
+            let next = index + (event.specialKey == .upArrow ? -1 : 1)
+            guard cards.indices.contains(next) else { return }
+            FormKit.window(of: self)?.makeFirstResponder(cards[next])
+            return
+        }
         switch event.keyCode {
         case 36, 76:
             if let pin, case .shown = pin {
+                // Scrolling by hand can leave the previous keyboard target offscreen.
+                if let scroll = enclosingScrollView, !scroll.documentVisibleRect.intersects(frame) {
+                    revealCard()
+                    return
+                }
                 owner?.openPin(pin.event)
             }
         default:
