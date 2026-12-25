@@ -38,7 +38,7 @@ final class SyntheticCapture {
     /// Frames handed to the source so far.
     private(set) var framesProduced = 0
     /// What the frames show.
-    private let pattern: SyntheticPattern
+    let pattern: SyntheticPattern
     /// The self view's picture of what is sent: each frame drawn becomes its contents, so a test copy's self tile shows
     /// the stand-in camera as a camera's preview layer shows the camera (A76).
     let previewLayer = SyntheticCapture.makePreviewLayer()
@@ -57,6 +57,7 @@ final class SyntheticCapture {
         self.source = source
         self.time = time
         self.pattern = pattern
+        if pattern == .sharedScreen { previewLayer.contentsGravity = .resizeAspect }
         capturer = RTCVideoCapturer(delegate: source)
     }
 

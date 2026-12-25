@@ -192,6 +192,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case callHoldFailed
     case callResumeFailed
     case callSharingScreen
+    case callSharingPaused
     case callYourCamera
     case callHeldReason
     case callAvailableOnConnect
@@ -2708,6 +2709,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .callHoldFailed: return .literal("Couldn't put the call on hold")
         case .callResumeFailed: return .literal("Couldn't resume the call")
         case .callSharingScreen: return .literal("Sharing Screen")
+        case .callSharingPaused: return .literal("Sharing Paused")
         case .callYourCamera: return .literal("Your camera")
         case .callHeldReason: return .literal("The call is on hold")
         case .callAvailableOnConnect: return .literal("Available when the call connects")

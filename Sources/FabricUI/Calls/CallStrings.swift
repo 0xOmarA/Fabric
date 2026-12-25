@@ -131,6 +131,7 @@ nonisolated enum CallStrings {
     static var resumeFailed: String { L10n.callResumeFailed() }
     /// The capsule on the share preview.
     static var sharingScreen: String { L10n.callSharingScreen() }
+    static var sharingPaused: String { L10n.callSharingPaused() }
     /// The self view showing the camera.
     static var yourCamera: String { L10n.callYourCamera() }
     /// The help text of a control disabled by hold.

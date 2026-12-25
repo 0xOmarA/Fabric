@@ -147,6 +147,24 @@ import Testing
         #expect(attempt.operations.isEmpty)
     }
 
+    @Test func stopAShareBeforeResumingAHeldCall() async {
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+        await share(harness)
+        let hold = await harness.registry.requestChange(.hold, in: room)
+        let held = NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "recvonly", screen: "recvonly"))
+        await harness.remote("m.call.negotiate", held, in: room)
+        #expect(await hold.settledOutcome() == .changed)
+        #expect(await harness.phase(in: room)?.controls.sharing == .enabled)
+        let stop = await harness.registry.requestChange(.stopSharing, in: room)
+        let stopped = NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "recvonly", screen: "inactive"))
+        await harness.remote("m.call.negotiate", stopped, in: room)
+        #expect(await stop.settledOutcome() == .changed)
+        let party = await ConnectedCalls.party(harness, in: room)
+        #expect(party?.hold == .local && party?.added == nil)
+        #expect(await harness.phase(in: room)?.controls.sharing == .disabled)
+    }
+
     /// Stop Sharing while an ICE restart waits for Bob's answer is offered and acts at once: the screen is muted (the
     /// engine stops the track and its capture) and `video_muted` true is sent, with no wait for the restart, which goes
     /// on. Share My Screen during the same restart is not offered, since it needs a negotiation of its own.

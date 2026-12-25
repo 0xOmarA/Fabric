@@ -41,8 +41,7 @@ struct CallWindowLookTests {
     }
 
     /// On is Slack's near-white `callControlOn` fill under the dark glyph, off is the translucent `callControlOff` fill
-    /// under the white glyph; held, each keeps the look of its state, on with its fill dimmed and off with its glyph in
-    /// `disabledGlyph`: the microphone live, the camera off, a share running, and then the same row held.
+    /// under the white glyph. During a hold the microphone and camera dim and Stop Sharing stays active.
     @Test func callControlsShowOnAndOffByFillAndGlyph() throws {
         let streams = CallMediaFacts(negotiated: Self.offered, sharing: true, cameraTrack: true)
         let (window, _) = makeWindow(.test(.connected(.good), camera: .muted, streams: streams))
@@ -60,7 +59,7 @@ struct CallWindowLookTests {
         #expect(live.map { $0?.fill } == [on, off, on])
         let appearance = controller.view.effectiveAppearance
         #expect(Self.resolved(live.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .onPrimary, .callControlOnGlyph], in: appearance))
-        #expect(held.map { $0?.fill == on } == [false, false, false])
+        #expect(held.map { $0?.fill == on } == [false, false, true])
         #expect(held.map { $0?.fill == off } == [false, true, false])
         #expect(Self.resolved(held.map { $0?.ink }, in: appearance) == Self.resolved([.callControlOnGlyph, .disabledGlyph, .callControlOnGlyph], in: appearance))
     }

@@ -244,6 +244,15 @@ package final class CallParticipantTile: CallParticipantTileView {
                     dim: FabricColor.resolved(.callInvitedDim, in: a).color, text: FabricColor.resolved(.onPrimary, in: a).color,
                     badge: FabricColor.resolved(.callControlOn, in: a).color, badgeInk: FabricColor.resolved(.callStage, in: a).color)
             })
+        if role == .share {
+            showPortrait { side in
+                guard let display = FabricSymbol.image(SymbolUse(.display, min(44, side / 3))) else { return nil }
+                let icon = NSImageView(image: display)
+                icon.contentTintColor = FabricColor.color(.onPrimary)
+                icon.hideFromVoiceOver()
+                return icon
+            }
+        }
     }
 
     /// Updates the supplied identity and the tile's mute and invitation markings.

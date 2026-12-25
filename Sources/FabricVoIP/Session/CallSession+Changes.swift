@@ -15,14 +15,8 @@ internal import FabricCore
 extension CallSession {
     /// Starts `change` when the call offers it now, or tells its waiter it is unavailable.
     mutating func change(_ change: CallMediaChange, _ ticket: ChangeTicket, at now: ClockReading, _ out: inout EffectList) {
-        if case .stopSharing = change, phase.screenStream != nil {
-            user(.setMute(.screen, .muted), at: now, &out)
-            out.append(.report(ticket, .changed))
-            return
-        }
-        if case .stopSharing = change, case .renegotiating(let party, _) = phase, party.sharesDuringCall, party.hold == .none {
-            mute(party, .screen, .muted, &out)
-            out.append(.report(ticket, .changed))
+        if case .stopSharing = change {
+            screenShareStopped(at: now, waiter: ticket, &out)
             return
         }
         guard case .connected(let party, let media) = phase else {
@@ -46,8 +40,6 @@ extension CallSession {
             let sharing = party.adding(screen).muting(party.mute.setting(.screen, to: .unmuted))
             begin(.addVideo(.secondStream(screen)), sharing, media, progress: .preparingTrack, waiter: ticket, at: now, &out)
             out.append(.addVideo(party.session, AddedVideo(stream: screen.id, source: .screen(selection))))
-        case .stopSharing where controls.sharing == .enabled && party.sharesDuringCall:
-            stopSharing(party, media, waiter: ticket, at: now, &out)
         case .hold, .resume, .turnOnCamera, .startSharing, .stopSharing:
             out.append(.report(ticket, .unavailable))
         }

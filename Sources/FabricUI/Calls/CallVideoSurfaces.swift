@@ -28,8 +28,8 @@ package protocol CallVideoSurfaces {
     func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID)
     /// The view rendering the peer's shared screen of `session`, aspect fit, when the engine has one.
     func remoteScreen(for session: MediaSessionID) -> NSView?
-    /// The view previewing the content this side shares in `session`, when the engine has one.
-    func screenPreview(for session: MediaSessionID) -> NSView?
+    /// A preview of the active screen share, when available.
+    func screenPreview(for session: MediaSessionID) -> CALayer?
 }
 
 extension CallVideoSurfaces {
@@ -38,8 +38,7 @@ extension CallVideoSurfaces {
         nil
     }
 
-    /// No view: the engine has no preview of the shared content, so the share preview tile shows `callStage`.
-    package func screenPreview(for session: MediaSessionID) -> NSView? {
+    package func screenPreview(for session: MediaSessionID) -> CALayer? {
         nil
     }
 }
@@ -90,6 +89,10 @@ package struct EngineVideoSurfaces: CallVideoSurfaces {
         case .unavailable:
             return nil
         }
+    }
+
+    package func screenPreview(for session: MediaSessionID) -> CALayer? {
+        engine.screenPreview(for: session)
     }
 
     /// Forwards the window's visibility to the engine's sampler.

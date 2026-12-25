@@ -354,7 +354,11 @@ package final class WebRTCCallEngine {
     package func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
         let media = try live(session)
         if standInScreens.contains(selection) {
-            // The stand-in's frames already stand in the screen track: nothing to switch to.
+            guard case .synthetic(let capture, let track) = media.local.video, capture.pattern == .sharedScreen else {
+                throw .noDevice(.screen)
+            }
+            capture.start()
+            track.isEnabled = true
             return
         }
         guard let filter = screenContent[selection] else {

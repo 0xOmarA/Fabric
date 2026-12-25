@@ -144,11 +144,23 @@ final class LocalMedia {
         for candidate in [video] + added.map(\.video) {
             switch candidate {
             case .camera(let capture, _): return .camera(capture.previewSession)
-            case .synthetic(let capture, _): return .frames(capture.previewLayer)
-            case .none, .screen: continue
+            case .synthetic(let capture, _) where capture.pattern == .frameCounter: return .frames(capture.previewLayer)
+            case .none, .screen, .synthetic: continue
             }
         }
         return .unavailable
+    }
+
+    /// The shared window has a separate preview, even if the camera was added later.
+    var screenPreview: CALayer? {
+        for candidate in [video] + added.map(\.video) {
+            switch candidate {
+            case .screen(let capture, let track) where track.isEnabled: return capture.previewLayer()
+            case .synthetic(let capture, let track) where capture.pattern == .sharedScreen && track.isEnabled: return capture.previewLayer
+            case .none, .screen, .camera, .synthetic: continue
+            }
+        }
+        return nil
     }
 
     /// Mutes or unmutes a local track; a track the session does not send is left alone.
@@ -171,8 +183,15 @@ final class LocalMedia {
     /// disabled and its capture stopped, and never unmuted here.
     private static func setMute(_ track: LocalTrackKind, _ state: MuteState, of video: LocalVideo) async {
         switch (track, video) {
-        case (.camera, .camera(_, let videoTrack)), (.camera, .synthetic(_, let videoTrack)):
+        case (.camera, .camera(_, let videoTrack)):
             videoTrack.isEnabled = state == .unmuted
+        case (.camera, .synthetic(let capture, let videoTrack)):
+            if capture.pattern == .frameCounter { videoTrack.isEnabled = state == .unmuted }
+        case (.screen, .synthetic(let capture, let videoTrack)):
+            if capture.pattern == .sharedScreen, state == .muted {
+                videoTrack.isEnabled = false
+                capture.stop()
+            }
         case (.screen, .screen(let capture, let videoTrack)):
             switch state {
             case .muted:
@@ -181,8 +200,7 @@ final class LocalMedia {
             case .unmuted:
                 return
             }
-        case (.microphone, _), (.camera, .none), (.camera, .screen), (.screen, .none), (.screen, .synthetic),
-            (.screen, .camera):
+        case (.microphone, _), (.camera, .none), (.camera, .screen), (.screen, .none), (.screen, .camera):
             return
         }
     }

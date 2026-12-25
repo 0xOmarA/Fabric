@@ -114,8 +114,11 @@ final class StillCallSurfaces: CallVideoSurfaces {
     }
 
     /// This side's shared content.
-    func screenPreview(for session: MediaSessionID) -> NSView? {
-        StillView(image: CallStills.screen(size: CGSize(width: 800, height: 500)), fill: true)
+    func screenPreview(for session: MediaSessionID) -> CALayer? {
+        let preview = CALayer()
+        preview.contents = CallStills.screen(size: CGSize(width: 800, height: 500))
+        preview.contentsGravity = .resizeAspect
+        return preview
     }
 }
 

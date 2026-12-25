@@ -47,6 +47,34 @@ struct CallWindowTests {
         #expect(preview.superlayer == nil && fixture.surfaces.camera?.superlayer === tile.layer)
     }
 
+    @Test func sharedContentFollowsTheActiveShareOnly() throws {
+        let fixture = makeWindow(.test(.connected(.good)))
+        let controller = fixture.controller
+        _ = controller.view
+        var facts = CallMediaFacts(negotiated: Self.offered, sharing: true, cameraTrack: true)
+        func update() {
+            controller.apply(CallWindowContent(.test(.connected(.good), streams: facts)))
+        }
+        let screen = CALayer()
+        fixture.surfaces.share = screen
+        update()
+        let tile = try #require(controller.tile(.share))
+        #expect(tile.showsPicture && screen.superlayer === tile.layer)
+        facts.hold = .local
+        update()
+        #expect(!tile.showsPicture && screen.superlayer == nil)
+        facts.hold = .none
+        update()
+        #expect(screen.superlayer === tile.layer)
+        facts.sharing = false
+        update()
+        #expect(screen.superlayer == nil)
+        facts.sharing = true
+        fixture.surfaces.share = CALayer()
+        update()
+        #expect(screen.superlayer == nil && fixture.surfaces.share?.superlayer === tile.layer)
+    }
+
     /// In a connected video call whose facts offer every control, the row holds microphone, camera, screen share,
     /// more and End with their spoken labels, identifiers and the button role, all enabled. Pressing the microphone,
     /// the camera, the screen share control and End sends those four requests in order, and more opens Hold Call, a

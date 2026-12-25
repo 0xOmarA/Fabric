@@ -821,6 +821,9 @@
 /* The capsule on the self view while this side shares its screen. */
 "callSharingScreen" = "Sharing Screen";
 
+/* The local screen share is paused until the user resumes the call. */
+"callSharingPaused" = "Sharing Paused";
+
 /* Accessibility label of the self view showing this side's camera. */
 "callYourCamera" = "Your camera";
 

@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricVoIP
 internal import Foundation
+package import QuartzCore
 package import ScreenCaptureKit
 package import WebRTC
 
@@ -65,6 +66,11 @@ extension WebRTCCallEngine {
     /// The camera capture session for the call window's local preview.
     package func localPreview(for session: MediaSessionID) throws(CallMediaFailure) -> LocalPreview {
         try live(session).local.preview
+    }
+
+    /// Frames from the active share, without starting another capture or opening the picker again.
+    package func screenPreview(for session: MediaSessionID) -> CALayer? {
+        sessions[session]?.local.screenPreview
     }
 
     /// Starts or stops the 2 s quality samples that arrive as `CallMediaEvent.stats` (only while the call window

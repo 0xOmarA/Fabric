@@ -255,6 +255,11 @@ final class QuietSurfaces: CallVideoSurfaces {
         camera
     }
 
+    var share: CALayer?
+    func screenPreview(for session: MediaSessionID) -> CALayer? {
+        share
+    }
+
     /// Records the request.
     func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {
         sampling.append(SamplingRequest(visibility: visibility, session: session))

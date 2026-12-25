@@ -203,11 +203,13 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         } else if let availability = negotiated(streams.negotiated.camera, held: held) {
             row.append(CallControlState(control: .camera, availability: availability, reading: .off))
         }
-        let sharing: ToggleReading = streams.sharing ? .on : .off
-        if streams.placedBySharing {
-            row.append(CallControlState(control: .screenShare, availability: free, reading: sharing))
+        if streams.sharing {
+            // Ending capture is always local. Never require resuming a held call to stop sending a screen.
+            row.append(CallControlState(control: .screenShare, availability: .available, reading: .on))
+        } else if streams.placedBySharing {
+            row.append(CallControlState(control: .screenShare, availability: free, reading: .off))
         } else if let availability = negotiated(streams.negotiated.sharing, held: held) {
-            row.append(CallControlState(control: .screenShare, availability: availability, reading: sharing))
+            row.append(CallControlState(control: .screenShare, availability: availability, reading: .off))
         }
         row.append(CallControlState(control: .more, availability: .available, reading: .notAToggle))
         row.append(CallControlState(control: .hangUp, availability: .available, reading: .notAToggle))

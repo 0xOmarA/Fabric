@@ -73,9 +73,9 @@ import Testing
         #expect(harness.sender.submissions.filter { $0.signal.eventType == "m.call.negotiate" }.map(NegotiationContent.descriptionType) == [.answer])
     }
 
-    /// The system stops a share made during the call (its menu bar item) while a hold negotiates: the screen is muted
-    /// and described `video_muted` at once, and the hold goes on undisturbed.
-    @Test func shareStoppedBySystemDuringAHoldIsMutedAtOnce() async {
+    /// Stopping from the system or the call while a hold negotiates mutes the share immediately and keeps the hold.
+    @Test(arguments: [true, false])
+    func shareStoppedDuringAHoldIsMutedAtOnce(fromSystem: Bool) async {
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
         await share(harness)
@@ -83,7 +83,12 @@ import Testing
         let operations = harness.engine.operations.count
         let sent = harness.sender.submissions.count
 
-        await harness.registry.deliver(.screenShareStopped, from: ConnectedCalls.media)
+        if fromSystem {
+            await harness.registry.deliver(.screenShareStopped, from: ConnectedCalls.media)
+        } else {
+            let stop = await harness.registry.requestChange(.stopSharing, in: room)
+            #expect(await stop.settledOutcome() == .changed)
+        }
 
         let after = Array(harness.sender.submissions.dropFirst(sent))
         #expect(Array(harness.engine.operations.dropFirst(operations)) == [.setMute(ConnectedCalls.media, .screen, .muted)])

@@ -139,8 +139,8 @@ package final class CallViewController: ProgrammaticViewController {
     private var remoteScreen: NSView?
     /// The current camera preview, for as long as this side is sending video.
     private var localPreview: CALayer?
-    /// This side's shared content, once attached.
-    private var screenPreview: NSView?
+    /// This side’s shared content while the tile is shown.
+    private var screenPreview: CALayer?
     /// Whether the window can be seen.
     private var visibility = WindowVisibility.hidden
     /// Whether the large window's bands, controls and title show (3.25.4's controls hiding).
@@ -1225,6 +1225,15 @@ package final class CallViewController: ProgrammaticViewController {
         } else if localPreview == nil, let session = content.facts.session {
             localPreview = surfaces.localPreview(for: session)
         }
+        let roles = gridRoles(content)
+        let shareInStrip = screen && !previewsCollapsed && content.tiles.contains(.sharePreview)
+        if content.held != nil || shareProgress == .stopping || (!shareInStrip && !roles.contains(.share)) {
+            screenPreview = nil
+        } else if screenPreview == nil, let session = content.facts.session {
+            screenPreview = surfaces.screenPreview(for: session)
+        }
+        if !roles.contains(.share) { participantTiles[.share]?.show(layer: nil) }
+        tiles[.sharePreview]?.show(layer: shareInStrip ? screenPreview : nil)
         let held = content.held.map { $0.text(name: name) }
         remoteHolder.isHidden = !screen
         if screen {
@@ -1247,14 +1256,12 @@ package final class CallViewController: ProgrammaticViewController {
             remoteCamera?.isHidden = false
             tiles[.peerCamera]?.setAccessibilityLabel(CallStrings.peerCamera(name))
             tiles[.selfCamera]?.show(layer: localPreview)
-            tiles[.sharePreview]?.show(content.tiles.contains(.sharePreview) ? screenPreview : nil)
         } else {
             tiles[.selfCamera]?.show(layer: nil)
         }
-        let roles = gridRoles(content)
         for (role, tile) in participantTiles {
             tile.isHidden = !roles.contains(role)
-            tile.alphaValue = held == nil ? 1 : 0.5
+            tile.alphaValue = held == nil || role == .share ? 1 : 0.5
             tile.compactIdentity = showsCompactIdentities
         }
         if let me = participantTiles[.me], roles.contains(.me) {
@@ -1281,9 +1288,10 @@ package final class CallViewController: ProgrammaticViewController {
             peer.setAccessibilityLabel(picture == nil ? CallStrings.peerCameraOff(name) : CallStrings.peerCamera(name))
         }
         if let share = participantTiles[.share], roles.contains(.share) {
-            share.show(name: CallStrings.sharingScreen, face: labels.ownAvatar(), muted: false, invited: false)
-            share.show(picture: screenPreview)
-            share.setAccessibilityLabel(CallStrings.sharingScreen)
+            let caption = content.held == .local ? CallStrings.sharingPaused : CallStrings.sharingScreen
+            share.show(name: caption, muted: false, invited: false)
+            share.show(layer: screenPreview)
+            share.setAccessibilityLabel(caption)
         }
         // The mini window has the hold text in its status pill.
         stage.showHold(held, showLabel: !ended && windowSize != .small, overScreen: screen)
@@ -1446,7 +1454,6 @@ package final class CallViewController: ProgrammaticViewController {
         for remote in [remoteCamera, remoteScreen].compactMap(\.self) {
             remote.setAccessibilityElement(false)
         }
-        screenPreview = surfaces.screenPreview(for: session)
     }
 
     /// Tells the engine whether the window can be seen.

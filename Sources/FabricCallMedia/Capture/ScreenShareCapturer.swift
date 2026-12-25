@@ -1,3 +1,4 @@
+internal import AVFoundation
 internal import CoreMedia
 internal import CoreVideo
 internal import FabricCore
@@ -43,6 +44,21 @@ final class ScreenShareCapturer: NSObject, RetargetableCapture {
     private let geometry: (SCContentFilter) -> ScreenContentGeometry
     /// The stream while capturing.
     private var stream: StreamState = .stopped
+    /// Only the visible preview tile owns a display layer. It reads the buffers already being sent.
+    private weak var preview: AVSampleBufferDisplayLayer?
+
+    func previewLayer() -> AVSampleBufferDisplayLayer? {
+        guard isRunning else { return nil }
+        if let preview { return preview }
+        let layer = AVSampleBufferDisplayLayer()
+        layer.videoGravity = .resizeAspect
+        preview = layer
+        return layer
+    }
+
+    private func clearPreview() {
+        preview?.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
+    }
 
     /// A screen capture of `filter` feeding `source`, registering its stream with `sharing`; `makeStream` and
     /// `geometry` are ScreenCaptureKit's unless a test hands its own.
@@ -103,6 +119,7 @@ final class ScreenShareCapturer: NSObject, RetargetableCapture {
             return
         }
         self.filter = filter
+        clearPreview()
         running.update(filter, configuration: configuration(for: filter))
     }
 
@@ -112,6 +129,7 @@ final class ScreenShareCapturer: NSObject, RetargetableCapture {
             return
         }
         stream = .stopped
+        clearPreview()
         sharing.ended(stream: running.identity)
         do {
             try await running.stopCapture()
@@ -143,6 +161,9 @@ final class ScreenShareCapturer: NSObject, RetargetableCapture {
             CMSampleBufferGetPresentationTimeStamp(sampleBuffer), timescale: 1_000_000_000, method: .default)
         let frame = RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: image), rotation: ._0, timeStampNs: time.value)
         source.capturer(capturer, didCapture: frame)
+        if let renderer = preview?.sampleBufferRenderer, renderer.isReadyForMoreMediaData {
+            renderer.enqueue(sampleBuffer)
+        }
     }
 
     /// A pixel dimension from a point dimension, at least 2 and even, as the encoder needs.
@@ -270,6 +291,7 @@ extension ScreenShareCapturer {
             return
         }
         stream = .stopped
+        clearPreview()
         sharing.ended(stream: stopped)
         report(.screenShareStopped)
     }
