@@ -5463,6 +5463,9 @@
 /* The reactions list's title (DESIGN.md C66). */
 "reactionsListTitle" = "Reactions";
 
+/* A local reaction awaiting a server timestamp. */
+"reactionsListPending" = "Pending";
+
 /* The reactions list's line while it reads, and when the store cannot say who reacted (DESIGN.md C66). */
 "reactionsListUnavailable" = "Who reacted can't be shown right now.";
 

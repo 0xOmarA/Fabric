@@ -39,7 +39,14 @@ struct OwnReactionMarkTests {
         #expect(reactions?.map(\.key) == ["❤", "👍", "🎉"])
         #expect(reactions?.map(\.count) == [1, 1, 1])
         #expect(reactions?.map(\.own) == [.none, .confirmed(try EventId("$thumb-me")), .outgoing(party)])
+        let list = await model.reactions(of: try EventId("$message"))
         await store.release()
+        guard case .groups(let groups) = list, let group = groups.first(where: { $0.key == "🎉" }) else {
+            Issue.record("The local reaction was missing from the list")
+            return
+        }
+        #expect(group.people.map(\.user) == [PresentationStore.me])
+        #expect(group.people.first?.isAccount == true && group.people.first?.time == nil)
     }
 
     /// The outgoing row of the account's reaction `transaction` with `key` to `target`, queued, as `sync.sendRoomEvent`'s

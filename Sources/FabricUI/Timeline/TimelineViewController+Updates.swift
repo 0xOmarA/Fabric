@@ -199,6 +199,7 @@ extension TimelineViewController {
         applyingUpdate = false
         offerLatest?(!shownHoldsNewest && !displayed.isEmpty, unseenBelow)
         applyKeyboardLanding()
+        refreshOpenReactions()
         scrolled()
         if let action { checkActionAfterUpdate(action) }
         // A box send's composer clears in this update, the frame its row appears.

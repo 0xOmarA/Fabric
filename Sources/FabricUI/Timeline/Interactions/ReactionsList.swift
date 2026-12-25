@@ -26,7 +26,9 @@ package final class ReactionsListController: ProgrammaticViewController {
     private static let variant = CompactListRowVariant.reaction(scroller: FormKit.listScrollerWidth)
 
     /// The pills of the message, which order the groups and give the counts until the read lands.
-    private let reactions: [ReactionItem]
+    var reactions: [ReactionItem]
+    var event: EventId?
+    var readingPeople: ModelTask?
     /// Writes when each person reacted.
     private let times: TimeFormatter
     /// The present, which the short times are relative to ("3:28 AM" today, "Yesterday", "Oct 28th"; C-416).
@@ -129,7 +131,8 @@ package final class ReactionsListController: ProgrammaticViewController {
                 rows.append(.header(key: group.key, name: EmojiNames.reaction(group.key), count: count))
                 for person in group.people {
                     let name = person.isAccount ? L10n.actionsReactorYou() : SenderText.text(of: person.label).revealForDisplay()
-                    rows.append(.person(user: person.user, name: name, time: style.resultTime(of: TimeFormatter.date(of: person.time), now: present)))
+                    let time = person.time.map { style.resultTime(of: TimeFormatter.date(of: $0), now: present) } ?? L10n.reactionsListPending()
+                    rows.append(.person(user: person.user, name: name, time: time))
                     photos[person.user] = person.avatar
                 }
             }

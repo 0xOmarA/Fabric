@@ -47,7 +47,7 @@ struct ReactionsListReadingTests {
         #expect(groups.map(\.key) == ["🎉", "🔥"])
         #expect(groups.first?.people.map(\.user) == [PresentationStore.bob, PresentationStore.me, Self.carol])
         #expect(groups.first?.people.map(\.isAccount) == [false, true, false])
-        #expect(groups.first?.people.map(\.time.milliseconds) == [base + 1_000, base + 3_000, base + 4_000])
+        #expect(groups.first?.people.map { $0.time?.milliseconds } == [base + 1_000, base + 3_000, base + 4_000])
         #expect(groups.first?.people.last?.label == .userId(Self.carol))
         #expect(groups.last?.people.map(\.user) == [PresentationStore.me])
         #expect(missing == .unknown)

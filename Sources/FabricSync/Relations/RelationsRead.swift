@@ -49,12 +49,31 @@ package enum RelationsRead {
               let group = try snapshot.query(RelationsSQL.aggregate, reference.nid).first(where: { $0.key.text == grouping }) else {
             return .none
         }
-        return try ownReaction(group, in: snapshot)
+        guard group.ownRelating != nil || group.ownOutgoing != nil else { return .none }
+        let home = try EventHomeQuery.home(of: reference.nid, in: snapshot)
+        return try ownReaction(group, removing: OutgoingRedactions.targets(in: home, in: snapshot), home: home, in: snapshot)
     }
 
-    private static func ownReaction(_ group: ReactionAggregateValue, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnReaction {
-        if let nid = group.ownRelating { return .confirmed(try eventID(nid, in: snapshot)) }
-        if let transaction = group.ownOutgoing { return .outgoing(transaction) }
+    /// Match both identities a withdrawal can name. While sync catches up, the original
+    /// annotation and a later one with the same key can both still be in the queue.
+    private static func ownReaction(
+        _ group: ReactionAggregateValue, removing: Set<SendTarget>, home: RoomNid, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> OwnReaction {
+        if let nid = group.ownRelating {
+            let event = try eventID(nid, in: snapshot)
+            if !removing.contains(.event(event)) { return .confirmed(event) }
+        }
+        guard let transaction = group.ownOutgoing else { return .none }
+        if removing.isEmpty { return .outgoing(transaction) }
+        for row in try snapshot.query(OutgoingRelationQuery.ofTarget, group.target.value)
+            where row.room == home && row.kind == .reaction && !removing.contains(.pending(row.transaction)) {
+            guard case .found(let record) = try OutgoingRows.record(of: row.transaction, in: snapshot) else { continue }
+            if case .sent(let event) = record.phase, removing.contains(.event(event)) { continue }
+            let content = try OutgoingRows.content(of: record, in: snapshot)
+            if ReactionKey.key(ofReaction: content).map(ReactionKey.grouping) == group.key.text {
+                return .outgoing(row.transaction)
+            }
+        }
         return .none
     }
 
@@ -84,10 +103,14 @@ package enum RelationsRead {
         let hidden = Dictionary(
             try snapshot.query(ignoredAnnotationQuery, Parameters(event, home)).map { ($0.key, $0.senders) },
             uniquingKeysWith: +)
+        let hasOwn = rows.contains { $0.ownRelating != nil || $0.ownOutgoing != nil }
+        let removing = hasOwn ? try OutgoingRedactions.targets(in: home, in: snapshot) : []
         var groups: [ReactionGroup] = []
         for row in rows {
-            let own = try ownReaction(row, in: snapshot)
-            let count = row.count - min(hidden[row.key.text] ?? 0, row.count)
+            let own = try ownReaction(row, removing: removing, home: home, in: snapshot)
+            let withdrawn = own == .none && (row.ownRelating != nil || row.ownOutgoing != nil)
+            let excluded = (hidden[row.key.text] ?? 0) + (withdrawn ? 1 : 0)
+            let count = row.count - min(excluded, row.count)
             guard count > 0 || own != .none else {
                 continue
             }

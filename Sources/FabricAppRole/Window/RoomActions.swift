@@ -337,35 +337,25 @@ nonisolated package struct RoomActions: Sendable {
     /// this process's submissions, the inbox and the store's rows.
     private func ownReaction(on event: EventId, in room: RoomId, key: String) async throws(CommandSubmitFailure) -> OwnReaction {
         let grouping = ReactionKey.grouping(key)
-        let user = user
-        let stored: OwnReaction
         do {
-            stored = try await readers.read { snapshot throws(StoreFailure) -> OwnReaction in
-                let own = try RelationsRead.ownReaction(on: event, grouping: grouping, in: snapshot)
-                if case .confirmed(let annotation) = own,
-                    try OutgoingRedactions.pending(in: room, account: user, in: snapshot)[annotation] != nil
-                {
-                    return .none
-                }
-                return own
+            let stored = try await readers.read { snapshot throws(StoreFailure) in
+                try RelationsRead.ownReaction(on: event, grouping: grouping, in: snapshot)
+            }.value
+            guard stored == .none else { return stored }
+            let items = try await echoes.echoes(in: room)
+            guard let pending = items.last(where: { item in
+                item.kind == .reaction && item.target == .event(event)
+                    && ReactionKey.key(ofReaction: item.content).map(ReactionKey.grouping) == grouping
+            }) else { return .none }
+            if pending.source != .store { return .outgoing(pending.transaction) }
+            // It may have been imported between reads. Resolve withdrawals in a single
+            // snapshot instead of treating a taken-back reaction as a fresh click target.
+            return try await readers.read { snapshot throws(StoreFailure) in
+                try RelationsRead.ownReaction(on: event, grouping: grouping, in: snapshot)
             }.value
         } catch {
             throw .storage(error)
         }
-        guard case .none = stored else {
-            return stored
-        }
-        let items: [OutgoingItem]
-        do {
-            items = try await echoes.echoes(in: room)
-        } catch {
-            throw .storage(error)
-        }
-        let pending = items.first { item in
-            item.kind == .reaction && item.target == .event(event)
-                && ReactionKey.key(ofReaction: item.content).map(ReactionKey.grouping) == grouping
-        }
-        return pending.map { .outgoing($0.transaction) } ?? .none
     }
 
     /// Sends the `m.annotation` of `event` with `key` as it is.

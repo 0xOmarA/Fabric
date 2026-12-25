@@ -154,6 +154,43 @@ struct RedactionQueueTests {
         #expect(harness.server.redactions.isEmpty)
     }
 
+    /// The server has accepted the first reaction but it has not returned through sync.
+    /// Both the visible pill and the next click must follow the latest local decision.
+    @Test(arguments: [false, true])
+    func togglingAgainBeforeSyncUsesTheCurrentReaction(refused: Bool) async throws {
+        let harness = try await SendHarness.make()
+        let target = try EventId("$target:example.org")
+        try await harness.sync([.message(target.rawValue)], edges: try UnreadEdges.first())
+        let first = try SendFailureTests.reaction(to: target, key: "🎉")
+        let accepted = try await harness.settle(try await harness.submit(first))
+        try #require(accepted == .succeeded)
+        if refused { harness.server.refuseRedactions(1, with: .forbidden, status: 403) }
+        let remove = RedactCommand(room: SendHarness.room, target: .pending(first.transaction), reason: .none, transaction: .generate())
+        let removal = try await harness.submit(remove)
+
+        func current() async throws -> [OwnReaction] {
+            try await harness.read { snapshot throws(StoreFailure) in
+                let decision = try RelationsRead.ownReaction(on: target, grouping: "🎉", in: snapshot)
+                let pills = try RelationsRead.reactions(on: target, in: snapshot)
+                return [decision] + pills.map(\.own)
+            }
+        }
+
+        let removing = try await current()
+        _ = try await harness.settle(removal)
+        let settled = try await current()
+        #expect(removing == [.none])
+        if refused {
+            #expect(settled == [.outgoing(first.transaction), .outgoing(first.transaction)])
+        } else {
+            #expect(settled == [.none])
+            let replacement = try SendFailureTests.reaction(to: target, key: "🎉")
+            try await harness.submit(replacement)
+            let replaced = try await current()
+            #expect(replaced == [.outgoing(replacement.transaction), .outgoing(replacement.transaction)])
+        }
+    }
+
     /// Taking back a reaction still on its way (a redaction naming its item) cancels it in the import: the target's group
     /// loses the reaction's provisional count, no redaction is queued and nothing reaches the server.
     @Test func withdrawingAQueuedReactionTakesItsCountBack() async throws {

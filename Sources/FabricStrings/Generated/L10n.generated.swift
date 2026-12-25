@@ -1324,6 +1324,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case actionViewSource
     case actionViewReactions
     case reactionsListTitle
+    case reactionsListPending
     case reactionsListUnavailable
     case rotorLinks
     case rotorMentions
@@ -3844,6 +3845,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .actionViewSource: return .literal("View Source")
         case .actionViewReactions: return .literal("View Reactions")
         case .reactionsListTitle: return .literal("Reactions")
+        case .reactionsListPending: return .literal("Pending")
         case .reactionsListUnavailable: return .literal("Who reacted can't be shown right now.")
         case .rotorLinks: return .literal("Links")
         case .rotorMentions: return .literal("Mentions")

@@ -37,10 +37,16 @@ nonisolated package struct ReactionsListReading: Sendable {
                 guard case .interned(let reference) = try snapshot.lookup(event) else {
                     return .unknown
                 }
+                let current = try RelationsRead.reactions(on: reference.nid, in: snapshot)
+                let confirmed = Set(current.compactMap { group -> String? in
+                    if case .confirmed = group.own { return group.groupKey }
+                    return nil
+                })
                 var groups: [ReactionListGroup] = []
                 var places: [String: Int] = [:]
                 var seen: Set<String> = []
                 for row in try snapshot.query(everyReactorQuery, reference.nid.value) {
+                    if row.sender == account, !confirmed.contains(row.groupingKey) { continue }
                     guard seen.insert(row.groupingKey + "\u{0}" + row.sender.rawValue).inserted else {
                         continue
                     }
@@ -57,6 +63,18 @@ nonisolated package struct ReactionsListReading: Sendable {
                     } else {
                         places[row.groupingKey] = groups.count
                         groups.append(ReactionListGroup(key: row.key, people: [person]))
+                    }
+                }
+                // Until sync supplies a timestamp, name the account without inventing one.
+                for reaction in current {
+                    guard case .outgoing = reaction.own else { continue }
+                    let person = ReactionListPerson(
+                        user: account, label: .userId(account), isAccount: true, time: nil,
+                        avatar: try RoomSummaryRead.memberAvatar(of: account, in: room, snapshot: snapshot))
+                    if let place = places[reaction.groupKey] {
+                        groups[place].people.append(person)
+                    } else {
+                        groups.append(ReactionListGroup(key: reaction.key, people: [person]))
                     }
                 }
                 return .groups(groups)
@@ -98,12 +116,12 @@ nonisolated package struct ReactionListPerson: Sendable, Equatable {
     /// Whether it is the account, which the list says as "You".
     package let isAccount: Bool
     /// When they reacted (`origin_server_ts` of their earliest annotation with the key).
-    package let time: ServerInstant
+    package let time: ServerInstant?
     /// Their picture in the room.
     package let avatar: MxcUri?
 
     /// A person of a group.
-    package init(user: UserId, label: SenderLabel, isAccount: Bool, time: ServerInstant, avatar: MxcUri? = nil) {
+    package init(user: UserId, label: SenderLabel, isAccount: Bool, time: ServerInstant?, avatar: MxcUri? = nil) {
         self.user = user
         self.label = label
         self.isAccount = isAccount

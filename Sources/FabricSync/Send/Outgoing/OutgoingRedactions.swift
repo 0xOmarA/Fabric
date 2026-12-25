@@ -29,21 +29,32 @@ package enum OutgoingRedactions {
             guard case .event(let target) = redaction.target, pending[target] == nil else {
                 continue
             }
-            // A redaction held for want of a connection is not on its way: its message shows it held (`OutgoingHeld`).
-            if case .found(let header) = try IntentRecords.header(of: redaction.intent, in: snapshot), OutgoingHeld.isHeld(header) {
-                continue
-            }
-            let progress: RedactionProgress
-            switch redaction.phase {
-            case .queued, .waiting: progress = .queued
-            case .sending, .uploading, .sent: progress = .sending
-            case .blocked, .failed, .withdrawn: continue
-            }
+            guard let progress = try progress(of: redaction, in: snapshot) else { continue }
             pending[target] = PendingRedaction(
                 transaction: redaction.transaction, progress: progress,
                 purpose: try purpose(of: target, account: account, in: snapshot), reason: try reason(of: redaction, in: snapshot))
         }
         return pending
+    }
+
+    /// The room's live withdrawals, including one targeting a reaction still in the queue.
+    static func targets(in room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<SendTarget> {
+        var targets = Set<SendTarget>()
+        for row in try snapshot.query(outgoingRedactionQuery, room) {
+            let item = try row.record(in: snapshot)
+            if try progress(of: item, in: snapshot) != nil { targets.insert(item.target) }
+        }
+        return targets
+    }
+
+    private static func progress(of item: OutgoingRecord, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RedactionProgress? {
+        // A redaction held for want of a connection is no longer on its way.
+        if case .found(let header) = try IntentRecords.header(of: item.intent, in: snapshot), OutgoingHeld.isHeld(header) { return nil }
+        switch item.phase {
+        case .queued, .waiting: return .queued
+        case .sending, .uploading, .sent: return .sending
+        case .blocked, .failed, .withdrawn: return nil
+        }
     }
 
     /// The redactions of `room` that failed for good (refused by the server, given up, a local fault), oldest first, each
@@ -151,17 +162,17 @@ package struct RedactionRefusal: Sendable, Hashable {
     }
 }
 
-/// The redaction rows of one room that target a stored event, in queue order (hot: per timeline read of the room;
+/// The redaction rows of one room in queue order (hot: per timeline read of the room;
 /// `outgoing_room`).
 /// Per timeline read of a room.
 /// One room's redactions.
 /// Binds the room.
-/// Kind 5 is `redaction`, target kind 2 a stored event.
+/// Kind 5 is a redaction of an event or a pending transaction.
 private let outgoingRedactionQuery: some StoreQuery<RoomNid, OutgoingRow> = SyncModule.query(
     """
     SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
            content, phase, progress, failure, event_nid, created_commit
-    FROM outgoing WHERE room_nid = ?1 AND kind = 5 AND target_kind = 2 ORDER BY lane_seq
+    FROM outgoing WHERE room_nid = ?1 AND kind = 5 ORDER BY created_commit, lane_seq
     """
 )
 

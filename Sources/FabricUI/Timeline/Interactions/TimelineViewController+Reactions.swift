@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricComponents
 internal import FabricPresentation
 internal import FabricRuntime
+internal import FabricSync
 
 /// View reactions (owner report R3 of 2026-11-17; DESIGN.md C49, C66): the message menu's item and VoiceOver's action
 /// open the list of everyone who reacted, every reaction with every person, from the message's pills (the row when its
@@ -27,14 +28,31 @@ extension TimelineViewController {
             view.layoutSubtreeIfNeeded()
         }
         showReactionsPopover(list, from: reactionsAnchor(of: item))
+        readReactors(in: list, from: model, header: header)
+    }
+
+    private func readReactors(in list: ReactionsListController, from model: TimelineModel, header: EventHeader) {
         let event = header.event
-        tasks.spawn { [weak self, weak list] in
+        list.readingPeople?.cancel()
+        list.event = event
+        list.reactions = header.reactions
+        list.readingPeople = tasks.spawnCancellable { [weak self, weak list] in
             let reactions = await model.reactions(of: event)
-            guard self?.model === model else {
-                return
-            }
+            guard !Task.isCancelled, self?.model === model else { return }
             list?.show(reactions)
         }
+    }
+
+    /// Follow the same message while its popover is open, including across a recycled row view.
+    func refreshOpenReactions() {
+        guard let list = reactionsPopover?.content as? ReactionsListController, let event = list.event else { return }
+        guard let model, let item = TimelineItem.row(.item(.event(event)), in: displayed),
+              let header = TimelineRowHeader.header(of: item.content), !header.reactions.isEmpty else {
+            closeReactions()
+            return
+        }
+        reactionsSource = reactionsAnchor(of: item)
+        if list.reactions != header.reactions { readReactors(in: list, from: model, header: header) }
     }
 
     /// Shows `list` from `anchor` in a transient popover (C66), which Escape or a click outside closes, or through
@@ -53,7 +71,8 @@ extension TimelineViewController {
         reactionsPopover = popover
         reactionsSource = anchor
         (window as? ShellWindow)?.reactionList = popover
-        popover.onClose = { [weak self] in
+        popover.onClose = { [weak self, weak list] in
+            list?.readingPeople?.cancel()
             self?.reactionsPopover = nil
             self?.reactionsSource = nil
         }
