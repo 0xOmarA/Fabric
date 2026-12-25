@@ -6,48 +6,6 @@ package import FabricSync
 package import Foundation
 internal import SwiftUI
 
-/// Who may join a room: the room's rule as `m.room.join_rules` states it (W12.2, R052; the headless `JoinAccessRule`),
-/// restricted rooms with their allow list and a rule this build does not offer as written, so the form never shows or
-/// saves one rule as another.
-nonisolated package enum RoomJoinRule: Sendable, Hashable {
-    /// Only invited people.
-    case invite
-    /// Anyone.
-    case publicRoom
-    /// Anyone may ask; a member lets them in.
-    case knock
-    /// Members of these rooms or spaces may join without an invitation.
-    case restricted([RoomId])
-    /// Members of these rooms or spaces may join; anyone else may ask.
-    case knockRestricted([RoomId])
-    /// A rule this build does not offer, as written.
-    case unrecognised(String)
-
-    /// The form's rule of the headless `rule`.
-    package init(_ rule: JoinAccessRule) {
-        switch rule {
-        case .invite: self = .invite
-        case .publicRoom: self = .publicRoom
-        case .knock: self = .knock
-        case .restricted(let rooms): self = .restricted(rooms)
-        case .knockRestricted(let rooms): self = .knockRestricted(rooms)
-        case .unrecognised(let text): self = .unrecognised(text)
-        }
-    }
-
-    /// The headless rule the backend writes.
-    package var access: JoinAccessRule {
-        switch self {
-        case .invite: .invite
-        case .publicRoom: .publicRoom
-        case .knock: .knock
-        case .restricted(let rooms): .restricted(rooms)
-        case .knockRestricted(let rooms): .knockRestricted(rooms)
-        case .unrecognised(let text): .unrecognised(text)
-        }
-    }
-}
-
 /// What new members can read of the room's past.
 nonisolated package enum RoomHistory: Sendable, Equatable {
     /// Everything since they were invited.
@@ -75,7 +33,8 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
     package let name: String
     package let topic: String
     /// Who may join.
-    package let joinRule: RoomJoinRule
+    package let joinRule: JoinAccessRule
+    package let accessNames: [RoomId: String]
     /// What new members can read.
     package let history: RoomHistory
     /// Whether the room is end-to-end encrypted; it can only be switched on.
@@ -90,17 +49,28 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
 
     /// Settings of their parts.
     package init(
-        name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests,
-        encryptionChangeFailed: Bool = false, avatar: MxcUri? = nil
+        name: String, topic: String, joinRule: JoinAccessRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests,
+        encryptionChangeFailed: Bool = false, avatar: MxcUri? = nil, accessNames: [RoomId: String] = [:]
     ) {
         self.name = name
         self.topic = topic
         self.joinRule = joinRule
+        self.accessNames = accessNames
         self.history = history
         self.encrypted = encrypted
         self.guests = guests
         self.encryptionChangeFailed = encryptionChangeFailed
         self.avatar = avatar
+    }
+
+    /// Retain the remaining fields, including the audience's display names, across a single setting edit.
+    package func with(
+        name: String? = nil, topic: String? = nil, joinRule: JoinAccessRule? = nil, history: RoomHistory? = nil,
+        encrypted: Bool? = nil, encryptionChangeFailed: Bool? = nil, guests: RoomGuests? = nil
+    ) -> RoomSettings {
+        RoomSettings(name: name ?? self.name, topic: topic ?? self.topic, joinRule: joinRule ?? self.joinRule,
+                     history: history ?? self.history, encrypted: encrypted ?? self.encrypted, guests: guests ?? self.guests,
+                     encryptionChangeFailed: encryptionChangeFailed ?? self.encryptionChangeFailed, avatar: avatar, accessNames: accessNames)
     }
 }
 
@@ -109,7 +79,7 @@ nonisolated package enum RoomSettingChange: Sendable, Equatable {
     /// A new name.
     case name(String)
     case topic(String)
-    case joinRule(RoomJoinRule)
+    case joinRule(JoinAccessRule)
     /// A new history visibility.
     case history(RoomHistory)
     /// Switch encryption on, for good.
@@ -355,9 +325,9 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// The rules the form's picker lists for a room whose rule is `current`: the version's rules that need no list of
     /// rooms, `restricted` and `knock_restricted` with `current`'s rooms when it has some (switching between the two
     /// keeps the list), and `current` itself when the version's list lacks it, so it is shown as it is.
-    package func pickableJoinRules(current: RoomJoinRule) -> [RoomJoinRule] {
-        let rooms = current.access.allowedRooms
-        var rules: [RoomJoinRule] = joinRules.compactMap { kind in
+    package func pickableJoinRules(current: JoinAccessRule) -> [JoinAccessRule] {
+        let rooms = current.allowedRooms
+        var rules: [JoinAccessRule] = joinRules.compactMap { kind in
             switch kind {
             case .invite: .invite
             case .publicRoom: .publicRoom

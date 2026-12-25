@@ -221,11 +221,11 @@ struct WindowHeaderPeopleTests {
         let image = try Self.image()
         let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
         let pair = StoredHeaderFacts(
-            topic: "Room topic", access: .restricted, joinedMembers: [AppScene.me, alice], encryption: .encrypted,
+            topic: "Room topic", access: .invite, joinedMembers: [AppScene.me, alice], encryption: .encrypted,
             profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: alice, name: "Alice", avatar: picture)],
             soleOther: alice)
         let crowd = StoredHeaderFacts(
-            topic: "Room topic", access: .anyone, joinedMembers: [AppScene.me] + others, joinedCount: 4, encryption: .encrypted,
+            topic: "Room topic", access: .publicRoom, joinedMembers: [AppScene.me] + others, joinedCount: 4, encryption: .encrypted,
             profiles: [
                 StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: others[0], name: "Ann", avatar: picture),
                 StoredHeaderMember(user: others[1], name: "Ben", avatar: nil), StoredHeaderMember(user: others[2], name: nil, avatar: nil),
@@ -274,11 +274,11 @@ struct WindowHeaderPeopleTests {
         let carol = try UserId("@carol:fabric.test")
         let dave = try UserId("@dave:fabric.test")
         let trio = StoredHeaderFacts(
-            topic: nil, access: .restricted, joinedMembers: [AppScene.me, carol], joinedCount: 3, encryption: .encrypted,
+            topic: nil, access: .invite, joinedMembers: [AppScene.me, carol], joinedCount: 3, encryption: .encrypted,
             profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil), StoredHeaderMember(user: carol, name: "Carol", avatar: nil)],
             soleOther: nil)
         let unstored = StoredHeaderFacts(
-            topic: nil, access: .restricted, joinedMembers: [AppScene.me], joinedCount: 2, encryption: .encrypted,
+            topic: nil, access: .invite, joinedMembers: [AppScene.me], joinedCount: 2, encryption: .encrypted,
             profiles: [StoredHeaderMember(user: AppScene.me, name: "Me", avatar: nil)], soleOther: dave)
         let joined = MenuConversation.joined(JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting)))
         func content(_ header: StoredHeaderFacts) -> ConversationHeaderContent {

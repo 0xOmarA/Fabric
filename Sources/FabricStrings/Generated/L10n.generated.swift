@@ -785,6 +785,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case directoriesPageRooms
     case directoriesPageOpenAddressDetail
     case directoriesPageNoPeople
+    case directoriesOutsideTitle
     case directoriesPagePeopleFailed
     case pinsTabEmptyMayPin
     case pinsTabEmptyBody
@@ -1836,8 +1837,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case newMessageConfirmDirect
     case newMessageConfirmGroup
     case newMessageCreateAndSend
+    case createRoomConfirmUnnamed
     case createRoomConfirmPublic
     case createRoomConfirmPrivate
+    case createRoomConfirmNobody
     case composerAddStickers
     case stickerPickerLabel
     case stickerPickerRecents
@@ -3291,6 +3294,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .directoriesPageRooms: return .literal("Rooms")
         case .directoriesPageOpenAddressDetail: return .literal("Go to the room at this address")
         case .directoriesPageNoPeople: return .literal("No one matches your search")
+        case .directoriesOutsideTitle: return .literal("This room is outside the space")
         case .directoriesPagePeopleFailed: return .literal("Fabric couldn’t read the people you know.")
         case .pinsTabEmptyMayPin: return .literal("Pin a message from its menu to keep it here.")
         case .pinsTabEmptyBody: return .literal("Pinned messages appear here.")
@@ -4342,8 +4346,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .newMessageConfirmDirect: return .literal("Start this direct message?")
         case .newMessageConfirmGroup: return .literal("Create a private room for this group?")
         case .newMessageCreateAndSend: return .literal("Create and Send")
+        case .createRoomConfirmUnnamed: return .literal("Create a room without a name?")
         case .createRoomConfirmPublic: return .literal("The room will be listed in the public directory.")
-        case .createRoomConfirmPrivate: return .literal("The room will be private.")
+        case .createRoomConfirmPrivate: return .literal("It won’t be listed in the public directory.")
+        case .createRoomConfirmNobody: return .literal("No one will be invited.")
         case .composerAddStickers: return .literal("Stickers")
         case .stickerPickerLabel: return .literal("Sticker picker")
         case .stickerPickerRecents: return .literal("Recents")
@@ -5153,6 +5159,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case draftsPageDeleteQuestion
     case draftsPageSelected
     case directoriesPageOpenAddress
+    case directoriesOutsideRoom
     case threadsTabPeopleOthers
     case filesTabDocumentLine
     case headerMemberCount
@@ -5554,6 +5561,8 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case timelineGroupInvitations
     case newMessageConfirmInvites
     case createRoomConfirmTitle
+    case createRoomConfirmInSpace
+    case createRoomConfirmOutsideSpace
     case createRoomConfirmInvitees
     case stickerPickerPackSource
     case stickerPickerStickerCount
@@ -6419,6 +6428,12 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .literal("Open "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .directoriesOutsideRoom:
+            return L10nTemplate(segments: [
+                .literal("You’ve already joined “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”. You can open it from Home."),
             ])
         case .threadsTabPeopleOthers:
             return L10nTemplate(segments: [
@@ -8702,6 +8717,18 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("?"),
             ])
+        case .createRoomConfirmInSpace:
+            return L10nTemplate(segments: [
+                .literal("The room will appear in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .createRoomConfirmOutsideSpace:
+            return L10nTemplate(segments: [
+                .literal("Find it in Home, outside "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
         case .createRoomConfirmInvitees:
             return L10nTemplate(segments: [
                 .literal("Fabric will invite "),
@@ -10354,6 +10381,11 @@ extension L10n {
     /// The first row of the Rooms tab while its search field holds a room's address, alias or link: a click opens that room.
     package static func directoriesPageOpenAddress(address: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.directoriesPageOpenAddress, arguments: [.plain(address)])
+    }
+
+    /// Tells the user which joined room the page can open without changing membership.
+    package static func directoriesOutsideRoom(room: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.directoriesOutsideRoom, arguments: [.plain(room)])
     }
 
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
@@ -12361,6 +12393,16 @@ extension L10n {
     /// Confirmation title before creating a named room.
     package static func createRoomConfirmTitle(name: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.createRoomConfirmTitle, arguments: [.plain(name)])
+    }
+
+    /// Where to find a room created inside a space.
+    package static func createRoomConfirmInSpace(space: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.createRoomConfirmInSpace, arguments: [.plain(space)])
+    }
+
+    /// The creator opened the sheet in a space but isn't placing the room there.
+    package static func createRoomConfirmOutsideSpace(space: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.createRoomConfirmOutsideSpace, arguments: [.plain(space)])
     }
 
     /// Lists the people who will be invited when the room is created.

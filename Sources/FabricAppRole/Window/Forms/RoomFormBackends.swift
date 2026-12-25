@@ -142,9 +142,9 @@ nonisolated package struct RoomFormBackends: Sendable {
                 }
                 let name = try Self.text("m.room.name", member: "name", of: room, facts: facts, in: snapshot)
                 let topic = try Self.text("m.room.topic", member: "topic", of: room, facts: facts, in: snapshot)
-                let rule: RoomJoinRule
+                let rule: JoinAccessRule
                 switch try facts.joinAccess(of: room, in: snapshot) {
-                case .known(let access): rule = RoomJoinRule(access.rule)
+                case .known(let access): rule = access.rule
                 case .confirmedAbsent, .unknown, .unavailable: return .unavailable
                 }
                 let history: RoomHistory =
@@ -174,7 +174,7 @@ nonisolated package struct RoomFormBackends: Sendable {
                 return .settings(
                     RoomSettings(
                         name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange,
-                        avatar: avatar))
+                        avatar: avatar, accessNames: try rule.accessNames(in: snapshot)))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(cases: error)")
@@ -601,7 +601,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     /// Queues the room's join rule `rule` as its whole `m.room.join_rules` content (`RoomJoinAccess`): the allow list of
     /// a restricted rule, the foreign conditions and other members of the event as stored; a rule the room's version
     /// lacks is refused before anything is queued (R052).
-    private func setJoinRule(_ rule: RoomJoinRule, in room: RoomId) async -> RoomSettingOutcome {
+    private func setJoinRule(_ rule: JoinAccessRule, in room: RoomId) async -> RoomSettingOutcome {
         let facts = RoomFacts(account: user)
         let reading: Knowledge<RoomJoinAccess>
         do {
@@ -615,7 +615,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         }
         let command: SetStateCommand
         do {
-            command = try access.command(setting: rule.access, in: room)
+            command = try access.command(setting: rule, in: room)
         } catch {
             switch error {
             case .notSupportedByVersion(let kind, _): return .refused(.joinRuleNotSupported(kind))
@@ -746,3 +746,20 @@ nonisolated private let roomCreationSpacesQuery: some StoreQuery<NoBindings, Str
     ORDER BY e.sort_key
     """
 )
+
+extension JoinAccessRule {
+    /// Use the local name or alias, without asking another server about an
+    /// allowed room. Where no title is available the UI keeps the exact ID.
+    nonisolated func accessNames(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: String] {
+        var names: [RoomId: String] = [:]
+        for id in Set(allowedRooms) {
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: id, in: snapshot) else { continue }
+            switch summary.displayName {
+            case .named(let name): names[id] = RoomListText.title(.plain(name), locale: .current)
+            case .alias(let alias): names[id] = alias.rawValue
+            default: break
+            }
+        }
+        return names
+    }
+}

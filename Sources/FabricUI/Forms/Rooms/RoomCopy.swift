@@ -138,13 +138,13 @@ nonisolated package enum RoomCopy {
     /// A read-only switch that is off.
     package static let settingOff = "Off"
 
-    package static func joinRule(_ rule: RoomJoinRule) -> String {
+    package static func joinRule(_ rule: JoinAccessRule) -> String {
         switch rule {
         case .invite: "Invited people only"
         case .publicRoom: "Anyone"
         case .knock: "Anyone who asks and is let in"
         case .restricted: "Members of chosen spaces or rooms"
-        case .knockRestricted: "Members of chosen spaces or rooms, or anyone who asks"
+        case .knockRestricted: "Members of chosen spaces or rooms · Others can ask"
         case .unrecognised(let name): "Other (\(name))"
         }
     }

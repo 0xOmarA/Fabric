@@ -129,7 +129,7 @@ nonisolated package enum FormsCopy {
     /// The name field's placeholder in space mode.
     package static let spaceNamePlaceholder = "e.g. Fabric Design"
     /// The help line under the name field, as Slack's under its channel name (`channel-management/005`).
-    package static let nameHelp = "Groups and rooms are where conversations happen around a topic. Use a name that is easy to find and understand."
+    package static let nameHelp = "A name is optional. Without one, Fabric uses the room address or the names of the people in it."
     /// The help line under the name field in space mode.
     package static let spaceNameHelp = "Spaces gather groups and rooms around a team or a subject. Use a name that is easy to find and understand."
     package static let topicLabel = "Topic"
@@ -142,7 +142,7 @@ nonisolated package enum FormsCopy {
     package static let encryptionTitle = "End-to-end encryption"
     /// The encryption row's line.
     package static let encryptionLine = "Can't be turned off later."
-    package static let peopleLabel = "People"
+    package static let peopleLabel = "People (optional)"
     /// The people field's placeholder: names and Matrix IDs, the input New Group or Room and Add People act on (an email
     /// address joins it with the identity server's lookups, 3.17.4).
     package static let peoplePlaceholder = "Name or Matrix ID"
@@ -159,7 +159,7 @@ nonisolated package enum FormsCopy {
     }
 
     /// The line under a list holding an asking rule.
-    package static let requestsLine = "Requests to join appear in the member list. People who can invite choose who joins."
+    package static let requestsLine = "If you can invite people, review requests in Members."
 
     /// The add-to-space switch's title.
     package static func addToSpace(_ space: String) -> String {
@@ -169,6 +169,10 @@ nonisolated package enum FormsCopy {
     /// The add-to-space switch's line.
     package static func addToSpaceLine(_ space: String) -> String {
         "Members of \(space) will find it when they browse the space."
+    }
+
+    package static func outsideSpace(_ space: String) -> String {
+        "You don’t have permission to add rooms to \(space). This room will appear in Home outside the space."
     }
 
     /// A ticked co-creator's chip.
@@ -198,7 +202,7 @@ nonisolated package enum FormsCopy {
         case .invite: "Only invited people"
         case .restricted: space.map { "People in \($0)" } ?? "People in a space"
         case .knock: "People who ask to join"
-        case .knockRestricted: space.map { "People in \($0) or who ask to join" } ?? "People in a space or who ask to join"
+        case .knockRestricted: space.map { "People in \($0) · Others can ask" } ?? "People in a space · Others can ask"
         case .public: "Anyone"
         }
     }
@@ -394,7 +398,7 @@ nonisolated package enum FormsCopy {
     /// The topic's empty value.
     package static let addATopic = "Add a topic"
     package static let allowGuests = "Allow guests"
-    package static let allowGuestsLine = "People using guest accounts can join this conversation."
+    package static let allowGuestsLine = "Guests can join if they meet the same access requirements."
     package static let newMembersCanRead = "New members can read"
     /// Encryption.
     package static let encryption = "Encryption"

@@ -57,6 +57,7 @@ extension DirectoryOffer {
     /// The caption of line 3, nil where the outcome has none.
     package var caption: String? {
         switch self {
+        case .joinQueued: FormsCopy.joinQueued
         case .requestSent: FormsCopy.requestSent
         case .requestNotAccepted: FormsCopy.requestNotAccepted
         case .needsInvitation: FormsCopy.needsInvitation

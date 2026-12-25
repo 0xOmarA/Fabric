@@ -4,6 +4,7 @@ internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricSync
+internal import FabricStrings
 internal import FabricTextLayout
 
 /// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, whether
@@ -31,6 +32,37 @@ nonisolated package struct NewRoomContext: Sendable, Equatable {
         self.isGuest = isGuest
         self.isSpace = isSpace
         self.server = server
+    }
+
+    /// Show exactly which memberships grant access, even for spaces with identical names.
+    func spaceTitle(_ id: RoomId) -> String {
+        guard let space = joinedSpaces.first(where: { $0.id == id }) else { return id.rawValue }
+        return joinedSpaces.contains { $0.id != id && $0.name == space.name } ? "\(space.name) (\(id.rawValue))" : space.name
+    }
+
+    /// Directory visibility, permission to join, placement and encryption are independent choices.
+    package func review(_ spec: CreateRoomSpec) -> String {
+        let who: String
+        switch spec.joining {
+        case .byVisibility:
+            who = FormsCopy.joinRuleLine(spec.visibility == .publicRoom ? .public : .invite, space: nil)
+        case .requests:
+            who = FormsCopy.joinRuleLine(.knock, space: nil)
+        case .spaceMembers(let rooms, let requests):
+            let names = rooms.map(spaceTitle).formatted(.list(type: .or))
+            who = FormsCopy.joinRuleLine(requests ? .knockRestricted : .restricted, space: names)
+        }
+        let invitees = spec.invitees.map(\.rawValue) + spec.emailInvitees
+        let invited = invitees.isEmpty ? L10n.createRoomConfirmNobody()
+            : L10n.createRoomConfirmInvitees(recipients: ListFormatter.localizedString(byJoining: invitees))
+        var placement = spec.visibility == .publicRoom ? L10n.createRoomConfirmPublic() : L10n.createRoomConfirmPrivate()
+        switch spec.place {
+        case .inSpace(let id): placement += " " + L10n.createRoomConfirmInSpace(space: spaceTitle(id))
+        case .standalone:
+            if let space { placement += " " + L10n.createRoomConfirmOutsideSpace(space: spaceTitle(space.id)) }
+        }
+        let protection = spec.encrypted ? L10n.timelineIntroEncrypted() : L10n.timelineIntroNotEncrypted()
+        return [who, invited, placement, protection].joined(separator: "\n\n")
     }
 }
 
@@ -130,7 +162,7 @@ package final class CreateRoomSheetController: FormSheetController {
     private var addressProblem: CreateRoomProblem?
     /// The shown step's body, fitted to its content once laid out at the sheet's width (steps 1 and 2).
     private weak var fittedBody: AppKitFormViewport?
-    /// The name field on step 1.
+    /// The name field on step 1 or, if skipped, on the final step.
     package private(set) var nameBox: FormTextBox?
     /// The topic field on step 1.
     private var topicBox: FormTextBox?
@@ -228,6 +260,8 @@ package final class CreateRoomSheetController: FormSheetController {
     package func showStep(_ step: Int) {
         guard !creationLocked || step == stepShown else { return }
         keepFields()
+        nameBox = nil
+        topicBox = nil
         stepShown = step
         let sheet: FormSheetView
         var first: NSView?
@@ -373,6 +407,8 @@ package final class CreateRoomSheetController: FormSheetController {
             add.toggle.target = self
             add.toggle.action = #selector(addToSpaceToggled(_:))
             body.append(add)
+        } else if let space = context.space, !context.isSpace {
+            body.append(FormKit.label(FormsCopy.outsideSpace(space.name), font: FormKit.helpFont, ink: .metaText, lines: 0))
         }
         let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
         back.target = self
@@ -445,10 +481,9 @@ package final class CreateRoomSheetController: FormSheetController {
     @objc private func addSpacePressed(_ sender: NSButton) {
         let selected = Set(Self.allowedSpaces(in: draft, context: context).map(\.id))
         let available = context.joinedSpaces.filter { !selected.contains($0.id) }
-        let sharedNames = Set(Dictionary(grouping: context.joinedSpaces, by: \.name).filter { $0.value.count > 1 }.keys)
         let menu = NSMenu()
         for space in available {
-            let title = sharedNames.contains(space.name) ? "\(space.name) · \(space.id.rawValue)" : space.name
+            let title = context.spaceTitle(space.id)
             let item = NSMenuItem(title: title, action: #selector(addSpaceChosen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = space.id.rawValue
@@ -559,7 +594,18 @@ package final class CreateRoomSheetController: FormSheetController {
         }
         let notice = notice(for: state)
         let waiting = state == .timedOut
-        let body: [NSView] = waiting ? [notice, field].compactMap { $0 } : [field]
+        var body: [NSView] = waiting ? [notice, field].compactMap { $0 } : [field]
+        if !creationLocked, !context.isSpace, draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let fallback = RoomListText.unjoinedName(nil, address: draft.rule == .public ? draft.address : nil)
+            let name = FormTextBox(dialogText: "", placeholder: fallback)
+            name.showRemaining(of: Self.nameLimit)
+            name.onReturn = { [weak self] in
+                guard let self else { return }
+                hostWindow?.makeFirstResponder(picker?.field.input)
+            }
+            nameBox = name
+            body.insert(Self.dialogField(FormsCopy.nameLabel, name), at: 0)
+        }
         let sheet = stepSheet(body: body, step: 3, buttons: [back, create], subtitle: subtitle(), notice: waiting ? nil : notice)
         sheet.close.isEnabled = state != .creating
         return sheet
@@ -621,6 +667,14 @@ package final class CreateRoomSheetController: FormSheetController {
         }
     }
 
+    /// The audience shown on the last step also accompanies the provisional
+    /// room heading, until the synced join rule is available.
+    private var audience: String {
+        let spaces = Self.allowedSpaces(in: draft, context: context)
+        let allowed = spaces.isEmpty ? nil : spaces.map { context.spaceTitle($0.id) }.formatted(.list(type: .or))
+        return FormsCopy.joinRuleLabel(draft.rule, space: allowed)
+    }
+
     /// The glyph of the chosen rule and the name, under the title from step 2 on; nil while the name is empty.
     private func subtitle() -> NSView? {
         guard !draft.name.isEmpty else {
@@ -632,7 +686,8 @@ package final class CreateRoomSheetController: FormSheetController {
         glyph.imageScaling = .scaleNone
         glyph.translatesAutoresizingMaskIntoConstraints = false
         glyph.setContentHuggingPriority(.required, for: .horizontal)
-        return FormKit.row([glyph, FormKit.label(draft.name, font: FormKit.metaFont, ink: .nameText)], spacing: 2)
+        let title = stepShown == 3 ? "\(draft.name) · \(audience)" : draft.name
+        return FormKit.row([glyph, FormKit.label(title, font: FormKit.metaFont, ink: .nameText)], spacing: 2)
     }
 
     /// The weather line for a refusal or a timeout, nil otherwise. An address the server refused (taken or not valid) or
@@ -675,17 +730,11 @@ package final class CreateRoomSheetController: FormSheetController {
     /// Keeps the fields of the step shown in the draft; a new name, which the address follows, makes an earlier refusal
     /// stale.
     private func keepFields() {
-        if stepShown == 1 {
-            if let nameBox {
-                if draft.name != nameBox.text {
-                    forgetRefusal()
-                }
-                draft.name = nameBox.text
-            }
-            if let topicBox {
-                draft.topic = topicBox.text
-            }
+        if let nameBox, draft.name != nameBox.text {
+            forgetRefusal()
+            draft.name = nameBox.text
         }
+        if let topicBox { draft.topic = topicBox.text }
     }
 
     /// Whether `problem` is about the address, which Change Address fixes.
@@ -788,7 +837,7 @@ package final class CreateRoomSheetController: FormSheetController {
         }
         guard !draft.people.contains(where: \.isUnknown) else { return }
         keepFields()
-        model.create(Self.fields(of: draft, context: context))
+        model.create(Self.fields(of: draft, context: context), audience: draft.rule.namesSpace || draft.rule.asks ? audience : nil)
         if model.state == .creating, stepShown == 3 {
             drawn = model.state
             showStep(3)

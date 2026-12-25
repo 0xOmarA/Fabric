@@ -9,11 +9,13 @@ internal import Foundation
 nonisolated package struct CreatedConversationHeading {
     package let name: String
     package let publicJoin: Bool
+    package let audience: String?
     package let peer: UserId?
 
-    package init(name: String, publicJoin: Bool = false, peer: UserId? = nil) {
+    package init(name: String, publicJoin: Bool = false, audience: String? = nil, peer: UserId? = nil) {
         self.name = name
         self.publicJoin = publicJoin
+        self.audience = audience
         self.peer = peer
     }
 }
@@ -355,7 +357,7 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     }
 
     /// Submits `fields`.
-    package func create(_ fields: CreateRoomFields) {
+    package func create(_ fields: CreateRoomFields, audience: String? = nil) {
         guard case .editing = state, !awaitingReview else {
             return
         }
@@ -374,20 +376,20 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
             reviewCreation(spec) { [weak self] approved in
                 guard let self, self.awaitingReview, self.reviewNumber == review else { return }
                 self.awaitingReview = false
-                if approved { self.submit(spec) }
+                if approved { self.submit(spec, audience: audience) }
             }
         } else {
-            submit(spec)
+            submit(spec, audience: audience)
         }
     }
 
     /// Starts the confirmed operation, keeping the placement for the sidebar.
-    private func submit(_ spec: CreateRoomSpec) {
+    private func submit(_ spec: CreateRoomSpec, audience: String?) {
         guard case .editing = state else { return }
         submittedPlace = spec.place
         submittedHeading = CreatedConversationHeading(
             name: RoomListText.unjoinedName(spec.name, address: spec.addressLocalPart),
-            publicJoin: spec.visibility == .publicRoom && spec.joining == .byVisibility)
+            publicJoin: spec.visibility == .publicRoom && spec.joining == .byVisibility, audience: audience)
         move(to: .creating)
         let creator = creator
         // Past the limit the form says the server has not answered and keeps waiting: a late answer still ends it, so a

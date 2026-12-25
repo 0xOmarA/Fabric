@@ -514,7 +514,7 @@ extension MainWindowController {
     {
         let photo = facts.avatar.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .crop)] }
         return DetailsPlan.sheet(
-            name: detailsName(of: room, facts: facts, in: session), room: room, facts: facts, access: headerFacts?.access ?? .restricted,
+            name: detailsName(of: room, facts: facts, in: session), room: room, facts: facts, access: headerFacts?.access ?? .invite,
             account: session.capabilities.current, isGroup: facts.directness == .direct, members: members, settingsForm: settings, photo: photo,
             switches: switches(of: room, facts: facts, in: session), earlier: details.earlierOffer)
     }
@@ -1287,12 +1287,12 @@ nonisolated package enum DetailsMembership: Sendable, Equatable {
 package enum DetailsPlan {
     /// The details sheet of `room`, its avatar `photo` once it arrived.
     package static func sheet(
-        name: String, room: RoomId, facts: DetailsRoomFacts, access: StoredRoomAccess, account: AccountCapabilities, isGroup: Bool,
+        name: String, room: RoomId, facts: DetailsRoomFacts, access: JoinAccessRule, account: AccountCapabilities, isGroup: Bool,
         members: DetailsMembersContent?, settingsForm: Bool = true, photo: CGImage? = nil, switches: DetailsSwitches = .standard,
         earlier: PredecessorOffer? = nil
     ) -> DetailsSheetContent {
         let face = photo.map(AvatarContent.photo) ?? AvatarContent.roomMonogram(roomID: room.rawValue, name: name)
-        let kind: DetailsSheetKind = facts.isSpace ? .space(face) : isGroup ? .group(face) : .room(isPublic: access == .anyone)
+        let kind: DetailsSheetKind = facts.isSpace ? .space(face) : isGroup ? .group(face) : .room(isPublic: access == .publicRoom)
         let joined = facts.membership == .joined
         let star: HeaderStar = joined && !facts.isSpace && account.availability(of: .tagRoom) == .offered ? (facts.favourite ? .on : .off) : .absent
         let level = facts.notifications.map(notifications)

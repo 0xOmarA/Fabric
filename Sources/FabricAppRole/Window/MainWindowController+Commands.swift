@@ -681,21 +681,21 @@ extension MainWindowController: MenuCommandHandling {
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
         let offer = session.creationOffer.withAdvertisedRules(session.capabilities.current.versions)
         let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: offer, time: parts.time)
-        if !context.isSpace {
-            model.reviewCreation = { [weak self, weak model, weak session] spec, answer in
-                guard let self, let model, let session, session.drawsInWindow,
-                      let form = self.form, case .createRoom(let shown) = form.kind, shown === model else {
-                    answer(false)
-                    return
-                }
-                self.confirmRoomCreation(spec, in: form, session: session, answer: answer)
-            }
-        }
         offerEmailInvitees(in: model, of: session)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
         let controller = FormHosting.createRoom(model, context: context, people: people, photos: photos, spacePhotos: session.avatars) {
             [weak self] in self?.closeForm()
+        }
+        if !context.isSpace {
+            model.reviewCreation = { [weak self, weak model, weak session, weak controller] spec, answer in
+                guard let self, let model, let session, let controller, session.drawsInWindow,
+                      let form = self.form, case .createRoom(let shown) = form.kind, shown === model else {
+                    answer(false)
+                    return
+                }
+                self.confirmRoomCreation(spec, context: controller.context, in: form, session: session, answer: answer)
+            }
         }
         present(.createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui, controller: controller)
         follow(model, of: session, isSpace: context.isSpace)
@@ -710,14 +710,11 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Confirms a validated room and its recipients before the form submits anything.
-    private func confirmRoomCreation(_ spec: CreateRoomSpec, in form: PresentedForm, session: AccountSession, answer: @escaping @MainActor (Bool) -> Void) {
-        let name = spec.name.isEmpty ? L10n.roomTitleUnnamed() : spec.name
-        var detail = spec.visibility == .publicRoom ? L10n.createRoomConfirmPublic() : L10n.createRoomConfirmPrivate()
-        let invitees = spec.invitees.map(\.rawValue) + spec.emailInvitees
-        if !invitees.isEmpty {
-            detail += "\n\n" + L10n.createRoomConfirmInvitees(recipients: ListFormatter.localizedString(byJoining: invitees))
-        }
-        let question = Confirmation(message: L10n.createRoomConfirmTitle(name: name), detail: detail, confirmTitle: FormsCopy.create, defaultButton: .cancel)
+    private func confirmRoomCreation(
+        _ spec: CreateRoomSpec, context: NewRoomContext, in form: PresentedForm, session: AccountSession, answer: @escaping @MainActor (Bool) -> Void
+    ) {
+        let title = spec.name.isEmpty ? L10n.createRoomConfirmUnnamed() : L10n.createRoomConfirmTitle(name: spec.name)
+        let question = Confirmation(message: title, detail: context.review(spec), confirmTitle: FormsCopy.create, defaultButton: .cancel)
         let prompt = session.ui.confirm(question, on: form.window) { [weak self, weak window = form.window] choice in
             answer(choice == .confirmed && window != nil && self?.form?.window === window)
         }

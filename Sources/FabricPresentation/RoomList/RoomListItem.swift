@@ -148,17 +148,15 @@ nonisolated package struct DirectMessageDate: Sendable, Equatable {
 
 /// Who may join a room, as the compact row's glyph shows it (DESIGN.md 3.4.4, C34, `m.room.join_rules`).
 nonisolated package enum RoomAccessGlyph: Sendable, Hashable {
-    /// `public` or `restricted`: anyone, or any member of an allowed space, can join; or a rule not known yet (an
-    /// invitation whose stripped state leaves it out): `number`.
+    /// A public room, or an invite whose stripped state omits the rule.
     case open
-    /// `invite`, `knock`, `knock_restricted`, `private`, a rule Fabric does not know, or a room whose state holds no
-    /// readable rule: people must be invited or ask: `lock`.
+    /// Joining requires an invitation, approval or another membership.
     case closed
 
     /// The glyph of what the room's join rule is known to be.
     package init(joinRule: JoinRuleReading) {
         switch joinRule {
-        case .rule("public"), .rule("restricted"), .notKnown: self = .open
+        case .rule("public"), .notKnown: self = .open
         case .rule, .absent: self = .closed
         }
     }

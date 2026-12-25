@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricSync
 import FabricPresentation
 import FabricStrings
 import FabricTestTime

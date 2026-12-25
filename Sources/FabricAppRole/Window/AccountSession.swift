@@ -1756,6 +1756,7 @@ package final class AccountSession {
               services.timeline.model === model, services.pane.composer === composer, !services.pane.showsTabContent,
               services.timeline.jumpRow(of: event) != nil else { return false }
         let leaving = services.readingPlaces()
+        composer.endPreview()
         chooseConversation(room, composer: composer, focus: true)
         watchForEvent(of: .around(event), in: room)
         services.visited(HistoryEntry(account: surface.key, room: room, target: .message(event)), leaving)

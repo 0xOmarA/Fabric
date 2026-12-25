@@ -9,6 +9,17 @@ import Testing
 /// What the Directories page lists: Rooms' narrowing and meta line, and People's merge.
 @MainActor
 struct DirectoriesPageTextTests {
+    @Test func aSpaceOffersOnlyAnUnambiguousExactMatchOutsideItsDirectory() throws {
+        let first = try Self.room("!first:fabric.test", name: "Winter proofs")
+        let other = try Self.room("!other:fabric.test", name: "Winter proofs")
+        let scoped = DirectoryMembership(joined: [first], rooms: [])
+        #expect(scoped.outsideMatch(named: " winter PROOFS ")?.id == first.id)
+        #expect(scoped.outsideMatch(named: "winter") == nil)
+        #expect(DirectoryMembership(joined: [first], rooms: [first.id]).outsideMatch(named: "Winter proofs") == nil)
+        #expect(DirectoryMembership(joined: [first, other], rooms: []).outsideMatch(named: "Winter proofs") == nil)
+        #expect(DirectoryMembership(joined: [first]).outsideMatch(named: "Winter proofs") == nil)
+    }
+
     /// Each typed word must appear in the room's name, address or topic, case and accents aside; the order holds.
     @Test func roomsNarrowToEveryTypedWord() throws {
         let rooms = try [
@@ -84,10 +95,10 @@ struct DirectoriesPageTextTests {
         let art = try Self.room("!art:fabric.test", name: "Art")
 
         let merged = DirectoriesRoomText.merged(joined: [storedLounge, reference], directory: [zoo, listedLounge, art])
-        let recent = DirectoriesRoomText.merged(joined: [listedLounge], directory: [storedLounge], recentlyJoined: [listedLounge.id])
+        let recent = DirectoriesRoomText.merged(joined: [listedLounge], directory: [storedLounge])
 
         #expect(merged.map(\.id.rawValue) == ["!ref:fabric.test", "!lounge:fabric.test", "!zoo:fabric.test", "!art:fabric.test"])
-        #expect(merged[1].joinedMembers == 9)
+        #expect(merged[1].joinedMembers == 2)
         #expect(recent.first?.joinedMembers == 9)
     }
 

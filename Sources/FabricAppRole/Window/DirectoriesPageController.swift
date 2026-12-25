@@ -121,8 +121,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     private var roomsEmptyKey: String?
     private var membership = DirectoryMembership()
     private var loadedSpace: RoomId?
-    /// The directory's joined rooms when the joined rooms were last read.
-    private var joinedSeen: Set<RoomId> = []
     /// Whether a read of the joined rooms runs.
     private var readingJoined = false
     /// Whether the space changed while a read ran, so another read follows it.
@@ -292,7 +290,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             return
         }
         readingJoined = true
-        joinedSeen = model.state.joined
         let read = sources.membership
         sources.tasks.spawn { [weak self] in
             let next = await read(space)
@@ -303,8 +300,10 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             if sources.space() == space {
                 let scopeChanged = loadedSpace != space || localSearch == nil
                 let membersChanged = next.members != membership.members
+                let left = membership.joinedIDs.subtracting(next.joinedIDs)
                 loadedSpace = space
                 membership = next
+                model.updateMembership(joined: next.joinedIDs, left: left)
                 drawRooms()
                 if scopeChanged {
                     searchPeople()
@@ -389,7 +388,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     private func drawRooms() {
         guard isViewLoaded else { return }
         let state = model.state
-        if state.joined != joinedSeen { readJoinedRooms() }
         guard sources.space() == loadedSpace else { return }
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
@@ -399,7 +397,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         if let link = DirectoryAddress.link(typed) {
             items.append(.address(link, typed))
         }
-        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory, recentlyJoined: state.joined).filter { membership.rooms?.contains($0.id) ?? true }
+        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory).filter { membership.rooms?.contains($0.id) ?? true }
         items += roomFilter.apply(to: listed, joined: isJoined).map { .room($0) }
         if !items.isEmpty, let notice = listingNotice(state) {
             items.append(.notice(notice.text, retries: notice.retries))
@@ -436,7 +434,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
             let action: DirectoriesRoomRow.Action? =
                 switch offer {
-                case .joined: nil
+                case .joined, .joinQueued: nil
                 case .join: .join(enabled: state.joiningRoom == nil)
                 default: actions.previewRoom == nil ? nil : .view
                 }
@@ -461,6 +459,17 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         } else if let notice = state.notice {
             title = RoomCopy.notice(notice)
         } else if state.query != nil, state.activity == .idle, typedRooms == nil || typedRooms == state.query {
+            if !roomFilter.narrows, let room = membership.outsideMatch(named: typed) {
+                let id = room.id
+                let text = L10n.directoriesOutsideRoom(room: room.listingName)
+                return (id.rawValue + text, { [weak self] in
+                    let open = SidebarOutlinedButton(title: L10n.actionOpen(), size: .medium)
+                    open.cell?.representedObject = id
+                    open.target = self
+                    open.action = #selector(DirectoriesPageController.openOutsideRoom(_:))
+                    return Self.emptyState(title: L10n.directoriesOutsideTitle(), detail: text, button: open)
+                })
+            }
             title = FormsCopy.noResults
             detail = typed.isEmpty && !roomFilter.narrows ? nil : FormsCopy.noResultsBody
         } else {
@@ -476,6 +485,13 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             }
             return Self.emptyState(title: title, detail: detail, button: pressable)
         })
+    }
+
+    /// The selected space, input or membership may have changed during the press.
+    @objc private func openOutsideRoom(_ sender: NSButton) {
+        guard sources.space() == loadedSpace, !roomFilter.narrows, let id = sender.cell?.representedObject as? RoomId,
+              let room = membership.outsideMatch(named: roomsField.text), room.id == id else { return }
+        open(room: room)
     }
 
     /// Return in Rooms' field: the typed address's room opens, other words are searched at once.
@@ -500,6 +516,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// What a click on `room`'s row does: a joined room opens, any other is previewed, or joined where the account may
     /// not preview.
     package func open(room: RoomPreviewSummary) {
+        if !isJoined(room), model.offer(for: room) == .joinQueued { return }
         if isJoined(room) {
             actions.openRoom(RoomLink(room: .room(room.id), event: nil, via: [], intent: .open))
         } else if let preview = actions.previewRoom {
@@ -821,14 +838,12 @@ nonisolated package enum DirectoriesRoomText {
         return ([caption].compactMap { $0 } + [FormsCopy.members(Int(clamping: room.joinedMembers))] + (topic.isEmpty ? [] : [topic])).joined(separator: separator)
     }
 
-    /// The joined rooms first, by name, as the directory lists them where it does, then the directory's others in order.
-    package static func merged(joined: [RoomPreviewSummary], directory: [RoomPreviewSummary], recentlyJoined: Set<RoomId> = []) -> [RoomPreviewSummary] {
-        let listed = Dictionary(directory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let joinedIDs = Set(joined.map(\.id))
-        // The page fetched before a join still counts the room without us.
-        let first = joined.map { recentlyJoined.contains($0.id) ? $0 : listed[$0.id] ?? $0 }
-            .sorted { $0.listingName.localizedStandardCompare($1.listingName) == .orderedAscending }
-        return first + directory.filter { !joinedIDs.contains($0.id) }
+    /// For a joined room the live membership and topic supersede the
+    /// directory listing, independent of where the person joined it.
+    package static func merged(joined: [RoomPreviewSummary], directory: [RoomPreviewSummary]) -> [RoomPreviewSummary] {
+        let ids = Set(joined.map(\.id))
+        let first = joined.sorted { $0.listingName.localizedStandardCompare($1.listingName) == .orderedAscending }
+        return first + directory.filter { !ids.contains($0.id) }
     }
 
     /// Restore the order of the broader listing on Backspace, keeping newer room details
@@ -848,6 +863,18 @@ nonisolated package enum DirectoriesRoomText {
                 [room.name?.revealForDisplay(), room.alias?.rawValue, room.topic?.revealForDisplay()].compactMap { $0 }.joined(separator: "\n"))
             return words.allSatisfy { haystack.contains($0) }
         }
+    }
+}
+
+extension DirectoryMembership {
+    /// Offer a separate route only for a unique, exact name in the person's
+    /// joined rooms. Never mix out-of-scope rooms into the space's results.
+    func outsideMatch(named text: String) -> RoomPreviewSummary? {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rooms, !name.isEmpty else { return nil }
+        let matches = joined.filter { $0.listingName.caseInsensitiveCompare(name) == .orderedSame }
+        guard matches.count == 1, let match = matches.first, !rooms.contains(match.id) else { return nil }
+        return match
     }
 }
 

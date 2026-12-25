@@ -123,9 +123,13 @@ package struct RoomJoinAccess: Sendable, Equatable {
     /// The access a join rules content states, read leniently: a missing or non-string `join_rule` is a rule this build
     /// does not know (an empty name), never `invite`.
     static func decoded(_ view: JSONView, version: RoomVersion) -> RoomJoinAccess {
-        guard let object = try? JSONObject(json: view) else {
-            return RoomJoinAccess(rule: .unrecognised(""), foreignConditions: [], extensions: JSONObject(), version: version)
-        }
+        let fields = decodedFields(view)
+        return RoomJoinAccess(rule: fields.rule, foreignConditions: fields.foreign, extensions: fields.extensions, version: version)
+    }
+
+    /// The header also reads the audience when the room version is unavailable.
+    static func decodedFields(_ view: JSONView) -> (rule: JoinAccessRule, foreign: [JSONValue], extensions: JSONObject) {
+        guard let object = try? JSONObject(json: view) else { return (.unrecognised(""), [], JSONObject()) }
         var rooms: [RoomId] = []
         var foreign: [JSONValue] = []
         if case .array(let entries)? = object["allow"] {
@@ -152,7 +156,7 @@ package struct RoomJoinAccess: Sendable, Equatable {
             default: .unrecognised(name)
             }
         let extensions = JSONObject(members: object.members.filter { $0.key != "join_rule" && $0.key != "allow" })
-        return RoomJoinAccess(rule: rule, foreignConditions: foreign, extensions: extensions, version: version)
+        return (rule, foreign, extensions)
     }
 
     /// The room an `m.room_membership` condition names; nil for any other entry.

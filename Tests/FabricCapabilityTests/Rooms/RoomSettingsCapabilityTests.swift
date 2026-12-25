@@ -1,3 +1,4 @@
+import FabricSync
 import FabricAppRole
 import FabricCore
 import AppKit

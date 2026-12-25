@@ -278,9 +278,8 @@ struct RoomFormBehaviourTests {
         #expect(nextEdit == settings.with(name: "Ideas"))
     }
 
-    /// The Settings tab's Allow Guests checkbox, clicked, saves guests allowed and shows itself checked; a room members of
-    /// a space may join (`restricted`) is named with `#` there, as in its title and its About tab, not with the padlock.
-    @Test func allowGuestsClickSavesAndARestrictedRoomKeepsItsNumber() async throws {
+    /// Allowing guests leaves the room's existing membership restriction intact.
+    @Test func allowGuestsClickPreservesTheRestrictedAudience() async throws {
         let space = try RoomId("!design:example.org")
         let settings = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .restricted([space]), history: .shared, encrypted: false, guests: .notAllowed)
         let gateways = ScriptedRoomGateways()
@@ -298,21 +297,23 @@ struct RoomFormBehaviourTests {
         #expect(!before)
         #expect(gateways.asked == ["apply \(RoomSettingChange.guests(.allowed))"])
         #expect(after == true)
-        #expect(named.contains("#"))
+        #expect(!named.contains("#"))
+        #expect(named.contains("People in " + space.rawValue))
     }
 
     /// Who Can Join (3.18.4) lists the same rows whichever is chosen: in a room restricted to a space, choosing Only
     /// Invited People keeps the space row, and choosing it again returns to the room's rule with Save disabled.
     @Test func whoCanJoinKeepsItsRowsWhileChoosing() throws {
         let space = try RoomId("!design:example.org")
-        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .restricted([space]), history: .shared, encrypted: true, guests: .notAllowed)
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .restricted([space]), history: .shared,
+                                    encrypted: true, guests: .notAllowed, accessNames: [space: "Studio"])
         let model = RoomSettingsModel(
             room: Self.room, settings: settings, joinRules: [.invite, .knock, .restricted, .knockRestricted, .publicRoom], editor: ScriptedRoomGateways(),
             time: ManualTimeSource().timeSource)
         let sheet = SettingsEditSheet(model: model, kind: .joinRule)
         _ = NSWindow(contentViewController: sheet)
         let titles = { TestViews.all(FormChoiceRow.self, in: sheet.view).map(\.label.stringValue) }
-        let choose = { (rule: RoomJoinRule) in
+        let choose = { (rule: JoinAccessRule) in
             let index = try #require(sheet.joinRules.firstIndex(of: rule))
             Self.press(TestViews.all(FormChoiceRow.self, in: sheet.view).first { $0.radio.tag == index }?.radio)
         }
@@ -326,7 +327,7 @@ struct RoomFormBehaviourTests {
         try choose(.restricted([space]))
         let afterReturning = titles()
 
-        #expect(before.contains("People in a space") && before.contains("Only invited people"))
+        #expect(before.contains("People in Studio") && before.contains("Only invited people"))
         #expect(afterInvite == before)
         #expect(draftAfterInvite == .invite)
         #expect(saveAfterInvite == true)

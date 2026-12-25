@@ -1,3 +1,4 @@
+package import FabricSync
 package import FabricCore
 internal import FabricStrings
 
@@ -272,11 +273,11 @@ nonisolated package enum DetailsValueGlyph: Sendable, Hashable {
     case lock
 
     /// The glyph of a room under `rule`, as the sidebar, the header, the composer and the details title draw it
-    /// (`StoredRoomAccess`): `#` for `public` and `restricted`, the padlock for every other rule.
-    package init(joinRule rule: RoomJoinRule) {
+    /// Only public rooms let anyone join without an invitation or another membership.
+    package init(joinRule rule: JoinAccessRule) {
         switch rule {
-        case .publicRoom, .restricted: self = .number
-        case .invite, .knock, .knockRestricted, .unrecognised: self = .lock
+        case .publicRoom: self = .number
+        case .invite, .knock, .restricted, .knockRestricted, .unrecognised: self = .lock
         }
     }
 }

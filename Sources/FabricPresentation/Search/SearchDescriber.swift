@@ -180,7 +180,7 @@ nonisolated struct RoomReader {
             case .personNotKnown:
                 mark = .personNotKnown
             case .room:
-                mark = header.access == .anyone ? .publicRoom : .privateRoom
+                mark = header.access == .publicRoom ? .publicRoom : .privateRoom
             }
         }
         let line: SearchConversationLine

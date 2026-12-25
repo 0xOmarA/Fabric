@@ -88,10 +88,11 @@ package enum ConversationMenuReads {
         if case .content(let content) = try facts.state("m.room.topic", of: room, in: store), let text = try? content["topic"]?.string(), !text.isEmpty {
             topic = text
         }
-        let access: StoredRoomAccess
+        let access: JoinAccessRule
         switch try facts.state("m.room.join_rules", of: room, in: store) {
-        case .content(let content): access = StoredRoomAccess(joinRule: try? content["join_rule"]?.string())
-        case .absent: access = .restricted
+        case .content(let content): access = RoomJoinAccess.decodedFields(content).rule
+        case .absent(.confirmed): access = .invite
+        case .absent(.unknown): access = .unrecognised("")
         }
         let set = try facts.members(of: room, in: store)
         let joined = set.members.filter { $0.membership == .join }.map(\.user)
@@ -271,7 +272,7 @@ package struct StoredHeaderFacts: Sendable, Equatable {
     /// The topic, if the room has one.
     package let topic: String?
     /// Who may join.
-    package let access: StoredRoomAccess
+    package let access: JoinAccessRule
     /// The joined members, in the member index's order.
     package let joinedMembers: [UserId]
     /// The joined member count: the server's `m.joined_member_count` while the member list is partial.
@@ -293,7 +294,7 @@ package struct StoredHeaderFacts: Sendable, Equatable {
 
     /// Facts as read; the count is the members' unless given.
     package init(
-        topic: String?, access: StoredRoomAccess, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption,
+        topic: String?, access: JoinAccessRule, joinedMembers: [UserId], joinedCount: Int? = nil, encryption: StoredHeaderEncryption,
         profiles: [StoredHeaderMember] = [], asked: Int = 0, soleOther: UserId? = nil
     ) {
         self.soleOther = soleOther
@@ -332,23 +333,6 @@ package struct OrderedTaggedRoom: Sendable, Equatable {
     package let room: RoomId
     /// Its order under the tag.
     package let order: Double?
-}
-
-/// Who may join a room, by its `m.room.join_rules` (3.7.1's kind rule).
-package enum StoredRoomAccess: Sendable, Equatable {
-    /// Anyone, or anyone in the allowed spaces, may join without asking: `public` or `restricted`.
-    case anyone
-    /// People must be invited or ask: `invite`, `knock`, `knock_restricted`, `private`, any other value, or none
-    /// stored (invite is the default).
-    case restricted
-
-    /// The access a `join_rule` value gives.
-    package init(joinRule: String?) {
-        switch joinRule {
-        case "public", "restricted": self = .anyone
-        default: self = .restricted
-        }
-    }
 }
 
 /// Every room's stored `m.tag` room account data, with the room's ID.

@@ -225,8 +225,8 @@ struct DirectoryAndSpaceTests {
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !r1:example.org"])
     }
 
-    /// Joining a room marks it joined, joining it again is ignored, and a refused join names the reason; every answer
-    /// cancels its deadline.
+    /// A queued join suppresses duplicate requests without claiming membership.
+    /// A refusal in another room still names the reason and cancels its deadline.
     @Test func directoryJoinMarksTheRoomAndARefusalNamesTheReasonOnAManualClock() async throws {
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
@@ -248,10 +248,15 @@ struct DirectoryAndSpaceTests {
         await time.settle()
         let refused = model.state
 
-        #expect(joined.joined == [Self.id("!r1:example.org")])
+        #expect(joined.standing[listed.rooms[0].id] == .joinQueued)
         #expect(joined.activity == .idle)
         #expect(refused.notice == .failed(.connection(.refused(.forbidden))))
-        #expect(refused.joined == [Self.id("!r1:example.org")])
+        #expect(refused.standing[listed.rooms[0].id] == .joinQueued)
+        #expect(model.offer(for: listed.rooms[0]) == .joinQueued)
+        model.updateMembership(joined: [listed.rooms[0].id], left: [])
+        #expect(model.offer(for: listed.rooms[0]) == .joined)
+        model.updateMembership(joined: [], left: [listed.rooms[0].id])
+        #expect(model.offer(for: listed.rooms[0]) == .join)
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !r1:example.org", "join !r2:example.org"])
         #expect(time.sleeperCount == 0)
     }

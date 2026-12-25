@@ -28,8 +28,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowHeaderTests {
-    /// The kind glyph follows the join rule, never encryption: `public` and `restricted` give `number`; `invite`,
-    /// `knock`, `knock_restricted` and a room with no join rule give the padlock, encrypted or not.
+    /// The hash is reserved for public access, independent of encryption.
     @Test func headerGlyphFollowsTheJoinRuleNotEncryption() async throws {
         let rules = ["public", "restricted", "invite", "knock", "knock_restricted"]
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
@@ -47,7 +46,7 @@ struct WindowHeaderTests {
         }
         await open.close()
 
-        let plain: [HeaderKind] = [.publicRoom, .publicRoom, .privateRoom, .privateRoom, .privateRoom]
+        let plain: [HeaderKind] = [.publicRoom, .privateRoom, .privateRoom, .privateRoom, .privateRoom]
         #expect(kinds == plain + plain + [.privateRoom])
     }
 
@@ -634,7 +633,7 @@ struct WindowHeaderTests {
     @Test func headerContentFollowsTheMembership() throws {
         let room = try RoomId("!room:fabric.test")
         let others = try ["@a:fabric.test", "@b:fabric.test", "@c:fabric.test"].map { try UserId($0) }
-        let header = StoredHeaderFacts(topic: "t", access: .restricted, joinedMembers: [AppScene.me] + others, joinedCount: 120, encryption: .encrypted)
+        let header = StoredHeaderFacts(topic: "t", access: .invite, joinedMembers: [AppScene.me] + others, joinedCount: 120, encryption: .encrypted)
         let joined = MenuConversation.joined(JoinedConversationFacts(tags: StoredRoomTags(names: []), placing: .refused(.notTwoMembers), alerts: .read(.alerting)))
         func content(_ menu: MenuConversation, _ capabilities: AccountCapabilities = .member) -> ConversationHeaderContent {
             MainWindowController.headerContent(
@@ -668,7 +667,7 @@ struct WindowHeaderTests {
     /// before the level is read.
     @Test func theBellRingsWhileEveryMessageAlerts() throws {
         let room = try RoomId("!room:fabric.test")
-        let header = StoredHeaderFacts(topic: nil, access: .restricted, joinedMembers: [AppScene.me], joinedCount: 1, encryption: .encrypted)
+        let header = StoredHeaderFacts(topic: nil, access: .invite, joinedMembers: [AppScene.me], joinedCount: 1, encryption: .encrypted)
         func state(_ setting: RoomNotificationSetting, _ level: RoomDefaultLevel) -> RoomNotificationState {
             RoomNotificationState(room: room, setting: setting, defaultLevel: level)
         }

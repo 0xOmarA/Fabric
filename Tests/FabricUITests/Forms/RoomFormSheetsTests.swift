@@ -66,7 +66,7 @@ struct RoomFormSheetsTests {
         sheet.next()
         let list = try #require(TestViews.all(FormChoiceList.self, in: sheet.view).first)
         let rows = list.rows
-        let combined = try #require(rows.first { $0.label.stringValue == "People in a space or who ask to join" })
+        let combined = try #require(rows.first { $0.label.stringValue == "People in a space · Others can ask" })
         combined.radio.performClick(nil)
         sheet.next()
         let refused = TestViews.visibleWords(in: sheet.view)
@@ -90,6 +90,25 @@ struct RoomFormSheetsTests {
         #expect(offeredSpaceIDs == [Self.space.id.rawValue, west.id.rawValue])
         #expect(selected && sheet.stepShown == 3)
         #expect(fields.joining == .spaceMembers([west.id], mayRequest: true) && fields.place == .standalone)
+    }
+
+    @Test func reviewDistinguishesMembershipFromListingAndInvitations() throws {
+        let alice = try UserId("@alice:example.org")
+        let studio = ScopeSpace(id: Self.space.id, name: "Studio")
+        let west = ScopeSpace(id: try RoomId("!west:example.org"), name: studio.name)
+        let context = NewRoomContext(space: studio, joinedSpaces: [studio, west])
+        let spec = CreateRoomSpec(
+            name: "Winter", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: [alice],
+            isSpace: false, joining: .spaceMembers([studio.id, west.id], mayRequest: true))
+        let detail = context.review(spec)
+        let labels = SettingsWords.joinRule(.knockRestricted([studio.id, west.id]), names: [studio.id: studio.name, west.id: west.name])
+        for id in [studio.id, west.id] {
+            #expect(detail.contains(id.rawValue) && labels.contains(id.rawValue))
+        }
+        #expect(labels.contains("Others can ask") && detail.contains("Anyone else can ask"))
+        let outside = L10n.createRoomConfirmOutsideSpace(space: "Studio (\(studio.id.rawValue))")
+        #expect(detail.contains(outside) && detail.contains(L10n.createRoomConfirmPrivate()))
+        #expect(detail.contains(alice.rawValue) && detail.contains("end-to-end encrypted"))
     }
 
     /// What the sheet sends (3.17.2): Anyone makes a public room whose address is the name's letters and digits joined
@@ -150,13 +169,30 @@ struct RoomFormSheetsTests {
 
         #expect(steps[0].contains("Step 1 of 3") && steps[0].contains("Next") && !steps[0].contains("Back"))
         #expect(steps[1].contains("Step 2 of 3") && steps[1].contains("Back") && steps[1].contains("Visibility") && steps[1].contains("End-to-end encryption"))
-        #expect(steps[2].contains("Step 3 of 3") && steps[2].contains("Create") && steps[2].contains("People"))
+        #expect(steps[2].contains("Step 3 of 3") && steps[2].contains("Create") && steps[2].contains("People (optional)"))
         #expect(kept == "Plans")
         #expect(sheet.draft.name == "Plans")
         #expect(spaceWords.contains("Create Space") && !spaceWords.contains("End-to-end encryption"))
     }
 
-    /// Step 1 carries Slack's help line under the name field (`channel-management/005`): two lines at most in 13 pt
+    @Test func aSkippedNameCanBeEnteredAlongsidePeopleAndSurvivesCancel() throws {
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model)
+        _ = NSWindow(contentViewController: sheet)
+        var reviewed: CreateRoomSpec?
+        model.reviewCreation = { spec, answer in reviewed = spec; answer(false) }
+        sheet.next()
+        sheet.next()
+        let name = try #require(sheet.nameBox)
+        name.text = "Press checks"
+        sheet.createPressed()
+        #expect(reviewed?.name == "Press checks" && reviewed?.invitees == [])
+        #expect(sheet.stepShown == 3)
+        sheet.showStep(1)
+        #expect(sheet.nameBox?.text == "Press checks")
+    }
+
+    /// Step 1 carries the help line under the name field (`channel-management/005`): two lines at most in 13 pt
     /// `dialogHint` 18 pt apart, its frame 3 pt under the name field's edge (the box's frame reaches past it for the
     /// focus halo), and above the Topic label; space mode words it for spaces. The name field's hash is a glyph, never a word.
     @Test func newGroupStepOneHasSlacksHelpLineUnderTheName() throws {

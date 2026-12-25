@@ -2910,6 +2910,13 @@
 /* The People tab's words when nobody matches the search. */
 "directoriesPageNoPeople" = "No one matches your search";
 
+/* An exact match in the user's joined rooms, outside the space being browsed. */
+"directoriesOutsideTitle" = "This room is outside the space";
+
+/* Tells the user which joined room the page can open without changing membership. */
+/* @args room:text */
+"directoriesOutsideRoom" = "You’ve already joined “%1$@”. You can open it from Home.";
+
 /* The line when the People tab's people cannot be read. */
 "directoriesPagePeopleFailed" = "Fabric couldn’t read the people you know.";
 
@@ -7650,11 +7657,25 @@
 /* @args name:text */
 "createRoomConfirmTitle" = "Create %1$@?";
 
+/* Confirmation title when a new group has no explicit name. */
+"createRoomConfirmUnnamed" = "Create a room without a name?";
+
 /* Confirmation detail before creating a room listed in the public directory. */
 "createRoomConfirmPublic" = "The room will be listed in the public directory.";
 
 /* Confirmation detail before creating a room that is not listed publicly. */
-"createRoomConfirmPrivate" = "The room will be private.";
+"createRoomConfirmPrivate" = "It won’t be listed in the public directory.";
+
+/* Where to find a room created inside a space. */
+/* @args space:text */
+"createRoomConfirmInSpace" = "The room will appear in %1$@.";
+
+/* The creator opened the sheet in a space but isn't placing the room there. */
+/* @args space:text */
+"createRoomConfirmOutsideSpace" = "Find it in Home, outside %1$@.";
+
+/* Confirmation detail when nobody will receive an invitation. */
+"createRoomConfirmNobody" = "No one will be invited.";
 
 /* Lists the people who will be invited when the room is created. */
 /* @args recipients:text */

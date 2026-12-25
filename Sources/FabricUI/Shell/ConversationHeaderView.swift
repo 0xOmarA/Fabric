@@ -10,6 +10,8 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package let name: String
     /// The kind mark before the name.
     package let kind: HeaderKind
+    /// Who else can join a room that requires membership or approval.
+    package let audience: String?
     /// The presence dot on a one-to-one conversation's person (C29): none while offline, unknown, or for a guest.
     package let kindPresence: PresenceMark?
     /// The star, where Add to Favourites is offered.
@@ -50,12 +52,13 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
         callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
-        held: HeaderHeldPlaces = .none, encrypted: Bool = false
+        held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil
     ) {
         self.held = held
         self.name = name
         self.verifiedPerson = verifiedPerson
         self.kind = kind
+        self.audience = audience
         self.kindPresence = kindPresence
         self.star = star
         self.notEncrypted = notEncrypted
@@ -390,6 +393,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private let kindAvatar = AvatarView(side: 24, surface: .card)
     /// The name.
     private let name = ConversationHeaderChrome.label()
+    private let audience = ConversationHeaderChrome.label()
     /// The kind and name as one button that opens the details (3.7.1 item 4), drawn over them.
     package let titleButton = HeaderTitleButton()
     /// The title button's `rowHover` fill, behind the kind and name.
@@ -593,6 +597,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         star.action = FabricMenuAction.togglePin.selector
         name.font = FabricFont.font(.headerTitle)
+        audience.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        audience.hideFromVoiceOver()
+        audience.isHidden = true
         name.lineBreakMode = .byTruncatingTail
         name.maximumNumberOfLines = 1
         name.clipsToBounds = true
@@ -660,7 +667,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // ("Not encrypted" in its label), so it is not an element of its own that offers nothing.
         badge.passesClicks = true
         badge.setAccessibilityElement(false)
-        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl]
+        for view in [star, titleHover, kindGlyph, kindMark, kindAvatar, name, audience, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl]
             as [NSView]
         {
             addSubview(view)
@@ -757,7 +764,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
 
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
-        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl,
+        [star, titleHover, kindGlyph, kindMark, kindAvatar, name, audience, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl,
          underline, latest, latestIcon] + tabs
     }
 
@@ -791,9 +798,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         let kind: String
         switch content.kind {
         case .publicRoom: kind = L10n.headerPublicRoom()
-        case .privateRoom: kind = L10n.headerPrivateRoom()
+        case .privateRoom: kind = content.audience ?? L10n.headerPrivateRoom()
         case .person: kind = L10n.searchIsDirect()
         }
+        audience.stringValue = content.audience ?? ""
         var spoken = [content.name, kind]
         if content.notEncrypted {
             spoken.append(L10n.detailsNotEncrypted())
@@ -1020,7 +1028,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // Keep protection visible while typing, even when there is only room
         // for the shield. Its title still opens the explanation in Details.
         badge.isHidden = !content.notEncrypted
-        let available = room - sealWidth - FabricMetric.headerBadgeGap - min(name.frame.width, ConversationHeaderChrome.minimumNameForBadge)
+        let available = room - sealWidth - FabricMetric.headerBadgeGap - name.frame.width
         let badgeWidth = badge.isHidden ? 0 : badge.width(fitting: available)
         let ownRoom = room - sealWidth - (badge.isHidden ? 0 : badgeWidth + FabricMetric.headerBadgeGap)
         let nameWidth = min(name.frame.width, max(ownRoom, 0))
@@ -1049,6 +1057,18 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             }
             // With no title button (a preview offers no details) the badge says its words itself.
             badge.setAccessibilityElement(!offersDetails)
+        }
+        // Leave the room name and encryption indication intact even in a
+        // narrow split. The full audience is also in the title's help and label.
+        audience.sizeToFit()
+        let start = (badge.isHidden ? x : badge.frame.maxX) + FabricMetric.headerBadgeGap
+        audience.isHidden = content.audience == nil || start + audience.frame.width > trailingStart - ConversationHeaderChrome.titleGap
+        if !audience.isHidden {
+            audience.frame.origin = CGPoint(x: start, y: (centre - audience.frame.height / 2).rounded())
+            if offersDetails {
+                titleButton.frame.size.width = audience.frame.maxX + 4 - titleButton.frame.minX
+                titleHover.frame = titleButton.frame
+            }
         }
         layoutTabs(content: content, width: width)
         hairline.frame = CGRect(x: 0, y: Self.height - 1, width: width, height: 1)
@@ -1271,6 +1291,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             name.textColor = roleColour(.bodyText)
+            audience.textColor = roleColour(.metaText)
             tabHover.show(roleColour(.headerTabHover))
             kindMark.textColor = roleColour(.bodyText)
             kindGlyph.contentTintColor = roleColour(.bodyText)

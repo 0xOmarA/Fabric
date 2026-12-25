@@ -109,7 +109,7 @@ struct DetailsPlanTests {
     }
 
     static func sheet(_ facts: DetailsRoomFacts, account: AccountCapabilities = account()) -> DetailsSheetContent {
-        DetailsPlan.sheet(name: "Design Review", room: room, facts: facts, access: .restricted, account: account, isGroup: false, members: nil)
+        DetailsPlan.sheet(name: "Design Review", room: room, facts: facts, access: .invite, account: account, isGroup: false, members: nil)
     }
 
     /// The titles of every row of `cards`.
@@ -261,7 +261,7 @@ struct DetailsPlanTests {
         let facts = try Self.facts(power: 0)
         let off = DetailsSwitches(readReceipts: false, joinsAndLeaves: false)
 
-        let sheet = DetailsPlan.sheet(name: "Design Review", room: Self.room, facts: facts, access: .restricted, account: Self.account(), isGroup: false, members: nil, switches: off)
+        let sheet = DetailsPlan.sheet(name: "Design Review", room: Self.room, facts: facts, access: .invite, account: Self.account(), isGroup: false, members: nil, switches: off)
         let panel = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: facts, account: Self.account(), switches: off)
         let values = { (cards: [DetailsCard]) in
             cards.flatMap(\.rows).compactMap { row -> Bool? in
@@ -450,19 +450,17 @@ struct DetailsPlanTests {
         #expect(guest == .absent)
     }
 
-    /// A room has one glyph in its whole sheet, as its sidebar row: `#` for `public` and for `restricted` (members of a
-    /// space join without an invitation), the padlock for every other rule, alike in the title, the About tab's Name and
-    /// the Settings tab's Name.
+    /// The title, About and Settings show a hash only where anyone can join.
     @Test func oneJoinRuleGlyphInTheTitleAboutAndSettings() throws {
         let facts = try Self.facts(power: 100)
-        let rules: [(wire: String, rule: RoomJoinRule)] = [
+        let rules: [(wire: String, rule: JoinAccessRule)] = [
             ("public", .publicRoom), ("restricted", .restricted([Self.room])), ("invite", .invite), ("knock", .knock),
             ("knock_restricted", .knockRestricted([Self.room])), ("private", .unrecognised("private")),
         ]
 
         let shown = rules.map { wire, rule in
             let sheet = DetailsPlan.sheet(
-                name: "Design Review", room: Self.room, facts: facts, access: StoredRoomAccess(joinRule: wire), account: Self.account(), isGroup: false,
+                name: "Design Review", room: Self.room, facts: facts, access: rule, account: Self.account(), isGroup: false,
                 members: nil)
             var title: DetailsValueGlyph?
             if case .room(let isPublic) = sheet.kind {
@@ -479,7 +477,7 @@ struct DetailsPlanTests {
             #expect(title == settings, "\(wire): the title's glyph")
             #expect(about == settings, "\(wire): the About tab's Name glyph")
         }
-        #expect(shown.map(\.3) == [.number, .number, .lock, .lock, .lock, .lock])
+        #expect(shown.map(\.3) == [.number, .lock, .lock, .lock, .lock, .lock])
     }
 
     /// The profile panel and the person page show the presence line and status message they are given under the name,
@@ -508,7 +506,7 @@ struct DetailsPlanTests {
         let bare = DetailsPlan.profile(of: Self.alice, name: "Alice", facts: room, account: Self.account()).photo
         let page = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account(), photo: photo).photo
         let group = DetailsPlan.sheet(
-            name: "Trail Planning", room: Self.room, facts: room, access: .restricted, account: Self.account(), isGroup: true, members: nil, photo: photo)
+            name: "Trail Planning", room: Self.room, facts: room, access: .invite, account: Self.account(), isGroup: true, members: nil, photo: photo)
         let nameRow: AvatarContent?
         if case .label(let name) = group.about.first?.rows.first {
             nameRow = name.avatar

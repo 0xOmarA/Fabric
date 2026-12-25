@@ -19,7 +19,7 @@ struct DetailsMembersTabCountTests {
         let facts = try DetailsPlanTests.facts(power: 100)
 
         let sheet = DetailsPlan.sheet(
-            name: "Design Review", room: DetailsPlanTests.room, facts: facts, access: .restricted, account: DetailsPlanTests.account(),
+            name: "Design Review", room: DetailsPlanTests.room, facts: facts, access: .invite, account: DetailsPlanTests.account(),
             isGroup: false, members: members)
 
         #expect(sheet.members == DetailsMembersTab(count: 1, requests: 1))

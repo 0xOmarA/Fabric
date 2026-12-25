@@ -11,8 +11,6 @@ package final class ConversationHeaderChrome: ProgrammaticView {
     /// The name width the trailing controls leave before any of them steps aside (A148): first the people capsule shows
     /// just its count, then the find button leaves (Find in Conversation stays in More and on ⌘F).
     package static let nameFloor: CGFloat = 160
-    /// The name width that a visible privacy badge must leave.
-    package static let minimumNameForBadge: CGFloat = 120
     /// Radius of the title hover treatment.
     package static let titleHover = InteractionGeometry(radius: 6, continuous: false)
     /// Leading space inside the facepile button: Slack's `p-avatar_stack--details` pads 3 pt.

@@ -39,11 +39,13 @@ struct PreviewTypingCapabilityTests {
             let window = try app.window
             await app.act { window.search?.page.commitChosen() }
             try await app.settle("the result opened as the conversation") { window.search?.isOpen != true }
+            let justOpened = try await scenario.server.served(room, as: bob.account).typing
+            #expect(whilePreviewed.isEmpty && justOpened.isEmpty)
+            #expect(window.pane.composer?.textView.string == "Hi")
             try await app.type("!")
             try await scenario.server.untilTyping(alice.userID, in: room, as: bob.account)
             let afterOpening = try await scenario.server.served(room, as: bob.account).typing
 
-            #expect(whilePreviewed.isEmpty)
             #expect(afterOpening == [alice.userID])
         }
     }

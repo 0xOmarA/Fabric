@@ -1,3 +1,4 @@
+import FabricSync
 import FabricAPI
 import FabricCore
 import FabricPresentation
@@ -17,7 +18,7 @@ struct RoomSettingsAndReportTests {
 
     /// The settings with some fields replaced.
     nonisolated private static func edited(
-        name: String = "Plans", topic: String = "Weekly", joinRule: RoomJoinRule = .invite, history: RoomHistory = .shared, encrypted: Bool = false
+        name: String = "Plans", topic: String = "Weekly", joinRule: JoinAccessRule = .invite, history: RoomHistory = .shared, encrypted: Bool = false
     ) -> RoomSettings {
         RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: .notAllowed)
     }

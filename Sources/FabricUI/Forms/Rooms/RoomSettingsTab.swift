@@ -356,25 +356,32 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
 /// The words of the Settings tab's values.
 nonisolated package enum SettingsWords {
     /// The label of `rule` as 3.17.2's table words it, the rule's own text for one Fabric does not know.
-    package static func joinRule(_ rule: RoomJoinRule) -> String {
-        switch rule {
+    package static func joinRule(_ rule: JoinAccessRule, names: [RoomId: String] = [:]) -> String {
+        let rooms = rule.allowedRooms
+        let repeated = Set(Dictionary(grouping: rooms.compactMap { names[$0] }, by: { $0 }).filter { $0.value.count > 1 }.keys)
+        let titles = rooms.map { id -> String in
+            guard let name = names[id] else { return id.rawValue }
+            return repeated.contains(name) ? "\(name) (\(id.rawValue))" : name
+        }
+        let space = titles.isEmpty ? nil : titles.formatted(.list(type: .or))
+        return switch rule {
         case .invite: FormsCopy.joinRuleLabel(.invite, space: nil)
         case .publicRoom: FormsCopy.joinRuleLabel(.public, space: nil)
         case .knock: FormsCopy.joinRuleLabel(.knock, space: nil)
-        case .restricted: FormsCopy.joinRuleLabel(.restricted, space: nil)
-        case .knockRestricted: FormsCopy.joinRuleLabel(.knockRestricted, space: nil)
+        case .restricted: FormsCopy.joinRuleLabel(.restricted, space: space)
+        case .knockRestricted: FormsCopy.joinRuleLabel(.knockRestricted, space: space)
         case .unrecognised(let text): text
         }
     }
 
     /// The line under `rule`.
-    package static func joinRuleLine(_ rule: RoomJoinRule) -> String? {
+    package static func joinRuleLine(_ rule: JoinAccessRule) -> String? {
         switch rule {
         case .invite: FormsCopy.joinRuleLine(.invite, space: nil)
         case .publicRoom: FormsCopy.joinRuleLine(.public, space: nil)
         case .knock: "\(FormsCopy.joinRuleLine(.knock, space: nil)) \(FormsCopy.requestsLine)"
-        case .restricted: FormsCopy.joinRuleLine(.restricted, space: nil)
-        case .knockRestricted: "\(FormsCopy.joinRuleLine(.knockRestricted, space: nil)) \(FormsCopy.requestsLine)"
+        case .restricted: FormsCopy.joinRuleLine(.restricted, space: nil, moreSpaces: rule.allowedRooms.count > 1)
+        case .knockRestricted: "\(FormsCopy.joinRuleLine(.restricted, space: nil, moreSpaces: rule.allowedRooms.count > 1)) \(FormsCopy.requestsLine)"
         case .unrecognised: nil
         }
     }
@@ -694,7 +701,7 @@ package final class RoomSettingsTabController: ProgrammaticViewController {
                 FormsCopy.whoCanJoin,
                 [
                     .label(
-                        label: FormsCopy.whoCanJoin, value: SettingsWords.joinRule(settings.joinRule), placeholder: false,
+                        label: FormsCopy.whoCanJoin, value: SettingsWords.joinRule(settings.joinRule, names: settings.accessNames), placeholder: false,
                         line: SettingsWords.joinRuleLine(settings.joinRule), glyph: nil, link: edit(joinLocked, #selector(editJoinRule)), monospaced: false)
                 ], joinLocked
             ),
@@ -900,7 +907,7 @@ package final class SettingsEditSheet: FormSheetController {
     /// The rules Who Can Join lists, the same list whichever row is chosen and whatever rule another member sets while
     /// the sheet is open: those for the rule the room had when the sheet opened, so its space rows and an unrecognised
     /// rule stay, the person can click back to the rule they started from, and a row's place always names its rule.
-    package let joinRules: [RoomJoinRule]
+    package let joinRules: [JoinAccessRule]
     /// The text field of a name or topic sheet.
     private var box: FormTextBox?
     /// Save Changes.
@@ -1026,8 +1033,8 @@ package final class SettingsEditSheet: FormSheetController {
             let rules = joinRules
             let rows = rules.enumerated().map { index, rule in
                 let row = FormChoiceRow(
-                    title: SettingsWords.joinRule(rule), line: SettingsWords.joinRuleLine(rule), selected: rule == draft.joinRule, target: self,
-                    action: #selector(rulePressed(_:)))
+                    title: SettingsWords.joinRule(rule, names: draft.accessNames), line: SettingsWords.joinRuleLine(rule),
+                    selected: rule == draft.joinRule, target: self, action: #selector(rulePressed(_:)))
                 row.radio.isEnabled = !saving
                 row.radio.tag = index
                 return row
@@ -1337,37 +1344,6 @@ package final class SettingsEditSheet: FormSheetController {
         } else {
             cancel()
         }
-    }
-}
-
-extension RoomSettings {
-    package func with(name: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
-    }
-
-    package func with(topic: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
-    }
-
-    package func with(joinRule: RoomJoinRule) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
-    }
-
-    package func with(history: RoomHistory) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
-    }
-
-    /// These settings with `encrypted`.
-    package func with(encrypted: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
-    }
-
-    package func with(encryptionChangeFailed: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
-    }
-
-    package func with(guests: RoomGuests) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed, avatar: avatar)
     }
 }
 

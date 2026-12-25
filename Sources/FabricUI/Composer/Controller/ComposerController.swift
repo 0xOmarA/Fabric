@@ -724,6 +724,12 @@ extension ComposerController: ComposerTextViewActions {
 
 /// The account's typing ledger times the composer's pauses (ES 1.8.6 rule 11).
 extension ComposerController: TypingComposer {
+    /// This editor was only a preview. None of its keystrokes were announced,
+    /// so the first keystroke after opening the room starts a new typing interval.
+    package func endPreview() {
+        signals = ComposingSignals()
+    }
+
     /// The policy's idle decision at `now`; the ledger sends the stop it gives.
     package func typingIdle(at now: ContinuousClock.Instant) -> TypingDecision {
         signals.idle(at: now)

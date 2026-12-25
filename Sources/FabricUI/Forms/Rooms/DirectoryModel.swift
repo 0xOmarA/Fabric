@@ -54,6 +54,8 @@ extension RoomDirectorySearching {
 nonisolated package enum DirectoryStanding: Sendable, Equatable {
     /// The account is in the room.
     case joined
+    /// A join was queued, with no membership yet.
+    case joinQueued
     /// The account asked to join and has no answer yet.
     case requestPending
     /// The account is banned from the room.
@@ -91,8 +93,10 @@ nonisolated package enum DirectoryOffer: Sendable, Equatable {
     case join
     /// Ask to Join (a knock).
     case askToJoin
-    /// The user joined, or queued a join, from this list.
+    /// The account is a member.
     case joined
+    /// Wait for the stored membership before offering to open the room.
+    case joinQueued
     /// The user asked to join, or queued the request, from this list.
     case requestSent
     /// The account's earlier request was refused and the room still lets it ask: "Your request to join wasn't accepted"
@@ -116,7 +120,6 @@ nonisolated package struct DirectoryState: Sendable, Equatable {
     package var nextBatch: String?
     package var activity = DirectoryActivity.idle
     package var listingRetry: DirectoryNotice?
-    package var joined: Set<RoomId> = []
     package var standing: [RoomId: DirectoryStanding] = [:]
     package var joiningRoom: RoomId?
     package var noticeRoom: RoomId?
@@ -166,7 +169,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.isEmpty || capabilities.offers(.searchDirectory) else {
             searches.cancel()
-            var next = DirectoryState(query: query, joined: state.joined, joiningRoom: state.joiningRoom)
+            var next = DirectoryState(query: query, standing: state.standing, joiningRoom: state.joiningRoom)
             next.notice = .needsFullAccount(.searchDirectory)
             move(to: next)
             return
@@ -208,9 +211,8 @@ package final class DirectoryModel: StateModel<DirectoryState> {
 
     package func offer(for room: RoomPreviewSummary) -> DirectoryOffer {
         let standing = state.standing[room.id]
-        if state.joined.contains(room.id) || standing == .joined {
-            return .joined
-        }
+        if standing == .joined { return .joined }
+        if standing == .joinQueued { return .joinQueued }
         if standing == .requestPending {
             return .requestSent
         }
@@ -247,7 +249,11 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             next.joiningRoom = nil
             switch end {
             case .finished(.joined), .finished(.queued):
-                next.joined.insert(room.id)
+                if case .finished(.joined) = end {
+                    next.standing[room.id] = .joined
+                } else if next.standing[room.id] != .joined {
+                    next.standing[room.id] = .joinQueued
+                }
                 move(to: next)
                 return
             case .finished(.failed(let failure)): next.notice = .failed(failure)
@@ -257,6 +263,19 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             next.noticeRoom = room.id
             move(to: next)
         }
+    }
+
+    /// A result from the directory is only a snapshot. A later membership
+    /// observation supersedes both a completed join and a queued one.
+    package func updateMembership(joined: Set<RoomId>, left: Set<RoomId>) {
+        var updated = state
+        for room in left where updated.standing[room] == .joined || updated.standing[room] == .joinQueued {
+            updated.standing[room] = nil
+        }
+        for room in joined where updated.standing[room] == .joinQueued {
+            updated.standing[room] = .joined
+        }
+        if updated.standing != state.standing { move(to: updated) }
     }
 
     /// Reads the account's own standing in `rooms` from its store and shows it on their rows.

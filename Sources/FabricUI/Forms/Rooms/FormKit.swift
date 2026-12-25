@@ -711,8 +711,8 @@ package final class FormChoiceRow: ProgrammaticView {
         radio.target = target
         radio.action = action
         radio.toolTip = title
-        label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText)
-        self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: slack ? .dialogHint : .metaText, lines: 2) }
+        label = FormKit.label(title, font: FormKit.bodyFont, ink: .bodyText, lines: 0)
+        self.line = line.map { FormKit.label($0, font: FormKit.descriptionFont, ink: slack ? .dialogHint : .metaText, lines: 0) }
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wordsHand.install(on: self) { [weak radio] in radio?.isEnabled ?? false }

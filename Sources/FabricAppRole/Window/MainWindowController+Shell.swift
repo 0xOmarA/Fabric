@@ -437,7 +437,8 @@ extension MainWindowController: MenuBarFacts {
             bell: joined && capabilities.availability(of: .setRoomNotificationLevel) == .offered)
         return ConversationHeaderContent(
             name: name, kind: kind, star: .absent, notEncrypted: false, members: nil, alerts: .absent,
-            tabs: invited || creation != nil ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: creation == nil, call: call, held: held)
+            tabs: invited || creation != nil ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: creation == nil, call: call, held: held,
+            audience: creation?.audience)
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot follows
@@ -497,7 +498,7 @@ extension MainWindowController: MenuBarFacts {
         } else if stored == nil, let peer = creation?.peer {
             kind = .person(.defaultAvatar(userID: peer))
         } else {
-            kind = stored?.access == .anyone || (stored == nil && creation?.publicJoin == true) ? .publicRoom : .privateRoom
+            kind = stored?.access == .publicRoom || (stored == nil && creation?.publicJoin == true) ? .publicRoom : .privateRoom
         }
         let star: HeaderStar
         let alerts: HeaderAlerts
@@ -534,11 +535,18 @@ extension MainWindowController: MenuBarFacts {
         // The face of the member a call here rings from: the person of a one-to-one conversation, else the room's other
         // joined member (a call can ring in any room of two joined members).
         let peerFace = direct.map(face) ?? peer.flatMap { peer in stored.map { face($0.profile(of: peer)) } }
+        let audience: String? = switch stored?.access {
+        case .restricted?, .knockRestricted?, .knock?:
+            stored.map { SettingsWords.joinRule($0.access, names: facts.accessNames) }
+        case nil, .unrecognised?: creation?.audience
+        default: nil
+        }
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
-            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted)
+            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted,
+            audience: direct == nil ? audience : nil)
     }
 
     /// The bell of a room whose alerts show, as Slack's header picks it for the level (3.13.4): the ringing bell where
@@ -1827,7 +1835,10 @@ final class ConversationWatch {
             changed(current)
             for await _ in commits.wakeups {
                 let records = commits.drain()
-                guard records.contains(where: { Self.touches($0, room: room) }) else { continue }
+                let allowed = current.header?.access.allowedRooms ?? []
+                guard records.contains(where: { record in
+                    Self.touches(record, room: room) || allowed.contains { record.changes.touches([.summary], in: $0) }
+                }) else { continue }
                 let facts = await Self.read(room, of: user, readers: readers)
                 if facts != current {
                     current = facts
@@ -1855,6 +1866,7 @@ final class ConversationWatch {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> ShownConversationFacts in
                 let header = try ConversationMenuReads.header(of: room, for: user, in: snapshot)
+                let names = try header.access.accessNames(in: snapshot)
                 let name: RoomDisplayName?
                 let directness: Directness?
                 var record: RoomSummaryRecord?
@@ -1881,7 +1893,7 @@ final class ConversationWatch {
                 func facts(_ menu: MenuConversation, read: ShownReadState = .unknown, activity: ActivityRoomPreferences? = nil) -> ShownConversationFacts {
                     ShownConversationFacts(
                         room: room, menu: menu, header: header, name: name, directness: directness, read: read, peerIdentity: peerIdentity, face: face,
-                        faceProfile: faceProfile, activity: activity)
+                        faceProfile: faceProfile, activity: activity, accessNames: names)
                 }
                 let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
                 switch membership {
@@ -1930,14 +1942,16 @@ nonisolated package struct ShownConversationFacts: Sendable, Equatable {
     package let faceProfile: StoredHeaderMember?
 
     let activity: ActivityRoomPreferences?
+    let accessNames: [RoomId: String]
 
     /// Facts as read; without a face, the summary's directness and the header's sole other member decide, as the rule
     /// does for a conversation marked direct.
     package init(
         room: RoomId, menu: MenuConversation, header: StoredHeaderFacts?, name: RoomDisplayName?, directness: Directness?,
         read: ShownReadState = .unknown, peerIdentity: PeerIdentity? = nil, face: ConversationFace? = nil, faceProfile: StoredHeaderMember? = nil,
-        activity: ActivityRoomPreferences? = nil
+        activity: ActivityRoomPreferences? = nil, accessNames: [RoomId: String] = [:]
     ) {
+        self.accessNames = accessNames
         self.room = room
         self.menu = menu
         self.header = header

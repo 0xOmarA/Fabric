@@ -404,9 +404,7 @@ struct SidebarListTests {
         #expect(standardBells == [244, 244])
     }
 
-    /// The compact glyph follows the join rule, never encryption (C34): `public` and `restricted` give `number`, and
-    /// so does a rule not known yet (an invitation whose stripped state leaves it out); `invite`, `knock`,
-    /// `knock_restricted`, `private`, a rule Fabric does not know and a room whose state holds no rule give `lock`.
+    /// Only public rooms and invitations without a known rule use the hash.
     @Test func rowGlyphFollowsTheJoinRule() {
         let rules: [JoinRuleReading] = [
             .rule("public"), .rule("restricted"), .notKnown, .rule("invite"), .rule("knock"), .rule("knock_restricted"), .rule("private"),
@@ -415,7 +413,7 @@ struct SidebarListTests {
 
         let glyphs = rules.map(RoomAccessGlyph.init(joinRule:))
 
-        #expect(glyphs == [.open, .open, .open, .closed, .closed, .closed, .closed, .closed, .closed])
+        #expect(glyphs == [.open, .closed, .open, .closed, .closed, .closed, .closed, .closed, .closed])
     }
 
     /// A row with every trailing glyph keeps them in slot order (degraded, not delivered) at 260 and 200 pt, neither

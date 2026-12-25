@@ -133,7 +133,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         let end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
         let size = room.isHidden ? CGSize.zero : room.fittingSize
         let start = title.frame.maxX + Self.roomGap
-        let space = end - start - Self.roomGap - min(size.width, ConversationHeaderChrome.minimumNameForBadge)
+        let space = end - start - Self.roomGap - size.width
         let badgeWidth = privacy.isHidden ? 0 : privacy.width(fitting: space)
         let roomEnd = privacy.isHidden ? end : end - badgeWidth - Self.roomGap
         room.frame = CGRect(
