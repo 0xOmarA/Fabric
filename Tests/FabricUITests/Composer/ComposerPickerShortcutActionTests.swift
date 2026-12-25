@@ -130,7 +130,7 @@ struct ComposerPickerShortcutActionTests {
         var chosen: [StickerChoice] = []
         picker.onUseEverywhere = { _, use in useChoices.append(use) }
         picker.onManagePacks = { managementOpened = true }
-        picker.onChoose = { chosen.append($0) }
+        picker.onChoose = { sticker, _ in chosen.append(sticker) }
         let directions: [ComposerPickerCommand] = [.stickerUp, .stickerDown, .stickerLeft, .stickerRight]
 
         let positions = try directions.map { direction in

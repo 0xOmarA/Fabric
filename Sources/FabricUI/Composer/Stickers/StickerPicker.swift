@@ -110,12 +110,12 @@ package enum StickerTab: Equatable {
 ///
 /// ```swift
 /// let picker = StickerPickerController(content: content, images: inlineImages, presentation: .onScreen)
-/// picker.onChoose = { sticker in send(sticker) }
+/// picker.onChoose = { sticker, preview in send(sticker, preview) }
 /// picker.show(from: plusButton)
 /// ```
 package final class StickerPickerController: ProgrammaticViewController, NSTextFieldDelegate {
-    /// Called with the sticker chosen; the picker closes first.
-    package var onChoose: @MainActor (StickerChoice) -> Void = { _ in }
+    /// The selected sticker and the image already displayed in its cell, after the picker closes.
+    package var onChoose: @MainActor (StickerChoice, CGImage?) -> Void = { _, _ in }
     /// Called once the picker closed.
     package var onClose: @MainActor () -> Void = {}
     /// Called with a pack and whether it is now used in all conversations (a tab's Use in All Conversations).
@@ -127,8 +127,9 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
     private let presentation: SurfacePresentation
     /// The click monitor that closes the card on a click outside it, while it shows on screen.
     private var outsideClicks: Any?
+    private var resizeObservation: NotificationObservation?
     /// What had the keyboard before the card took it, which gets it back when the card closes.
-    private weak var previousResponder: NSResponder?
+    package private(set) weak var previousResponder: NSResponder?
     /// The button and the pane the card was placed from, in window coordinates, so a change of its height keeps it there.
     private var placement: (anchor: CGRect, pane: CGRect?)?
     package private(set) var isShown = false
@@ -173,9 +174,7 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
         loadViewIfNeeded()
         isShown = true
         pickerView.layoutSubtreeIfNeeded()
-        placement = (anchor.convert(anchor.bounds, to: nil), pane.map { $0.convert($0.bounds, to: nil) })
-        pickerView.availableWidth = ComposerStickerPlacement.width(StickerPickerView.width, within: placement?.pane)
-        place(size: pickerView.preferredSize)
+        place(from: anchor, within: pane)
         switch presentation {
         case .onScreen:
             guard let window = FormKit.window(of: anchor), let content = window.contentView, let frame = placedFrame else {
@@ -185,6 +184,15 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
             }
             pickerView.frame = content.convert(frame, from: nil)
             content.addSubview(pickerView, positioned: .above, relativeTo: nil)
+            resizeObservation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+                [weak self, weak window, weak anchor, weak pane] in
+                guard let self, isShown, let window, let anchor else { return }
+                let choice = pickerView.grid.selected
+                window.layoutIfNeeded()
+                place(from: anchor, within: pane)
+                pickerView.layoutSubtreeIfNeeded()
+                if let choice { pickerView.grid.previewResult(choice) }
+            }
             previousResponder = window.firstResponder
             window.makeFirstResponder(pickerView.grid)
             outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
@@ -201,6 +209,12 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
         case .offscreen(let recorder):
             recorder.recordShown(.stickerPicker)
         }
+    }
+
+    private func place(from anchor: NSView, within pane: NSView?) {
+        placement = (anchor.convert(anchor.bounds, to: nil), pane.map { $0.convert($0.bounds, to: nil) })
+        pickerView.availableWidth = ComposerStickerPlacement.width(StickerPickerView.width, within: placement?.pane)
+        place(size: pickerView.preferredSize)
     }
 
     /// Places the card of `size` from the button and pane it was shown from (`StickerPickerPlacement`), moving it there
@@ -224,16 +238,19 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
 
     /// Chooses `sticker`: closes, then hands it on.
     package func choose(_ sticker: StickerChoice) {
+        guard isShown, let cell = pickerView.grid.cells.first(where: { $0.sticker == sticker }) else { return }
+        let preview = cell.picture.image
         close()
-        onChoose(sticker)
+        onChoose(sticker, preview)
     }
 
     /// Closes the picker; nothing is chosen.
-    package func close() {
+    package func close(restoringFocus: Bool = true) {
         guard isShown else {
             return
         }
         isShown = false
+        resizeObservation = nil
         pickerView.releaseImages()
         switch presentation {
         case .onScreen:
@@ -243,7 +260,7 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
                 NSEvent.removeMonitor(outsideClicks)
             }
             outsideClicks = nil
-            window?.makeFirstResponder(previousResponder)
+            if restoringFocus { window?.makeFirstResponder(previousResponder) }
         case .offscreen(let recorder):
             if recorder.isVisible(.stickerPicker) {
                 recorder.recordHidden(.stickerPicker)
@@ -273,8 +290,8 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
         case ComposerPickerCommand.recentStickers.shortcut.id: return { [weak self] in self?.pickerView.show(.recents) }
         case ComposerPickerCommand.nextStickerPack.shortcut.id: return pickerView.packAction(step: 1)
         case ComposerPickerCommand.previousStickerPack.shortcut.id: return pickerView.packAction(step: -1)
-        case ComposerPickerCommand.stickerUp.shortcut.id: return { grid.moveSelection(by: -StickerGridView.columns) }
-        case ComposerPickerCommand.stickerDown.shortcut.id: return { grid.moveSelection(by: StickerGridView.columns) }
+        case ComposerPickerCommand.stickerUp.shortcut.id: return { grid.moveRow(by: -1) }
+        case ComposerPickerCommand.stickerDown.shortcut.id: return { grid.moveRow(by: 1) }
         case ComposerPickerCommand.stickerLeft.shortcut.id: return { grid.moveSelection(by: -1) }
         case ComposerPickerCommand.stickerRight.shortcut.id: return { grid.moveSelection(by: 1) }
         case ComposerPickerCommand.chooseSticker.shortcut.id:
@@ -301,7 +318,7 @@ package final class StickerPickerController: ProgrammaticViewController, NSTextF
             FormKit.window(of: pickerView)?.makeFirstResponder(pickerView.grid)
             pickerView.grid.moveSelection(by: 0)
         case #selector(NSResponder.insertNewline(_:)):
-            if let sticker = pickerView.grid.selectedSticker ?? pickerView.grid.stickers.first {
+            if let sticker = pickerView.grid.selectedSticker {
                 choose(sticker)
             }
         case #selector(NSResponder.cancelOperation(_:)): close()
@@ -344,7 +361,7 @@ package final class StickerPickerView: ComposerPickerCard {
     package let tabUnderline = ComposerSurfacePlate(radius: 0) { (FabricColor.color(ThemeColourRole.tabUnderline), nil) }
     /// The hairline under the strip.
     private let stripRule = ComposerFillView(fill: .hairline, radius: 0)
-    private let searchBox = ComposerFillView(fill: nil, radius: ComposerPickerText.searchRadius, edge: .pickerSearchEdge)
+    private let searchBox = ComposerFillView(fill: nil, radius: ComposerPickerText.searchRadius)
     package let search = AccessibleTextField(string: "")
     package let headerAvatar = StickerImageView()
     /// The header's pack name.
@@ -447,16 +464,19 @@ package final class StickerPickerView: ComposerPickerCard {
     /// and the first pack opens when the picker had none.
     func update(_ content: StickerPickerContent) {
         let hadPacks = hasPacks
+        let pack: ImagePackID? = if case .pack(let index) = activeTab { self.content.shelf.packs[index].id } else { nil }
+        let choice = grid.selectedSticker
         self.content = content
         tabs.forEach { $0.releaseImage(); $0.removeFromSuperview() }
         tabs = []
         buildTabs()
         let fallback: StickerTab = content.recents.isEmpty && hasPacks ? .pack(0) : .recents
-        switch activeTab {
-        case .pack(let index) where index < content.shelf.packs.count: show(activeTab)
-        case .recents where hadPacks || !content.recents.isEmpty: show(.recents)
-        case .pack, .recents: show(fallback)
+        if let pack, let index = content.shelf.packs.firstIndex(where: { $0.id == pack }) {
+            activeTab = .pack(index)
+        } else if pack != nil || !hadPacks {
+            activeTab = fallback
         }
+        refresh(query: search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), restoring: choice)
         linkKeyLoop()
     }
 
@@ -467,12 +487,13 @@ package final class StickerPickerView: ComposerPickerCard {
         recents.action = #selector(tabChosen(_:))
         recents.tag = -1
         tabs.append(recents)
+        let names = content.shelf.packs.map { (name: content.name(of: $0), roomID: $0.id.room.rawValue) }
+        let marks = SpaceTileInitials.faces(of: names, locale: content.locale)
         for (index, pack) in content.shelf.packs.enumerated() {
-            let tab = StickerTabButton(pack: pack, label: content.name(of: pack), images: images)
+            let tab = StickerTabButton(pack: pack, label: names[index].name, mark: marks[index].text, images: images)
             tab.target = self
             tab.action = #selector(tabChosen(_:))
             tab.tag = index
-            tab.toolTip = content.name(of: pack)
             tabs.append(tab)
         }
         tabs.forEach(packTabs.strip.addSubview)
@@ -572,6 +593,7 @@ package final class StickerPickerView: ComposerPickerCard {
         ComposerPickerText.configureSearch(
             search, placeholder: L10n.stickerPickerSearch(), font: FabricFont.font(size: ComposerPickerText.titleSize, weight: .regular, design: .standard),
             ink: FabricColor.color(.composerText), placeholderInk: FabricColor.color(.composerPlaceholder))
+        search.keyboardChanged = { [weak self] _ in self?.needsDisplay = true }
         searchBox.addSubview(search)
         addSubview(searchBox)
         headerAvatar.radius = ComposerStickerFrames.avatarRadius
@@ -662,7 +684,7 @@ package final class StickerPickerView: ComposerPickerCard {
     }
 
     /// Puts the grid, the header and the empty text in step with the tab and the query.
-    private func refresh(query: String = "") {
+    private func refresh(query: String = "", restoring choice: StickerChoice? = nil) {
         if let headerToken {
             images.release(headerToken)
             self.headerToken = nil
@@ -733,6 +755,11 @@ package final class StickerPickerView: ComposerPickerCard {
         scroll.isHidden = empty != nil
         retryCatalogue.isHidden = !content.unavailable
         footerBody.stringValue = ""
+        if let choice {
+            if let index = stickers.firstIndex(of: choice) { grid.previewResult(index) }
+        } else if !query.isEmpty, !stickers.isEmpty {
+            grid.previewResult(0)
+        }
         for tab in tabs {
             tab.isActive = query.isEmpty && (tab.tag == -1 ? activeTab == .recents : activeTab == .pack(tab.tag))
         }
@@ -757,6 +784,11 @@ package final class StickerPickerView: ComposerPickerCard {
         setFrameSize(size)
         onResize(size)
         needsLayout = true
+    }
+
+    override package func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        drawPickerSearch(search, in: searchBox)
     }
 
     /// Places the mounted controls using the kit's picker geometry.
@@ -894,6 +926,14 @@ package final class StickerGridView: ComposerFlippedView {
 
     /// Follows changes to the clip rectangle under a stationary pointer.
     package func viewportDidScroll() {
+        if let selected, let viewport = enclosingScrollView?.documentVisibleRect, !viewport.isEmpty {
+            let cell = cells[selected]
+            if !viewport.contains(CGPoint(x: cell.frame.midX, y: cell.frame.midY)) {
+                cell.isSelected = false
+                self.selected = nil
+                onPreview(nil)
+            }
+        }
         hover.recompute()
     }
 
@@ -930,18 +970,35 @@ package final class StickerGridView: ComposerFlippedView {
 
     /// Makes the sticker at `index` the choice and outlines it alone.
     private func select(_ index: Int) {
+        if let selected { cells[selected].isSelected = false }
         selected = index
-        for (position, cell) in cells.enumerated() {
-            cell.isSelected = position == index
-        }
+        cells[index].isSelected = true
+    }
+
+    /// Search still accepts Return immediately, with its choice visible in the grid and footer.
+    func previewResult(_ index: Int) {
+        guard cells.indices.contains(index) else { return }
+        previewFollowsPointer = false
+        select(index)
+        cells[index].scrollToVisible(cells[index].bounds)
+        onPreview(stickers[index])
     }
 
     /// A cell was clicked: its sticker is chosen.
     @objc private func cellClicked(_ sender: NSButton) {
-        guard stickers.indices.contains(sender.tag) else {
+        guard cells.indices.contains(sender.tag), cells[sender.tag] === sender else {
             return
         }
         onChoose(stickers[sender.tag])
+    }
+
+    /// Use the columns that actually fit this pane, including for a rebound shortcut.
+    func moveRow(by rows: Int) {
+        if let selected {
+            let row = selected / fittedColumns + rows
+            guard row >= 0, row * fittedColumns < stickers.count else { return }
+        }
+        moveSelection(by: rows * fittedColumns)
     }
 
     /// Moves the selection by `offset` cells (0 selects the first when none is), keeping it inside the grid.
@@ -949,11 +1006,14 @@ package final class StickerGridView: ComposerFlippedView {
         guard !stickers.isEmpty else {
             return
         }
-        let next = selected.map { min(max($0 + offset, 0), stickers.count - 1) } ?? 0
-        previewFollowsPointer = false
-        select(next)
-        cells[next].scrollToVisible(cells[next].bounds)
-        onPreview(stickers[next])
+        let next: Int
+        if let selected {
+            next = min(max(selected + offset, 0), stickers.count - 1)
+        } else {
+            let top = enclosingScrollView?.documentVisibleRect.minY ?? 0
+            next = cells.firstIndex { $0.frame.minY >= top } ?? 0
+        }
+        previewResult(next)
         AccessibilityNotificationIsland.post(.focusedUIElementChanged, for: cells[next])
     }
 
@@ -967,8 +1027,8 @@ package final class StickerGridView: ComposerFlippedView {
         switch event.keyCode {
         case 123: moveSelection(by: -1)
         case 124: moveSelection(by: 1)
-        case 125: moveSelection(by: fittedColumns)
-        case 126: moveSelection(by: -fittedColumns)
+        case 125: moveRow(by: 1)
+        case 126: moveRow(by: -1)
         case 36, 76, 49:
             if let sticker = selectedSticker {
                 onChoose(sticker)
@@ -1073,7 +1133,7 @@ package final class StickerCell: NSButton {
 /// Uses the same aspect-fit view for pack icons, stickers and emoji suggestions.
 package typealias StickerImageView = ComposerPackImageView
 
-/// One tab of the strip: the clock for Recents, or a pack's 20 pt avatar (its name's first letter while it has none),
+/// One tab of the strip: the clock for Recents, or a pack's 20 pt avatar (the pack's initials if it has none),
 /// labelled with the pack's name.
 package final class StickerTabButton: KeyStopButton {
     /// Whether the grid shows this tab.
@@ -1095,7 +1155,7 @@ package final class StickerTabButton: KeyStopButton {
     }
 
     /// The tab of `pack`, named `label`, its avatar read from `images`.
-    init(pack: ImagePack, label: String, images: any InlineImageSource) {
+    init(pack: ImagePack, label: String, mark: String, images: any InlineImageSource) {
         self.images = images
         super.init(frame: .zero)
         configure(label: label)
@@ -1112,8 +1172,9 @@ package final class StickerTabButton: KeyStopButton {
                 view.image = image
             }
         } else {
-            title = label.first.map { String($0).uppercased() } ?? ""
-            font = FabricFont.font(size: ComposerPickerText.titleSize, weight: .semibold, design: .standard)
+            title = mark
+            let size = mark.count > 2 ? 10 : ComposerPickerText.titleSize
+            font = FabricFont.font(size: size, weight: .semibold, design: .standard)
             imagePosition = .noImage
         }
     }

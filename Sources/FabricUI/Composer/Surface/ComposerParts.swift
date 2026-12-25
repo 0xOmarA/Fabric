@@ -33,6 +33,28 @@ package class ComposerFillView: ComposerSurfacePlate {
     }
 }
 
+extension ComposerPickerCard {
+    /// Both inline pickers draw the focus halo outside the field, clear of the editor's clipping.
+    func drawPickerSearch(_ field: NSTextField, in surround: ComposerFillView) {
+        let box = surround.frame
+        let radius = surround.radius
+        if field.currentEditor() != nil {
+            let halo = ComposerEmojiFrames.searchHalo + 1
+            FabricColor.color(.pickerSearchHalo).setFill()
+            NSBezierPath(roundedRect: box.insetBy(dx: -halo, dy: -halo), xRadius: radius + halo, yRadius: radius + halo).fill()
+            FabricColor.color(.pickerSearchFocus).setFill()
+            NSBezierPath(roundedRect: box.insetBy(dx: -1, dy: -1), xRadius: radius + 1, yRadius: radius + 1).fill()
+            FabricColor.color(.cardBackground).setFill()
+            NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
+        } else {
+            FabricColor.color(.pickerSearchEdge).setStroke()
+            let edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
+            edge.lineWidth = 1
+            edge.stroke()
+        }
+    }
+}
+
 /// The window's Send adapter supplies theme roles, pointing-hand feedback, and the shell's key loop.
 package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     /// Supplies the hand when the pointer reaches the button, only while the draft can be sent (B-121).

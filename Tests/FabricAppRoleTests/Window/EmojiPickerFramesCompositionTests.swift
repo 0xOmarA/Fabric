@@ -12,6 +12,33 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EmojiPickerFramesCompositionTests {
+    /// A key intended for this picker must never be delivered while its old grid covers a new destination.
+    @Test(arguments: [false, true]) func leavingTheRoomDismissesTheWindowPicker(switchAccount: Bool) async throws {
+        let open = try await WindowAccountSwitchTests.launch()
+        let controller = open.window
+        await open.openRoom(open.rooms[0])
+        await open.openRoom(open.rooms[1])
+        _ = await open.scene.rest()
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen)
+        var selected: [String] = []
+        picker.onChoose = { selected.append($0) }
+        picker.show(from: controller.pane.composerSurface.emojiButton, placement: switchAccount ? .composer : .reaction(rect: nil))
+        let shown = picker.isShown
+        picker.pickerView.filter("wave")
+        if switchAccount {
+            try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        } else {
+            controller.perform(.back)
+        }
+        let dismissed = !picker.isShown && EmojiPickerController.showing(in: controller.window) == nil
+        picker.pickerView.grid.click(index: 0)
+        picker.close()
+        await open.close()
+
+        #expect(shown && dismissed)
+        #expect(selected.isEmpty)
+    }
+
     /// Composer and reaction pickers stay clear of the toolbar while the window changes size.
     @Test(arguments: [false, true]) func emojiPickerStaysInsideTheContentArea(reaction: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)

@@ -21,11 +21,13 @@ extension SendRoomEventCommand {
     /// The `m.sticker` send of `image` from an image pack into `room`, related by `relation`: `body` the image's body
     /// or its shortcode, `info` the image's or an empty object, `url` the image's (`StickerContent(packImage:)`), and
     /// an empty `m.mentions`, since a sticker mentions no one.
-    package static func sticker(room: RoomId, image: ImagePackImage, relation: MessageRelation) throws(CommandSubmitFailure) -> SendRoomEventCommand {
+    package static func sticker(
+        room: RoomId, image: ImagePackImage, relation: MessageRelation, transaction: TransactionId = .generate()
+    ) throws(CommandSubmitFailure) -> SendRoomEventCommand {
         var content = relation.applied(to: Self.object(StickerContent(packImage: image).jsonValue()))
         content["m.mentions"] = MentionsContent().jsonValue()
         return SendRoomEventCommand(
-            room: room, transaction: .generate(), eventType: try Self.type("m.sticker"), content: content, kind: .sticker,
+            room: room, transaction: transaction, eventType: try Self.type("m.sticker"), content: content, kind: .sticker,
             target: relation.target, thread: relation.sendThread)
     }
 

@@ -225,7 +225,8 @@ extension MainWindowController {
                 return
             }
             if let search = self.search, search.isOpen { search.page.closePopover() }
-            noteSearchFocus(from: previous)
+            let origin = dismissMessagePickers(restoringFocus: false)
+            noteSearchFocus(from: origin ?? previous)
         }
         field.onTextEdit = { [weak self] in
             guard let search = self?.search, search.isOpen else { return }

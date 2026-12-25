@@ -34,13 +34,14 @@ package struct StickerSends {
     }
 
     /// Sends `image` as a sticker of `room` placed as `placement` says.
-    package func send(_ image: ImagePackImage, in room: RoomId, placement: MessagePlacement) async -> PlacedSendOutcome {
+    package func send(_ image: ImagePackImage, in room: RoomId, placement: MessagePlacement, transaction: TransactionId = .generate()) async -> PlacedSendOutcome {
         guard capabilities.offers(.sticker) else {
             return .needsFullAccount(.sticker)
         }
         let relation = placement.relation(fallback: await PlacedSendRelation.fallback(of: placement, in: room, reading: fallback))
         do throws(CommandSubmitFailure) {
-            _ = try await sends.submit(try SendRoomEventCommand.sticker(room: room, image: image, relation: relation), origin: .ui)
+            let command = try SendRoomEventCommand.sticker(room: room, image: image, relation: relation, transaction: transaction)
+            _ = try await sends.submit(command, origin: .ui)
             return .sent
         } catch {
             Log.ui.error("a sticker could not be recorded: \(cases: error)")

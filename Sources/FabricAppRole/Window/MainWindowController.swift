@@ -1147,6 +1147,7 @@ package final class MainWindowController: NSWindowController {
         guard let leaving = session, leaving !== next else {
             return
         }
+        dismissMessagePickers()
         // Capture the selection and viewport while the editor is still attached.
         if case .room(let room, _, let composer) = leaving.shown {
             composer.keepDraftNow()
@@ -1597,6 +1598,7 @@ package final class MainWindowController: NSWindowController {
     /// pending, without the search and thread changes a
     /// navigation to a conversation makes (`startNavigation()`).
     func supersedePendingNavigation() {
+        dismissMessagePickers()
         returningSent = nil
         (window as? ShellWindow)?.returningComposer = nil
         navigationTicket += 1

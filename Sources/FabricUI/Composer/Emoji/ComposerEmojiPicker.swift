@@ -53,7 +53,7 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
     /// Keeps a live search, selection and skin tone chooser inside a resized window.
     private var resizeObservation: NotificationObservation?
     /// What had the keyboard before the card took it, which gets it back when the card closes.
-    private weak var previousResponder: NSResponder?
+    package private(set) weak var previousResponder: NSResponder?
     /// Small dialogs cannot fit a full grid inside their content view.
     private weak var sheetPopover: CardPopover?
     package private(set) var isShown = false
@@ -175,7 +175,6 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
     private func focusSearch(in window: NSWindow) {
         window.makeFirstResponder(pickerView.search)
         (pickerView.search.currentEditor() as? NSTextView)?.insertionPointColor = FabricColor.color(.pickerSearchText)
-        pickerView.searchFocused(true)
     }
 
     /// A command available while the emoji picker owns focus.
@@ -231,7 +230,7 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
     }
 
     /// Closes the picker; nothing is chosen.
-    package func close() {
+    package func close(restoringFocus: Bool = true) {
         guard isShown else {
             return
         }
@@ -254,7 +253,7 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
                 NSEvent.removeMonitor(outsideClicks)
             }
             outsideClicks = nil
-            window?.makeFirstResponder(previousResponder)
+            if restoringFocus { window?.makeFirstResponder(previousResponder) }
         case .offscreen(let recorder):
             if recorder.isVisible(.emojiPicker) {
                 recorder.recordHidden(.emojiPicker)
@@ -276,16 +275,6 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
     /// Each keystroke in the search field filters the grid.
     package func controlTextDidChange(_ notification: Notification) {
         pickerView.filter(pickerView.search.stringValue)
-    }
-
-    /// The search field took the focus: its edge shows Slack's focus ring.
-    package func controlTextDidBeginEditing(_ notification: Notification) {
-        pickerView.searchFocused(true)
-    }
-
-    /// The search field lost the focus.
-    package func controlTextDidEndEditing(_ notification: Notification) {
-        pickerView.searchFocused(false)
     }
 
     /// The search field's keys: ↑ ↓ move the choice a row, ← → a cell once one is chosen, Return chooses, Escape closes.
@@ -326,7 +315,6 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     /// The search field's box, whose ring and halo the card draws.
     package let searchBox = ComposerFillView(fill: nil, radius: ComposerEmojiPickerView.searchRadius)
     package let search = AccessibleTextField(string: "")
-    private var searchHasFocus = false
     /// The grid's scroll view.
     package let scroll = NSScrollView()
     /// Where the pointer is in the window; nil reads the window's.
@@ -435,6 +423,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         ComposerPickerText.configureSearch(
             search, placeholder: L10n.emojiPickerSearch(), font: FabricFont.font(size: ComposerEmojiFrames.searchTextSize, weight: .regular, design: .standard),
             ink: FabricColor.color(.pickerSearchText), placeholderInk: FabricColor.color(.composerPlaceholder))
+        search.keyboardChanged = { [weak self] _ in self?.needsDisplay = true }
         searchBox.addSubview(search)
         addSubview(searchBox)
         scroll.drawsBackground = false
@@ -540,22 +529,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         CGRect(x: frames.footer.minX, y: frames.footer.minY, width: frames.footer.width, height: 1).fill(using: .sourceOver)
         FabricColor.color(.pickerTabRule).setFill()
         frames.tabRule.fill(using: .sourceOver)
-        let box = frames.searchBox
-        let radius = Self.searchRadius
-        if searchHasFocus {
-            let halo = ComposerEmojiFrames.searchHalo + 1
-            FabricColor.color(.pickerSearchHalo).setFill()
-            NSBezierPath(roundedRect: box.insetBy(dx: -halo, dy: -halo), xRadius: radius + halo, yRadius: radius + halo).fill()
-            FabricColor.color(.pickerSearchFocus).setFill()
-            NSBezierPath(roundedRect: box.insetBy(dx: -1, dy: -1), xRadius: radius + 1, yRadius: radius + 1).fill()
-            FabricColor.color(.cardBackground).setFill()
-            NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
-        } else {
-            FabricColor.color(.pickerSearchEdge).setStroke()
-            let edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
-            edge.lineWidth = 1
-            edge.stroke()
-        }
+        drawPickerSearch(search, in: searchBox)
         NSGraphicsContext.restoreGraphicsState()
     }
 
@@ -574,12 +548,6 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         scroll.contentView.scroll(to: .zero)
         needsLayout = true
         refreshActiveSection()
-    }
-
-    /// The field's ring: Slack's focus ring and halo while it has the focus.
-    func searchFocused(_ focused: Bool) {
-        searchHasFocus = focused
-        needsDisplay = true
     }
 
     /// Shows `entry` in the footer, or nothing.

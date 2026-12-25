@@ -127,12 +127,16 @@ struct StickerPickerTests {
         let (picker, _) = Self.picker(recorder: recorder)
         var chosen: [String] = []
         var visibleWhenChosen: [Bool] = []
-        picker.onChoose = { sticker in
+        let preview = try RoomListAvatarTests.image()
+        var delivered: CGImage?
+        picker.onChoose = { sticker, image in
+            delivered = image
             chosen.append(sticker.image.shortcode)
             visibleWhenChosen.append(recorder.isVisible(.stickerPicker))
         }
         picker.show(from: NSView())
         let cell = try #require(picker.pickerView.grid.cells.first)
+        cell.picture.image = preview
         let grid = picker.pickerView.grid
         let centre = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: nil)
         grid.hover.pointerSource = { centre }
@@ -147,7 +151,7 @@ struct StickerPickerTests {
         #expect(footer == "Waving hand")
         #expect(afterHover.isEmpty)
         #expect(shownBeforeClick)
-        #expect(chosen == ["wave"])
+        #expect(chosen == ["wave"] && delivered === preview)
         #expect(visibleWhenChosen == [false])
         #expect(!picker.isShown)
         #expect(!cell.acceptsFirstMouse(for: nil))
@@ -178,8 +182,8 @@ struct StickerPickerTests {
         let previous = grid.hover.current
         let origin = clip.bounds.origin
         let row = StickerGridView.cell
-        let nextY = origin.y >= row ? origin.y - row : origin.y + row
-        clip.setBoundsOrigin(CGPoint(x: origin.x, y: nextY))
+        // Scroll a row further down so the keyboard choice moves up but stays visible.
+        clip.setBoundsOrigin(CGPoint(x: origin.x, y: origin.y + row))
         grid.viewportDidScroll()
         let keyboard = try #require(grid.selectedSticker)
         let footerWhileStill = view.footerBody.stringValue
@@ -191,6 +195,15 @@ struct StickerPickerTests {
         #expect(index != previous && underPointer != keyboard && footerWhileStill == keyboard.label)
         #expect(grid.selectedSticker == underPointer && view.footerBody.stringValue == underPointer.label)
         #expect(grid.cells.indices.filter { grid.cells[$0].isSelected } == [index], "the outline is not on the sticker the footer names")
+
+        // A keyboard selection scrolled away entirely must cease being Return's target.
+        grid.moveSelection(by: stickers.count)
+        let last = try #require(grid.cells.last)
+        #expect(grid.selectedSticker == last.sticker)
+        clip.setBoundsOrigin(.zero)
+        grid.viewportDidScroll()
+        #expect(!clip.documentVisibleRect.intersects(last.frame))
+        #expect(grid.selectedSticker == nil && view.footerBody.stringValue.isEmpty)
     }
 
     /// The keyboard: arrows move the selection and send nothing; Return chooses the selected sticker; Escape closes and
@@ -198,7 +211,7 @@ struct StickerPickerTests {
     @Test func arrowsSelectAndReturnChooses() throws {
         let (picker, _) = Self.picker()
         var chosen: [String] = []
-        picker.onChoose = { chosen.append($0.image.shortcode) }
+        picker.onChoose = { choice, _ in chosen.append(choice.image.shortcode) }
         picker.show(from: NSView())
         let grid = picker.pickerView.grid
         func key(_ code: UInt16) throws -> NSEvent {
@@ -225,7 +238,7 @@ struct StickerPickerTests {
         let (picker, images) = Self.picker(recorder: recorder)
         var chosen = 0
         var closed = 0
-        picker.onChoose = { _ in chosen += 1 }
+        picker.onChoose = { _, _ in chosen += 1 }
         picker.onClose = { closed += 1 }
         picker.show(from: NSView())
         let escape = try #require(
@@ -264,20 +277,28 @@ struct StickerPickerTests {
             images: images, presentation: .onScreen)
         var chosen = 0
         var closed = 0
-        picker.onChoose = { _ in chosen += 1 }
+        picker.onChoose = { _, _ in chosen += 1 }
         picker.onClose = { closed += 1 }
 
         picker.show(from: anchor, within: pane)
         let inWindow = content.subviews.contains { $0 === picker.pickerView }
         let frame = picker.pickerView.frame
+        #expect(pane.frame.contains(frame))
         let keyboard = window.firstResponder
         let named = TestViews.descendants(StickerCell.self, of: picker.pickerView).compactMap { $0.accessibilityLabel() }
+        picker.pickerView.search.stringValue = "wave"
+        picker.pickerView.filter("wave")
+        pane.frame = NSRect(x: 180, y: 0, width: 280, height: 380)
+        window.setContentSize(NSSize(width: 460, height: 380))
+        window.layoutIfNeeded()
+        #expect(pane.frame.contains(picker.pickerView.frame))
+        #expect(picker.pickerView.search.stringValue == "wave" && picker.pickerView.grid.selectedSticker?.image.shortcode == "wave")
         picker.close()
         let inWindowAfter = content.subviews.contains { $0 === picker.pickerView }
         let keyboardAfter = window.firstResponder
 
         #expect(inWindow)
-        #expect(pane.frame.contains(frame), "the card at \(frame) is outside the pane at \(pane.frame)")
+        #expect(frame.width == StickerPickerView.width)
         #expect(keyboard === picker.pickerView.grid)
         #expect(!named.isEmpty)
         #expect(!inWindowAfter)
@@ -293,7 +314,7 @@ struct StickerPickerTests {
     @Test func searchFiltersEveryPackAndSendsNothing() {
         let (picker, _) = Self.picker()
         var chosen = 0
-        picker.onChoose = { _ in chosen += 1 }
+        picker.onChoose = { _, _ in chosen += 1 }
         let view = picker.pickerView
 
         view.filter("thumbs")
@@ -308,6 +329,40 @@ struct StickerPickerTests {
         #expect(none.1 == "No stickers match your search")
         #expect(!none.2)
         #expect(chosen == 0)
+    }
+
+    @Test func returnInStickerSearchRequiresThePreviewedChoice() throws {
+        let (picker, _) = Self.picker()
+        var chosen: [String] = []
+        picker.onChoose = { choice, _ in chosen.append(choice.label) }
+        picker.show(from: NSView())
+        let view = picker.pickerView
+        let editor = NSTextView()
+        let confirm = #selector(NSResponder.insertNewline(_:))
+        #expect(picker.control(view.search, textView: editor, doCommandBy: confirm))
+        #expect(chosen.isEmpty && picker.isShown)
+        let oldButton = try #require(view.grid.cells.first)
+        view.search.stringValue = "thumb"
+        view.filter("thumb")
+        oldButton.performClick(nil)
+        #expect(chosen.isEmpty && picker.isShown)
+        #expect(view.grid.cells.first?.isSelected == true && view.footerBody.stringValue == "Thumbs up")
+        #expect(picker.control(view.search, textView: editor, doCommandBy: confirm))
+        #expect(chosen == ["Thumbs up"])
+    }
+
+    @Test func stickerSearchAndPackFollowTheirContentAcrossARefresh() {
+        let packs = Self.packs()
+        let (picker, _) = Self.picker(packs: packs)
+        let view = picker.pickerView
+        view.search.stringValue = "a"
+        view.filter("a")
+        view.grid.moveSelection(by: 1)
+        let selected = view.grid.selectedSticker
+        picker.update(StickerPickerContent(shelf: StickerShelf(available: packs.reversed()), recents: [], encrypted: false, locale: .current))
+        #expect(view.activeTab == .pack(1))
+        #expect(view.search.stringValue == "a" && view.grid.selectedSticker == selected)
+        #expect(view.footerBody.stringValue == selected?.label)
     }
 
     /// Recents opens first when it holds a sticker; with none, the first pack opens.
@@ -562,7 +617,7 @@ struct StickerPickerTests {
         let recent = Array(shelf.stickers(of: first[0]).prefix(1))
         let (picker, _) = Self.picker(recents: recent, packs: first)
         var chosen = 0
-        picker.onChoose = { _ in chosen += 1 }
+        picker.onChoose = { _, _ in chosen += 1 }
         let view = picker.pickerView
         let before = (view.activeTab, view.tabs.count)
 

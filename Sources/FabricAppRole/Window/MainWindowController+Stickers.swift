@@ -21,6 +21,7 @@ extension MainWindowController {
         guard let session, let room = composer.model.room else {
             return
         }
+        let navigation = navigationTicket
         stickerPicker?.close()
         let packs = session.surface.imagePacks
         let recents = parts.recentStickers
@@ -39,15 +40,16 @@ extension MainWindowController {
             // Subscribed before the first read, so packs that land in between wake the picker.
             let commits = feed.subscribeToEveryCommit()
             let set = await Self.packs(in: room, from: packs)
-            guard let self, let composer, let anchor, composer.model.room == room else {
+            guard let self, let composer, let anchor, composer.model.room == room, self.session?.ui === ui,
+                  self.isCurrentNavigation(navigation) else {
                 return
             }
             let picker = StickerPickerController(content: content(set), images: self.inlineImages, presentation: self.parts.presentation)
-            picker.onChoose = { [weak self, weak composer] sticker in
-                guard let composer else {
+            picker.onChoose = { [weak self, weak composer] sticker, preview in
+                guard let composer, self?.session?.ui === ui else {
                     return
                 }
-                self?.send(sticker, in: room, placement: composer.model.placement, ui: ui)
+                self?.send(sticker, preview: preview, in: room, placement: composer.model.placement, ui: ui)
                 composer.window?.makeFirstResponder(composer.textView)
             }
             picker.onUseEverywhere = { pack, used in
@@ -106,16 +108,21 @@ extension MainWindowController {
     }
 
     /// Sends `sticker` into `room` placed as `placement` says, and remembers it in Recents once recorded.
-    private func send(_ sticker: StickerChoice, in room: RoomId, placement: MessagePlacement, ui: AccountUIScope) {
+    private func send(_ sticker: StickerChoice, preview: CGImage?, in room: RoomId, placement: MessagePlacement, ui: AccountUIScope) {
         guard let session else {
             return
         }
         let sends = session.stickerSends
         let recents = parts.recentStickers
+        let pictures = session.mediaInterest.kept
         ui.spawn { [weak self] ui in
-            let outcome = await sends.send(sticker.image, in: room, placement: placement)
+            let transaction = TransactionId.generate()
+            if let preview { pictures.keepUpload(preview, for: transaction) }
+            let outcome = await sends.send(sticker.image, in: room, placement: placement, transaction: transaction)
             if outcome == .sent {
                 recents.record(sticker.key)
+            } else {
+                pictures.dropUpload(for: transaction)
             }
             self?.stickerSent(outcome, ui: ui)
         }

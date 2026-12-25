@@ -38,6 +38,17 @@ extension MainWindowController {
         })
     }
 
+    /// These cards live over the whole window. Dismiss them before changing their conversation or account.
+    /// When search already has the keyboard, pass the original focus back to search for Escape.
+    @discardableResult
+    func dismissMessagePickers(restoringFocus: Bool = true) -> NSResponder? {
+        let emoji = EmojiPickerController.showing(in: window)
+        let previous = emoji?.previousResponder ?? stickerPicker?.previousResponder
+        emoji?.close(restoringFocus: restoringFocus)
+        stickerPicker?.close(restoringFocus: restoringFocus)
+        return previous
+    }
+
     /// The open picker from a visible composer or editor.
     private var emojiPickerForShortcuts: EmojiPickerController? {
         let composers = [

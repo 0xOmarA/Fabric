@@ -88,7 +88,7 @@ package final class TimelineMediaInterest {
     package func preview(for row: TimelineRowID, of media: MediaItem) -> CGImage? {
         // The placed event keeps its transaction ID. Bridge the handoff to its first
         // download, but never show the old image after an edit.
-        if case .item(.outgoing(let transaction)) = row, media.kind == .image,
+        if case .item(.outgoing(let transaction)) = row, media.kind == .image || media.kind == .sticker,
             media.header.authorship == .own, media.header.edit == .unedited,
             let picture = source.uploadPictures?.uploadPreview(for: transaction) {
             return picture

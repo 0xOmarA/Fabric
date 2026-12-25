@@ -78,6 +78,21 @@ struct StickerPickerCompositionTests {
         #expect(stillOpen == nil)
     }
 
+    @Test func aStickerFromAnEarlierRoomCannotSendAfterNavigation() async throws {
+        let pack = SceneState(type: "m.room.image_pack", content: Self.pack, stateKey: "party")
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, state: [0: [pack]])
+        try await open.showRoomWithRows(open.rooms[0])
+        let picker = try await Self.openStickers(in: open)
+        let wave = try #require(picker.pickerView.grid.cells.first { $0.sticker.image.shortcode == "wave" })
+        await open.openRoom(open.rooms[1])
+        await open.scene.settled { wave.performClick(nil) }
+        let dismissed = open.window.stickerPicker == nil
+        let sent = open.window.statistics.stickersSent
+        await open.close()
+
+        #expect(dismissed && !picker.isShown && sent == 0)
+    }
+
     /// Both composers offer Stickers for the same room. The thread picker stays in its own pane and sends into its thread.
     @Test func threadAddMenuOpensStickersAndOnlyActivationSendsToTheThread() async throws {
         let pack = SceneState(type: "m.room.image_pack", content: Self.pack, stateKey: "party")

@@ -134,6 +134,7 @@ extension MainWindowController {
 
     /// Presents the chosen tab immediately and lets its local snapshot populate it.
     private func showTab(_ tab: HeaderTab) {
+        dismissMessagePickers()
         searchField.giveWay()
         if tab != .files, let files = filesTab, let key = timeline.model?.key, preparedTabs?.key == key,
             files.model.room == key.room, files.model.holdForReopening()
