@@ -18,7 +18,16 @@ internal import FabricProtocol
 /// ```
 package enum HTMLSerializer {
     package static func html(_ document: RichDocument) -> String {
-        var writer = HTMLWriter()
+        write(document, forDraft: false)
+    }
+
+    /// Reuse the same markup for local drafts, keeping tabs even at a line boundary.
+    package static func draft(_ document: RichDocument) -> String {
+        write(document, forDraft: true)
+    }
+
+    private static func write(_ document: RichDocument, forDraft: Bool) -> String {
+        var writer = HTMLWriter(forDraft: forDraft)
         writer.writeContainer(document.blocks)
         return writer.output
     }
@@ -26,10 +35,15 @@ package enum HTMLSerializer {
 
 /// The output and whitespace state of one serialisation.
 private struct HTMLWriter {
+    let forDraft: Bool
     /// The HTML written so far.
     var output = ""
     /// Whether the last character written starts a line or is a space, so a following space would collapse.
     private var position = LinePosition.lineStart
+
+    init(forDraft: Bool) {
+        self.forDraft = forDraft
+    }
 
     /// Where the writer stands with respect to collapsible whitespace.
     private enum LinePosition {
@@ -248,7 +262,7 @@ private struct HTMLWriter {
             case " ", "\t", "\r", "\u{0C}":
                 let endsLine = (isLast && lineEnd == .ends) || (!isLast && scalars[index + 1] == "\n")
                 if position == .lineStart || endsLine {
-                    written.append(contentsOf: "&nbsp;".unicodeScalars)
+                    written.append(contentsOf: (forDraft && scalar == "\t" ? "&Tab;" : "&nbsp;").unicodeScalars)
                     position = .content
                 } else {
                     // A tab stays a tab, so `<code>` and every client that keeps whitespace get it as typed; HTML draws it

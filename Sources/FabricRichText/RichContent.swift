@@ -53,6 +53,12 @@ package enum RichContent {
         return Sanitizer.document(from: TreeBuilder.build(html))
     }
 
+    /// Only Fabric's local draft writer uses the named entity for a collapsible space.
+    /// Authored no-break spaces are literal and a typed ampersand is always escaped.
+    package static func draft(html: String) -> RichDocument {
+        Sanitizer.document(from: TreeBuilder.build(html.replacing("&nbsp;", with: " ")), as: .draft)
+    }
+
     /// The document of a plain body, read literally.
     package static func document(plainBody: String) -> RichDocument {
         PlainBodyParser.document(from: plainBody)

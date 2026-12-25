@@ -103,6 +103,41 @@ struct EditLifetimeCompositionTests {
         #expect(kinds == before)
     }
 
+    /// The selection in a parked edit and the unrelated draft below it both survive the detour.
+    /// Keys queued by Back belong to the field the person was using, even when both fields have text.
+    @Test(arguments: [true, false])
+    func backResumesTheOriginalField(editing: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let shell = try #require(open.window.window as? ShellWindow)
+        let draft = try #require(open.window.pane.composer)
+        await open.scene.settle { draft.draftRestored }
+        draft.textView.insertText("cp", replacementRange: NSRange(location: 0, length: 0))
+        draft.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        let editor = try Self.editWithChanges(Self.own, in: open)
+        let field = editor.composer.textView
+        field.setSelectedRange((field.string as NSString).range(of: "nine"))
+        if !editing { try #require(shell.makeFirstResponder(draft.textView)) }
+        try #require(shell.firstResponder === (editing ? field : draft.textView))
+        try await open.showRoomWithRows(open.rooms[1])
+        let away = try #require(open.window.pane.composer)
+        try #require(shell.makeFirstResponder(away.textView))
+
+        open.window.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("a", shell, code: 0))
+        await open.scene.settle {
+            open.window.pane.inlineEditor === editor && shell.returningComposer == nil && open.window.pane.composer?.draftRestored == true
+        }
+        let focus = shell.firstResponder === (editing ? field : open.window.pane.composer?.textView)
+        let text = (field.string, open.window.pane.composer?.textView.string, away.textView.string)
+        await open.close()
+
+        #expect(focus)
+        #expect(text.0 == (editing ? "see you at a sharp" : "see you at nine sharp"))
+        #expect(text.1 == (editing ? "cp" : "cap"))
+        #expect(text.2.isEmpty)
+    }
+
     /// A bar taking the composer's place (the account left, was removed, or was invited back) ends the edit: the account
     /// can't send there, so a save could only fail.
     @Test func aBarInTheComposersPlaceEndsTheEdit() async throws {

@@ -29,6 +29,20 @@ struct DraftStoreTests {
         }
     }
 
+    /// Editing after a detour must be equivalent to staying in the composer, down to spaces and tabs.
+    @Test func openingADraftPreservesWhatWasTyped() async throws {
+        let url = try TestScratch.newFolder(named: "drafts").appending(path: "ui.sqlite")
+        let store = try await DraftStore.open(url, sealing: SwitchableKey())
+        let document = RichDocument(blocks: [
+            .paragraph([.text("  run\t\t./check  &nbsp; \u{00A0}"), .lineBreak, .text("\t at ")]),
+            .quote([.paragraph([.styled(.bold, [.text("  @room ")]), .text("https://example.org\t")])]),
+        ])
+        let key = ComposerFixture.draftKey
+        try await store.save(document, for: key)
+        #expect(try await store.draft(for: key).read == .saved(document))
+        #expect(try await store.drafts(of: key.account).map(\.document) == [document])
+    }
+
     /// A formatted draft with a pill reads back equal from a reopened file, per room and thread, and none is
     /// reported for another thread; the stored bytes do not contain the text.
     @Test func draftReadsBackSealedPerRoomAndThread() async throws {

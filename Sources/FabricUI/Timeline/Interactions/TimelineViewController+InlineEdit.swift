@@ -46,7 +46,11 @@ extension TimelineViewController {
     /// Leaving a room or thread preserves typed changes, including a save still in flight.
     package func leaveInlineEdit() {
         guard let editor = activeEditor else { return }
-        if editor.hasChanges { parkedEdits[editor.timeline] = editor }
+        if editor.hasChanges {
+            // A sidebar click can have moved first responder to the list already.
+            editor.resumeFocus = editor.composer.editOrigin?.focusedEdit === editor.composer && editor.composer.textView.isEditable
+            parkedEdits[editor.timeline] = editor
+        }
         closeActiveEdit()
     }
 
@@ -76,6 +80,26 @@ extension TimelineViewController {
         else { return }
         editor.reattach(to: composer)
         install(editor, in: item)
+        resumeInlineEdit()
+    }
+
+    /// The edit and the ordinary draft share a timeline key. A fast return must distinguish them before
+    /// either one appears, even if the message is removed before the first rows arrive.
+    package func returningEdit(for key: TimelineKey) -> ComposerController? {
+        guard let editor = parkedEdits[key], editor.resumeFocus, editor.isEditing else { return nil }
+        return editor.composer
+    }
+
+    /// The rows and the conversation focus can arrive in either order. Move only the initial focus
+    /// on the new composer, preserving the existing editor's native selection and undo stack.
+    package func resumeInlineEdit() {
+        guard let editor = activeEditor, editor.resumeFocus, let origin = editor.composer.editOrigin,
+            let window = origin.window, window.firstResponder === origin.textView else { return }
+        editor.resumeFocus = false
+        let field = editor.composer.textView
+        guard !origin.changedByPerson, !origin.textView.hasMarkedText(), editor.isEditing,
+            let root = window.contentView, field.isDescendant(of: root), field.isEditable, !field.isHiddenOrHasHiddenAncestor else { return }
+        window.makeFirstResponder(field)
     }
 
     private func closeActiveEdit() {

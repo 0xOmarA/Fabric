@@ -6,8 +6,8 @@
 /// or caption leaves only that moved content.
 enum TableConversion {
     /// The flow of `table`, converting nested nodes with `convert`.
-    static func flow(of table: HTMLElement, convert: ([HTMLNode]) -> [FlowItem]) -> [FlowItem] {
-        var collector = Collector()
+    static func flow(of table: HTMLElement, using flow: Flow, convert: ([HTMLNode]) -> [FlowItem]) -> [FlowItem] {
+        var collector = Collector(flow: flow)
         for node in table.children {
             collector.add(node, section: .body, convert: convert)
         }
@@ -20,6 +20,7 @@ enum TableConversion {
 
     /// The parts of one table found so far.
     private struct Collector {
+        let flow: Flow
         var caption = TableCaption.absent
         var header: [RichTableRow] = []
         var body: [RichTableRow] = []
@@ -39,7 +40,7 @@ enum TableConversion {
             }
             switch element.kind {
             case .caption where caption == .absent:
-                caption = .present(Flow.inlines(convert(element.children)))
+                caption = .present(flow.inlines(convert(element.children)))
             case .tableSection(let kind):
                 for child in element.children {
                     add(child, section: kind == .head ? .head : .body, convert: convert)
@@ -64,7 +65,7 @@ enum TableConversion {
                     foster([node], convert: convert)
                     return nil
                 }
-                return RichTableCell(role: role, content: Flow.blocks(convert(cell.children)))
+                return RichTableCell(role: role, content: flow.blocks(convert(cell.children)))
             }
             return RichTableRow(cells: cells)
         }
@@ -73,7 +74,7 @@ enum TableConversion {
         /// dropped.
         private mutating func foster(_ nodes: [HTMLNode], convert: ([HTMLNode]) -> [FlowItem]) {
             let items = convert(nodes)
-            let blocks = Flow.blocks(items)
+            let blocks = flow.blocks(items)
             fostered.append(contentsOf: blocks.map(FlowItem.block))
         }
     }

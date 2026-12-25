@@ -56,6 +56,9 @@ package final class InlineEditor {
         }
     }
 
+    /// While the edit is parked, remember which of the two text views was taking input.
+    var resumeFocus = false
+
     /// Whether the text differs from the message as it was loaded, so taking the editor away would lose what was typed. A
     /// save still being recorded counts (its text stays in the box, and a failure leaves it there to type in again), so
     /// the editor is kept until it is known whether the save landed.

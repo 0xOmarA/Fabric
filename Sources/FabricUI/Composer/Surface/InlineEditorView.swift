@@ -164,6 +164,7 @@ package final class InlineEditorView: ComposerFlippedView {
         addSubview(edge)
         feedback.install(in: self)
         view.focusChanged = { [weak self] focused in
+            if focused, let composer = self?.composer { composer.editOrigin?.focusedEdit = composer }
             self?.textFocused = focused
             self?.refresh()
         }

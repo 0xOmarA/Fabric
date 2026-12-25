@@ -1737,6 +1737,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func observeText(of view: ComposerTextView) {
         textFocused = composer?.window?.firstResponder === view
         view.focusChanged = { [weak view, weak self] focused in
+            if focused { self?.composer?.focusedEdit = nil }
             // Hiding the glass resigns the field without anyone leaving it; the row is hidden with it and keeps the
             // focus it showed until the field really loses or gains the focus.
             self?.textFocused = focused || view?.isHiddenOrHasHiddenAncestor == true

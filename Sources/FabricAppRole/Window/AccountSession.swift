@@ -1596,6 +1596,7 @@ package final class AccountSession {
             show(room, anchor: prepared?.anchor ?? openingAnchor(for: room), thread: .main, interactive: true, prepared: prepared)
         }
         services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
+        services.timeline.resumeInlineEdit()
         services.recording.record(.navigated(.room(surface.key, room)))
     }
 
@@ -1681,6 +1682,7 @@ package final class AccountSession {
             selectRow(of: room)
             if focusConversation {
                 services.focus.roomOpened(room)
+                services.timeline.resumeInlineEdit()
             }
         }
         // Restoring a viewport is still a visit to the conversation, not a jump to a specific message.

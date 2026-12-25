@@ -642,16 +642,15 @@ package final class DeleteMessageCardView: FlippedProgrammaticView {
 /// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
 /// the main thread.
 private nonisolated final class CardTextElement: NSAccessibilityElement {
-    /// The card that draws the text.
-    private weak var card: DeleteMessageCardView?
-    /// Where in the card the text is drawn.
-    private let place: @MainActor (DeleteMessageCardView) -> NSRect
+    /// Both the weak reference and the current layout are read on the main actor.
+    private let screenFrame: @MainActor () -> NSRect
 
     /// `text`, drawn by `card` at `place`.
     @MainActor
     init(text: String, card: DeleteMessageCardView, place: @escaping @MainActor (DeleteMessageCardView) -> NSRect) {
-        self.card = card
-        self.place = place
+        screenFrame = { [weak card] in
+            card.map { ViewDrawnFrame.onScreen(place($0), of: $0) } ?? .zero
+        }
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
@@ -661,11 +660,7 @@ private nonisolated final class CardTextElement: NSAccessibilityElement {
 
     /// Where the card draws the text now.
     override func accessibilityFrame() -> NSRect {
-        let card = card
-        let place = place
-        return MainActor.assumeIsolated {
-            card.map { ViewDrawnFrame.onScreen(place($0), of: $0) } ?? .zero
-        }
+        MainActor.assumeIsolated(screenFrame)
     }
 
     /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed".

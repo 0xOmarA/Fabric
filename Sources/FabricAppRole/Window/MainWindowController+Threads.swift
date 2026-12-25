@@ -448,7 +448,8 @@ extension MainWindowController {
             if navigation == nil { supersedePendingNavigation() }
             let owner = navigation ?? navigationTicket
             ticket = owner
-            shell.returningComposer = ReturningComposer(navigation: owner, draft: draft, reply: thread.composer.textView)
+            shell.returningComposer = ReturningComposer(
+                navigation: owner, draft: draft, reply: thread.composer.textView, edit: threadCard.timeline.returningEdit(for: draft))
         }
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: ticket)
@@ -662,7 +663,10 @@ extension MainWindowController {
             sideCard.view.layoutSubtreeIfNeeded()
         }
         threadCard.timeline.drawNow(restoring: opening.place)
-        if opening.jump?.focusComposer != false { threadCard.focusComposer() }
+        if opening.jump?.focusComposer != false {
+            threadCard.focusComposer()
+            threadCard.timeline.resumeInlineEdit()
+        }
         if let ticket = opening.navigation { resumeHistoryTyping(ticket, in: threadCard.composer) }
         applyThreadJump(opening.jump, root: root, animate: false)
     }

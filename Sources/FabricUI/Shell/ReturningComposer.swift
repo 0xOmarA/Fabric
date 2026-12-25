@@ -40,14 +40,17 @@ package final class ReturningComposer {
     }
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
     private weak var reply: ComposerTextView?
+    /// Input intended for this exact edit must never fall through to a new post.
+    private let edit: ComposerController?
     private var pasteChange: Int?
     private var hasTextInput = false
 
     /// Begins before reading the conversation or thread.
-    package init(navigation: Int, draft: TimelineKey, reply: ComposerTextView? = nil) {
+    package init(navigation: Int, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil) {
         self.navigation = navigation
         self.draft = draft
-        self.reply = reply
+        self.edit = edit
+        self.reply = edit?.textView ?? reply
     }
 
     private func canTakeInput(in window: ShellWindow) -> Bool {
@@ -82,12 +85,14 @@ package final class ReturningComposer {
     /// Wait for the original text and caret before appending. The reply editor can appear after the room editor.
     package func resume(in window: ShellWindow, composer: ComposerController?) {
         guard window.returningComposer === self else { return }
-        guard let composer, composer.draftKey == draft, window.firstResponder === composer.textView,
-            !window.isUnderSheet, !window.isComposing else {
+        guard let origin = composer, let composer = edit ?? composer, composer.draftKey == draft,
+            edit == nil || (composer.editOrigin === origin && composer.isEditing),
+            window.firstResponder === composer.textView, !window.isUnderSheet, !window.isComposing else {
             window.returningComposer = nil
             return
         }
-        guard composer.draftRestored else {
+        // A parked edit is the original text view. It has no saved draft to load.
+        guard edit != nil || composer.draftRestored else {
             composer.draftRestoredChanged = { [weak self, weak composer, weak window] in
                 composer?.draftRestoredChanged = {}
                 if let window { self?.resume(in: window, composer: composer) }

@@ -12,14 +12,17 @@ internal import FabricProtocol
 /// unwrapped and its text kept. Inline elements that contain blocks are distributed over those blocks.
 /// Whitespace follows HTML outside `pre` (`InlineNormalizer`), and text outside links and code is scanned
 /// for links and mentions (`LinkScanner`).
-enum Sanitizer {
+struct Sanitizer {
+    private let flow: Flow
+
     /// The document of a parsed fragment.
-    static func document(from nodes: [HTMLNode]) -> RichDocument {
-        RichDocument(blocks: Flow.blocks(convert(nodes, link: .outside)))
+    static func document(from nodes: [HTMLNode], as flow: Flow = .html) -> RichDocument {
+        let sanitizer = Sanitizer(flow: flow)
+        return RichDocument(blocks: flow.blocks(sanitizer.convert(nodes, link: .outside)))
     }
 
     /// The flow of a list of nodes.
-    private static func convert(_ nodes: [HTMLNode], link: LinkNesting) -> [FlowItem] {
+    private func convert(_ nodes: [HTMLNode], link: LinkNesting) -> [FlowItem] {
         nodes.flatMap { node -> [FlowItem] in
             switch node {
             case .text(let text): [.inline(.text(UserText(text)))]
@@ -29,7 +32,7 @@ enum Sanitizer {
     }
 
     /// The flow of one element.
-    private static func convert(_ element: HTMLElement, link: LinkNesting) -> [FlowItem] {
+    private func convert(_ element: HTMLElement, link: LinkNesting) -> [FlowItem] {
         let children = { convert(element.children, link: link) }
         switch element.kind {
         case .dropped, .replyFallback, .otherVoid:
@@ -47,17 +50,17 @@ enum Sanitizer {
         case .span, .font:
             return span(element, children: children())
         case .image:
-            return image(element)
+            return Self.image(element)
         case .paragraph:
             let content = children()
             if content == [.inline(.lineBreak)] { return [.block(.paragraph([]))] }
-            return Flow.blocks(content).map(FlowItem.block)
+            return flow.blocks(content).map(FlowItem.block)
         case .listItem, .tableSection, .tableRow, .tableCell, .caption, .summary:
-            return Flow.blocks(children()).map(FlowItem.block)
+            return flow.blocks(children()).map(FlowItem.block)
         case .heading(let level):
-            return [.block(.heading(level, Flow.inlines(children())))]
+            return [.block(.heading(level, flow.inlines(children())))]
         case .blockquote:
-            return [.block(.quote(Flow.blocks(children())))]
+            return [.block(.quote(flow.blocks(children())))]
         case .unorderedList:
             return [.block(.list(.bulleted, items: listItems(element.children, link: link)))]
         case .orderedList:
@@ -65,13 +68,13 @@ enum Sanitizer {
             return [.block(.list(.numbered(start: start), items: listItems(element.children, link: link)))]
         case .division:
             guard let source = element.attribute("data-mx-maths") else {
-                return Flow.blocks(children()).map(FlowItem.block)
+                return flow.blocks(children()).map(FlowItem.block)
             }
-            return [.block(.maths(source: UserText(source), fallback: Flow.blocks(children())))]
+            return [.block(.maths(source: UserText(source), fallback: flow.blocks(children())))]
         case .preformatted:
-            return [.block(codeBlock(element))]
+            return [.block(Self.codeBlock(element))]
         case .table:
-            return TableConversion.flow(of: element) { convert($0, link: link) }
+            return TableConversion.flow(of: element, using: flow) { convert($0, link: link) }
         case .details:
             return [.block(details(element, link: link))]
         }
@@ -79,7 +82,7 @@ enum Sanitizer {
 
     /// An `a`: a mention, a link, or its unwrapped content when the destination is not allowed or the anchor
     /// sits inside another link.
-    private static func anchor(_ element: HTMLElement, link: LinkNesting) -> [FlowItem] {
+    private func anchor(_ element: HTMLElement, link: LinkNesting) -> [FlowItem] {
         let children = convert(element.children, link: .inside)
         guard case .outside = link, let href = element.attribute("href") else {
             return children
@@ -97,11 +100,11 @@ enum Sanitizer {
     }
 
     /// A `span` or `font`: maths, then colours inside a spoiler, each only when its attribute is valid.
-    private static func span(_ element: HTMLElement, children: [FlowItem]) -> [FlowItem] {
+    private func span(_ element: HTMLElement, children: [FlowItem]) -> [FlowItem] {
         if let source = element.attribute("data-mx-maths") {
-            return [.inline(.maths(source: UserText(source), fallback: Flow.inlines(children)))]
+            return [.inline(.maths(source: UserText(source), fallback: flow.inlines(children)))]
         }
-        let foreground = (element.attribute("data-mx-color") ?? legacyFontColor(element)).flatMap { try? RGBColor(hex: $0) }
+        let foreground = (element.attribute("data-mx-color") ?? Self.legacyFontColor(element)).flatMap { try? RGBColor(hex: $0) }
         let background = element.attribute("data-mx-bg-color").flatMap { try? RGBColor(hex: $0) }
         let colored =
             TextColors.from(foreground: foreground, background: background).map { colors in
@@ -158,11 +161,11 @@ enum Sanitizer {
     }
 
     /// The items of a list: each `li` is an item; other content between items forms an item of its own.
-    private static func listItems(_ nodes: [HTMLNode], link: LinkNesting) -> [[RichBlock]] {
+    private func listItems(_ nodes: [HTMLNode], link: LinkNesting) -> [[RichBlock]] {
         var items: [[RichBlock]] = []
         var stray: [HTMLNode] = []
         let flushStray = { (items: inout [[RichBlock]], stray: inout [HTMLNode]) in
-            let blocks = Flow.blocks(convert(stray, link: link))
+            let blocks = flow.blocks(convert(stray, link: link))
             if !blocks.isEmpty {
                 items.append(blocks)
             }
@@ -174,7 +177,7 @@ enum Sanitizer {
                 continue
             }
             flushStray(&items, &stray)
-            items.append(Flow.blocks(convert(element.children, link: link)))
+            items.append(flow.blocks(convert(element.children, link: link)))
         }
         flushStray(&items, &stray)
         return items
@@ -227,7 +230,7 @@ enum Sanitizer {
     }
 
     /// A `details`: its first `summary` and the rest of its content.
-    private static func details(_ element: HTMLElement, link: LinkNesting) -> RichBlock {
+    private func details(_ element: HTMLElement, link: LinkNesting) -> RichBlock {
         let summaryIndex = element.children.firstIndex { node in
             guard case .element(let child) = node, case .summary = child.kind else {
                 return false
@@ -235,12 +238,12 @@ enum Sanitizer {
             return true
         }
         guard let summaryIndex, case .element(let summary) = element.children[summaryIndex] else {
-            return .details(summary: [], body: Flow.blocks(convert(element.children, link: link)))
+            return .details(summary: [], body: flow.blocks(convert(element.children, link: link)))
         }
         var rest = element.children
         rest.remove(at: summaryIndex)
         return .details(
-            summary: Flow.inlines(convert(summary.children, link: link)), body: Flow.blocks(convert(rest, link: link)))
+            summary: flow.inlines(convert(summary.children, link: link)), body: flow.blocks(convert(rest, link: link)))
     }
 }
 

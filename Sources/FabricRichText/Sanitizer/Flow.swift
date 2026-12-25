@@ -25,9 +25,19 @@ enum NestedLinks {
 
 /// Grouping of flow into blocks or inlines, with whitespace normalised where a paragraph is finished.
 enum Flow {
+    case html
+    case draft
+
+    private func finish(_ inlines: [RichInline]) -> [RichInline] {
+        switch self {
+        case .html: InlineNormalizer.normalize(inlines)
+        case .draft: InlineNormalizer.restore(inlines)
+        }
+    }
+
     /// The blocks of `items`: each maximal run of inline items becomes a normalised paragraph, dropped when
     /// nothing visible is left.
-    static func blocks(_ items: [FlowItem]) -> [RichBlock] {
+    func blocks(_ items: [FlowItem]) -> [RichBlock] {
         var blocks: [RichBlock] = []
         var run: [RichInline] = []
         for item in items {
@@ -46,7 +56,7 @@ enum Flow {
 
     /// The normalised inlines of `items` for a place that holds only inline content (a heading, a summary, a
     /// caption, inline maths): blocks are flattened, each on its own line.
-    static func inlines(_ items: [FlowItem]) -> [RichInline] {
+    func inlines(_ items: [FlowItem]) -> [RichInline] {
         let flattened = items.reduce(into: [RichInline]()) { result, item in
             switch item {
             case .inline(let inline):
@@ -55,10 +65,10 @@ enum Flow {
                 if !result.isEmpty {
                     result.append(.lineBreak)
                 }
-                result.append(contentsOf: inlines(of: block))
+                result.append(contentsOf: Self.inlines(of: block))
             }
         }
-        return InlineNormalizer.normalize(flattened)
+        return finish(flattened)
     }
 
     /// `items` wrapped by `wrapper`: inline runs are wrapped as a whole, and blocks get the wrapper applied to
@@ -88,11 +98,11 @@ enum Flow {
     }
 
     /// Adds a paragraph of `run` when normalisation leaves something.
-    private static func appendParagraph(_ run: [RichInline], to blocks: inout [RichBlock]) {
+    private func appendParagraph(_ run: [RichInline], to blocks: inout [RichBlock]) {
         guard !run.isEmpty else {
             return
         }
-        let normalized = InlineNormalizer.normalize(run)
+        let normalized = finish(run)
         if !normalized.isEmpty {
             blocks.append(.paragraph(normalized))
         }

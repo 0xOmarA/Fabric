@@ -10,6 +10,12 @@ internal import FabricCore
 /// `HTMLSerializer` the identity. A link keeps the target it was built with: whitespace rules only change
 /// whitespace, never whether a link's trimmed visible text is itself a URL, so its disclosure stays right.
 enum InlineNormalizer {
+    /// A sealed draft is already authored content. Remove the HTML writer's extra break
+    /// without collapsing spaces or turning unfinished text into links and mentions.
+    static func restore(_ inlines: [RichInline]) -> [RichInline] {
+        merge(pruned(removingTerminalBreak(inlines)))
+    }
+
     /// The normalised form of `inlines`.
     static func normalize(_ inlines: [RichInline]) -> [RichInline] {
         var leading = WhitespaceState.lineStart

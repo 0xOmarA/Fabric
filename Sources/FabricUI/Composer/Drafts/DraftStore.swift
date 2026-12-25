@@ -61,7 +61,7 @@ package actor DraftStore: DraftStoring {
             }
             return
         }
-        let html = Array(HTMLSerializer.html(document).utf8)
+        let html = Array(HTMLSerializer.draft(document).utf8)
         guard html.count <= ComposerLimits.draftCap else {
             throw .tooLarge(bytes: html.count)
         }
@@ -83,7 +83,7 @@ package actor DraftStore: DraftStoring {
     /// transaction, before the send is submitted: a kill between the send's record in the inbox and the draft's deletion
     /// leaves a draft the next restore recognises as sent (`DraftRead.sending`).
     package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: TimelineKey) async throws(DraftStoreFailure) {
-        let html = Array(HTMLSerializer.html(document).utf8)
+        let html = Array(HTMLSerializer.draft(document).utf8)
         guard html.count <= ComposerLimits.draftCap else {
             throw .tooLarge(bytes: html.count)
         }
@@ -120,7 +120,7 @@ package actor DraftStore: DraftStoring {
             return (.none, nil)
         }
         let (html, position) = DraftEditingPosition.unpack(String(decoding: read.html, as: UTF8.self))
-        let document = RichContent.document(html: html)
+        let document = RichContent.draft(html: html)
         guard let sent = read.sent else {
             return (.saved(document), position)
         }
@@ -182,7 +182,7 @@ package actor DraftStore: DraftStoring {
         }
         return rows.map { key, html, savedAt in
             let (body, position) = DraftEditingPosition.unpack(String(decoding: html, as: UTF8.self))
-            return DraftListing(key: key, document: RichContent.document(html: body), savedAt: savedAt, position: position)
+            return DraftListing(key: key, document: RichContent.draft(html: body), savedAt: savedAt, position: position)
         }
     }
 
