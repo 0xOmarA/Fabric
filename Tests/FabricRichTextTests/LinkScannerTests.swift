@@ -21,6 +21,8 @@ struct LinkScannerTests {
 
     /// The cases.
     static let cases: [Case] = [
+        Case(rule: "an angle bracket label stays out of the URL", text: "<https://example.org|studio>",
+             golden: #""<" a<https://example.org>("https://example.org") "|studio>""#),
         Case(rule: "trailing punctuation is trimmed", text: "see https://example.org/a_b.", golden: #""see " a<https://example.org/a_b>("https://example.org/a_b") ".""#),
         Case(
             rule: "balanced parentheses stay, an unbalanced closing one is trimmed",

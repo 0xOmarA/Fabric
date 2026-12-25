@@ -32,7 +32,7 @@ extension ComposerTextView {
         if " `>".contains(last), applyBlockShortcut(typed: last) {
             return
         }
-        if "*_~`)".contains(last) {
+        if "*_~`)>".contains(last) {
             applyInlineShortcut()
         }
         switch last {

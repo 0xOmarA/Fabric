@@ -24,6 +24,20 @@ struct ComposerShortcutTests {
         ("`a*b` then *c*", RichDocument(blocks: [.paragraph([.styled(.code, [.text("a*b")]), .text(" then "), .styled(.bold, [.text("c")])])])),
     ]
 
+    /// A path can sit beside actual emphasis. Preserve the characters as the sender chose them
+    /// through both plain paste and individual keystrokes.
+    @Test(arguments: ["src/*/Tests/*.swift", "logs/**/2026/*.txt", "/tmp/*/draft/*", #"C:\Build\*\out\*.log"#, "*.jpg *.png"])
+    func plainInputPreservesWildcards(_ path: String) {
+        let source = "Check \(path) *today*."
+        let expected = RichDocument(blocks: [.paragraph([.text("Check \(path) "), .styled(.bold, [.text("today")]), .text(".")])])
+        let keyboard = ComposerHarness()
+        keyboard.type(source)
+        let clipboard = ComposerHarness()
+        clipboard.view.paste(.plain(source), changeCount: 1)
+        #expect(keyboard.view.document == expected)
+        #expect(clipboard.view.document == expected)
+    }
+
     /// Typing each text into the composer gives Slack's document for it.
     @Test(arguments: corpus)
     func typingGivesSlacksDocument(_ text: String, _ expected: RichDocument) {

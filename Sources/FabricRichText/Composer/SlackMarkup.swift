@@ -238,7 +238,13 @@ package enum SlackMarkup {
         }
         let next = characters[index + 1]
         let afterWord = index > 0 && isWordCharacter(characters[index - 1])
-        return !afterWord && !next.isWhitespace && next != characters[index]
+        return !afterWord && !next.isWhitespace && next != characters[index] && !isWildcard(characters, at: index, opening: true)
+    }
+
+    private static func isWildcard(_ text: [Character], at index: Int, opening: Bool) -> Bool {
+        text[index] == "*" && InlineShortcutRules.isWildcard(
+            after: index == 0 ? nil : text[index - 1].asciiValue,
+            before: index + 1 == text.count ? nil : text[index + 1].asciiValue, opening: opening)
     }
 
     /// The index of the delimiter that closes the one at `index`: after no space, before no letter or digit, on the
@@ -250,7 +256,7 @@ package enum SlackMarkup {
             if character.isNewline {
                 return nil
             }
-            if character == delimiter, !characters[candidate - 1].isWhitespace,
+            if character == delimiter, !characters[candidate - 1].isWhitespace, !isWildcard(characters, at: candidate, opening: false),
                 candidate + 1 == characters.count || !isWordCharacter(characters[candidate + 1])
             {
                 return candidate

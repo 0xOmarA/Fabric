@@ -183,8 +183,13 @@ struct LinkScan {
     private func urlEnd(from start: Int) -> Int {
         var end = start
         var counts = BracketCounts()
-        while end < scalars.count, !Self.endsURL(scalar(end)) {
-            counts.add(scalar(end), by: 1)
+        // In an angle-bracketed reference, a pipe begins a label. It never belongs
+        // to the address, including when the message has no formatting.
+        let bracketed = start > 0 && scalar(start - 1) == "<"
+        while end < scalars.count {
+            let current = scalar(end)
+            if Self.endsURL(current) || (bracketed && current == "|") { break }
+            counts.add(current, by: 1)
             end += 1
         }
         while end > start, counts.trims(scalar(end - 1)) {

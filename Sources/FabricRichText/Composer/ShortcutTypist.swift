@@ -81,13 +81,13 @@ struct ShortcutTypist {
             {
                 line.convert(shortcut)
             }
-            guard "*_~`)".contains(character) else {
+            guard "*_~`)>".contains(character) else {
                 return
             }
             let window = line.window(lookahead: lookahead)
             work.record(units: window.text.utf16.count)
             let result = MarkdownShortcuts.inlineShortcut(
-                in: window.text, caret: window.caret, opaque: window.opaque, settings: settings, marks: .markdown)
+                in: window.text, caret: window.caret, opaque: window.opaque, settings: settings, marks: pasting ? .slack : .markdown)
             if case .format(let shortcut) = result {
                 line.apply(shortcut.shifted(by: window.offset))
             }

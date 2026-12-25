@@ -81,8 +81,8 @@ package enum MarkdownShortcuts {
         return document(typing: text, settings: settings, startsParagraph: startsParagraph, work: &work)
     }
 
-    /// Plain text pasted into a plain paragraph, read as Markdown the way Slack reads it: an empty paragraph between two
-    /// blocks unless both are paragraphs, or `nil` when nothing converts and the text should land as it is.
+    /// Plain paste uses the composer's shortcuts and separates blocks with an empty paragraph
+    /// unless both are paragraphs. Returns `nil` when nothing converts and the text should land as it is.
     package static func document(pasting pasted: String, settings: ShortcutSettings, startsParagraph: Bool = true) -> RichDocument? {
         // A file's closing newline opens no empty line, as in Slack.
         let text = pasted.last?.isNewline == true ? String(pasted.dropLast()) : pasted
@@ -151,7 +151,7 @@ package enum MarkdownShortcuts {
     }
 }
 
-/// What single inline marks mean: Slack's, as typed into the composer, or Markdown's, as pasted Markdown reads them.
+/// Ordinary typing and paste use Slack's marks. Explicit Markdown conversion keeps Markdown semantics.
 package enum InlineMarks: Sendable, Hashable {
     /// `*x*` bold and `~x~` struck.
     case slack

@@ -62,6 +62,8 @@ struct InlineShortcutRules {
                 delimited(length: 1, style: .code)
             case UInt16(UInt8(ascii: ")")):
                 link()
+            case UInt16(UInt8(ascii: ">")):
+                marks == .slack ? labelledLink() : nil
             default:
                 nil
             }
@@ -75,7 +77,7 @@ struct InlineShortcutRules {
         let closing = (caret - length)..<caret
         guard closing.lowerBound > floor, isClear(closing), units[closing].allSatisfy({ $0 == delimiter }),
             !isSpace(closing.lowerBound - 1), unit(at: closing.lowerBound - 1) != delimiter,
-            !isWord(caret), unit(at: caret) != delimiter
+            !isWord(caret), unit(at: caret) != delimiter, !isWildcard(closing, opening: false)
         else {
             return nil
         }
@@ -83,7 +85,7 @@ struct InlineShortcutRules {
         while start >= floor {
             let opening = start..<(start + length)
             if units[opening].allSatisfy({ $0 == delimiter }), isClear(opening), !isSpace(opening.upperBound),
-                unit(at: opening.upperBound) != delimiter, !isWord(start - 1), unit(at: start - 1) != delimiter,
+                unit(at: opening.upperBound) != delimiter, !isWord(start - 1), unit(at: start - 1) != delimiter, !isWildcard(opening, opening: true),
                 style != .code || !units[opening.upperBound..<closing.lowerBound].contains(delimiter),
                 style == .code || !isInOpenCodeSpan(opening.lowerBound)
             {
@@ -96,6 +98,22 @@ struct InlineShortcutRules {
         return nil
     }
 
+    /// Asterisks next to path separators and at the start of file patterns belong to the path.
+    /// Use the same boundary for individual keys and whole lines inserted in one operation.
+    static func isWildcard(after previous: UInt8?, before next: UInt8?, opening: Bool) -> Bool {
+        func separator(_ byte: UInt8?) -> Bool {
+            byte == UInt8(ascii: "/") || byte == UInt8(ascii: "\\")
+        }
+        return separator(previous) || separator(next) || (opening && next == UInt8(ascii: "."))
+    }
+
+    private func isWildcard(_ range: Range<Int>, opening: Bool) -> Bool {
+        guard marks == .slack, units[range.lowerBound] == UInt16(UInt8(ascii: "*")) else { return false }
+        return Self.isWildcard(
+            after: unit(at: range.lowerBound - 1).flatMap(UInt8.init(exactly:)),
+            before: unit(at: range.upperBound).flatMap(UInt8.init(exactly:)), opening: opening)
+    }
+
     /// Whether `offset` follows an odd number of backticks on its line: a code span is open there, and what is typed
     /// inside it stays literal until its closing backtick, as Slack's composer keeps it.
     private func isInOpenCodeSpan(_ offset: Int) -> Bool {
@@ -105,6 +123,24 @@ struct InlineShortcutRules {
             count += 1
         }
         return count % 2 == 1
+    }
+
+    /// An explicit web address and label in Slack's angle-bracket form. Use the same link
+    /// representation as the toolbar, including its destination checks and Undo operation.
+    private func labelledLink() -> InlineShortcut? {
+        let end = caret - 1
+        let pipe = UInt16(UInt8(ascii: "|"))
+        guard let start = units[floor..<end].lastIndex(of: UInt16(UInt8(ascii: "<"))),
+            let split = units[start..<end].firstIndex(of: pipe), split + 1 < end,
+            !isSpace(start + 1), !isSpace(split - 1), !isSpace(split + 1), !isSpace(end - 1),
+            !units[(split + 1)..<end].contains(where: { $0 == pipe || $0 == UInt16(UInt8(ascii: ">")) }),
+            isClear(start..<(start + 1)), isClear(split..<caret), !isInOpenCodeSpan(start)
+        else { return nil }
+        let address = String(decoding: units[(start + 1)..<split], as: UTF16.self)
+        guard let url = try? LinkURL(address), url.scheme == .https || url.scheme == .http,
+            MentionTarget.fromLink(address) == nil else { return nil }
+        return InlineShortcut(
+            opening: start..<(split + 1), closing: end..<caret, content: (split + 1)..<end, format: .link(url))
     }
 
     /// `[text](url)` closed by the typed `)`, for a URL with an allowlisted scheme.

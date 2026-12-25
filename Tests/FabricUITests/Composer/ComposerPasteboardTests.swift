@@ -85,6 +85,19 @@ struct ComposerPasteboardTests {
         #expect(partial.view.document.blocks.last == .heading(.three, [.text("Next heading")]))
     }
 
+    /// Pasting a Slack reference can create a link, but never a URL containing its label.
+    @Test func labelledWebReferenceUsesOnlyTheAddressAsItsDestination() throws {
+        let text = "See <https://example.org/orbit|the studio>."
+        let url = try LinkURL("https://example.org/orbit")
+        let expected = RichDocument(blocks: [.paragraph([.text("See "), .link(url, [.text("the studio")]), .text(".")])])
+        let clipboard = ComposerHarness()
+        clipboard.view.paste(.plain(text), changeCount: 1)
+        let keyboard = ComposerHarness()
+        keyboard.type(text)
+        #expect(clipboard.view.document == expected)
+        #expect(keyboard.view.document == expected)
+    }
+
     /// Command-V links selected text to a plain URL on a private pasteboard.
     @Test func pastingURLLinksSelectedText() {
         let pasteboard = TestPasteboard()
