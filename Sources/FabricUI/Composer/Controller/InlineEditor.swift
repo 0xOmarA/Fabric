@@ -17,7 +17,7 @@ package import FabricSync
 /// `close()`, which takes the suggestions panel with it.
 package final class InlineEditor {
     /// The message edited.
-    package let message: EditableMessage
+    package private(set) var message: EditableMessage
     /// The timeline the message shows in: its account, room, and main timeline or thread. An edit kept while that
     /// timeline is not shown comes back only to it, never to another account's (a later sign-in is another account).
     package let timeline: TimelineKey
@@ -52,7 +52,7 @@ package final class InlineEditor {
             guard let self else {
                 return
             }
-            self.onDeleteRequested(self.message.event)
+            if let event = self.message.event { self.onDeleteRequested(event) }
         }
     }
 
@@ -64,6 +64,15 @@ package final class InlineEditor {
     /// the editor is kept until it is known whether the save landed.
     package var hasChanges: Bool {
         isEditing && composer.textView.document != composer.loadedEdit
+    }
+
+    /// Keep the original field, selection and undo stack when the target becomes editable on the server.
+    func accepted(as event: EventId) {
+        guard message.event == nil, composer.model.mode.awaitsEvent else { return }
+        message.accepted(as: event)
+        composer.model.setMode(.edit(event, mentions: message.mentions), original: message.original)
+        if composer.notice == .editWaitingForDelivery { composer.setNotice(nil) }
+        view.refresh()
     }
 
     /// Whether the edit composer still edits the message: false once a save was recorded or the edit was cancelled, even

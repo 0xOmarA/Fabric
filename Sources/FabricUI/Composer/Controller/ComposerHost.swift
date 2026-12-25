@@ -47,7 +47,17 @@ nonisolated package enum EditableMessageLookup: Sendable, Equatable {
 
 /// An own message loaded for editing.
 nonisolated package struct EditableMessage: Sendable, Equatable {
-    package let event: EventId
+    /// A transaction is resolved to its server event only by the matching timeline row.
+    private(set) var target: TimelineItemID
+    package var event: EventId? {
+        if case .event(let event) = target { return event }
+        return nil
+    }
+
+    mutating func accepted(as event: EventId) {
+        target = .event(event)
+    }
+
     /// Its content as the composer edits it (Fabric's subset round-trips losslessly, RENDER-04).
     package let document: RichDocument
     /// The mentions its shown revision makes, so the edit's outer `m.mentions` pings only the users it adds.
@@ -67,7 +77,11 @@ nonisolated package struct EditableMessage: Sendable, Equatable {
     }
 
     package init(event: EventId, document: RichDocument, mentions: DocumentMentions, body: UserText? = nil, kind: TextMsgtype = .text) {
-        self.event = event
+        self.init(target: .event(event), document: document, mentions: mentions, body: body, kind: kind)
+    }
+
+    init(target: TimelineItemID, document: RichDocument, mentions: DocumentMentions, body: UserText?, kind: TextMsgtype) {
+        self.target = target
         self.document = document
         self.mentions = mentions
         original = ComposerEditOriginal(kind: kind, body: body, document: document)

@@ -2,12 +2,13 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
-import FabricPresentation
 import FabricRichText
 import FabricStore
 import FabricSync
 import FabricUI
 import Testing
+
+@testable import FabricPresentation
 
 /// Up in an empty composer as a pure rule (ES 1.8.6, `NewestOwnMessage`): the newest own text message the timeline
 /// shows that offers Edit, with the mentions it already makes, so an edit from Up pings only the users it adds. The
@@ -51,6 +52,25 @@ struct NewestOwnMessageTests {
         let lookup = NewestOwnMessage.lookup(in: rows, capabilities: .member, room: Self.plainRoom, thread: .main)
 
         #expect(lookup == EditableMessageLookup.none)
+    }
+
+    @Test func upNeverBypassesAnOutgoingMessageAndUsesItsRealTargetOnAcceptance() throws {
+        let first = try TimelineRowFixtures.text("$older", body: "Doors open at seven", own: true)
+        let pending = try TimelineRowFixtures.outgoing("latest", kind: .message, body: "The lecture starts at eight")
+        let event = try EventId("$later")
+        let mentions = DocumentMentions(users: [TimelineRowFixtures.alice], room: .absent)
+        let text = UserText("The lecture starts at eight")
+        let document = RichContent.document(plainBody: text.revealForDisplay())
+        var sent = OutgoingEchoItem(
+            transaction: try TransactionId("latest"), kind: .message, body: text, phase: .sent(event), queue: .finished, document: document)
+        sent.editingMentions = mentions
+        let accepted = TimelineItem(id: pending.id, content: .outgoing(sent))
+        let guest = AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.1"])))
+
+        #expect(NewestOwnMessage.lookup(in: [first, pending], capabilities: .member, room: Self.plainRoom, thread: .main) == .none)
+        #expect(NewestOwnMessage.lookup(in: [first, accepted], capabilities: guest, room: Self.encryptedRoom, thread: .main) == .none)
+        let chosen = NewestOwnMessage.lookup(in: [first, accepted], capabilities: .member, room: Self.plainRoom, thread: .main)
+        #expect(chosen == .message(EditableMessage(event: event, document: document, mentions: mentions, body: text)))
     }
 
     /// A guest on a server advertising only v1.1 may not send into an encrypted room (`guest_access.md`), so its own

@@ -53,6 +53,10 @@ extension ComposerController {
         guard !endUnchangedEdit(written) else {
             return
         }
+        guard !model.mode.awaitsEvent else {
+            setNotice(.editWaitingForDelivery)
+            return
+        }
         guard case .editing = model.phase, queuedSends.isEmpty, sendsInFlight == 0 else {
             // An edit in place saves once; a second press while it is saved has nothing more to save.
             if !isEditing {

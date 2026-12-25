@@ -1813,7 +1813,7 @@ package final class TimelineModel: Observable {
         }
         refusedDeletes.formIntersection(items.map(\.transaction))
         let local = items.filter { Self.matches($0.thread, in: thread) }
-        let records = await Self.records(for: local, refused: refusedDeletes)
+        let records = local.isEmpty ? [] : await Self.records(for: local, refused: refusedDeletes, editsFrom: items)
         let current = Set(records.map(\.transaction))
         // `recordedEchoes` already lists the placed echoes kept by the read before: each send once, or a placed send
         // would be kept twice and listed twice until the window shows its event.
@@ -2139,12 +2139,31 @@ package final class TimelineModel: Observable {
         }
     }
 
-    private static func records(for items: [OutgoingItem], refused: Set<TransactionId>) async -> [OutgoingEchoItem] {
-        let formatted = items.filter { $0.kind == .message && $0.content["formatted_body"] != nil }
-        let documents = formatted.isEmpty ? [:] : await outgoingDocuments(formatted)
+    /// Parse HTML off the UI executor. A sent message may be corrected before sync places it.
+    /// The queue is in submission order, and an edit of a thread reply travels on the main lane.
+    @concurrent private static func records(
+        for items: [OutgoingItem], refused: Set<TransactionId>, editsFrom room: [OutgoingItem] = []
+    ) async -> [OutgoingEchoItem] {
+        var revisions: [EventId: JSONObject] = [:]
+        for edit in room where edit.kind == .edit {
+            if case .event(let target) = edit.target, case .object(let text)? = edit.content["m.new_content"] {
+                revisions[target] = text
+            }
+        }
         return items.compactMap { item in
             guard var echo = echo(item) else { return nil }
-            echo.document = documents[item.transaction]
+            if item.kind == .message {
+                let revision: JSONObject? = if case .sent(let event) = item.phase { revisions[event] } else { nil }
+                let content = revision ?? item.content
+                if let json = try? JSONDocument.parse(JSONValue.object(content).encoded()),
+                   let message = try? RoomMessageContent(json: json.root) {
+                    let document = RichContent.document(for: message)
+                    echo.body = EventClassifier.editingBody(of: message)
+                    echo.document = document
+                    echo.editingMentions = EventClassifier.mentions(of: message, document: document)
+                    echo.style = Self.style(of: content)
+                }
+            }
             if refused.contains(echo.transaction) {
                 echo.deleteRefused = .tooLate
                 echo.withdrawal = .tooLate
@@ -2153,17 +2172,12 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Parses queued HTML on the concurrent executor, using the same Matrix reader as a placed event.
-    @concurrent private static func outgoingDocuments(_ items: [OutgoingItem]) async -> [TransactionId: RichDocument] {
-        var documents: [TransactionId: RichDocument] = [:]
-        for item in items {
-            if let json = try? JSONDocument.parse(JSONValue.object(item.content).encoded()),
-                let message = try? RoomMessageContent(json: json.root)
-            {
-                documents[item.transaction] = RichContent.document(for: message)
-            }
+    nonisolated private static func style(of content: JSONObject) -> MessageStyle {
+        switch content["msgtype"] {
+        case .string("m.notice")?: .notice
+        case .string("m.emote")?: .emote
+        default: .text
         }
-        return documents
     }
 
     /// Whether an outgoing item of `kind` shows as a row of its own.
@@ -2176,7 +2190,7 @@ package final class TimelineModel: Observable {
 
     /// The echo of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits and
     /// redactions show on the rows they change instead, and verification events through their flow (EI 1.24).
-    private static func echo(_ item: OutgoingItem) -> OutgoingEchoItem? {
+    nonisolated private static func echo(_ item: OutgoingItem) -> OutgoingEchoItem? {
         switch item.kind {
         case .message, .media, .sticker, .poll, .location:
             // A poll start has no `body`: its echo shows its text fallback, the question and the numbered answers.
@@ -2187,11 +2201,6 @@ package final class TimelineModel: Observable {
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
             echo.writtenInOlderVersion = item.writtenInOlderVersion
-            switch item.content["msgtype"] {
-            case .string("m.notice")?: echo.style = .notice
-            case .string("m.emote")?: echo.style = .emote
-            default: break
-            }
             return echo
         case .stateChange:
             // A room act held for want of a connection: its line in the conversation where it was made.
@@ -2656,6 +2665,7 @@ nonisolated extension OutgoingEchoItem {
     func placed(as event: EventId) -> OutgoingEchoItem {
         var echo = OutgoingEchoItem(transaction: transaction, kind: kind, body: body, phase: .sent(event), queue: .finished, document: document)
         echo.stamp = stamp
+        echo.editingMentions = editingMentions
         echo.media = media
         echo.placement = placement
         echo.withdrawal = withdrawal

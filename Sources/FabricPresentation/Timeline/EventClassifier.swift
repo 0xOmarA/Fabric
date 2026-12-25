@@ -296,13 +296,7 @@ nonisolated struct EventClassifier {
         -> MessageItem
     {
         let document = document(of: shown, for: header.event)
-        let editingBody: UserText?
-        if header.authorship == .own {
-            let hasReplyFallback = shown.relatesTo?.inReplyTo != nil && (shown.body.hasPrefix("> <@") || shown.body.hasPrefix("> * <@"))
-            editingBody = UserText(hasReplyFallback ? ReplyFallback.strip(body: shown.body) : shown.body)
-        } else {
-            editingBody = nil
-        }
+        let editingBody = header.authorship == .own ? Self.editingBody(of: shown) : nil
         return MessageItem(
             header: header, style: style, document: document, editingBody: editingBody,
             mentions: Self.mentions(of: shown, document: document), reply: reply,
@@ -364,9 +358,15 @@ nonisolated struct EventClassifier {
         }
     }
 
+    /// The editable message excludes the generated plain-text quote, even before live sync places it.
+    static func editingBody(of shown: RoomMessageContent) -> UserText {
+        let hasReplyFallback = shown.relatesTo?.inReplyTo != nil && (shown.body.hasPrefix("> <@") || shown.body.hasPrefix("> * <@"))
+        return UserText(hasReplyFallback ? ReplyFallback.strip(body: shown.body) : shown.body)
+    }
+
     /// The mentions `shown` makes: its own `m.mentions` (users without duplicates, `room` only when `true`), or the
     /// pills of its document when it carries none or a malformed one, as receivers read a legacy event (DC 21.4).
-    private static func mentions(of shown: RoomMessageContent, document: RichDocument) -> DocumentMentions {
+    static func mentions(of shown: RoomMessageContent, document: RichDocument) -> DocumentMentions {
         guard let declared = shown.mentions else {
             return MentionExtractor.mentions(in: document)
         }

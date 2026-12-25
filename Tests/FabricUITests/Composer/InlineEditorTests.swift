@@ -8,9 +8,10 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestViews
-import FabricUI
 import FabricWork
 import Testing
+
+@testable import FabricUI
 
 /// Slack's edit in place (DESIGN.md C61, `message-actions/033`): the message is edited by a composer of its own in its
 /// row, the conversation's box stays live and keeps its draft, Return or Save records one `m.replace`, an unchanged text
@@ -41,6 +42,31 @@ struct InlineEditorTests {
         EditableMessage(
             event: try EventId("$own"), document: RichDocument(blocks: [.paragraph([.text("see you at nine")])]),
             mentions: DocumentMentions(users: [], room: .absent))
+    }
+
+    @Test func typingBeforeAcceptanceCanOnlySaveToTheAcceptedMessage() async throws {
+        let fixture = ComposerControllerFixture()
+        let original = try Self.message()
+        let pending = EditableMessage(target: .outgoing(try TransactionId("local")), document: original.document,
+                                      mentions: original.mentions, body: nil, kind: .text)
+        let editor = InlineEditor(message: pending, from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+        let text = editor.composer.textView
+        text.insertText(" sharp", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+        let selection = text.selectedRange()
+
+        editor.save()
+        await editor.composer.sendsSettled()
+        #expect(fixture.sender.sent.isEmpty && !editor.view.saveButton.isEnabled)
+        #expect(editor.composer.notice == .editWaitingForDelivery)
+
+        let event = try EventId("$accepted")
+        editor.accepted(as: event)
+        #expect(editor.view.saveButton.isEnabled && editor.composer.notice == nil)
+        #expect(text.string == "see you at nine sharp" && text.selectedRange() == selection)
+        editor.save()
+        await editor.composer.sendsSettled()
+        #expect(fixture.sender.sent.count == 1)
+        #expect(fixture.sender.sent.first?.target == .event(event) && fixture.sender.sent.first?.kind == .edit)
     }
 
     /// An edit taken away while its save is still being recorded is kept (whether the save lands is not known yet); once
@@ -169,7 +195,7 @@ struct InlineEditorTests {
         defer { keys.window.close() }
         fixture.controller.window = keys.window
         let focused = keys.window.makeFirstResponder(view)
-        let beganReply = fixture.controller.beginReply(to: try Self.message().event, thread: .main)
+        let beganReply = fixture.controller.beginReply(to: try #require(Self.message().event), thread: .main)
         fixture.type("keep this draft")
 
         let handled = try keys.press(ComposerShortcuts.cancelReply)
@@ -326,7 +352,7 @@ struct InlineEditorTests {
         editor.composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         await editor.composer.sendsSettled()
 
-        #expect(asked == [message.event])
+        #expect(asked == [try #require(message.event)])
         #expect(fixture.sender.sent.isEmpty)
         #expect(ends == 0 && editor.composer.model.mode == .edit(message.event, mentions: message.mentions))
     }

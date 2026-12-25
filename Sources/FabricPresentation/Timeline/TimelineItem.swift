@@ -257,7 +257,9 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// What it sends.
     package let kind: OutgoingKind
     /// Its body text, when its content has one.
-    package let body: UserText?
+    package var body: UserText?
+    /// The shown text's existing mentions, so a correction before sync never pings them a second time.
+    package var editingMentions: DocumentMentions? = nil
     /// The send state. While the item uploads, `uploading(done:total:)` is the live figure: the bytes its row records plus
     /// what the process's transfer board counts of the files not recorded yet (`LiveUploadCounts`), which the media's
     /// progress bar [C42] and the composer's upload row [C56] draw (DESIGN 3.11.8, 3.12.1).

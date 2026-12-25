@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricSync
+internal import FabricStore
 internal import FabricTextLayout
 
 /// A message edited in place (DESIGN.md C61, Slack's `message-actions/033`): the editor stands in the message's row, over
@@ -32,12 +33,12 @@ extension TimelineViewController {
 
     package func editInPlace(_ message: EditableMessage, from composer: ComposerController, formatting: ComposerFormattingPreference) {
         guard let key = model?.key, key == composer.draftKey else { return }
-        if let editor = activeEditor, editor.timeline == key, editor.message.event == message.event {
+        if let editor = activeEditor, editor.timeline == key, editor.message.target == message.target {
             composer.window?.makeFirstResponder(editor.composer.textView)
             return
         }
         closeActiveEdit()
-        guard let item = TimelineItem.row(.item(.event(message.event)), in: displayed) else { return }
+        guard let item = displayed.first(where: { message.identifies($0) }) else { return }
         let editor = InlineEditor(message: message, from: composer, formatting: formatting, in: key)
         install(editor, in: item)
         editor.view.focusNewEdit(in: composer.window)
@@ -72,12 +73,14 @@ extension TimelineViewController {
         guard let key = model?.key, key == composer.draftKey else { return }
         if activeEditor?.timeline == key, inlineEditedMessageIsGone { closeActiveEdit() }
         guard inlineEdit == nil,
-            let editor = parkedEdits[key], let item = TimelineItem.row(.item(.event(editor.message.event)), in: displayed)
+            let editor = parkedEdits[key], let item = displayed.first(where: { editor.message.identifies($0) || $0.answers(to: .item(editor.message.target)) })
         else { return }
         parkedEdits[key] = nil
-        guard editor.isEditing, case .message(let message) = item.content, message.header.authorship == .own,
-            message.header.pendingRedaction == .none, model?.hidesRemovedMessage(editor.message.event) != true
-        else { return }
+        guard editor.isEditing, editor.message.identifies(item) else { return }
+        if let event = item.editableEvent {
+            guard model?.hidesRemovedMessage(event) != true else { return }
+            editor.accepted(as: event)
+        }
         editor.reattach(to: composer)
         install(editor, in: item)
         resumeInlineEdit()
@@ -257,12 +260,12 @@ extension TimelineViewController {
     /// that is merely out of the loaded window is not going away.
     private var inlineEditedMessageIsGone: Bool {
         guard let inlineEdit else { return false }
-        if model?.hidesRemovedMessage(inlineEdit.editor.message.event) == true { return true }
+        let editor = inlineEdit.editor
+        if let event = editor.message.event, model?.hidesRemovedMessage(event) == true { return true }
         guard let item = displayed.first(where: { $0.id == inlineEdit.item }) else { return false }
-        switch item.content {
-        case .message(let message): return message.header.pendingRedaction != .none
-        default: return true
-        }
+        guard editor.message.identifies(item) else { return true }
+        if let event = item.editableEvent { editor.accepted(as: event) }
+        return false
     }
 
     /// The editor's height changed (its text took or gave back a line): its row takes the new height and stays in view.
@@ -412,4 +415,15 @@ struct InlineEditPlacement {
     /// What the row showed when the editor opened over it, which a saved edit's row changes.
     let opened: TimelineItemContent
     var deadline: ModelTask?
+}
+
+private extension EditableMessage {
+    func identifies(_ row: TimelineItem) -> Bool {
+        if let event { return row.editableEvent == event }
+        guard row.id == .item(target) else { return false }
+        if case .outgoing(let echo) = row.content {
+            return echo.kind == .message && echo.media == nil && echo.heldAct == nil
+        }
+        return row.editableEvent != nil
+    }
 }

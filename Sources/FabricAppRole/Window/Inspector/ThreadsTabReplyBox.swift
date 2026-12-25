@@ -230,7 +230,7 @@ extension ThreadListViewController: ComposerHost {
     /// Routes edits through the matching reply of the currently mounted composer.
     package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
         guard let root = replyingIn, let liveReply, liveReply.composer === composer,
-              let item = replies(to: root, in: liveReply.model).last(where: { $0.shownEvent == message.event }) else { return }
+              let event = message.event, let item = replies(to: root, in: liveReply.model).last(where: { $0.shownEvent == event }) else { return }
         performRowAction(.edit, item, root)
     }
 

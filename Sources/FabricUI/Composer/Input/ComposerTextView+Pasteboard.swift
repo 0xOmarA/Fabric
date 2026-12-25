@@ -37,7 +37,7 @@ extension ComposerTextView {
 
     /// Pastes the richest supported type.
     override package func paste(_ sender: Any?) {
-        if holds({ [unowned self] in paste(sender) }) { return }
+        if holds({ $0.paste(sender) }) { return }
         guard isEditable, !hasMarkedText() else { return }
         let board = pasteboardForReading()
         paste(ComposerPasteboard.content(of: board), changeCount: board.changeCount)
@@ -45,7 +45,7 @@ extension ComposerTextView {
 
     /// Paste and Match Style: the plain text, literally.
     override package func pasteAsPlainText(_ sender: Any?) {
-        if holds({ [unowned self] in pasteAsPlainText(sender) }) { return }
+        if holds({ $0.pasteAsPlainText(sender) }) { return }
         guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }
@@ -60,7 +60,7 @@ extension ComposerTextView {
     /// Paste as Formatted Markdown (Edit menu): the plain text typed through the shortcut subset, inserted visibly
     /// so the user sees the result before sending.
     @objc package func pasteAsFormattedMarkdown(_ sender: Any?) {
-        if holds({ [unowned self] in pasteAsFormattedMarkdown(sender) }) { return }
+        if holds({ $0.pasteAsFormattedMarkdown(sender) }) { return }
         guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }

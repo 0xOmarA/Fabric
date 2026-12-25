@@ -3,6 +3,7 @@ package import FabricRichText
 package import FabricSync
 package import FabricWork
 internal import Observation
+internal import FabricStore
 
 /// The model behind one composer (main, thread or edit; ES 1.8.6): its mode, the in-memory submission of a send and
 /// its restore on failure.
@@ -165,7 +166,7 @@ package final class ComposerModel: Observable {
     /// A composer of the same room, account, timeline, sender and rules that edits `event` in place (DESIGN.md C61): it
     /// starts in the edit mode with the `mentions` the shown revision makes, so its one send is the `m.replace` of the
     /// message, and this composer keeps its own mode and whatever it holds.
-    package func editor(of event: EventId, mentions: DocumentMentions) -> ComposerModel {
+    package func editor(of event: EventId?, mentions: DocumentMentions) -> ComposerModel {
         let editor = ComposerModel(
             placed: room, own: own, timeline: timeline, sender: sender, fallback: fallback, names: names, capabilities: capabilities, rules: rules)
         editor.setMode(.edit(event, mentions: mentions))
@@ -273,6 +274,7 @@ package final class ComposerModel: Observable {
         guard case .editing = storedPhase, let room else {
             return .busy
         }
+        guard !(sending ?? storedMode).awaitsEvent else { return .busy }
         let action = Self.action(for: sending ?? storedMode)
         let account = capabilities.current
         guard account.availability(of: action, in: rules.current.encryption) != .needsFullAccount else {
@@ -433,7 +435,8 @@ nonisolated package enum ComposerContent {
             case .new: .placed(.main)
             case .thread(let root): .placed(.thread(root: root))
             case .reply(let target, let thread): .placed(.reply(to: target, thread))
-            case .edit(let target, let mentions): .edit(target, mentions: mentions)
+            case .edit(let target?, let mentions): .edit(target, mentions: mentions)
+            case .edit(nil, _): throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "edit without a server event")))
             }
         return try FabricSync.ComposerContent.command(
             room: room, own: own, document: document, msgtype: msgtype, mode: moved, fallback: fallback, names: names, editingBody: editingBody)

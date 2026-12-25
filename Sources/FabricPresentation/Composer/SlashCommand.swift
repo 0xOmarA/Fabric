@@ -10,7 +10,13 @@ nonisolated package enum ComposerMode: Sendable, Equatable {
     case reply(to: EventId, ThreadSelection)
     /// An edit of an own message, loaded from its content; `mentions` are those its shown revision already makes,
     /// so the edit's outer `m.mentions` lists only the users it adds (spec "Edits of events with mentions").
-    case edit(EventId, mentions: DocumentMentions)
+    /// While a new local message awaits its event ID the editor takes text but cannot submit.
+    case edit(EventId?, mentions: DocumentMentions)
+
+    package var awaitsEvent: Bool {
+        if case .edit(nil, _) = self { return true }
+        return false
+    }
     /// A new message in a thread.
     case thread(root: EventId)
 

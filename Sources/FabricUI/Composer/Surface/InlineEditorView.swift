@@ -1,3 +1,4 @@
+internal import FabricPresentation
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
@@ -292,7 +293,7 @@ package final class InlineEditorView: ComposerFlippedView {
             formattingRow.show(
                 active: composer.textView.formatsCoveringSelection(), focused: textFocused, paragraph: composer.textView.paragraphStyleCoveringSelection())
         }
-        saveButton.isEnabled = !composer.textView.string.isEmpty
+        saveButton.isEnabled = !composer.model.mode.awaitsEvent && !composer.textView.string.isEmpty
         saveButton.needsDisplay = true
         needsLayout = true
         let height = height(cardHeight: cardHeight)

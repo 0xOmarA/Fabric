@@ -268,6 +268,25 @@ struct EditLifetimeCompositionTests {
         #expect(result.2 == "see you at nine sharp")
     }
 
+    @Test func theKeysHeldAfterUpContinueInTheEditorItOpens() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let draft = try #require(open.window.pane.composer)
+        await open.scene.settle { draft.draftRestored }
+        let field = draft.textView
+        window.makeFirstResponder(field)
+        field.holdKeys()
+        field.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        field.insertText(" sharp", replacementRange: NSRange(location: NSNotFound, length: 0))
+        field.typeHeldKeys()
+        let editor = open.window.pane.inlineEditor?.composer.textView
+        let result = (field.string, editor?.string, window.firstResponder === editor)
+        await open.close()
+
+        #expect(result.0.isEmpty && result.1 == "see you at nine sharp" && result.2)
+    }
+
     /// A formatting key can arrive before the first character of the next message.
     @Test func boldImmediatelyAfterAnEditAppliesToTheNewDraft() async throws {
         let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])

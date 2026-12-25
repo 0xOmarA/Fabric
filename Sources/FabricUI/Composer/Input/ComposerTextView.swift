@@ -51,7 +51,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// The keys, insertions, commands and pastes that came while a sent message's text waits in the box for its row
     /// (`holdKeys()`); nil when they edit at once.
-    private var heldInput: [() -> Void]?
+    private var heldInput: [(ComposerTextView) -> Void]?
 
     /// Keeps the input from now until `typeHeldKeys()`, so nothing typed or pasted joins the text being sent.
     package func holdKeys() {
@@ -62,7 +62,19 @@ package final class ComposerTextView: ComposerNativeEditorView {
     package func typeHeldKeys() {
         guard let input = heldInput else { return }
         heldInput = nil
-        input.forEach { $0() }
+        // Up can open this box's inline editor while held keys are replaying. Follow that
+        // focus change only. Switching rooms or windows cannot redirect the remaining keys.
+        var target = self
+        for key in input {
+            let window = FormKit.window(of: self)
+            let focused = window?.firstResponder === target
+            key(target)
+            if focused, let next = window?.firstResponder as? ComposerTextView, next !== target,
+               let origin = actions as? ComposerController,
+               next === self || (next.actions as? ComposerController)?.editOrigin === origin {
+                target = next
+            }
+        }
     }
 
     /// Whether input came since `holdKeys()` and waits for `typeHeldKeys()`.
@@ -71,7 +83,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     }
 
     /// Keeps `input` for `typeHeldKeys()` while input is held; false when it should run now.
-    func holds(_ input: @escaping () -> Void) -> Bool {
+    func holds(_ input: @escaping (ComposerTextView) -> Void) -> Bool {
         guard heldInput != nil else { return false }
         heldInput?.append(input)
         return true
@@ -248,7 +260,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// Records the event whose commands follow, so a Return knows its chord, then lets the text system interpret it.
     override package func keyDown(with event: NSEvent) {
-        if holds({ [unowned self] in keyDown(with: event) }) {
+        if holds({ $0.keyDown(with: event) }) {
             return
         }
         if !hasMarkedText(), ComposerShortcuts.unsupportedSnippetKey.matches(event) { return }
@@ -267,7 +279,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// Decides a command with `ComposerKeyRules` and carries it out.
     override package func doCommand(by selector: Selector) {
-        if holds({ [unowned self] in doCommand(by: selector) }) {
+        if holds({ $0.doCommand(by: selector) }) {
             return
         }
         if commandDepth == 0 {
@@ -419,7 +431,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// to it: shortcuts for the inserted text, then the controller. Reacting after `super` returns keeps the text
     /// system's own undo bookkeeping for the insertion in the typing's undo group, so a shortcut is exactly one Undo.
     override package func insertText(_ string: Any, replacementRange: NSRange) {
-        if holds({ [unowned self] in insertText(string, replacementRange: replacementRange) }) {
+        if holds({ $0.insertText(string, replacementRange: replacementRange) }) {
             return
         }
         let typed = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
