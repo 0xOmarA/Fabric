@@ -33,7 +33,7 @@ struct ThreadCardCompositionTests {
     static func launch(
         replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false,
         streaming: Bool = false, orderReplies: Bool = true, reportedReplies: Int? = nil, state: [Int: [SceneState]] = [:],
-        messagesPerRoom: Int = 0
+        messagesPerRoom: Int = 0, secondAccount: Bool = false
     ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
@@ -57,6 +57,10 @@ struct ThreadCardCompositionTests {
                 SceneMessage.text("$later\(index):fabric.test", in: room, body: "later message \(index)", at: 1_700_000_300_000 + Int64(index) * 1_000)
             }
         return try await OpenWindow.launch(rooms: 2, messages: messagesPerRoom, extra: thread, state: state) { scene, account in
+            if secondAccount {
+                let other = try await scene.signInSecondAccount()
+                try await scene.join([SceneRoom(room: room, name: "Same room")], in: other.key)
+            }
             if streaming {
                 try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
             }

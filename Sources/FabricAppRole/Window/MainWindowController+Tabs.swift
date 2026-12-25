@@ -303,7 +303,7 @@ extension MainWindowController {
         guard let session, let room = session.shownRoom else {
             return
         }
-        if let shown = filesTab, shown.model.room == room {
+        if let shown = filesTab, shown.model.account == session.surface.key, shown.model.room == room {
             return
         }
         let surface = session.surface
@@ -316,7 +316,11 @@ extension MainWindowController {
         }
         let depth = place?.depth ?? .initial
         let model: GalleryModel
-        if depth == .initial, let preparedTabs, preparedTabs.key == key, let prepared = preparedTabs.files {
+        if depth == .initial, let held = session.heldFiles, held.account == account, held.room == room {
+            model = held
+            session.heldFiles = nil
+            model.openPrepared()
+        } else if depth == .initial, let preparedTabs, preparedTabs.key == key, let prepared = preparedTabs.files {
             model = prepared
             self.preparedTabs?.files = nil
             model.openPrepared()

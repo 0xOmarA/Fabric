@@ -134,6 +134,25 @@ package final class DraftKeeper: DraftStoring {
         return result
     }
 
+    /// One local read for an impending account switch. A save, send, deletion
+    /// or account departure invalidates it before the new editor is attached.
+    package struct Opening {
+        fileprivate let key: TimelineKey
+        fileprivate let value: PositionedDraftRead
+        fileprivate let generation: UInt64
+    }
+
+    package func opening(for key: TimelineKey) async -> Opening? {
+        let started = generation
+        guard removalsInFlight == 0, let value = try? await draft(for: key), generation == started else { return nil }
+        return Opening(key: key, value: value, generation: started)
+    }
+
+    func current(_ opening: Opening, for key: TimelineKey) -> PositionedDraftRead? {
+        guard key == opening.key, generation == opening.generation, removalsInFlight == 0 else { return nil }
+        return opening.value
+    }
+
     /// The same unsent reply the card shows, if known without a disk read. A missing
     /// entry follows the usual asynchronous recovery path, including any pending send.
     func listedReply(for key: TimelineKey) -> PositionedDraftRead? {

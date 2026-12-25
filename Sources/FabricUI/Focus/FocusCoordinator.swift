@@ -140,10 +140,15 @@ package final class FocusCoordinator {
     /// under a hidden ancestor first responder and types into it, so a composer under a locked account's page (DESIGN.md
     /// 3.20.6) would take keystrokes no one sees and queue what they typed.
     private func makeFirstResponder(_ owner: FocusOwner) -> Bool {
+        // An inactive account can keep an editor alive after its view left
+        // the window. AppKit may accept that editor as first responder.
         guard let registration = registrations[owner], let view = registration.view, let window = registration.window,
             !view.isHiddenOrHasHiddenAncestor
         else {
             return false
+        }
+        if owner.isComposer {
+            guard let content = window.contentView, view.isDescendant(of: content) else { return false }
         }
         if let list = view as? SidebarListTable {
             return list.takeKeyboardFocus(in: window)

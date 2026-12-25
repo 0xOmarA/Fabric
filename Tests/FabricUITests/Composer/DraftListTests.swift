@@ -103,6 +103,24 @@ struct DraftListTests {
         #expect(keeper.listedReply(for: key) == nil)
     }
 
+    @Test func aPreparedDraftBelongsToOneAccountAndExpiresOnChange() async throws {
+        let url = try TestScratch.newFolder(named: "draft-return").appending(path: "ui.sqlite")
+        let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
+        let keeper = DraftKeeper(store: store)
+        let key = TimelineKey(account: ComposerFixture.account, room: ComposerFixture.room, thread: .main)
+        let other = TimelineKey(account: try AccountKey("ca64b1de24d34bddae6750650522ac22"), room: key.room, thread: .main)
+        let draft = Self.text("First copy")
+        try await keeper.save(draft, for: key)
+        let first = try #require(await keeper.opening(for: key))
+        #expect(keeper.current(first, for: key)?.read == .saved(draft))
+        #expect(keeper.current(first, for: other) == nil)
+        try await keeper.save(Self.text("Revision"), for: key)
+        #expect(keeper.current(first, for: key) == nil)
+        let revised = try #require(await keeper.opening(for: key))
+        try await keeper.delete(key)
+        #expect(keeper.current(revised, for: key) == nil)
+    }
+
     /// A document of one paragraph of `words`.
     static func text(_ words: String) -> RichDocument {
         RichDocument(blocks: [.paragraph([.text(words)])])

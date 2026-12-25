@@ -58,6 +58,7 @@ package final class GalleryModel {
     /// asks for a full window per request.
     package static let pageTarget = 400
 
+    package let account: AccountKey
     package let room: RoomId
     private let query: LiveQuery<GalleryDefinition>
     /// Where history is asked for.
@@ -92,6 +93,7 @@ package final class GalleryModel {
         context: GalleryContext, room: RoomId, filter: GalleryFilter = .all, startImmediately: Bool = false, defersHistory: Bool = false,
         includesLinks: Bool = false, depth: GalleryDepth = .initial
     ) {
+        account = context.own.account
         self.room = room
         self.defersHistory = defersHistory
         pagination = context.pagination

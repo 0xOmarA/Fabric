@@ -244,11 +244,12 @@ extension ComposerController {
         restore(document, position: saved.position, unsaved: unsaved, handles: handles)
     }
 
-    /// Resume the displayed thread in the click's frame, before the next key arrives.
+    /// Resume the displayed draft in the click's frame, before the next key arrives.
     /// A previous send must still go through restoreDraft's transaction check.
-    package func restoreListedReply(mentionHandles: [UserId: Bool] = [:]) -> Bool {
+    @discardableResult
+    package func restorePreparedDraft(_ opening: DraftKeeper.Opening? = nil, mentionHandles: [UserId: Bool] = [:]) -> Bool {
         guard !draftRestored, let draftKey, let keeper = drafts as? DraftKeeper,
-            let listed = keeper.listedReply(for: draftKey) else { return false }
+            let listed = opening.flatMap({ keeper.current($0, for: draftKey) }) ?? keeper.listedReply(for: draftKey) else { return false }
         let document: RichDocument
         let unsaved: Bool
         switch listed.read {

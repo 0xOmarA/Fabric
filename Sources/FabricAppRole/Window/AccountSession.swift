@@ -40,6 +40,9 @@ package final class AccountSession {
     var directoryPage: DirectoriesPageController?
     /// Just the last loaded Sent listing, subscribed but idle while the page is closed.
     var heldSent: SentMessagesModel?
+    /// An initial Files listing left on screen when the user switched accounts.
+    /// It stays idle and checks the store's changes before showing any rows again.
+    var heldFiles: GalleryModel?
     /// The account's known people, read as the session starts, so Directories' People shows them on its first open.
     var knownPeople: [SearchPerson]?
     /// Independent Activity navigation for this account, kept when the main window shows another account.
@@ -894,6 +897,7 @@ package final class AccountSession {
     package func stopFollowing() {
         stopped = true
         heldSent = nil
+        heldFiles = nil
         (services.drafts as? DraftKeeper)?.forgetSessionDrafts(of: surface.key)
         threadHighlightBadge = nil
         tasks.cancelAll()
@@ -1790,7 +1794,7 @@ package final class AccountSession {
         let writing = keptSelectionWriting
         let keeping = selectionKeeping
         tasks.spawn { [weak self] in
-            await composer?.restoreDraft()
+            if let composer, !composer.draftRestored { await composer.restoreDraft() }
             guard let kept else {
                 return
             }
@@ -1863,7 +1867,7 @@ package final class AccountSession {
             visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening, prepared: prepared)
         threadActivityModel = model
         let composer = makeComposer(for: model)
-        if !composer.restoreListedReply(mentionHandles: mentionHandles) {
+        if !composer.restorePreparedDraft(mentionHandles: mentionHandles) {
             tasks.spawn {
                 await composer.restoreDraft()
             }

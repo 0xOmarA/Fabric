@@ -129,10 +129,9 @@ struct WindowAccountSwitchTests {
         #expect(window.statistics.accountSwitches == 3)
     }
 
-    /// A draft typed in one account and saved after the window switched to another (within the composer's 2 s save
-    /// delay, the other account showing a conversation whose draft was read meanwhile) is sealed with its own account's
-    /// key: back in the first account, its composer shows the draft again.
-    @Test func aDraftSavedAfterASwitchComesBackInItsOwnAccount() async throws {
+    /// Switching saves the draft under its own account's key before the editor is detached.
+    /// Revisiting that account restores the exact selection as well as the text.
+    @Test func aDraftSavedOnSwitchComesBackInItsOwnAccount() async throws {
         let open = try await Self.launch()
         let window = open.window
         let first = open.account.key
@@ -148,20 +147,24 @@ struct WindowAccountSwitchTests {
         _ = await open.scene.rest()
         let composer = try #require(window.pane.composer)
         composer.textView.insertText("typed before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let selection = NSRange(location: 6, length: 6)
+        composer.textView.setSelectedRange(selection)
 
         try await Self.choose(second, in: open)
         _ = await open.scene.rest()
-        let beforeTheSave = try await drafts.draft(for: key).read
+        let committed = try await drafts.draft(for: key).read
         await open.scene.time.advance(by: .seconds(2))
         _ = await open.scene.rest()
         try await Self.choose(first, in: open)
         _ = await open.scene.rest()
         let restored = (window.session?.shownRoom, window.pane.composer?.textView.string)
+        let restoredSelection = window.pane.composer?.textView.selectedRange()
         await open.close()
 
-        #expect(beforeTheSave == DraftRead.none)
+        #expect(committed == .saved(composer.textView.document))
         #expect(restored.0 == open.rooms[0])
         #expect(restored.1 == "typed before the switch")
+        #expect(restoredSelection == selection)
     }
 
     /// The account tile's menu titles each account by its display name with its user ID as the subtitle, and an account
@@ -278,6 +281,77 @@ struct WindowAccountSwitchTests {
             return await opener(account)
         }
         return held
+    }
+
+    /// The old composer stays visible during the registry read. It must never receive the
+    /// next account's typing or send a draft in response to Return during that read.
+    @Test(arguments: [false, true])
+    func accountSwitchGuardsTheOutgoingDraft(hasDestination: Bool) async throws {
+        let open = try await Self.launch()
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        if hasDestination {
+            try await Self.choose(AppScene.secondAccount, in: open)
+            try await open.showHeader(of: Self.others[0])
+            let destination = try #require(controller.pane.composer)
+            destination.textView.insertText("keep this", replacementRange: NSRange(location: 0, length: 0))
+            destination.textView.setSelectedRange(NSRange(location: 5, length: 4))
+            try await Self.choose(open.account.key, in: open)
+        }
+        try await open.showHeader(of: open.rooms[0])
+        _ = await open.scene.rest()
+        let leaving = try #require(controller.pane.composer)
+        leaving.textView.insertText("private draft", replacementRange: NSRange(location: 0, length: 0))
+        try #require(window.makeFirstResponder(leaving.textView))
+        let gate = Self.holdFirstOpening(of: controller)
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let selection = try #require(controller.accountMenu().items.first { $0.representedObject as? String == AppScene.secondAccount.rawValue })
+        _ = NSApplication.shared.sendAction(try #require(selection.action), to: selection.target, from: selection)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        await open.scene.settle { gate.gate.waiting == 1 }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("z", window, code: 6))
+        let preserved = leaving.textView.string
+        gate.gate.release()
+        await open.scene.settle { controller.session?.surface.key == AppScene.secondAccount }
+        _ = await open.scene.rest()
+        let incoming = controller.pane.composer
+        let result = incoming?.textView.string
+        let focused = window.firstResponder === incoming?.textView
+        await open.close()
+        #expect(preserved == "private draft")
+        #expect(result == (hasDestination ? "keep z" : nil))
+        if hasDestination { #expect(focused) }
+    }
+
+    /// Both accounts belong to the same room. The room ID alone cannot identify which draft should receive the key.
+    @Test func switchingBackRestoresThreadTypingWithoutEditingEitherRoomDraft() async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 2, secondAccount: true)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        await open.scene.settle { controller.threadCard.timeline.readingPlace() != nil && controller.threadCard.composer?.draftRestored == true }
+        let reply = try #require(controller.threadCard.composer)
+        controller.pane.composer?.textView.insertText("main", replacementRange: NSRange(location: 0, length: 0))
+        reply.textView.insertText("ac", replacementRange: NSRange(location: 0, length: 0))
+        reply.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        try #require(window.makeFirstResponder(reply.textView))
+        try await Self.choose(AppScene.secondAccount, in: open)
+        try await open.showHeader(of: open.rooms[0])
+        let other = try #require(controller.pane.composer)
+        other.textView.insertText("other", replacementRange: NSRange(location: 0, length: 0))
+        try #require(window.makeFirstResponder(other.textView))
+        let item = try #require(controller.accountMenu().items.first { $0.representedObject as? String == open.account.key.rawValue })
+        _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("b", window, code: 11))
+        await open.scene.settle { controller.session?.surface.key == open.account.key && window.returningComposer == nil }
+        _ = await open.scene.rest()
+        let draft = controller.threadCard.composer
+        let inThread = controller.split.isRightCardShown && draft?.textView.string == "abc" && window.firstResponder === draft?.textView
+        let main = controller.pane.composer?.textView.string
+        let left = other.textView.string
+        await open.close()
+        #expect(inThread)
+        #expect(main == "main" && left == "other")
     }
 
     /// A destination in another account (a notification's click) whose session takes a moment to open lands nowhere

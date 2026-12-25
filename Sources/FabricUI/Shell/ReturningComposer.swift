@@ -32,7 +32,9 @@ package final class ReturningComposer {
     /// A sidebar selection can already have its editor on screen, with only the draft outstanding.
     package let navigation: Int?
     /// The exact account, room and thread allowed to accept these keystrokes.
-    private let draft: TimelineKey
+    private let draft: TimelineKey?
+    /// Never submit a message across an account change before its destination is visible.
+    let switchingAccounts: Bool
     /// Events held in input order until the destination has restored its text and selection.
     private var keys: [Input] = []
     private enum Input {
@@ -53,9 +55,20 @@ package final class ReturningComposer {
     ) {
         self.navigation = navigation
         self.draft = draft
+        switchingAccounts = false
         self.edit = edit
         self.reply = edit?.textView ?? reply
         if !following.isEmpty { keys.append(.text(following)) }
+    }
+
+    /// An account with no previous conversation has no draft to receive the keys.
+    /// Its opening still needs to protect the outgoing account from Return.
+    package init(switchingTo draft: TimelineKey?, navigation: Int, from previous: ComposerTextView?) {
+        self.draft = draft
+        self.navigation = navigation
+        switchingAccounts = true
+        edit = nil
+        reply = previous
     }
 
     /// A warm transcript can be ready before the first read of its saved text and selection.
@@ -78,6 +91,13 @@ package final class ReturningComposer {
     /// A paste or a formatting shortcut can reach the outgoing editor through AppKit's menu
     /// dispatch before sendEvent. Keep it in order with the keys on either side.
     func takeShortcut(_ event: NSEvent, in window: ShellWindow) -> Bool {
+        if switchingAccounts, event.type == .keyDown, !window.isUnderSheet, !window.isComposing {
+            let bindings = reply?.shortcutBindings ?? .shared
+            if event.keyCode == 36 || event.keyCode == 76 ||
+                [ComposerShortcuts.send, ComposerShortcuts.sendWithCommand].contains(where: { command in
+                    bindings.keys(for: command).contains { $0.matches(event) }
+                }) { return true }
+        }
         // On Back the incoming composer may not exist yet. The outgoing field can identify
         // the shortcut and clipboard without performing the action in the wrong room.
         guard let field = reply ?? window.firstResponder as? ComposerTextView,
@@ -93,10 +113,15 @@ package final class ReturningComposer {
 
     /// Keep ordinary typing together. Never submit or edit an unseen draft with a lone Return or Delete.
     func take(_ event: NSEvent, in window: ShellWindow) -> Bool {
-        if !event.modifierFlags.intersection([.command, .control]).isEmpty { return takeShortcut(event, in: window) }
+        let modified = !event.modifierFlags.intersection([.command, .control]).isEmpty
+        if modified || switchingAccounts {
+            if takeShortcut(event, in: window) { return true }
+            if modified { return false }
+        }
         guard canTakeInput(in: window) else { return false }
         let editing = event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 51
         guard editing || TypingForward.isTyping(event) else { return false }
+        guard draft != nil else { return true }
         if !editing { hasTextInput = true }
         if hasTextInput { keys.append(.typing(event)) }
         return true
@@ -107,8 +132,10 @@ package final class ReturningComposer {
     package func resumeFileQuery(in window: ShellWindow, for key: TimelineKey, files: FilesTabViewController?) {
         guard window.returningComposer === self else { return }
         window.returningComposer = nil
-        guard draft == key, files?.model.room == key.room, let editor = files?.searchField.currentEditor(),
+        guard draft == key, let files, files.model.room == key.room, !files.view.isHiddenOrHasHiddenAncestor,
             !window.isUnderSheet, !window.isComposing else { return }
+        if files.searchField.currentEditor() == nil, !files.resumeEditing(in: window) { return }
+        guard let editor = files.searchField.currentEditor() else { return }
         for key in keys {
             guard window.firstResponder === editor else { break }
             if case .typing(let event) = key { editor.keyDown(with: event) }
@@ -118,7 +145,7 @@ package final class ReturningComposer {
     /// Wait for the original text and caret before appending. The reply editor can appear after the room editor.
     package func resume(in window: ShellWindow, composer: ComposerController?) {
         guard window.returningComposer === self else { return }
-        guard let origin = composer, let composer = edit ?? composer, composer.draftKey == draft,
+        guard let draft, let origin = composer, let composer = edit ?? composer, composer.draftKey == draft,
             edit == nil || (composer.editOrigin === origin && composer.isEditing),
             window.firstResponder === composer.textView, !window.isUnderSheet, !window.isComposing else {
             window.returningComposer = nil

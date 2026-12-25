@@ -316,56 +316,76 @@ extension MainWindowController: MenuCommandHandling {
             shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft))
         }
 
-        func land(at anchor: TimelineAnchor, parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening? = nil,
-                  threadAnchor: TimelineAnchor = .liveEnd, mentionHandles: [UserId: Bool] = [:]) {
-            guard isLatestNavigation(ticket), session?.surface.key == entry.account, lockedSlots.state == .active else { return }
-            restoreActivityLayout(for: entry)
-            show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room),
-                 navigation: ticket, interactive: true, prepared: parent, resuming: place) { [weak self] _ in
-                guard let self, self.isLatestNavigation(ticket) else { return }
-                if entry.target.tab == .files, thread == nil, let shell = self.window as? ShellWindow,
-                    let pending = shell.returningComposer, pending.navigation == ticket {
-                    pending.resumeFileQuery(in: shell, for: key, files: self.filesTab)
-                    return
-                }
-                guard let thread, case .thread(let root) = thread.timeline.thread else {
-                    self.resumeHistoryTyping(ticket, in: self.pane.composer)
-                    return
-                }
-                self.openThread(root, in: key, restoring: thread, anchor: threadAnchor, navigation: ticket,
-                                prepared: replies, mentionHandles: mentionHandles)
-            }
-        }
-
-        // No asynchronous boundary is necessary when the live local window
-        // already contains the saved anchor. In particular, closing search and
-        // restoring a recent Activity conversation should be one visible change.
+        // A warm page can return in this same turn, including after leaving Search.
         if thread == nil, let session, session.surface.key == entry.account, isSignedIn(entry.account),
             let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around),
             session.readyForJump(to: key, at: anchor) {
-            land(at: anchor, parent: nil)
+            resumeReading(ReadingReturn(entry: entry, place: place, anchor: anchor), navigation: ticket)
             return
         }
         tasks.spawn { [weak self, weak shell] in
-            guard let self, let session = await self.session(of: entry.account, navigation: ticket) else {
+            guard let self, let session = await self.session(of: entry.account, navigation: ticket),
+                  let page = await prepareReadingReturn(to: entry, in: session, navigation: ticket) else {
                 if shell?.returningComposer?.navigation == ticket { shell?.returningComposer = nil }
                 return
             }
-            let anchor = await Self.returnAnchor(of: place, in: session)
-            guard self.isLatestNavigation(ticket) else { return }
-            if let thread, case .thread(let root) = thread.timeline.thread {
-                async let handles = session.replyMentionHandles(for: thread.timeline)
-                let threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
-                let pages = await Self.threadOpenings(in: session, room: entry.room, root: root, parent: anchor, replies: threadAnchor)
-                guard self.isLatestNavigation(ticket) else { return }
-                if let replies = pages.replies {
-                    await self.threadCard.timeline.prepareOpening(replies, cardWidth: self.split.rightCardOpeningWidth)
-                }
-                land(at: anchor, parent: pages.parent, replies: pages.replies, threadAnchor: threadAnchor, mentionHandles: await handles)
-            } else {
-                let opening = await session.prepareHistoryReturn(to: entry.room, at: anchor)
-                land(at: anchor, parent: opening)
+            self.resumeReading(page, navigation: ticket)
+        }
+    }
+
+    /// One visit's parent and optional thread, read before either replaces the current view.
+    struct ReadingReturn {
+        let entry: HistoryEntry
+        let place: ReadingPlace
+        let anchor: TimelineAnchor
+        var parent: PreparedTimelineOpening?
+        var replies: PreparedTimelineOpening?
+        var threadAnchor: TimelineAnchor = .liveEnd
+        var mentionHandles: [UserId: Bool] = [:]
+    }
+
+    func prepareReadingReturn(to entry: HistoryEntry, in session: AccountSession, navigation ticket: Int) async -> ReadingReturn? {
+        guard entry.account == session.surface.key, let place = entry.place, place.timeline.account == entry.account,
+              place.timeline.room == entry.room, session.ui.isLive, isCurrentNavigation(ticket) else { return nil }
+        let anchor = await Self.returnAnchor(of: place, in: session)
+        guard isCurrentNavigation(ticket) else { return nil }
+        var page = ReadingReturn(entry: entry, place: place, anchor: anchor)
+        if let thread = entry.threadPlace, case .thread(let root) = thread.timeline.thread {
+            async let handles = session.replyMentionHandles(for: thread.timeline)
+            page.threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
+            (page.parent, page.replies) = await Self.threadOpenings(
+                in: session, room: entry.room, root: root, parent: anchor, replies: page.threadAnchor)
+            guard isCurrentNavigation(ticket) else { return nil }
+            if let replies = page.replies {
+                await threadCard.timeline.prepareOpening(replies, cardWidth: split.rightCardOpeningWidth)
             }
+            page.mentionHandles = await handles
+        } else {
+            page.parent = await session.prepareHistoryReturn(to: entry.room, at: anchor)
+        }
+        return page
+    }
+
+    /// Back, Forward and switching accounts restore a visit without adding a new navigation.
+    func resumeReading(_ page: ReadingReturn, navigation ticket: Int) {
+        let entry = page.entry
+        let key = page.place.timeline
+        guard isLatestNavigation(ticket), session?.surface.key == entry.account, lockedSlots.state == .active else { return }
+        restoreActivityLayout(for: entry)
+        show(entry.room, of: entry.account, anchor: page.anchor, thread: .main, record: .room(entry.account, entry.room),
+             navigation: ticket, interactive: true, prepared: page.parent, resuming: page.place) { [weak self] _ in
+            guard let self, self.isLatestNavigation(ticket) else { return }
+            if entry.target.tab == .files, entry.threadPlace == nil, let shell = self.window as? ShellWindow,
+                let pending = shell.returningComposer, pending.navigation == ticket {
+                pending.resumeFileQuery(in: shell, for: key, files: self.filesTab)
+                return
+            }
+            guard let thread = entry.threadPlace, case .thread(let root) = thread.timeline.thread else {
+                self.resumeHistoryTyping(ticket, in: self.pane.composer)
+                return
+            }
+            self.openThread(root, in: key, restoring: thread, anchor: page.threadAnchor, navigation: ticket,
+                            prepared: page.replies, mentionHandles: page.mentionHandles)
         }
     }
 

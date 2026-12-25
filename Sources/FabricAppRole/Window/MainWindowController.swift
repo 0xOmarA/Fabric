@@ -1147,6 +1147,17 @@ package final class MainWindowController: NSWindowController {
         guard let leaving = session, leaving !== next else {
             return
         }
+        // Capture the selection and viewport while the editor is still attached.
+        if case .room(let room, _, let composer) = leaving.shown {
+            composer.keepDraftNow()
+            focus.unregister(.mainComposer(room))
+            focus.unregister(.timeline(room))
+        }
+        if next != nil, leaving.ui.isLive, lockedSlots.state == .active,
+           let files = filesTab?.model, files.account == leaving.surface.key,
+           files.room == leaving.shownRoom, files.holdForReopening() {
+            leaving.heldFiles = files
+        }
         preparedTabs = nil
         previousTabs = nil
         discardPreparedThreads()

@@ -982,6 +982,10 @@ extension MainWindowController: MenuBarFacts {
     /// Switches through the same account-opening path as a choice in the account menu.
     func switchToAccount(_ key: AccountKey) {
         guard let row = signedInAccounts.first(where: { $0.key == key }) else { return }
+        if key != session?.surface.key {
+            keepPagePlace()
+            saveHistoryPlace()
+        }
         // Choosing the shown account is a choice too: a switch to another account still waiting for its session lands
         // nowhere after it.
         let ticket = startNavigation()
@@ -990,9 +994,34 @@ extension MainWindowController: MenuBarFacts {
         }
         let opener = openAccount
         beginAccountSwitchCover()
-        tasks.spawn { [weak self] in
+        // The registry check can span several key events. Start protecting the
+        // outgoing draft in the same turn as the account choice.
+        let window = self.window as? ShellWindow
+        let last = histories[key]?.current
+        let target = last.flatMap { entry -> TimelineKey? in
+            guard entry.isRoomVisit else { return nil }
+            return entry.threadPlace?.timeline ?? TimelineKey(account: key, room: entry.room, thread: .main)
+        }
+        window?.returningComposer = ReturningComposer(switchingTo: target, navigation: ticket, from: pane.composer?.textView)
+        tasks.spawn { [weak self, weak window] in
             let opened: AccountSession
             let opening = await opener(row.key)
+            var page: ReadingReturn?
+            var draft: DraftKeeper.Opening?
+            if case .opened(let session) = opening, let last, last.isRoomVisit, session.shownRoom != nil {
+                // Give an invalidated listing the same local read time as the
+                // parent transcript. Opening checks again for later changes.
+                if last.target.tab == .files, session.heldFiles?.room == last.room {
+                    session.heldFiles?.refreshPreparation()
+                }
+                page = await self?.prepareReadingReturn(to: last, in: session, navigation: ticket)
+                if let page, case .room(_, _, let previous) = session.shown, previous.draftKey == page.place.timeline,
+                   !previous.textView.string.isEmpty || !previous.attachments.isEmpty {
+                    draft = await self?.draftKeeper?.opening(for: page.place.timeline)
+                }
+            }
+            let pending = window?.returningComposer.flatMap { $0.navigation == ticket ? $0 : nil }
+            if pending != nil { window?.returningComposer = nil }
             guard self?.isLatestNavigation(ticket) != false else {
                 return
             }
@@ -1022,8 +1051,23 @@ extension MainWindowController: MenuBarFacts {
                 return
             }
             self.split.showRightCard(false)
-            self.show(session: opened)
             self.statistics.accountSwitches += 1
+            if let page, self.isSignedIn(key), self.lockedSlots.state == .active {
+                guard self.show(session: opened, restoring: false) else { return }
+                self.stepping = page.entry
+                self.selectTabOnArrival(of: page.entry)
+                window?.returningComposer = pending
+                self.resumeReading(page, navigation: ticket)
+                if let draft { self.pane.composer?.restorePreparedDraft(draft) }
+                return
+            }
+            self.show(session: opened)
+            if let pending, let window, self.session === opened, self.lockedSlots.state == .active, !window.isUnderSheet,
+               let target, let composer = self.pane.composer, composer.draftKey == target {
+                self.focus.roomOpened(target.room)
+                window.returningComposer = pending
+                pending.resume(in: window, composer: composer)
+            }
         }
     }
 
@@ -1428,6 +1472,7 @@ extension MainWindowController: MenuBarFacts {
         // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
         // with it.
         if isLocked {
+            session?.heldFiles = nil
             preparedTabs = nil
             previousTabs = nil
             discardPreparedThreads()

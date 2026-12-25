@@ -369,7 +369,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
                 returningComposer = nil
             case .keyDown:
                 if returningComposer?.take(event, in: self) == true { return }
-                returningComposer = nil
+                if returningComposer?.switchingAccounts != true { returningComposer = nil }
             default: break
             }
         }

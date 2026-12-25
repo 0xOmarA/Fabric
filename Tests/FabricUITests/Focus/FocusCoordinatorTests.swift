@@ -166,15 +166,20 @@ struct FocusCoordinatorTests {
         #expect(fixture.window.firstResponder === fixture.composer.view)
     }
 
-    /// A composer under a hidden view (a locked account's page hides the conversation, DESIGN.md 3.20.6) takes no focus
-    /// and no typing: AppKit would make it first responder and type into it, out of sight.
-    @Test func aComposerThatIsNotDrawnTakesNoFocusAndNoTyping() throws {
+    /// Neither a locked account's hidden composer nor a detached one kept
+    /// by another account can accept typing forwarded from the room list.
+    @Test(arguments: [false, true])
+    func aComposerThatIsNotDrawnTakesNoFocusAndNoTyping(detached: Bool) throws {
         let fixture = FocusWindow()
         defer { fixture.close() }
         fixture.focus.roomOpened(ComposerFixture.room)
         fixture.focus.focus(.timeline(ComposerFixture.room))
         let event = try #require(Self.key("h", in: fixture.window))
-        fixture.window.contentView?.isHidden = true
+        if detached {
+            fixture.composer.view.removeFromSuperview()
+        } else {
+            fixture.window.contentView?.isHidden = true
+        }
 
         let focused = fixture.focus.focus(.mainComposer(ComposerFixture.room))
         let forward = fixture.focus.forwardTyping(event)

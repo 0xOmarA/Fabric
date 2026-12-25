@@ -229,15 +229,14 @@ struct MenuItemsCompositionTests {
         #expect(kinds == before + [VerificationCommand.kind.rawValue])
     }
 
-    /// A read conversation the list's scope does not list (the list filtered to a space without it) still reads Mark as
-    /// Unread, on the store's read state rather than the list's rows, and records one `m.marked_unread` flag set on it;
-    /// an unread one there reads Mark as Read (3.29.3).
+    /// With the sidebar showing DMs, a channel's menu still uses its stored
+    /// read state. Mark as Unread must record exactly one flag for that channel.
     @Test func markAsReadOrUnreadFollowsTheStoreWhereTheListDoesNotShowTheConversation() async throws {
         let unread = SceneMessage.text("$unread:fabric.test", in: try RoomId("!room1:fabric.test"), body: "news", at: 1_700_000_100_000)
-        let bench = try await WindowBench.launch(rooms: 3, space: "Work", spaceChildren: [2], extra: [unread])
+        let bench = try await WindowBench.launch(rooms: 2, extra: [unread])
         let open = bench.open
-        open.window.perform(.space(.one))
-        await open.scene.settle { open.session.list.displayed.map(\.id) == [open.rooms[2]] }
+        open.session.chooseFilter(.people)
+        await open.scene.settle { open.session.listModel.filter == .people && open.session.list.displayed.isEmpty }
         try await open.show(open.rooms[0])
         await open.scene.settle { open.window.shownReadState != .unknown }
         let listed = open.session.list.displayed.map(\.id)

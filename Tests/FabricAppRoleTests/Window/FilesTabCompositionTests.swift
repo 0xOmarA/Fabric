@@ -18,6 +18,37 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabCompositionTests {
+    /// Both accounts use the same room ID. Only the first has these two local files.
+    @Test func aSwitchReopensOnlyTheOwnersFilesAndSearchField() async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, extra: [1, 2].map(FilesTabPointerTests.document)) { scene, _ in
+            let other = try await scene.signInSecondAccount()
+            try await scene.join([SceneRoom(room: room, name: "Same room")], in: other.key)
+        }
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(room)
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: controller)
+        await open.scene.settle { controller.filesTab?.shownEntries.count == 2 }
+        let files = try #require(controller.filesTab)
+        files.searchField.stringValue = "doc1"
+        _ = files.searchField.sendAction(files.searchField.action, to: files.searchField.target)
+        try #require(window.makeFirstResponder(files.searchField))
+        files.searchField.currentEditor()?.selectedRange = NSRange(location: 3, length: 1)
+        try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        try await open.showHeader(of: room)
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: controller)
+        await open.scene.settle { controller.filesTab?.showsNothingYet == false }
+        let other = try #require(controller.filesTab)
+        #expect(other.model !== files.model && other.shownEntries.isEmpty)
+        try await WindowAccountSwitchTests.choose(open.account.key, in: open)
+        let returned = try #require(controller.filesTab)
+        #expect(returned.model === files.model)
+        #expect(returned.shownEntries.count == 1)
+        #expect(returned.searchField.currentEditor()?.selectedRange == NSRange(location: 3, length: 1))
+        await open.close()
+    }
+
     @Test func backFromAnotherRoomContinuesEditingTheFileQuery() async throws {
         let open = try await OpenWindow.launch(rooms: 2, extra: (1...12).map(FilesTabPointerTests.document))
         let controller = open.window

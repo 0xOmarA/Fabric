@@ -84,7 +84,9 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
         if entries[index].target.tab == .files, let files = places.files, files.room == main.timeline.room {
             entries[index].files = files
         }
-        entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
+        entries[index].threadPlace = places.thread.flatMap {
+            $0.timeline.account == main.timeline.account && $0.timeline.room == main.timeline.room ? $0 : nil
+        }
     }
 
     /// A page remembers identifiers and offsets only. Its next visit reads the live account again.
