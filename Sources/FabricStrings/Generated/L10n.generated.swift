@@ -4552,7 +4552,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .shortcutsClearFocused: return .literal("Clear Shortcut for Focused Command")
         case .shortcutsResetFocused: return .literal("Reset Shortcut for Focused Command")
         case .shortcutsMove: return .literal("Move Shortcut")
-        case .shortcutsThreadsTab: return .literal("Open the Threads tab in this conversation.")
+        case .shortcutsThreadsTab: return .literal("Open the Threads tab in a conversation or Activity.")
         case .shortcutsThreadsAlternate: return .literal("A second shortcut for this conversation’s Threads tab.")
         case .shortcutsSelectedOrLatest: return .literal("Uses the selected message, or the latest if none is selected.")
         case .shortcutsFocusedMessage: return .literal("When a message has keyboard focus.")

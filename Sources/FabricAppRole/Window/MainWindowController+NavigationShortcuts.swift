@@ -7,7 +7,7 @@ internal import FabricPresentation
 internal import FabricUI
 
 extension MainWindowController {
-    /// Installs keyboard actions that have no menu selector of their own.
+    /// Installs the main window's navigation keys with their current assignments.
     func installNavigationShortcuts(on window: ShellWindow) {
         let dispatcher = window.shortcuts
         /// Adds a command with the same gate for a key press and the corresponding menu item.
@@ -54,6 +54,10 @@ extension MainWindowController {
         register(NavigationShortcuts.showSpaces, enabled: \.hasNavigationSpaces) { $0.toggleWorkspaceSwitcher() }
         register(NavigationShortcuts.previousSpace, enabled: \.hasNavigationSpaces) { $0.stepSpace(by: -1) }
         register(NavigationShortcuts.nextSpace, enabled: \.hasNavigationSpaces) { $0.stepSpace(by: 1) }
+        // Menu validation can still describe the surface we just left. Use the
+        // same command and current window checks as the menu before moving focus.
+        register(WindowShortcuts.newMessage, enabled: { $0.canPerform(.newMessage) }) { $0.perform(.newMessage) }
+        register(WindowShortcuts.threads, enabled: { $0.canPerform(.threads) }) { $0.perform(.threads) }
         register(WindowShortcuts.messagesScope, enabled: { $0.canPerform(.home) }) { $0.perform(.home) }
         register(WindowShortcuts.peopleFilter, enabled: { $0.canPerform(.directMessages) }) { $0.perform(.directMessages) }
         register(WindowShortcuts.activityInbox, enabled: { $0.canPerform(.activityInbox) }) { $0.perform(.activityInbox) }

@@ -20,9 +20,9 @@ final class ActivityInboxController: ProgrammaticViewController {
     private let feed = ActivityFeedPane(labels: .localized, header: ActivityInboxController.pageHeader()) { $0.attachPointer() }
     private let timeSource: TimeSource
     private let tasks: ModelTasks
-    private var selected = "all"
-    /// The old Mentions route must survive the first asynchronous read of the preset's visibility.
-    private var arrivedFromLegacyMentions = false
+    private(set) var selected = "all"
+    /// A menu command can arrive before the user's visible presets have loaded.
+    private var requestedPreset: ActivityReasons?
     private var query = ActivityQuery()
     private var search = ""
     private var density = ActivityFeedDensity.detailed
@@ -161,24 +161,29 @@ final class ActivityInboxController: ProgrammaticViewController {
         render()
     }
 
-    /// The old command and saved route join the same inbox with the Mentions predicate.
-    func chooseMentions() {
-        if views["mentions"]?.hidden == true {
-            showHiddenMentions()
-        } else {
-            select("mentions")
-            arrivedFromLegacyMentions = true
+    func chooseMentions() { choosePreset("mentions", reasons: .mentions) }
+
+    func chooseThreads() {
+        choosePreset("threads", reasons: .thread)
+        focusRows()
+    }
+
+    private func choosePreset(_ id: String, reasons: ActivityReasons) {
+        if views[id]?.hidden == true { showHiddenPreset(reasons) }
+        else {
+            if selected != id { select(id) }
+            requestedPreset = reasons
         }
     }
 
     /// Keeps a hidden preset hidden while reproducing its predicate in All.
-    private func showHiddenMentions() {
+    private func showHiddenPreset(_ reasons: ActivityReasons) {
         selected = "all"
         query = baseline(of: selected)
-        query.types = .mentions
+        query.types = reasons
         density = views[selected]?.dense == true ? .dense : .detailed
         search = ""
-        arrivedFromLegacyMentions = false
+        requestedPreset = nil
         changedQuery()
     }
 
@@ -537,8 +542,8 @@ final class ActivityInboxController: ProgrammaticViewController {
         let previousSort = views[selected]?.query.oldestFirst
         views = Dictionary(uniqueKeysWithValues: saved.map { ($0.id, $0) })
         savedOrder = saved.map(\.id).filter { !ActivityInboxMetrics.builtInViews.contains($0) }
-        if arrivedFromLegacyMentions && views["mentions"]?.hidden == true {
-            showHiddenMentions()
+        if let requestedPreset, views[selected]?.hidden == true {
+            showHiddenPreset(requestedPreset)
             return
         }
         if selected != "all", views[selected]?.hidden == true || (!ActivityInboxMetrics.builtInViews.contains(selected) && views[selected] == nil) {
@@ -607,7 +612,7 @@ final class ActivityInboxController: ProgrammaticViewController {
     /// Restores the selected view’s saved defaults; resetting may retain its current page during the read.
     private func select(_ tab: String, keepingPage: Bool = false) {
         selected = tab
-        arrivedFromLegacyMentions = false
+        requestedPreset = nil
         query = baseline(of: tab)
         density = views[tab]?.dense == true ? .dense : .detailed
         if ActivityInboxMetrics.builtInViews.contains(tab) { query.types = [] }

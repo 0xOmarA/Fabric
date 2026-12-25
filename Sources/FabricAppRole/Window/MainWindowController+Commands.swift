@@ -20,7 +20,7 @@ internal import os
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
 /// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown and not locked (and, for Details, the conversation shown has details or they are open) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
-/// | Threads | the header offers the shown conversation's tabs (a joined or held conversation) and the account is not locked | the header's Threads tab: the room's threads in place of its messages (DESIGN.md 3.7.3) |
+/// | Threads | the visible conversation or full Activity feed offers it and the account is unlocked | the Threads tab on the current surface |
 /// | Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown and the account is not locked (for Room Info, the conversation has details) | the inspector's member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
 /// | Reply, Reply in Thread, React | the selected row of the card with focus offers it, or its last message while no row is selected (DESIGN.md 3.29.4; the thread card's rows offer no Reply in Thread) and the account is not locked (the rows are under the locked page, DESIGN.md 3.20.6) | that card's composer's reply; a reaction chosen from the picker, the account's recent reactions first |
 /// | Back, Forward | the history has a room that way and the account is not locked | the room shown before or after |
@@ -41,7 +41,10 @@ internal import os
 extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
-        if roomBrowser != nil {
+        if showsActivityFeedOnly, command == .threads || command == .findInConversation {
+            return lockedSlots.state == .active && search?.isOpen != true
+        }
+        if roomBrowser != nil || showsActivityFeedOnly || (newMessage != nil && pane.view.isHidden) {
             switch command {
             case .findInConversation, .toggleInspector, .roomInfo, .threads, .members, .leaveRoom, .jumpToFirstUnread, .jumpToDate,
                 .markAsRead, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .verifyPerson, .forgetConversation,
@@ -152,7 +155,9 @@ extension MainWindowController: MenuCommandHandling {
         case .togglePin: togglePin()
         case .toggleLowPriority: toggleLowPriority()
         case .toggleAlerts: toggleAlerts()
-        case .threads: chooseTab(.threads)
+        case .threads:
+            if showsActivityFeedOnly { activityInbox?.chooseThreads() }
+            else { chooseTab(.threads) }
         case .members: showMembers()
         case .roomInfo: openConversationDetails()
         case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,

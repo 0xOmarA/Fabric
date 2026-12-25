@@ -502,6 +502,26 @@ struct ActivityFeedTests {
         #expect(!timestamp.isHidden && !count.isHidden)
     }
 
+    @Test func changingActivityTabKeepsTheKeyboardUntilTheNewListIsKnownToBeEmpty() throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 810, height: 560), styleMask: .borderless, backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let feed = ActivityFeedPane()
+        window.contentView = feed
+        let item = ActivityFeedRow(id: "thread", sender: "Jun", context: "Launch", preview: "Ready?", time: "14:00")
+        let tabs = [ActivityFeedTab(id: "all", title: "All"), ActivityFeedTab(id: "threads", title: "Threads")]
+        func show(_ tab: String, _ rows: [ActivityFeedRow], loading: Bool = false) {
+            feed.show(ActivityFeedState(tabs: tabs, selectedTab: tab, rows: rows, isLoading: loading))
+            feed.layoutSubtreeIfNeeded()
+        }
+        show("all", [item])
+        try #require(window.makeFirstResponder(feed.keyboardTarget))
+        show("threads", [], loading: true)
+        show("threads", [item])
+        #expect(window.firstResponder === feed.keyboardTarget)
+        show("threads", [])
+        #expect(window.firstResponder !== feed.keyboardTarget)
+    }
+
     @Test(arguments: [340, 530, 1000])
     func filteringKeepsTheFirstRowInPlaceAndLetsDownEnterTheList(width: Int) throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 520), styleMask: .borderless, backing: .buffered, defer: true)

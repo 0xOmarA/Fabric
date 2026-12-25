@@ -1027,8 +1027,11 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
             bottom -= 44
             place(notice, x: 16, y: bottom + 5, w: width - 32, h: 38)
         }
-        if isEmpty { handOffFocus(from: [scroll], to: [unread, search]) }
-        scroll.isHidden = isEmpty
+        // An empty snapshot between two tabs isn't an empty inbox. Keep the
+        // keyboard in the table under the loading label until the answer arrives.
+        let showEmpty = isEmpty && !state.isLoading
+        if showEmpty { handOffFocus(from: [scroll], to: [unread, search]) }
+        scroll.isHidden = showEmpty
         // Opening a detail can shrink the feed after Next Unread already revealed its target.
         let selected = table.selectedRow
         let keepVisible = state.rows.indices.contains(selected) && state.rows[selected].opened

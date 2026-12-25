@@ -86,7 +86,8 @@ extension MainWindowController {
     /// Whether the header offers its tabs beyond Messages for the shown conversation: a joined or held conversation
     /// whose header is up (3.7.4), with the account not locked.
     var offersConversationTabs: Bool {
-        guard let room = session?.shownRoom, lockedSlots.state == .active, let content = header.content else {
+        guard let room = session?.shownRoom, lockedSlots.state == .active, let content = header.content,
+            !showsActivityFeedOnly, roomBrowser == nil, newMessage == nil else {
             return false
         }
         return content.conversation == room.rawValue && header.shows(.threads)

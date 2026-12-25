@@ -8334,7 +8334,7 @@
 "shortcutsMove" = "Move Shortcut";
 
 /* A shortcut used by both a menu command and the equivalent tab command. */
-"shortcutsThreadsTab" = "Open the Threads tab in this conversation.";
+"shortcutsThreadsTab" = "Open the Threads tab in a conversation or Activity.";
 
 /* Another configurable shortcut for the same tab. */
 "shortcutsThreadsAlternate" = "A second shortcut for this conversation’s Threads tab.";

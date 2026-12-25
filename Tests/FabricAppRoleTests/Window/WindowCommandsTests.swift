@@ -568,6 +568,25 @@ struct WindowCommandsTests {
         #expect(kinds.contains("sync.setState"))
     }
 
+    @Test func threadsActsOnTheVisibleActivityFeedWithoutExposingTheRoomUnderneath() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        controller.perform(.activityInbox)
+        await open.scene.settle { controller.showsActivityFeedOnly }
+        let enabled = controller.canPerform(.threads)
+        let roomAction = controller.canPerform(.leaveRoom)
+        controller.perform(.threads)
+        let inbox = controller.activityInbox
+        let selected = inbox?.selected
+        let focus = inbox?.ownsKeyboardFocus
+        let remained = controller.showsActivityFeedOnly && controller.threadsTab == nil
+        await open.close()
+
+        #expect(enabled && !roomAction)
+        #expect(remained && selected == "threads" && focus == true)
+    }
+
     /// The members command fills the inspector with the shown room's members and shows it; Threads leaves it as it is
     /// and chooses the header's Threads tab in the conversation card (DESIGN.md 3.7.3). (⌥⌘I is View › Show Details
     /// since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
