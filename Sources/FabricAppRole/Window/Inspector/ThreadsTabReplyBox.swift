@@ -61,7 +61,7 @@ extension ThreadListViewController {
         made.composer.prompts = replyHost
         replySurface.bind(made.composer)
         replyUploads.follow(made.model)
-        replySurface.show(subject: ComposerSubject(name: conversationTitle(of: root), glyph: nil, notEncrypted: false))
+        showReplySubject(of: root)
         made.composer.onSent = { [weak self] in
             self?.sentReply(in: root)
         }
@@ -73,6 +73,13 @@ extension ThreadListViewController {
             table.layoutSubtreeIfNeeded()
         }
         FormKit.window(of: view)?.makeFirstResponder(made.composer.textView)
+    }
+
+    /// Keep a live reply's spoken destination in step with its own card, even
+    /// when another conversation is selected in the sidebar.
+    func showReplySubject(of root: EventId) {
+        guard let item = displayed.first(where: { $0.id == root }) else { return }
+        replySurface.show(subject: ComposerSubject(name: conversationTitle(of: root), glyph: nil, notEncrypted: item.conversation.notEncrypted))
     }
 
     /// The reply's own emoji picker temporarily takes the keyboard for search. Keep the

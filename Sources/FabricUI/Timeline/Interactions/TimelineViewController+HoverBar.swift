@@ -655,6 +655,14 @@ extension TimelineViewController {
             let shifted = bar.offsetBy(dx: dx, dy: 0)
             if viewport.contains(shifted) { return view.convert(shifted, from: table) }
         }
+        // With large type, the ascenders on one row and descenders on the
+        // preceding one can leave less than a button's height. Keep the same
+        // top edge but give the padding back to the sender and timestamp.
+        if bar.minY < row.minY && previewScale > .standard {
+            var compact = bar
+            compact.size.height = TimelineHoverBar.cellSide
+            return view.convert(compact, from: table)
+        }
         return ideal
     }
 

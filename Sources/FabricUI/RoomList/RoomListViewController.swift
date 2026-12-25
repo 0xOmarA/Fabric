@@ -537,11 +537,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
     }
 
-    /// Frames the header and the list down to the window's footer lines (C36), or the pane's foot while none show,
-    /// and tracks the pointer over the list.
     /// The empty Starred header stays a drop target even where the coaching row would push rooms out of sight.
     private var showsFavouritesHint = true
 
+    /// Frames the header and list down to the window's footer and tracks the pointer over the list.
     package override func viewDidLayout() {
         super.viewDidLayout()
         frameList()
@@ -549,7 +548,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         if fits != showsFavouritesHint {
             showsFavouritesHint = fits
             if rows.contains(where: { $0.id == .header(.favourites) }) {
-                reloadRows(keepingScrollPosition: true)
+                reloadRows(keepingScrollPosition: true, resizing: true)
             }
         }
         remeasurePreviews()
@@ -1818,7 +1817,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     }
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
-    private func reloadRows(keepingScrollPosition: Bool = false) {
+    private func reloadRows(keepingScrollPosition: Bool = false, resizing: Bool = false) {
         let action = pointedRowAction()
         let sectionBefore = selectedSection
         let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { visibleRows.contains($0) } ?? false
@@ -1836,9 +1835,16 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         restoringSelection = .restoring
         // Slack's sidebar folds and unfolds a section's rows at once; only its caret turns.
         RowHeightChange.commit {
-            table.beginUpdates()
-            plan.apply(to: table)
-            table.endUpdates()
+            if resizing, !plan.batches.isEmpty {
+                // Inserting an offscreen hint during layout can leave the first
+                // row AppKit reuses halfway over its neighbour. Rebuild at the
+                // size boundary, then restore the same visible anchor below.
+                table.reloadData()
+            } else {
+                table.beginUpdates()
+                plan.apply(to: table)
+                table.endUpdates()
+            }
         }
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {

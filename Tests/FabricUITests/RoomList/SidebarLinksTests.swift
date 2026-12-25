@@ -30,6 +30,39 @@ struct SidebarLinksTests {
         return (window, store)
     }
 
+    /// Reinstating the offscreen empty Starred hint must keep the visible
+    /// conversation at its old position, including its native hit target.
+    @Test func resizingAboveAScrolledListKeepsTheRoomsAligned() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (0..<48).map { SidebarListControllerTests.id("press\($0)") }
+        try await store.joinAll(rooms.map { ListsRoom(room: $0, name: SidebarListControllerTests.name(of: $0), members: [ListsStore.alice]) })
+        let host = RoomListWindow(store: store)
+        let list = host.list
+        list.links = Self.links
+        await host.run { list.displayed.count == rooms.count && host.scheduler.state == .paused }
+        let table = list.table
+        let chosen = list.displayed[24].id
+        list.select(chosen)
+        let first = try #require(list.row(of: chosen))
+        table.scrollRowToVisible(table.numberOfRows - 1)
+        table.scrollRowToVisible(first)
+        host.window.layoutIfNeeded()
+        let offset = table.rect(ofRow: first).minY - table.visibleRect.minY
+        for height: CGFloat in [470, 710, 535, 720] {
+            host.window.setContentSize(NSSize(width: 248, height: height))
+            host.window.layoutIfNeeded()
+            let index = try #require(list.row(of: chosen))
+            #expect(list.rows.contains { $0.id == .hint(.favourites) } == (height >= 580))
+            #expect(table.selectedRow == index)
+            #expect(abs(table.rect(ofRow: index).minY - table.visibleRect.minY - offset) < 1)
+            table.enumerateAvailableRowViews { view, row in
+                #expect(abs(view.frame.minY - table.rect(ofRow: row).minY) < 1)
+            }
+        }
+        host.close()
+        await store.release()
+    }
+
     /// The rooms.
     static let alpha = SidebarAddRowTests.alpha, beta = SidebarAddRowTests.beta, zed = SidebarAddRowTests.zed
 

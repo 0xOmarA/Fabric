@@ -40,6 +40,15 @@ struct ParticipatedThreadListTests {
         #expect(items.map(\.room) == [Self.ops, Self.design])
         #expect(items.map { Self.name(of: $0) } == ["Ops", "Design"])
         #expect(threads.room == nil)
+        #expect(items.map { $0.conversation.notEncrypted } == [true, true])
+
+        // A change in protection changes the card even without another reply.
+        try await store.join(Self.design, name: "Design", members: [PresentationStore.alice, PresentationStore.bob], state: [
+            #"{"event_id":"$encryption","type":"m.room.encryption","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000600000,"content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#,
+        ])
+        await frames.run { threads.statistics.applications >= 2 }
+        let updated = IgnoredThreadListTests.items(of: threads)
+        #expect(updated.map { $0.conversation.notEncrypted } == [true, false])
         await store.release()
     }
 

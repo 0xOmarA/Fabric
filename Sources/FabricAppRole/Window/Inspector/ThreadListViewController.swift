@@ -100,7 +100,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         if rows.indices.contains(first) {
             let row = rows[first]
             switch row.id.place {
-            case .head, .bottom, .gap: root = nil
+            case .head: root = table.rect(ofRow: first).minY < clip.minY ? row.id.root : nil
+            case .bottom, .gap: root = nil
             case .top, .row, .more, .reply: root = row.id.root
             }
         } else {
@@ -301,7 +302,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         self.clock = clock
         services = rows
         self.open = open
-        replySurface = ComposerSurfaceView(formatting: formatting)
+        replySurface = ComposerSurfaceView(formatting: formatting, protectionInHeader: true)
         replyUploads = ComposerUploadsFollower(surface: replySurface)
         let table = ThreadsTabTable()
         self.table = table
@@ -573,6 +574,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         }
         let rowsChanged = target != rows
         displayed = items
+        if let root = replyingIn, rowsChanged { showReplySubject(of: root) }
         if rowsChanged { apply(target) }
         if output != nil, rows.isEmpty { returningTo = nil }
         restorePage()
@@ -1085,7 +1087,10 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             return nil
         }
         let title = conversation.name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? services.title()
-        return ThreadsTabHead(title: title, people: ThreadsTabWords.people(people, withYou: withYou, locale: locale), mark: conversation.mark)
+        let participants = ThreadsTabWords.people(people, withYou: withYou, locale: locale)
+        let status = model?.scope == .participated && conversation.notEncrypted ? L10n.headerNotEncrypted() : ""
+        let detail = [status, participants].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+        return ThreadsTabHead(title: title, people: detail, mark: conversation.mark)
     }
 
     /// The glyph a card's head draws before a room's name, as Slack's Threads view does, in its 12 pt box: the hash of a

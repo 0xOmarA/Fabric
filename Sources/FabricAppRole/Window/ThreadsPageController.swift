@@ -55,7 +55,8 @@ package final class ThreadsPageController: ProgrammaticViewController {
             title.append(NSAttributedString(string: "    \u{2068}\(room)\u{2069}", attributes: [
                 .font: FabricFont.font(size: 14, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.nameText),
             ]))
-            title.append(NSAttributedString(string: "  ·  \u{2068}\(preview)\u{2069}", attributes: [
+            let status = thread.conversation.notEncrypted ? "  ·  " + L10n.headerNotEncrypted() : ""
+            title.append(NSAttributedString(string: status + "  ·  \u{2068}\(preview)\u{2069}", attributes: [
                 .font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText),
             ]))
         }

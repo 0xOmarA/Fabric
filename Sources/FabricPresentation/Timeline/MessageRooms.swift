@@ -8,10 +8,14 @@ nonisolated package struct ConversationHeading: Sendable, Equatable {
     /// Its name, when the store has summarised it.
     package let name: RoomDisplayName?
     package let mark: ConversationMark
+    /// A private join rule and an unencrypted room can coexist. An unknown
+    /// summary says nothing about encryption.
+    package let notEncrypted: Bool
 
-    package init(name: RoomDisplayName?, mark: ConversationMark) {
+    package init(name: RoomDisplayName?, mark: ConversationMark, notEncrypted: Bool = false) {
         self.name = name
         self.mark = mark
+        self.notEncrypted = notEncrypted
     }
 }
 
@@ -53,7 +57,8 @@ nonisolated final class RoomNames {
         let value: ConversationHeading
         switch try RoomSummaryRead.summary(of: room, in: snapshot) {
         case .summarised(let summary):
-            value = ConversationHeading(name: summary.displayName, mark: summary.directness == .direct ? .person : .room(access))
+            value = ConversationHeading(
+                name: summary.displayName, mark: summary.directness == .direct ? .person : .room(access), notEncrypted: summary.encryption == .unencrypted)
         case .notSummarised:
             value = ConversationHeading(name: nil, mark: .room(access))
         }
