@@ -140,6 +140,8 @@ enum SearchReturnFocus {
     case timeline
     /// The room list.
     case roomList
+    /// New Message can replace the editor while these results are away.
+    case interruptedThread(HistoryEntry)
     /// Another view of the window.
     case view(WeakView)
 }
@@ -269,7 +271,7 @@ extension MainWindowController {
                 Self.startRestriction(of: session) == nil, let window else { return false }
             closeSearch(restore: false)
             searchField.clear()
-            showNewMessage(in: session)
+            showNewMessage(in: session, resumeDraft: false)
             guard let shown = newMessage, let editor = shown.unaddressed?.composer.textView else { return false }
             window.makeFirstResponder(editor)
             shown.pane.askWhichPerson(named: name)
@@ -599,6 +601,12 @@ extension MainWindowController {
             }
         case .roomList:
             focus.focus(.roomList)
+        case .interruptedThread(let entry):
+            guard entry.account == session?.surface.key, entry.room == room, history.current?.room == room,
+                entry.threadPlace != nil else { break }
+            window.makeFirstResponder(nil)
+            showHistoryEntry(entry, direction: .back, resumingInput: true)
+            return
         case .view(let view):
             if let view = view.view, let content = window.contentView, view.isDescendant(of: content),
                 !view.isHiddenOrHasHiddenAncestor

@@ -28,6 +28,14 @@ enum NewMessageBody {
 /// what it shows under its header.
 @MainActor
 package struct NewMessagePresence {
+    /// Session-only. Resolve the original recipients again before showing a conversation.
+    struct Draft {
+        let message: ComposerController.FirstDraft
+        let recipients: [PersonToken]
+        let unfinishedName: String
+    }
+
+    weak var draftOwner: AccountSession?
     package let pane: NewMessagePaneController
     /// Its suggestions' and chips' pictures.
     let photos: SuggestionPhotoSource
@@ -101,7 +109,7 @@ extension MainWindowController {
     /// whose first send creates it. Nothing is created on the server before that send. The pane closes on Escape (the
     /// conversation shown before shows again), when the window shows another conversation or account, when the
     /// account is locked, and once a message was sent, when it becomes that conversation.
-    func showNewMessage(in session: AccountSession, choosingPeople: Bool = true) {
+    func showNewMessage(in session: AccountSession, choosingPeople: Bool = true, resumeDraft: Bool = true) {
         let results = search?.isOpen == true
         if results {
             searchGivesWay()
@@ -159,9 +167,19 @@ extension MainWindowController {
         session.list.selectionCovered = true
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
-        if choosingPeople { offerUnaddressedDraft(in: session) }
+        if choosingPeople {
+            offerUnaddressedDraft(in: session)
+            if resumeDraft { newMessage?.draftOwner = session }
+        }
+        let interrupted = newMessage?.draftOwner?.interruptedFirstMessage
+        if let interrupted, let editor = newMessage?.unaddressed?.composer {
+            session.interruptedFirstMessage = nil
+            editor.resumeFirstDraft(interrupted.message)
+            if !interrupted.recipients.isEmpty { shown.field.add(interrupted.recipients) }
+            shown.field.text = interrupted.unfinishedName
+        }
         conversationCard.view.layoutSubtreeIfNeeded()
-        shown.focus(suggesting: choosingPeople)
+        shown.focus(suggesting: choosingPeople && interrupted == nil)
         refreshWindowTitle()
         refreshNavigation()
     }
@@ -200,7 +218,7 @@ extension MainWindowController {
     /// events show them, and the card shows the conversation with exactly them (the existing one) or a composer whose
     /// first send creates it. Nothing is created before that send.
     func showNewMessage(to people: [UserId], in session: AccountSession) {
-        showNewMessage(in: session, choosingPeople: people.isEmpty)
+        showNewMessage(in: session, choosingPeople: people.isEmpty, resumeDraft: false)
         guard let shown = newMessage?.pane, !people.isEmpty else {
             return
         }
@@ -722,11 +740,18 @@ extension MainWindowController {
 
     /// Takes the New Message pane down, if one shows. `restoring` (Escape) shows the conversation shown before it opened
     /// again; otherwise the card keeps what it shows now.
-    func closeNewMessage(restoring: Bool) {
+    func closeNewMessage(restoring: Bool, keepFirstDraft: Bool = false) {
         guard let shown = newMessage else {
             return
         }
         newMessage = nil
+        if !restoring || keepFirstDraft, let owner = shown.draftOwner, owner.ui.isLive,
+            let editor = shown.composerUnder ?? shown.unaddressed?.composer ?? shown.transferring,
+            let draft = editor.interruptedFirstDraft
+        {
+            owner.interruptedFirstMessage = NewMessagePresence.Draft(
+                message: draft, recipients: shown.pane.field.tokens, unfinishedName: shown.pane.field.text)
+        }
         defer {
             refreshWindowTitle()
             refreshNavigation()
@@ -777,7 +802,10 @@ extension MainWindowController {
         case .page(.threads(let place)): presentThreadsPage(restoring: place)
         case .page(.drafts(let place)): presentDraftsPage(restoring: place)
         }
-        if shown.returnsToResults, stepSearch(.back) { return }
+        if shown.returnsToResults, stepSearch(.back) {
+            if case .thread(let entry) = shown.origin { search?.returnFocus = .interruptedThread(entry) }
+            return
+        }
         guard case .conversation(.messages) = shown.origin, let previous = shown.previous else { return }
         if let first = shown.previousFocus?.view, let window, let root = window.contentView,
             first.isDescendant(of: root), !first.isHiddenOrHasHiddenAncestor, window.makeFirstResponder(first) {

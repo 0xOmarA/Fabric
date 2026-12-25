@@ -430,6 +430,29 @@ package final class ComposerController: NSObject {
         }
     }
 
+    /// A first message has no timeline or draft-store key yet. Keep only the
+    /// committed text, selection and files, never the view or a pending send.
+    package struct FirstDraft {
+        fileprivate let document: RichDocument
+        fileprivate let position: DraftEditingPosition?
+        fileprivate let attachments: [ComposerAttachment]
+    }
+
+    package var interruptedFirstDraft: FirstDraft? {
+        guard model.room == nil, !startingConversation, !holdsSave, heldSend == nil, sendsInFlight == 0,
+            queuedSends.isEmpty, model.phase == .editing, !textView.hasMarkedText(),
+            !textView.string.isEmpty || !attachments.isEmpty else { return nil }
+        return FirstDraft(document: textView.document, position: textView.draftEditingPosition ?? textView.draftCopyPosition, attachments: attachments)
+    }
+
+    package func resumeFirstDraft(_ draft: FirstDraft) {
+        guard model.room == nil, textView.string.isEmpty, attachments.isEmpty else { return }
+        textView.setDocument(draft.document)
+        if let position = draft.position { textView.restoreEditingPosition(position) }
+        attach(draft.attachments)
+        stateChanged()
+    }
+
     /// Never redirect a pending send, a marked composition or an edit of an existing message.
     package var recipientDraft: RecipientDraft? {
         guard let draftKey, draftRestored, !draftSendCheckPending, notice?.isDraftRecovery != true,

@@ -25,6 +25,43 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct DraftKeepsWhatYouTypeTests {
+    @Test(arguments: [false, true])
+    func anInterruptedFirstMessageOnlyResumesInExplicitNewMessage(addressed: Bool) async throws {
+        let open = try await Self.launch()
+        let window = open.window
+        await open.openRoom(open.rooms[0])
+        window.perform(.newMessage)
+        if addressed {
+            window.newMessage?.pane.field.add(PersonToken(user: AppScene.alice, name: "Alice"))
+            await open.scene.settle { window.newMessage?.composerUnder != nil }
+        }
+        let editor = try #require(window.newMessage?.composerUnder ?? window.newMessage?.unaddressed?.composer)
+        Self.type("The last copy", into: editor, send: false)
+        let selection = NSRange(location: 4, length: 4)
+        editor.textView.setSelectedRange(selection)
+        let file = ComposerAttachment.image(Data([7, 2, 6]), typeIdentifier: "public.png")
+        editor.attach([file])
+        window.perform(.back)
+        #expect(window.newMessage == nil)
+
+        // A profile asks for its own first message, without any other person's files.
+        let other = try await Self.draft(for: DetailsActionsCompositionTests.carol, in: open)
+        #expect(other.textView.string.isEmpty && other.attachments.isEmpty)
+        window.closeNewMessage(restoring: true)
+        window.perform(.newMessage)
+        if addressed { await open.scene.settle { window.newMessage?.composerUnder != nil } }
+        let resumed = try #require(window.newMessage?.composerUnder ?? window.newMessage?.unaddressed?.composer)
+        #expect(window.newMessage?.pane.people == (addressed ? [AppScene.alice] : []))
+        #expect(resumed.textView.string == "The last copy")
+        #expect(resumed.textView.selectedRange() == selection)
+        #expect(resumed.attachments == [file])
+        window.closeNewMessage(restoring: true)
+        window.perform(.newMessage)
+        #expect(window.newMessage?.unaddressed?.composer.textView.string == "")
+        #expect(open.scene.transport.count(.post, Self.createRoom) == 0)
+        await open.close()
+    }
+
     @Test func repeatingNewMessageBeforeAddressingKeepsTheLocalDraftAndItsSelection() async throws {
         let open = try await Self.launch()
         open.window.perform(.newMessage)

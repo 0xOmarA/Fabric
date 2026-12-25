@@ -43,6 +43,8 @@ package final class AccountSession {
     /// An initial Files listing left on screen when the user switched accounts.
     /// It stays idle and checks the store's changes before showing any rows again.
     var heldFiles: GalleryModel?
+    /// Only the explicit New Message action resumes this account's interrupted first message.
+    var interruptedFirstMessage: NewMessagePresence.Draft?
     /// The account's known people, read as the session starts, so Directories' People shows them on its first open.
     var knownPeople: [SearchPerson]?
     /// Independent Activity navigation for this account, kept when the main window shows another account.
@@ -898,6 +900,7 @@ package final class AccountSession {
         stopped = true
         heldSent = nil
         heldFiles = nil
+        interruptedFirstMessage = nil
         (services.drafts as? DraftKeeper)?.forgetSessionDrafts(of: surface.key)
         threadHighlightBadge = nil
         tasks.cancelAll()

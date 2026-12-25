@@ -184,7 +184,7 @@ extension MainWindowController: MenuCommandHandling {
             } else {
                 applyTextSize(.standard)
             }
-        case .back where newMessage != nil && !searchHoldsHistory: closeNewMessage(restoring: true)
+        case .back where newMessage != nil && !searchHoldsHistory: closeNewMessage(restoring: true, keepFirstDraft: true)
         case .back where leaveRoomBrowserPage(): break
         case .back where stepSearch(.back): break
         case .back where !history.canStep(.back) && returnFromActivityDetail(): break
