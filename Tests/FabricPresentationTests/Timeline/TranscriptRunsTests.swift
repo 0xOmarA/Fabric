@@ -133,6 +133,19 @@ struct TranscriptRunsTests {
         #expect(unstamped.map(\.placement.run) == [.first, .first])
     }
 
+    @Test func theFirstServerReceiptCanFollowTheNextLocalSend() throws {
+        let received = try Self.message("$1", from: Self.me, at: 310)
+        let next = try Self.echo("t2", at: 309)
+        let early = try Self.echo("t3", at: 10)
+        let other = try Self.message("$4", from: Self.alice, at: 310)
+        let older = try Self.message("$5", from: Self.me, at: 309)
+
+        #expect(TranscriptRuns.placed([received, next]).last?.placement.run == .continuation)
+        #expect(TranscriptRuns.placed([received, early]).last?.placement.run == .first)
+        #expect(TranscriptRuns.placed([received, older]).last?.placement.run == .first)
+        #expect(TranscriptRuns.placed([other, next]).last?.placement.run == .first)
+    }
+
     /// The account's label the caller gives names the echoes, whatever the list's own messages say.
     @Test func callersLabelNamesTheEchoes() throws {
         let rows = [try Self.message("$1", from: Self.me, at: 0), try Self.message("$2", from: Self.alice, at: 10), try Self.echo("t1", at: 20)]

@@ -192,6 +192,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// AppKit exposes the button's cell to VoiceOver. Listing the view instead gives
     /// external clients an unknown element with no press action.
     override public func accessibilityChildren() -> [Any]? {
+        guard remove.isEnabled else { return super.accessibilityChildren() }
         let action: any NSAccessibilityProtocol = remove.cell ?? remove
         action.setAccessibilityParent(self)
         return (super.accessibilityChildren() ?? []) + [action]

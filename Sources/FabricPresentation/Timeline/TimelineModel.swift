@@ -2003,6 +2003,21 @@ package final class TimelineModel: Observable {
         return true
     }
 
+    /// A short upload can finish local recording before the list sees its first row.
+    /// Use the same draw acknowledgement as text, without holding up the send queue.
+    package func whenRecordedFileDraws(_ file: TransactionId, _ drawn: @escaping @MainActor () -> Void) {
+        let before = lastEchoRead
+        drawWaiters[file] = EchoDrawWaiter(read: before, action: drawn)
+        tasks.spawn { [weak self] in
+            guard let self else { return }
+            await self.refreshEchoes()
+            if self.shownEchoRead <= before {
+                // A failed read must not keep a submitted file in the composer.
+                self.drawWaiters.removeValue(forKey: file)?.action()
+            }
+        }
+    }
+
     /// The box sends whose echo rows the list has not drawn yet.
     package var echoesAwaitingDraw: Set<TransactionId> {
         Set(drawWaiters.keys)

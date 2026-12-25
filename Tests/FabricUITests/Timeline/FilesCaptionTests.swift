@@ -12,31 +12,29 @@ import Testing
 
 @testable import FabricPresentation
 
-/// "Sending…" over a message's files while they are on their way, as Slack writes "Sending..." over its attachments: in
-/// the file name's quiet style, at the text column, in the slot a stored picture's name takes; never once the send
-/// failed, nor over a message without files.
+/// Delivery should not take extra space that disappears after upload.
 @MainActor
 struct FilesCaptionTests {
-    /// A file and a picture on their way, queued, uploading, sending or sent and not yet placed, carry the caption at the
-    /// top of their content, and the row grows by its line; a picture's row leaves out its name, whatever its text.
-    @Test func filesOnTheirWayCarryTheCaption() throws {
+    @Test func progressTakesTheDetailSlotInEveryFileCard() throws {
         let phases: [OutgoingPhase] = [.queued, .uploading(done: 10, total: 100), .sending, .sent(try EventId("$sent:example.org"))]
         let files = try phases.map { try Self.echo(.file, phase: $0) }
-        let picture = try Self.echo(.visual(DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))), phase: .sending)
-
-        let captions = files.map { row in
-            Self.drawing(of: row).lines.filter { $0.style == .fileName && $0.text == L10n.timelineSending() }.map(\.frame)
-        }
-        let fileHeight = TimelineRowMetrics.height(of: files[0], textHeight: 18, textWidth: 600)
-        let pictureHeights = [18.0, 44.0].map { TimelineRowMetrics.height(of: picture, textHeight: $0, textWidth: 600) }
+        let heights = files.map { TimelineRowMetrics.height(of: $0, textHeight: 18, textWidth: 600) }
+        let details = files.map { row in Self.drawing(of: row).lines.filter { $0.style == .fileName }.map(\.text) }
         let top = TimelineRowMetrics.contentTop(of: files[0], textWidth: 600)
+        let normal = top + TimelineRowMetrics.mediaAbove + TimelineRowMetrics.fileCardHeight + TimelineRowMetrics.runBottom
+        let progress = L10n.timelineUploadingProgress(percent: 0.1.formatted(.percent.precision(.fractionLength(0))))
 
+        #expect(heights.allSatisfy { $0 == normal })
+        #expect(details == [[L10n.timelineSending()], [progress], [L10n.timelineSending()], ["PDF"]])
+    }
 
-        #expect(captions.allSatisfy { $0.count == 1 && $0[0].minX == TimelineRowMetrics.textLeading && $0[0].minY == top }, "\(captions)")
-        #expect(captions[0].first?.height == TimelineRowMetrics.fileNameHeight)
-        let slots = TimelineRowMetrics.fileNameAbove + TimelineRowMetrics.fileNameHeight + TimelineRowMetrics.mediaAbove + TimelineRowMetrics.fileCardHeight
-        #expect(fileHeight == max(top + slots + TimelineRowMetrics.runBottom, 48), "\(fileHeight)")
-        #expect(pictureHeights[0] == pictureHeights[1], "a picture on its way draws no text: \(pictureHeights)")
+    @Test func thePictureKeepsItsNameLineForProgress() throws {
+        let picture = try Self.echo(.visual(DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))), phase: .sending)
+        let caption = try #require(Self.drawing(of: picture).lines.first { $0.style == .fileName && $0.text == L10n.timelineSending() })
+        let heights = [18.0, 44.0].map { TimelineRowMetrics.height(of: picture, textHeight: $0, textWidth: 600) }
+
+        #expect(caption.frame.minX == TimelineRowMetrics.textLeading && caption.frame.height == TimelineRowMetrics.fileNameHeight)
+        #expect(heights[0] == heights[1])
     }
 
     /// A failed upload, a message without files and a cancelled upload's notice carry no caption.

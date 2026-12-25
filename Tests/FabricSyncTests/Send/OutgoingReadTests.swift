@@ -28,6 +28,52 @@ struct OutgoingReadTests {
         #expect(items.map(\.phase) == [.queued, .queued])
     }
 
+    /// A second send can reuse the first queue position before sync has placed the first message.
+    @Test func aConfirmedMessageStaysAboveTheNextSendUntilSync() async throws {
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries)
+        let type = try EventType("m.room.message")
+        let first = SendRoomEventCommand(
+            room: SendHarness.room, transaction: try TransactionId("z-first"), eventType: type, content: SendHarness.content("June"))
+        let second = SendRoomEventCommand(
+            room: SendHarness.room, transaction: try TransactionId("a-second"), eventType: type, content: SendHarness.content("July"))
+        let result = try await harness.settle(try await harness.submit(first))
+        _ = try await harness.submit(second)
+
+        let items = try await harness.repository.items(in: SendHarness.room)
+
+        let latest = try await harness.read { snapshot throws(StoreFailure) -> LatestItemRecord? in
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: SendHarness.room, in: snapshot) else { return nil }
+            return summary.latest
+        }
+
+        #expect(result == .succeeded)
+        #expect(latest == .outgoing(second.transaction))
+        #expect(items.map(\.transaction) == [first.transaction, second.transaction])
+    }
+
+    /// The first correction still awaits sync when the room's next queue starts at position one.
+    @Test func makingASecondCorrectionUsesTheNewWording() async throws {
+        let harness = try await HeldAct.harness()
+        let message = try await HeldAct.message.submit(to: harness)
+        let first = try await HeldAct.edit.submit(to: harness)
+        let settled = try await harness.settle([message.intent, first.intent])
+        let second = SendRoomEventCommand(
+            room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: JSONObject(members: [
+                .init(key: "msgtype", value: "m.text"), .init(key: "body", value: "* Meet on Friday"),
+                .init(key: "m.new_content", value: ["msgtype": "m.text", "body": "Meet on Friday"]),
+                .init(key: "m.relates_to", value: ["rel_type": "m.replace", "event_id": .string(HeldAct.target.rawValue)]),
+            ]), kind: .edit, target: .event(HeldAct.target))
+        _ = try await harness.submit(second)
+        let queued = try await harness.read { snapshot throws(StoreFailure) -> QueuedEdit? in
+            guard case .computed(let value) = try RelationsRead.effectiveContent(of: HeldAct.target, in: snapshot) else { return nil }
+            return value.queuedEdit
+        }
+
+        #expect(settled == [.succeeded, .succeeded])
+        #expect(queued == .queued(second.transaction))
+    }
+
     /// A refused item is the one entry of the "not sent" list, with its server reason; an item sent in another room
     /// afterwards is not in it. The refused send fails for good and the other succeeds, each with exactly one `PUT`.
     @Test func refusedItemIsTheOnlyFailedItemBesideASentOne() async throws {

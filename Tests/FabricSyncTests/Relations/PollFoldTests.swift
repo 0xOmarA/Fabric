@@ -165,6 +165,20 @@ struct PollFoldTests {
         #expect(failed.ownVote == .notSent(counted: ["a"], attempted: ["c"]))
     }
 
+    @Test func aChangedVoteWinsWhenTheQueuePositionIsReused() async throws {
+        let poll = try await PollScenario.make()
+        let room = poll.room
+        try await poll.fixture.queuePollVote("initial", ["a"], to: poll.start, in: room)
+        try await poll.fixture.queuePollVote("z-first", ["b"], to: poll.start, in: room)
+        try await poll.fixture.unqueue(
+            "initial", target: poll.start, in: room, alongside: [poll.response("vote", RelationsFixture.alice, ["a"], at: 100)])
+        try await poll.fixture.queuePollVote("a-second", ["c"], to: poll.start, in: room)
+
+        let tally = try await poll.tally(own: RelationsFixture.alice)
+        #expect(tally.ownVote == .sending(["c"]))
+        #expect(tally.answers.map(\.voters) == [0, 0, 1])
+    }
+
     /// Each answer names its voters, the latest counted response first (ties by event ID), and the account's queued vote
     /// leads them at once, leaving the answer it no longer chooses.
     @Test func eachAnswerNamesItsVotersTheLatestFirstWithTheQueuedVoteAhead() async throws {

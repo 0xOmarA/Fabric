@@ -87,7 +87,7 @@ extension ComposerController {
         if !attachments.isEmpty {
             // Keep the files with this text until it has been recorded. An especially small
             // upload must not overtake a reply whose fallback is still being read.
-            queuedSends.append(QueuedComposerSend(document: RichDocument(blocks: []), attachments: takeAttachments(), mode: mode))
+            queuedSends.append(QueuedComposerSend(document: RichDocument(blocks: []), attachments: takeAttachments(forSend: true), mode: mode))
         }
         let hold: Int?
         if isEditing {
@@ -104,7 +104,7 @@ extension ComposerController {
 
     /// Takes what the box holds as a send that waits behind the one in progress, and clears the box as a send does.
     private func queue(_ document: RichDocument) {
-        let attachments = takeAttachments()
+        let attachments = takeAttachments(forSend: true)
         guard !document.blocks.isEmpty || !attachments.isEmpty else {
             return
         }
@@ -113,7 +113,7 @@ extension ComposerController {
         let occurrences = activityOccurrences(mode)
         // A press while an earlier send is recorded keeps its text in the box until its own row is drawn.
         // A large file can take longer than a frame to stage. Keep the editor available while it does.
-        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil && recordingFileCount == 0 ? holdForSend() : nil
+        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil && recordingTransactions.isEmpty ? holdForSend() : nil
         queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: occurrences, hold: hold))
         if startingConversation { pendingFirstSend?(textView.string, attachments) }
         if !document.blocks.isEmpty, hold == nil {
@@ -123,7 +123,7 @@ extension ComposerController {
     }
 
     /// Keep each queued message together. Record its text before its files and all its files before
-    /// the next message. A host that stages a batch asynchronously takes a turn via `recordingFiles()`.
+    /// the next message. A host that stages a batch asynchronously takes a turn via `recordingFiles(_:on:)`.
     private func sendNextQueued() {
         while sendsInFlight == 0, case .editing = model.phase, !queuedSends.isEmpty {
             let next = queuedSends.removeFirst()
@@ -149,12 +149,15 @@ extension ComposerController {
 
     /// The host calls the returned closure once its local recording attempt ends, including on
     /// failure. Only this composer waits, and it never waits for the network upload.
-    package func recordingFiles(count: Int = 1) -> @MainActor () -> Void {
+    package func recordingFiles(_ transactions: [TransactionId], on timeline: TimelineModel? = nil) -> @MainActor () -> Void {
         sendsInFlight += 1
-        recordingFileCount += count
+        recordingTransactions.formUnion(transactions)
         stateChanged()
-        return { [self] in
-            recordingFileCount -= count
+        return { [self, weak timeline] in
+            if let timeline, let first = transactions.first, queuedSends.allSatisfy({ $0.attachments.isEmpty }) {
+                (observer as? ComposerSurfaceView)?.fileRecorded(first, on: timeline)
+            }
+            recordingTransactions.subtract(transactions)
             sendSettled()
             stateChanged()
         }
@@ -171,7 +174,7 @@ extension ComposerController {
     /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether
     /// there were any.
     private func sendAttachments() -> Bool {
-        let sent = takeAttachments()
+        let sent = takeAttachments(forSend: true)
         guard !sent.isEmpty else {
             return false
         }
@@ -182,6 +185,7 @@ extension ComposerController {
             drafts.hold(.empty, position: nil, for: draftKey, retryingOn: time)
         }
         host?.composer(self, sendAttachments: sent, placement: model.placement)
+        stateChanged()
         return true
     }
 
@@ -402,12 +406,12 @@ extension ComposerController {
         draftSaver.cancel()
         draftChanged = false
         autocomplete.dismiss()
-        setNotice(nil)
         sendHolds &+= 1
         heldSend = sendHolds
         textView.holdKeys()
         deliver(signals.ended(at: time.continuousNow))
-        stateChanged()
+        // Clearing the notice also publishes the state. Do it after the complete send is held.
+        setNotice(nil)
         return sendHolds
     }
 

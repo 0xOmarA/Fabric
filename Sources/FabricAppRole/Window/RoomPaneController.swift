@@ -1028,10 +1028,11 @@ extension RoomPaneController: ComposerHost {
         guard let room = composer.model.room else { return }
         let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
         let card = composer === self.composer ? timeline.model : threadCardTimeline(composer)
-        card?.noteCardUploads(planned.map(\.transaction))
+        let transactions = planned.map(\.transaction)
+        card?.noteCardUploads(transactions)
         sendFiles(planned, room, placement, composer.draftKey?.account, { [weak card] transaction in
             card?.forgetCardUploads([transaction])
-        }, composer.recordingFiles(count: planned.count))
+        }, composer.recordingFiles(transactions, on: card))
     }
 
     /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.

@@ -8,7 +8,7 @@ package import FabricWork
 /// action to its placed event.
 ///
 /// The store's row wins over the inbox row, which wins over the submission. Items render after the room's live
-/// end: store rows in queue order (`lane_seq`), then inbox rows in arrival order, then submissions in the order
+/// end: store rows in import and queue order, then inbox rows in arrival order, then submissions in the order
 /// they were made. `failedItems()` backs the global "not sent" list
 /// (sending mode 6, R12).
 ///

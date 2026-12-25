@@ -156,11 +156,13 @@ package final class ComposerController: NSObject {
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
     /// Files still being staged and recorded locally. Uploads continue independently after this.
-    var recordingFileCount = 0
+    var recordingTransactions: Set<TransactionId> = []
+    /// Only a send, never a removal, can keep the previous chip row during local preparation.
+    private(set) var submittedFilesRevision: Int?
 
     /// Include files queued behind the caption, even before the first upload exists.
     var preparingFileCount: Int {
-        queuedSends.reduce(recordingFileCount) { $0 + $1.attachments.count }
+        queuedSends.reduce(recordingTransactions.count) { $0 + $1.attachments.count }
     }
     /// Whether the box took typing before an edit's save began, while the save holds the box's text (`holdForSave()`);
     /// `nil` otherwise.
@@ -657,16 +659,18 @@ extension ComposerController: ComposerTextViewActions {
     }
 
     /// Removes every attachment chip and returns them, in the order they were pasted.
-    func takeAttachments() -> [ComposerAttachment] {
+    func takeAttachments(forSend: Bool = false) -> [ComposerAttachment] {
         let taken = attachments
         guard !taken.isEmpty else {
             return []
         }
         attachments = []
+        submittedFilesRevision = forSend ? attachmentsRevision : nil
         // Sent or taken: the same pasteboard content may be pasted again as a new chip.
         pastedChangeCounts.removeAll()
         host?.composerAttachmentsChanged(self)
-        stateChanged()
+        // A send publishes the new state once the queue or host holds its files.
+        if !forSend { stateChanged() }
         return taken
     }
 

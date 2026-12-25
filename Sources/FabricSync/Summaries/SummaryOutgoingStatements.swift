@@ -70,7 +70,7 @@ enum OutgoingSummarySQL {
         """
         SELECT txn_id, kind, content, created_commit FROM outgoing
         WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
-        ORDER BY lane_seq DESC LIMIT 1
+        ORDER BY created_commit DESC, lane_seq DESC LIMIT 1
         """
     )
 

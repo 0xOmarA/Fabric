@@ -191,7 +191,7 @@ struct NewConversationComposerTests {
         var textsByBatch: [Int] = []
         fixture.host.whenRecording = { composer in
             textsByBatch.append(sender.sent.count)
-            if textsByBatch.count == 1 { finish = composer.recordingFiles() }
+            if textsByBatch.count == 1 { finish = composer.recordingFiles([.generate()]) }
         }
 
         fixture.controller.sendWaiting([first, second])

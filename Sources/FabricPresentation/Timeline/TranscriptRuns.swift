@@ -118,12 +118,14 @@ nonisolated private struct RunMember {
     let timestamp: ServerInstant?
     /// Whether it starts a run whatever precedes it.
     let startsRun: Bool
+    let isLocal: Bool
 
     /// The run member of `item`, or nil when the row is not a message and so breaks any run.
     init?(_ item: TimelineItem) {
         switch item.content {
         case .outgoing(let echo):
             sender = .own
+            isLocal = true
             timestamp = echo.stamp?.instant
             startsRun = false
         case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice:
@@ -131,6 +133,7 @@ nonisolated private struct RunMember {
                 return nil
             }
             sender = header.authorship == .own ? .own : .user(header.sender)
+            isLocal = false
             timestamp = header.timestamp
             startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none || header.pinned.isPinned
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
@@ -147,6 +150,11 @@ nonisolated private struct RunMember {
         // Stored times come from servers: two at opposite ends of `Int64` must not trap (hostile-input audit).
         let (apart, overflow) = timestamp.milliseconds.subtractingReportingOverflow(earlier.milliseconds)
         let limit = interval.components.seconds * 1_000
+        // At the boundary between a confirmed message and an outgoing one, server receipt
+        // can be later than the next local send. Their order in the room has not changed.
+        if isLocal && !previous.isLocal {
+            return !overflow && apart.magnitude < limit
+        }
         return !overflow && apart >= 0 && apart < limit
     }
 

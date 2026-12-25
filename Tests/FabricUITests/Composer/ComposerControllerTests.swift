@@ -66,6 +66,48 @@ struct ComposerControllerTests {
         #expect(fixture.sender.sent.isEmpty)
     }
 
+    @Test func recordingFilesKeepsTheRowButDoesNotOwnTheNextDraft() throws {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        var finish: (@MainActor () -> Void)?
+        fixture.host.whenRecording = { finish = $0.recordingFiles([.generate()]) }
+        let file = URL(filePath: "/fixture/archive.txt")
+        let composer = fixture.controller
+        composer.composer(composer.textView, didPasteAttachments: [.file(file)], changeCount: 1)
+        let height = surface.accessoryHeight(cardHeight: 700)
+        fixture.pressReturn()
+        let done = try #require(finish)
+        #expect(composer.attachments.isEmpty && !surface.sendability.sends)
+        #expect(surface.chips.first?.remove.isEnabled == false && surface.accessoryHeight(cardHeight: 700) == height)
+        fixture.pressReturn()
+        fixture.type("Next message")
+        composer.composer(composer.textView, didPasteAttachments: [.file(file)], changeCount: 2)
+        done()
+        #expect(fixture.host.sentAttachments == [[.file(file)]])
+        #expect(surface.chips.first?.remove.isEnabled == true && composer.attachments == [.file(file)])
+        #expect(composer.textView.string == "Next message")
+    }
+
+    @Test func aRefusedCaptionRestoresTheEditableAttachmentInPlace() async {
+        let gate = ComposerGate()
+        let fixture = ComposerControllerFixture(failing: .diskFull, sendGate: gate, openSends: false)
+        let surface = ComposerSurfaceTests.surface(fixture)
+        fixture.type("Summer proofs")
+        let file = URL(filePath: "/fixture/July.txt")
+        fixture.controller.composer(fixture.controller.textView, didPasteAttachments: [.file(file)], changeCount: 1)
+        let height = surface.accessoryHeight(cardHeight: 700)
+        fixture.pressReturn()
+        await gate.untilWaiting(1)
+        let pending = surface.accessoryHeight(cardHeight: 700)
+        let removable = surface.chips.first?.remove.isEnabled
+        gate.open()
+        await fixture.controller.sendsSettled()
+
+        #expect(height == pending && removable == false)
+        #expect(fixture.controller.textView.string == "Summer proofs" && fixture.controller.attachments == [.file(file)])
+        #expect(surface.chips.first?.remove.isEnabled == true && fixture.host.sentAttachments.isEmpty)
+    }
+
     /// A one-word edit targets the correct occurrence inside an imported structure, even when the same
     /// words occur elsewhere. Its spoiler remains concealed in the fallback sent to other clients.
     @Test(arguments: ["spoiler", "table", "quote", "details"])

@@ -27,7 +27,7 @@ extension RelationFormulas {
                 return nil
             }
             return edit
-        }.max { $0.laneSequence < $1.laneSequence }
+        }.max { ($0.createdCommit, $0.laneSequence) < ($1.createdCommit, $1.laneSequence) }
         var digester = ContentDigester()
         try absorb(event, into: &digester, in: store)
         if let winner, let edit = try self.event(winner.relating, in: store) {

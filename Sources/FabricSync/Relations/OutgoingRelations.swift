@@ -54,7 +54,7 @@ enum OutgoingContribution: Sendable, Equatable {
                             createdCommit: row.createdCommit)))
             case .edit:
                 contributions.append(
-                    .edit(OutgoingEdit(transaction: row.transaction, target: row.target, laneSequence: row.laneSequence)))
+                    .edit(OutgoingEdit(transaction: row.transaction, target: row.target, createdCommit: row.createdCommit, laneSequence: row.laneSequence)))
             case .message, .media, .redaction, .sticker, .poll, .stateChange, .callSignal, .location, .verification, .pollResponse, .pollEnd:
                 continue
             }
@@ -91,6 +91,7 @@ struct OutgoingEdit: Sendable, Equatable {
     let transaction: TransactionId
     /// The edited event.
     let target: EventNid
-    /// Queue order; the latest queued edit wins.
+    /// Queue positions restart after the server accepts an edit, even while its echo is still pending.
+    let createdCommit: Int64
     let laneSequence: Int64
 }

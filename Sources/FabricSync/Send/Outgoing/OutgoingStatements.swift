@@ -32,14 +32,15 @@ enum OutgoingSQL {
         """
     )
 
-    /// Reads the rows of one room in queue order (`outgoing_room`).
+    /// A completed intent can leave the lane before its message returns through sync.
+    /// Order by import first, then by position for sends imported together.
     /// Per timeline frame of a room with pending items.
     /// One room's items.
     static let byRoom: some StoreQuery<RoomNid, OutgoingRow> = SyncModule.query(
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
-        FROM outgoing WHERE room_nid = ?1 ORDER BY lane_seq
+        FROM outgoing WHERE room_nid = ?1 ORDER BY created_commit, lane_seq
         """
     )
 
@@ -48,7 +49,7 @@ enum OutgoingSQL {
         """
         SELECT txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn, thread_root_nid,
                content, phase, progress, failure, event_nid, created_commit
-        FROM outgoing ORDER BY room_nid, lane_seq
+        FROM outgoing ORDER BY room_nid, created_commit, lane_seq
         """
     )
 

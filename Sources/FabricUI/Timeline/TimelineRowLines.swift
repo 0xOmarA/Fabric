@@ -888,8 +888,14 @@ nonisolated package enum TimelineRowLines {
             let textX = tile.maxX + 12
             let nameWidth = max(frame.maxX - 12 - textX, 0)
             drawing.lines.append(RowLine(text: name, frame: fileTitleFrame(x: textX, card: frame, width: nameWidth), style: .fileTitle))
-            let fileExtension = (name as NSString).pathExtension.uppercased()
-            let detail = failed ? "Upload failed" : (caption ?? (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension))
+            let detail: String
+            if failed {
+                detail = "Upload failed"
+            } else if case .sent = phase {
+                detail = fileKindLine(name: name, declared: .absent)
+            } else {
+                detail = caption ?? L10n.timelineSending()
+            }
             drawing.lines.append(
                 RowLine(
                     text: detail, frame: fileDetailFrame(x: textX, card: frame, width: nameWidth), style: .fileName))

@@ -421,7 +421,7 @@ private let ownQueuedResponseQuery: some StoreQuery<Parameters<RoomNid, EventNid
     """
     SELECT txn_id, phase, content FROM outgoing
     WHERE room_nid = ? AND target_event_nid = ? AND kind = 12 AND phase <> 8
-    ORDER BY lane_seq DESC LIMIT 1
+    ORDER BY created_commit DESC, lane_seq DESC LIMIT 1
     """
 )
 

@@ -280,6 +280,39 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var reportedHeight: CGFloat?
     /// The attachments revision the chips show.
     private var shownAttachments: Int?
+    /// Keep the file names visible during preparation without counting them in the next draft.
+    private var awaitingFile: TransactionId?
+    private(set) var showingSubmittedFiles = false {
+        didSet {
+            guard oldValue != showingSubmittedFiles else { return }
+            if !showingSubmittedFiles { awaitingFile = nil }
+            chipScroll.alphaValue = showingSubmittedFiles ? 0.55 : 1
+            reviewFiles.isEnabled = !showingSubmittedFiles
+            for chip in chips {
+                chip.remove.isEnabled = !showingSubmittedFiles
+                chip.removeOverlay.isHidden = showingSubmittedFiles
+            }
+        }
+    }
+    /// The list has not yet drawn a file in this batch. Keep the names through that update.
+    func fileRecorded(_ file: TransactionId, on timeline: TimelineModel) {
+        guard showingSubmittedFiles, FormKit.window(of: self) != nil, timeline.holdsNewestRows else { return }
+        awaitingFile = file
+        timeline.whenRecordedFileDraws(file) { [weak self] in
+            guard self?.awaitingFile == file else { return }
+            self?.fileRowAppeared()
+        }
+    }
+
+    /// Let the first file row take the place of the chips in the same frame, even if other files are still being prepared.
+    func fileRowAppeared() {
+        guard showingSubmittedFiles, let composer else { return }
+        showingSubmittedFiles = false
+        shownAttachments = composer.attachmentsRevision
+        rebuildChips([])
+        refresh()
+    }
+
     /// The originals the reply row has named, by event, kept while they are reply targets (a few at most).
     private var knownReplies: [EventId: ComposerReplyPreview] = [:]
     /// The trust row's words, while the conversation says anything about trust.
@@ -410,6 +443,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
             self.composer?.clip?.cancelClip()
+            showingSubmittedFiles = false
             lastRemoval = nil
             shownAttachments = nil
             if !chips.isEmpty { rebuildChips([]) }
@@ -686,7 +720,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Reads only the byte counts cached when the chip joined the draft.
     private var oversizedCount: Int {
-        guard let limit = attachmentLimit() else { return 0 }
+        guard !showingSubmittedFiles, let limit = attachmentLimit() else { return 0 }
         return chips.count { $0.content.exceeds(limit: limit) }
     }
 
@@ -695,7 +729,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let limit = attachmentLimit()
         var refusal: (name: String, warning: ComposerAttachmentSizeWarning)?
         var missing = false
-        for chip in chips {
+        for chip in chips where !showingSubmittedFiles {
             if chip.attachment.needsFile {
                 missing = true
                 chip.showFailure(ComposerAttachmentSizeWarning(limit: L10n.composerFileReattach(), explanation: L10n.composerFileRecovery()))
@@ -793,8 +827,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             pollRow.show(poll)
         }
         if shownAttachments != composer.attachmentsRevision {
-            shownAttachments = composer.attachmentsRevision
-            rebuildChips(composer.attachments, selection: composer.selectedFiles)
+            showingSubmittedFiles = !chips.isEmpty && uploads == nil &&
+                composer.submittedFilesRevision == composer.attachmentsRevision &&
+                (composer.preparingFileCount > 0 || awaitingFile != nil) && (composer.heldSend != nil || composer.textView.string.isEmpty)
+            if !showingSubmittedFiles {
+                shownAttachments = composer.attachmentsRevision
+                rebuildChips(composer.attachments, selection: composer.selectedFiles)
+            }
         }
         let canUpload = refreshAttachmentLimitNotice(liveNotice: composer.notice) && composer.needsRecipient == nil
         plusButton.showActivity(
@@ -1007,7 +1046,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     @objc private func revealFile(_ sender: NSMenuItem) {
-        guard let chip = sender.representedObject as? ComposerChipView, chips.contains(where: { $0 === chip }) else { return }
+        guard !showingSubmittedFiles, let chip = sender.representedObject as? ComposerChipView, chips.contains(where: { $0 === chip }) else { return }
         chipScroll.reveal(chip)
         composer?.window?.makeFirstResponder(chip.remove)
     }
@@ -1712,7 +1751,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Keep the slot while addressing a new message, but never offer a channel's drafts
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
-        let count = hasRoom ? otherDrafts + (sendability.hasText || !chips.isEmpty ? 1 : 0) : (restingDraft == nil ? 0 : 1)
+        let count = hasRoom ? otherDrafts + (sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty) ? 1 : 0) : (restingDraft == nil ? 0 : 1)
         guard shownDraftCount != count else { return }
         shownDraftCount = count
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
@@ -1724,7 +1763,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     @objc private func showDrafts() {
-        if otherDrafts > 0 || sendability.hasText || !chips.isEmpty || restingDraft != nil { openDrafts?() }
+        if otherDrafts > 0 || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty) || restingDraft != nil { openDrafts?() }
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
@@ -1806,7 +1845,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     @objc private func removeChip(_ sender: NSButton) {
         let index = sender.tag
-        guard chips.indices.contains(index), chips[index].remove === sender else { return }
+        guard !showingSubmittedFiles, chips.indices.contains(index), chips[index].remove === sender else { return }
         let event = focusEvent()
         guard let editor = composer ?? resumePreview()?.composer else { return }
         if let event, event.type == .leftMouseUp || event.type == .leftMouseDown,

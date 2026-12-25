@@ -356,7 +356,8 @@ private let testOutgoingInsert: some StoreStatement<Parameters<String, RoomNid, 
     """
     INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, target_event_nid, target_txn,
                           thread_root_nid, content, phase, progress, failure, event_nid, created_commit)
-    VALUES (?, x'00', ?, (SELECT count(*) FROM outgoing), ?, 2, ?, NULL, NULL, ?, 1, NULL, NULL, NULL, 7)
+    VALUES (?, x'00', ?, (SELECT count(*) FROM outgoing), ?, 2, ?, NULL, NULL, ?, 1, NULL, NULL, NULL,
+            (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
     """
 )
 

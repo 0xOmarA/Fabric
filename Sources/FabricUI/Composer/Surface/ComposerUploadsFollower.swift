@@ -59,18 +59,30 @@ package final class ComposerUploadsFollower {
 
     /// An on-screen file already carries its own progress. Aggregates and off-screen files keep the composer summary.
     private func updatePill() {
-        let running = echoes.filter {
-            guard case .outgoing(let echo) = $0.content, case .uploading(_, _) = echo.phase else { return false }
-            return true
+        if let timeline, let surface, surface.showingSubmittedFiles, let composer = surface.composer,
+           !composer.recordingTransactions.isEmpty, composer.queuedSends.allSatisfy({ $0.attachments.isEmpty }) {
+            func submitted(_ row: TimelineItem) -> Bool {
+                guard case .item(.outgoing(let transaction)) = row.id else { return false }
+                return composer.recordingTransactions.contains(transaction)
+            }
+            if timeline.displayed.contains(where: submitted) {
+                surface.fileRowAppeared()
+            }
         }
-        if running.count == 1, let item = running.first, let timeline,
-           let index = timeline.displayed.firstIndex(where: { $0.id == item.id }),
-           index < timeline.table.numberOfRows,
-           Self.showsEntireRow(index, in: timeline) {
+        if echoes.count == 1, let item = echoes.first, let timeline, carriesProgress(item, in: timeline) {
             surface?.uploads = nil
         } else {
-            surface?.uploads = ComposerUploads(items: running)
+            surface?.uploads = ComposerUploads(items: echoes)
         }
+    }
+
+    /// An upload at the live end can arrive one frame before its row. Avoid inserting a
+    /// temporary band in that frame. A send into another thread still needs its summary.
+    private func carriesProgress(_ item: TimelineItem, in timeline: TimelineViewController) -> Bool {
+        guard let index = timeline.displayed.firstIndex(where: { $0.id == item.id }), index < timeline.table.numberOfRows else {
+            return timeline.followsLiveEdge && model?.echoes.contains { $0.id == item.id } == true
+        }
+        return Self.showsEntireRow(index, in: timeline)
     }
 
     private static func showsEntireRow(_ index: Int, in timeline: TimelineViewController) -> Bool {
