@@ -366,6 +366,7 @@ extension MainWindowController {
             page.focus()
         }
         if before?.page.isDestination == true || page.isDestination { refreshShell() }
+        else { refreshWindowTitle() }
     }
 
     /// Records a new page visit once and preserves the place the reader is leaving.
@@ -419,6 +420,7 @@ extension MainWindowController {
         pane.setConversationCover(false)
         browser.session.list.currentLink = nil
         if browser.page.isDestination { refreshShell() }
+        else { refreshWindowTitle() }
         if browser.session.list.selectedRoom == nil {
             browser.session.list.select(browser.session.shownRoom ?? browser.session.keptSelection, in: browser.previousSection)
         }

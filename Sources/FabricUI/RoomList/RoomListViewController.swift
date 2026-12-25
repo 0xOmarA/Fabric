@@ -211,8 +211,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let tags = collapsedKeys.compactMap(SidebarSectionID.disclosureTag(for:))
         return Set(known.filter { collapsedKeys.contains($0.disclosureKey) } + tags)
     }
-    /// The filter on top of the scope.
-    package private(set) var filter = SidebarFilter()
+    /// The DM switch and the Home gear are different controls over different lists.
+    private var homeFilter = SidebarFilter()
+    private var directFilter = SidebarFilter()
+    package var filter: SidebarFilter { scope == .directMessages ? directFilter : homeFilter }
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
     /// A rail detour can change the sidebar's height, width and row order. Remember visible
@@ -635,7 +637,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         footerEdge.frame = layout.footerRule
         footerEdge.isHidden = !layout.showsFooterRule
-        emptyView?.frame = listFrame
+        emptyView?.frame = emptyListFrame
         placeLoadingRows()
     }
 
@@ -1441,7 +1443,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             showEmptyView(status, as: .failed)
             return
         }
-        guard isViewLoaded, rows.isEmpty, let model, case .loaded(let loaded) = model.content, loaded.value.more == .complete else {
+        guard isViewLoaded, rows.isEmpty || rows.last == .divider, let model, case .loaded(let loaded) = model.content, loaded.value.more == .complete else {
             showEmptyView(nil, as: nil)
             return
         }
@@ -1535,7 +1537,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// The action available below the short message, if one applies to the scope.
     private func emptyFilterCommand(unjoined: Int, appearance: DesignAppearance) -> SidebarEmptyFilterView.Command? {
-        if scope != .directMessages, filter.tag != nil {
+        if scope != .directMessages, filter.isOn {
             return .init(pushTitle: L10n.searchPageClearFilters(), font: ContentButtonStyle.smallOutlined.font) {
                 [weak self] in self?.setFilter(SidebarFilter())
             }
@@ -1552,6 +1554,17 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         return nil
     }
 
+    /// Keep navigation clickable when no conversation matches the filter.
+    private var emptyListFrame: NSRect {
+        var frame = listFrame
+        if rows.last == .divider {
+            let height = min(frame.height, table.rect(ofRow: rows.count - 1).maxY)
+            frame.size.height -= height
+            if view.isFlipped { frame.origin.y += height }
+        }
+        return frame
+    }
+
     /// Replaces the body state and tells the card when the account's Home changed.
     private func showEmptyView(_ next: NSView?, as state: EmptyListState?) {
         // A palette change clears the record to rebuild the state in its new colours; a view still drawn with no record
@@ -1562,7 +1575,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         emptyView = next
         emptyState = state
         if let next {
-            next.frame = listFrame
+            next.frame = emptyListFrame
             view.addSubview(next)
         }
         if hadNewAccount || emptyAccountView != nil {
@@ -1661,7 +1674,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         guard filter != self.filter else {
             return
         }
-        self.filter = filter
+        if scope == .directMessages { directFilter = filter }
+        else { homeFilter = filter }
         model?.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
         view.needsLayout = true

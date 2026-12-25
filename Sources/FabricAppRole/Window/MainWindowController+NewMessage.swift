@@ -133,6 +133,7 @@ extension MainWindowController {
         if choosingPeople { offerUnaddressedDraft(in: session) }
         conversationCard.view.layoutSubtreeIfNeeded()
         shown.focus(suggesting: choosingPeople)
+        refreshWindowTitle()
     }
 
     /// Use the same joined destinations as the sidebar, with the most recently active ones first.
@@ -691,6 +692,7 @@ extension MainWindowController {
             return
         }
         newMessage = nil
+        defer { refreshWindowTitle() }
         shown.combineDraft?.dismiss()
         if case .newConversation(_, let starter, _, _) = shown.body {
             starter.dismissConfirmation()

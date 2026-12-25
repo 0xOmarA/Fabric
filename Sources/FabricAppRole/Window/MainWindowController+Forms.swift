@@ -190,7 +190,7 @@ extension MainWindowController {
     /// card, as the directory shows (3.16.3, A101), loading its first page, titled with the space's name and its topic
     /// in the header's second row. Opening a joined conversation leaves it; Escape, Back and Close return to what the
     /// card showed before.
-    func presentSpaceExplorer(of space: RoomId) {
+    func presentSpaceExplorer(of space: RoomId, titled pickedName: String? = nil) {
         guard let session, offered(.browseSpace, in: session), session.drawsInWindow else {
             return
         }
@@ -199,7 +199,7 @@ extension MainWindowController {
             ?? SpaceExplorerModel(space: space, browser: session.surface.admin.spaces(access: session.capabilities.current.tokenAccess), time: parts.time)
         session.spaceExplorers[space] = model
         let facts = shownFacts?.room == space ? shownFacts : nil
-        let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
+        let name = pickedName ?? spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let account = session.surface.key
         // From the rail the shown conversation is not the space: the list's header already read the space's topic (A102).
         let listedTopic: String? = if case .space(let shown, _, let topic) = session.list.scope, shown == space { topic } else { nil }

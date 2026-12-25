@@ -384,6 +384,35 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test func aFastReturnOnASpaceBrowsesItsChildrenWithoutOpeningAChat() async throws {
+        let open = try await OpenWindow.launch(rooms: 4, messages: 1, space: "Work", spaceChildren: [0, 1])
+        let field = open.window.searchField
+        let shell = try #require(open.window.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[0])
+        let writer = try #require(open.window.pane.composer?.textView)
+        #expect(shell.makeFirstResponder(writer))
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200, body: SpaceListNamesAndRowsTests.hierarchy())
+        var prepared: [RoomId] = []
+        field.driver.feeds.prepareJump = { prepared.append($0) }
+        #expect(shell.shortcuts.perform("navigation.switcher"))
+        field.field.stringValue = "Work"
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.setSelectedRange(NSRange(location: 4, length: 0))
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        field.driver.confirm()
+        await field.driver.settled()
+        _ = await open.scene.rest()
+        let page = open.window.spaceBrowserPage
+        #expect(page?.spaceName == "Work")
+        #expect(page?.model.state.children.isEmpty == false)
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(!prepared.contains { $0.rawValue == SpaceListNamesAndRowsTests.space })
+        page?.close?()
+        #expect(shell.firstResponder === writer)
+        await open.close()
+    }
+
     /// Paste and press Return in the same turn of the event loop, before any lookup can finish.
     @Test func aFastReturnInTheSwitcherOpensTheMatchUnlessCancelled() async throws {
         let (open, field) = try await Self.launch(rooms: 3)

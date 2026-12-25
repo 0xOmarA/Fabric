@@ -415,20 +415,18 @@ nonisolated package enum SidebarLayout {
     /// shown. The selected row is `selected`'s copy in `selectedIn` (a room in two sections is selected in one of
     /// them), or every copy of it while the section is not known. With `adding` (the list's find field empty), the
     /// rooms section ends in its Add row while it is expanded and no filter is on, as Slack's Channels end in Add
-    /// channels. With `links` (the Home list with its find field empty) and no filter on, a list with conversations
-    /// starts with a link to each page and the rule under them, and Favourites shows with none too, its hint under its
-    /// header while it is expanded, as Slack's sidebar shows Threads, Drafts & sent and Directories over its divider and
-    /// always shows Starred.
+    /// channels. Home's page links stay above filtered conversations. A new account keeps its empty state.
+    /// With all rooms shown, an empty Favourites section also offers its hint.
     package static func rows(
         of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
         space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent, adding: Bool = false, links: [SidebarLink] = []
     ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
         var sections = sections(of: items, tagFilter: filter.tag, space: space, locale: locale)
-        let linking = !links.isEmpty && !filter.isOn && !items.isEmpty
+        let linking = !links.isEmpty && !items.isEmpty
         if linking {
             rows = links.map(SidebarRow.link) + [.divider]
-            if !sections.contains(where: { $0.0 == .favourites }) {
+            if !filter.isOn, !sections.contains(where: { $0.0 == .favourites }) {
                 sections.insert((.favourites, []), at: sections.firstIndex { .favourites < $0.0 } ?? sections.count)
             }
         }
@@ -448,7 +446,7 @@ nonisolated package enum SidebarLayout {
                 }
             }
             let listed = filter.unread ? inSection.filter { isSelected($0) || isUnread($0) } : inSection
-            guard !listed.isEmpty || (linking && section == .favourites) else {
+            guard !listed.isEmpty || (linking && !filter.isOn && section == .favourites) else {
                 continue
             }
             let shown = isCollapsed ? listed.filter { isSelected($0) || RowNameWeight.isBold($0) } : listed

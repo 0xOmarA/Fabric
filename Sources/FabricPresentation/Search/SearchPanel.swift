@@ -465,8 +465,8 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
     case write(SearchFieldEdit)
     /// The field shows `text` and the search runs.
     case run(String)
-    /// The conversation opens.
-    case openConversation(RoomId)
+    /// Keep the kind: a space opens its children, not a message composer.
+    case openConversation(SearchConversation)
     /// The address opens.
     case openAddress(RoomAlias)
     /// The link opens, as a `matrix:` URI opened from another app does.
@@ -655,8 +655,7 @@ nonisolated package enum SearchPanelRules {
     package static func action(of row: SearchPanelRow, reading: SearchTextReading, now: Date, calendar: Calendar) -> SearchPanelAction {
         switch row {
         case .recentSearch(let query): return .run(query)
-        case .recentConversation(let conversation): return .openConversation(conversation.room)
-        case .conversation(let conversation, _): return .openConversation(conversation.room)
+        case .recentConversation(let conversation), .conversation(let conversation, _): return .openConversation(conversation)
         case .address(.openRoom(let alias)): return .openAddress(alias)
         case .address(.openLink(let link)): return .openLink(link.link)
         case .address(.message(let user)): return .message(user)

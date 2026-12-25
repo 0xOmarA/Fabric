@@ -254,7 +254,7 @@ struct SearchSurfaceTests {
         let describer = GatedDescriber()
         controller.driver.feeds.directory = describer
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
-        var opened: [RoomId] = []
+        var opened: [SearchConversation] = []
         var escaped = 0
         controller.onOpenConversation = { opened.append($0) }
         controller.onEscape = { escaped += 1 }
@@ -281,7 +281,7 @@ struct SearchSurfaceTests {
         #expect(first == .row(0))
         #expect(moved)
         #expect(second == .row(1))
-        #expect(opened == [Self.room])
+        #expect(opened == [glass])
         #expect(afterReturn == "")
         #expect(firstEscape.0 == "again" && firstEscape.1 == .hidden)
         #expect(afterEscape.0 == "")
@@ -304,7 +304,7 @@ struct SearchSurfaceTests {
         controller.driver.feeds.directory = describer
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         var submitted: [String] = []
-        var opened: [RoomId] = []
+        var opened: [SearchConversation] = []
         controller.onSubmit = { text in submitted.append(text) }
         controller.onOpenConversation = { opened.append($0) }
         Self.type("gl", into: controller)
@@ -330,7 +330,7 @@ struct SearchSurfaceTests {
         #expect(conversation !== query)
         #expect(pressedQuery && pressedConversation)
         #expect(submitted == ["gl"])
-        #expect(opened == [Self.room])
+        #expect(opened == [glass])
     }
 
     /// The field's action, which an Accessibility confirm sends, submits a typed query as Return does; with the field

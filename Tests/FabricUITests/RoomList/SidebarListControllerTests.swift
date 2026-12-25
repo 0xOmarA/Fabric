@@ -337,10 +337,16 @@ struct SidebarListControllerTests {
         }
         await window.run { Self.drawn(list).contains(room) && window.scheduler.state == .paused }
 
+        list.links = [.threads, .draftsAndSent, .directories]
         list.setFilter(.init(unread: true))
         await window.run { state()?.accessibilityLabel() == "No Unread Conversations" }
 
-        #expect(state()?.button == nil)
+        #expect(list.rows.map(\.id) == [.link(.threads), .link(.draftsAndSent), .link(.directories), .divider])
+        let clear = try #require(state()?.button)
+        #expect(clear.title == L10n.searchPageClearFilters())
+        clear.performClick(nil)
+        await window.run { Self.drawn(list).contains(room) && state() == nil }
+        list.links = []
         list.setFilter(.init(tag: "Work"))
         await window.run { state()?.accessibilityLabel() == "No Conversations Tagged Work" }
         #expect(state()?.button?.title == L10n.searchPageClearFilters())
@@ -1152,6 +1158,33 @@ struct SidebarListControllerTests {
         #expect(selectedRoom != nil && selectedRoom != read)
         #expect(Self.index(of: read, in: .rooms, list) != nil)
         #expect(shown)
+    }
+
+    @Test func directMessageUnreadsDoesNotFilterTheHomeSidebar() async throws {
+        let store = try await ListsStore.make()
+        let ava = Self.id("ava")
+        let room = Self.id("general")
+        try await store.joinAll([ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice]), ListsRoom(room: room, name: "General")])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.links = [.threads, .draftsAndSent, .directories]
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+        let initial = list.rows.map(\.id)
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        list.header.unreadSwitch.performClick(nil)
+        #expect(list.filter.unread)
+        window.model.setFilter(.all)
+        await window.run { list.scope == .account && window.scheduler.state == .paused }
+        #expect(!list.filter.isOn)
+        #expect(list.rows.map(\.id) == initial)
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        #expect(list.header.unreadSwitch.state == .on)
+        #expect(list.filter.unread)
+        window.close()
+        await store.release()
     }
 
     /// The DMs view's Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch

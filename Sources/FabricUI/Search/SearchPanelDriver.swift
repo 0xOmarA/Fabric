@@ -132,7 +132,7 @@ package final class SearchPanelDriver {
     /// The panel's actions: a search runs, something opens, or the field's text changes.
     package var run: (String) -> Void = { _ in }
     /// A conversation opens.
-    package var openConversation: (RoomId) -> Void = { _ in }
+    package var openConversation: (SearchConversation) -> Void = { _ in }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -775,9 +775,9 @@ package final class SearchPanelDriver {
             remember(text)
             hide()
             run(text)
-        case .openConversation(let room):
+        case .openConversation(let conversation):
             hide()
-            openConversation(room)
+            openConversation(conversation)
         case .openAddress(let alias):
             hide()
             openAddress(alias)
@@ -866,7 +866,7 @@ package final class SearchPanelDriver {
         guard jumpsToConversations else { return }
         switch selectedShortcutRow {
         case .conversation(let conversation, _), .recentConversation(let conversation):
-            feeds.prepareJump(conversation.room)
+            if conversation.mark != .space { feeds.prepareJump(conversation.room) }
         default: break
         }
     }

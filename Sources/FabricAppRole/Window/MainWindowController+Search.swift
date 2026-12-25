@@ -218,9 +218,17 @@ extension MainWindowController {
             search.page.step(1)
             return true
         }
-        field.onOpenConversation = { [weak self] room in
-            self?.closeSearch(restore: false)
-            self?.navigate(to: .room(key, .room(room), via: []))
+        field.onOpenConversation = { [weak self] conversation in
+            guard let self, self.session?.surface.key == key else { return }
+            if conversation.mark == .space, conversation.membership == .joined {
+                closeSearch()
+                // Let the browser remember the editor that opened the switcher.
+                restoreFocus()
+                presentSpaceExplorer(of: conversation.room, titled: SearchWords.conversationName(conversation))
+            } else {
+                closeSearch(restore: false)
+                navigate(to: .room(key, .room(conversation.room), via: []))
+            }
         }
         field.onOpenLink = { [weak self] link in
             self?.closeSearch(restore: false)
@@ -445,6 +453,7 @@ extension MainWindowController {
             search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
         }
         searchField.showsResultsPrefix(true)
+        refreshWindowTitle()
         refreshNavigation()
     }
 
@@ -477,7 +486,10 @@ extension MainWindowController {
         publisher.showsSearchPreview = false
         let origin = search.origin
         search.origin = nil
-        defer { refreshNavigation() }
+        defer {
+            refreshWindowTitle()
+            refreshNavigation()
+        }
         guard restore, let session, let origin, origin.account == session.surface.key, origin.navigated else {
             // Accepting a preview can keep the same shown room, without
             // another room-change callback to retire the old side card.
@@ -801,6 +813,7 @@ extension MainWindowController {
         searchField.showsResultsPrefix(true)
         let width = window?.frame.width ?? 0
         search.presenter.open(windowWidth: width)
+        refreshWindowTitle()
         shell.rail.litsChosenTab = false
         let wide = width >= SearchLayout.stackBelow
         search.recommit = parked.committed

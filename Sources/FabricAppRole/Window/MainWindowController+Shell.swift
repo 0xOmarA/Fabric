@@ -311,26 +311,49 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
+    /// Name the visible task in the Window menu and for VoiceOver. Search text and
+    /// an unfinished recipient list are private to their fields.
+    func refreshWindowTitle() {
+        guard let window else { return }
+        let title: String
+        if lockedSlots.state != .active || session == nil {
+            title = AppCopy.windowTitle
+        } else if search?.isOpen == true {
+            title = L10n.searchResultsLabel()
+        } else if newMessage != nil {
+            title = L10n.newMessagePaneTitle()
+        } else if let page = roomBrowser?.page {
+            title = switch page {
+            case .directory: L10n.directoriesPageTitle()
+            case .preview: L10n.roomPreviewTitle()
+            case .space(let page): page.spaceName.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(page.spaceName)
+            case .threads: L10n.threadsPageTitle()
+            case .drafts: L10n.draftsPageTitle()
+            }
+        } else if let activityInbox, pane.tabContent === activityInbox {
+            title = L10n.activityInboxTitle()
+        } else if session?.shownRoom != nil, let name = header.content?.name, !name.isEmpty {
+            title = name
+        } else {
+            title = AppCopy.windowTitle
+        }
+        let qualified = session.map { Self.windowTitle(title, of: $0.surface.key, among: signedInAccounts) } ?? title
+        if window.title != qualified { window.title = qualified }
+    }
+
     /// The window's title, the conversation header and the toolbar for what the window shows now (3.3.1, 3.3.2, C35).
     func refreshShell() {
         closeNewMessageIfMovedOn()
-        guard let window else {
-            return
-        }
+        guard window != nil else { return }
+        defer { refreshWindowTitle() }
         applyCallSurfaces()
         refreshNavigation()
         if let activityInbox, pane.tabContent === activityInbox {
-            window.title = L10n.activityInboxTitle()
             conversationCard.showsHeader = false
             return
         }
-        if let session, lockedSlots.state == .active, threadsPage != nil || draftsPage != nil {
-            let title = threadsPage != nil ? L10n.threadsPageTitle() : L10n.draftsPageTitle()
-            window.title = Self.windowTitle(title, of: session.surface.key, among: signedInAccounts)
-            return
-        }
+        if lockedSlots.state == .active, threadsPage != nil || draftsPage != nil { return }
         guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
-            window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false
             headerImages.clear()
             peerPresenceWatch = nil
@@ -338,14 +361,13 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         guard let facts = shownFacts, facts.room == room else {
-            showHeaderWhileReading(room, in: session, on: window)
+            showHeaderWhileReading(room, in: session)
             return
         }
         if let deferred = session.pendingCallMessages.removeValue(forKey: room) {
             informCallResult(deferred, about: room, in: session)
         }
         let name = conversationName(of: room, facts: facts, in: session)
-        window.title = Self.windowTitle(name, of: session.surface.key, among: signedInAccounts)
         let me = session.surface.account.userId
         let direct = Self.directPeer(of: facts, me: me)
         followPeerPresence(direct?.user, of: session)
@@ -378,14 +400,13 @@ extension MainWindowController: MenuBarFacts {
     /// and set alerts, a room for the star), so the title and Find do not move when they arrive. The call item is the
     /// rule's as it draws now (`drawnCallItem`). Find stays: it needs only the conversation. The matching list row
     /// supplies the picture's address while the header waits, and delivery redraws the header.
-    private func showHeaderWhileReading(_ room: RoomId, in session: AccountSession, on window: NSWindow) {
+    private func showHeaderWhileReading(_ room: RoomId, in session: AccountSession) {
         let item = session.list.displayed.first { $0.id == room }
         let photo = item.flatMap { $0.directPeer == nil ? nil : $0.personAvatar }
         headerImages.want(Set([photo].compactMap(\.self)), from: session.avatars)
         let content = Self.headerWhileReading(
             room, item: item, locale: parts.locale, capabilities: session.capabilities.current,
             call: drawnCallItem, images: headerImages.images, creation: item == nil ? session.creationHeading(for: room) : nil)
-        window.title = Self.windowTitle(content.name.isEmpty ? AppCopy.windowTitle : content.name, of: session.surface.key, among: signedInAccounts)
         header.show(content)
         pane.showRoomSubject(ComposerSubject(header: content))
         conversationCard.showsHeader = true

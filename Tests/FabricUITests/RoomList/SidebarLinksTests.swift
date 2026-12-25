@@ -75,16 +75,18 @@ struct SidebarLinksTests {
         #expect(folded.map(\.id).prefix(6) == [.link(.threads), .link(.draftsAndSent), .link(.directories), .divider, .header(.favourites), .header(.rooms)])
     }
 
-    /// A list with no conversation shows no links, so the new account's empty state shows; a filter takes the links, the
-    /// rule and the empty Favourites away, as finding does.
-    @Test func noConversationsOrAFilterShowNoLinks() throws {
+    /// Filtering conversations must not hide account pages, even when there are no unread messages.
+    @Test func filtersKeepLinksButANewAccountKeepsItsEmptyState() throws {
         let room = try SidebarListTests.item("Alpha", badge: .notify(.exact(1)))
 
         let empty = SidebarLayout.rows(of: [], collapsed: [], selected: nil, filter: SidebarFilter(), links: Self.links)
         let filtered = SidebarLayout.rows(of: [room], collapsed: [], selected: nil, filter: SidebarFilter(unread: true), links: Self.links)
 
         #expect(empty.isEmpty)
-        #expect(filtered.map(\.id) == [.header(.rooms), .room(room.id, .rooms)])
+        let read = try SidebarListTests.item("Read")
+        let none = SidebarLayout.rows(of: [read], collapsed: [], selected: nil, filter: SidebarFilter(unread: true), links: Self.links)
+        #expect(none.map(\.id) == [.link(.threads), .link(.draftsAndSent), .link(.directories), .divider])
+        #expect(filtered.map(\.id) == none.map(\.id) + [.header(.rooms), .room(room.id, .rooms)])
     }
 
     // MARK: Look

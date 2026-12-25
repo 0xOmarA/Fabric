@@ -546,6 +546,11 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         let inlineSubtitle: Bool
         switch row {
         case .person, .value(_, .person): inlineSubtitle = true
+        case .recentConversation(let conversation), .conversation(let conversation, _):
+            if let space = SearchPanelWords.spaceLabel(conversation) {
+                subtitle = subtitle.isEmpty ? space : space + " · " + subtitle
+            }
+            inlineSubtitle = conversation.mark == .space
         default: inlineSubtitle = false
         }
         show(
@@ -827,11 +832,19 @@ package enum SearchPanelWords {
         }
     }
 
+    /// Keep spaces distinct from chat destinations before Return and in the recents list.
+    static func spaceLabel(_ conversation: SearchConversation) -> String? {
+        guard conversation.mark == .space else { return nil }
+        if case .space(let count) = conversation.line { return L10n.searchSpaceConversations(count: count) }
+        return L10n.createMenuSpace()
+    }
+
     /// The kind VoiceOver reads after a row's words.
     package static func kind(of row: SearchPanelRow) -> String {
         switch row {
         case .recentSearch: L10n.searchKindRecentSearch()
-        case .recentConversation, .conversation: L10n.searchKindConversation()
+        case .recentConversation(let item), .conversation(let item, _):
+            item.mark == .space ? L10n.createMenuSpace() : L10n.searchKindConversation()
         case .address: L10n.searchKindAddress()
         case .query, .queryIn: L10n.searchKindSearch()
         case .filter, .modifier, .value: L10n.searchKindFilter()
@@ -847,7 +860,8 @@ package enum SearchPanelWords {
         switch row {
         case .recentSearch(let query): displayQuery(query)
         case .recentConversation(let conversation), .conversation(let conversation, _):
-            if conversation.hasKnownName { SearchWords.conversationName(conversation) }
+            if let space = spaceLabel(conversation) { SearchWords.conversationName(conversation) + ", " + space }
+            else if conversation.hasKnownName { SearchWords.conversationName(conversation) }
             else { "\(L10n.roomTitleUnnamed()), \(conversation.addresses.first ?? conversation.room.rawValue)" }
         case .address(.openLink(let link)): SearchWords.goTo(link)
         case .address(.openRoom(let alias)): L10n.searchOpenAddress(address: alias.rawValue)
