@@ -224,7 +224,7 @@ package final class DetailsRowView: DetailsRowFace {
         var detail: NSTextField?
         var subtitle: NSTextField?
         var symbol: NSImageView?
-        var avatar: AvatarView?
+        var avatar: NSView?
         var link: ContentLinkButton?
         var button: ContentButton?
         var checkbox: DetailsCheckbox?
@@ -307,9 +307,14 @@ package final class DetailsRowView: DetailsRowFace {
             title = detailsLabel(conversation.name, font: conversation.style == .unavailable ? DetailsType.meta : DetailsType.row)
             switch conversation.style {
             case .standard, .shared:
-                let view = AvatarView(side: DetailsMetrics.conversationAvatar, surface: .card)
-                view.show(conversation.avatar)
-                avatar = view
+                switch conversation.lead {
+                case .room(let glyph):
+                    avatar = FormKit.symbol(glyph == .number ? .number : .lock, size: 14, ink: .metaText)
+                case .picture(let image), .person(let image):
+                    let view = AvatarView(side: DetailsMetrics.conversationAvatar, surface: .card)
+                    view.show(image)
+                    avatar = view
+                }
             case .pending:
                 title.isHidden = true
                 placeholder = Self.sharedConversationPlaceholder()
@@ -352,11 +357,12 @@ package final class DetailsRowView: DetailsRowFace {
     func updateConversation(_ next: DetailsConversationRow) -> Bool {
         guard case .conversation(let current) = row, current.command == next.command, current.style == next.style else { return false }
         if current != next {
+            if current.lead != next.lead {
+                guard let image = next.lead.avatar, let picture = subviews.first(where: { $0 is AvatarView }) as? AvatarView else { return false }
+                picture.show(image)
+            }
             row = .conversation(next)
             title.stringValue = next.name
-            if let picture = subviews.first(where: { $0 is AvatarView }) as? AvatarView {
-                picture.show(next.avatar)
-            }
             configureAccessibility()
             needsLayout = true
         }
@@ -442,7 +448,12 @@ package final class DetailsRowView: DetailsRowFace {
             guard rowCommand != nil else { return }
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
-            setAccessibilityLabel(conversation.name)
+            let name = conversation.name
+            if case .person = conversation.lead {
+                setAccessibilityLabel(name + ", " + L10n.searchIsDirect())
+            } else {
+                setAccessibilityLabel(name)
+            }
             subviews.forEach { $0.hideFromVoiceOver() }
         case .label(let label):
             title.hideFromVoiceOver()

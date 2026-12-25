@@ -267,13 +267,12 @@ nonisolated package struct DetailsEmphasis: Sendable, Hashable {
 
 /// The glyph a label row's value starts with.
 nonisolated package enum DetailsValueGlyph: Sendable, Hashable {
-    /// A room anyone, or anyone in its spaces, may join: `#`.
+    /// A public room.
     case number
-    /// A room people must be invited to or ask to join: the filled padlock.
+    /// A room requiring membership, an invitation or permission.
     case lock
 
-    /// The glyph of a room under `rule`, as the sidebar, the header, the composer and the details title draw it
-    /// Only public rooms let anyone join without an invitation or another membership.
+    /// Use the same access cue as the sidebar, header and composer.
     package init(joinRule rule: JoinAccessRule) {
         switch rule {
         case .publicRoom: self = .number
@@ -364,18 +363,27 @@ nonisolated package struct DetailsConversationRow: Sendable, Hashable {
         case unavailable
     }
 
+    package enum Lead: Sendable, Hashable {
+        case room(DetailsValueGlyph)
+        case person(AvatarContent)
+        case picture(AvatarContent)
+
+        var avatar: AvatarContent? {
+            switch self {
+            case .room: nil
+            case .person(let image), .picture(let image): image
+            }
+        }
+    }
+
     package let name: String
-    /// Its 20 pt avatar.
-    package let avatar: AvatarContent
-    /// What a click or VoiceOver's press does.
+    package let lead: Lead
     package let command: DetailsCommand
-    /// Whether the shared room has a usable title and target.
     package let style: Style
 
-    /// A row of `name` with `avatar` doing `command`.
-    package init(name: String, avatar: AvatarContent, command: DetailsCommand, style: Style = .standard) {
+    package init(name: String, lead: Lead, command: DetailsCommand, style: Style = .standard) {
         self.name = name
-        self.avatar = avatar
+        self.lead = lead
         self.command = command
         self.style = style
     }

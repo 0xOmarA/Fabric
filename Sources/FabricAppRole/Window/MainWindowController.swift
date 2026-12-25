@@ -500,12 +500,20 @@ package final class MainWindowController: NSWindowController {
         shell.split.preferredRightCardWidth = preferences.rightCardWidth
         shell.split.rightCardWidthChanged = { preferences.rightCardWidth = $0 }
         let threadHeader = threadCard.header
-        shell.split.rightCardStackChanged = { threadHeader.stacked = $0 }
         let docking = shell
         inspector.contentChanged = { [weak docking] in docking?.rightCardDocks = $0 == .shortcuts }
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, taskActivity: taskActivity)
         super.init(window: window)
+        shell.split.rightCardStackChanged = { [weak self] stacked in
+            threadHeader.stacked = stacked
+            guard !stacked, let self, let directory = directoryPage, details.panel != nil else { return }
+            tasks.onNextTurn { [weak self, weak directory] in
+                guard let self, self.directoryPage === directory, self.details.panel != nil,
+                      self.split.isRightCardShown, !self.split.rightCardStacked else { return }
+                directory?.resumeBesideProfile()
+            }
+        }
         // Slack's menus close when the right pane changes.
         inspector.contentWillChange = { [weak window] in MenuCard.showing(in: window)?.close(.cancelled) }
         attention.onPublication = { [weak self] facts in self?.acknowledgeActivitySource(in: facts) }

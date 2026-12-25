@@ -1088,15 +1088,13 @@ nonisolated package struct DetailsConversationEntry: Sendable, Equatable {
     package let room: RoomId
     /// Its name.
     package let name: String
-    /// The decoded room picture when it has arrived.
-    package let avatar: AvatarContent?
-    /// The compact shared result's summary state.
+    package let lead: DetailsConversationRow.Lead
     package let style: DetailsConversationRow.Style
 
-    package init(room: RoomId, name: String, avatar: AvatarContent? = nil, style: DetailsConversationRow.Style = .shared) {
+    package init(room: RoomId, name: String, lead: DetailsConversationRow.Lead? = nil, style: DetailsConversationRow.Style = .shared) {
         self.room = room
         self.name = name
-        self.avatar = avatar
+        self.lead = lead ?? .picture(.roomMonogram(roomID: room.rawValue, name: name))
         self.style = style
     }
 }
@@ -1725,7 +1723,7 @@ package enum DetailsPlan {
                 rows: entries.map { entry in
                     .conversation(
                         DetailsConversationRow(
-                            name: entry.name, avatar: .roomMonogram(roomID: entry.room.rawValue, name: entry.name), command: .addConversation(entry.room)))
+                            name: entry.name, lead: entry.lead, command: .addConversation(entry.room)))
                 })
         ]
     }
@@ -1734,7 +1732,7 @@ package enum DetailsPlan {
     package static func sharedCards(_ rows: [DetailsConversationEntry], server: MutualServerList, caption: MutualRoomsCaption) -> [DetailsCard] {
         var list: [DetailsRow] = rows.map { entry in
             .conversation(DetailsConversationRow(
-                name: entry.name, avatar: entry.avatar ?? .roomMonogram(roomID: entry.room.rawValue, name: entry.name),
+                name: entry.name, lead: entry.lead,
                 command: .openConversation(entry.room), style: entry.style))
         }
         switch server {

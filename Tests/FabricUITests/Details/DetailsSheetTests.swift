@@ -54,7 +54,7 @@ struct DetailsSheetTests {
         let room = try RoomId("!room:fabric.test")
         let title = style == .pending ? "" : style == .shared ? "Design Review" : L10n.detailsSharedRoomUnavailable()
         let row = DetailsRowView(row: .conversation(.init(
-            name: title, avatar: .roomMonogram(roomID: room.rawValue, name: title), command: .openConversation(room), style: style))) { _ in }
+            name: title, lead: .picture(.roomMonogram(roomID: room.rawValue, name: title)), command: .openConversation(room), style: style))) { _ in }
         let size = CGSize(width: 300, height: row.height(forWidth: 300))
 
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
@@ -312,8 +312,7 @@ struct DetailsSheetTests {
     }
 
     /// In a short window (760 × 480: the profile shows about 400 pt of its body) the portrait is at most 120 pt, so the
-    /// name, presence and the action buttons show without scrolling (A137: the 240 pt portrait pushed every action below
-    /// the fold); a tall profile keeps the 240 pt portrait.
+    /// name, presence and the action buttons show without scrolling.
     @Test func aShortProfileKeepsItsActionsInSight() throws {
         let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
@@ -340,7 +339,7 @@ struct DetailsSheetTests {
         let buttons = short.body.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
 
         #expect(shortPhoto == ProfileDocumentMetrics.shortPanePortrait, "\(String(describing: shortPhoto))")
-        #expect(tallPhoto == PersonPictureTokens.profileMaximum, "\(String(describing: tallPhoto))")
+        #expect(tallPhoto == ProfileDocumentMetrics.photoMaximum, "\(String(describing: tallPhoto))")
         #expect(!buttons.isEmpty && buttons.allSatisfy { visible.contains($0.frame) }, "visible \(visible), buttons \(buttons.map(\.frame))")
     }
 
@@ -364,12 +363,12 @@ struct DetailsSheetTests {
 
         #expect(wide.scrollView.frame.minY == 49)
         #expect(abs(wide.titleLabel.frame.midY - 24.5) <= 1)
-        #expect(photo?.frame.size == CGSize(width: 256, height: 256))
+        #expect(photo?.frame.size == CGSize(width: 176, height: 176))
         #expect(photo?.layer?.sublayers?.first?.cornerRadius == 8)
-        #expect(photo?.frame.origin == CGPoint(x: 72, y: 16))
-        #expect(abs(wide.body.name.frame.minY - (16 + 256 + 12)) < 0.5)
+        #expect(photo?.frame.origin == CGPoint(x: 112, y: 16))
+        #expect(abs(wide.body.name.frame.minY - (16 + 176 + 12)) < 0.5)
         #expect(wide.body.name.frame.minX == 14)
-        #expect(narrowPhoto?.frame.width == 228)
+        #expect(narrowPhoto?.frame.width == 176)
         #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 8)
     }
 

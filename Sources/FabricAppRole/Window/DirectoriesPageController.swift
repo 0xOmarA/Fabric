@@ -645,6 +645,14 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         return true
     }
 
+    /// A compact profile can leave focus on the window while the grid is
+    /// hidden. Reclaim the previous card only if nothing else took focus.
+    func resumeBesideProfile() {
+        guard tab == .people, let profileOrigin, let window = FormKit.window(of: view),
+              !(window.firstResponder is NSView), !view.isHiddenOrHasHiddenAncestor else { return }
+        _ = people.focus(profileOrigin)
+    }
+
     /// Tries the card that opened the profile before falling back to the search field.
     func resumeAfterProfile() {
         defer { profileOrigin = nil }
@@ -696,7 +704,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let found = DirectoriesPeople.merge(own: sources.ownPerson(), known: (known ?? []).filter(inScope), directory: directory.filter(inScope), text: text)
         localPeople = known
         displayedPeopleQuery = text
-        people.show(found, own: sources.own, presence: sources.presence(), query: text)
+        people.show(found, own: sources.own, presence: sources.presence())
         let empty: ContentStateView? =
             if !found.isEmpty { nil } else if known == nil { Self.emptyState(title: L10n.directoriesPagePeopleFailed(), detail: nil) } else if text.isEmpty { nil } else {
                 Self.emptyState(title: L10n.directoriesPageNoPeople(), detail: FormsCopy.noResultsBody)
@@ -1267,11 +1275,11 @@ package final class DirectoriesPeopleGrid {
     }
 
     /// Shows `people`, `own` marked as the account's, with each one's presence.
-    func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, query: String = "") {
+    func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?) {
         let selected = document.focusedPerson
         self.people = people
         document.showLoading(false)
-        document.show(people, own: own, presence: presence, photos: photos, query: query) { [weak self] person in self?.open(person) }
+        document.show(people, own: own, presence: presence, photos: photos) { [weak self] person in self?.open(person) }
         fit()
         // The directory can finish a search or update membership while a card holds the keyboard.
         // Never silently move Return to the person who took the old card's slot.
@@ -1315,6 +1323,12 @@ package final class DirectoriesPeopleGrid {
         if size != document.frame.size {
             document.setFrameSize(size)
             document.needsLayout = true
+            // Changing the column count can move the keyboard destination by
+            // several rows when a profile opens or the sidebar collapses.
+            if let card = FormKit.window(of: document)?.firstResponder as? DirectoriesPersonCardView, card.isDescendant(of: document) {
+                document.layoutSubtreeIfNeeded()
+                card.scrollToVisible(card.bounds)
+            }
         }
         document.refreshPhotoInterest()
     }
@@ -1905,13 +1919,14 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
     }
 }
 
-/// People's cards in Slack's grid: as many columns as fit, the cards sharing the column's width.
+/// Fit as many columns as leave room for a person's name and Matrix ID.
 private final class DirectoriesPeopleGridView: NSView {
-    /// Between the cards.
-    static let gap: CGFloat = 16
-    static let narrowest: CGFloat = 168
-    /// The words' band under a card's photo.
-    static let infoHeight: CGFloat = 56
+    static let gap: CGFloat = 10
+    static let narrowest: CGFloat = 304
+    static let cardHeight: CGFloat = 68
+    static let portraitSide: CGFloat = 44
+    static let inset: CGFloat = 12
+    static let textStart: CGFloat = inset + portraitSide + inset
 
     /// The cards, one a person shown.
     private var cards: [DirectoriesPersonCardView] = []
@@ -1991,10 +2006,12 @@ private final class DirectoriesPeopleGridView: NSView {
         let grid = grid(in: width)
         return (0..<loadingCards).flatMap { index -> [SkeletonPlaceholderShape] in
             let x = grid.x + CGFloat(index % grid.columns) * (grid.card + gap)
-            let y = 1 + CGFloat(index / grid.columns) * (grid.card + infoHeight + gap)
+            let y = 1 + CGFloat(index / grid.columns) * (cardHeight + gap)
+            let text = max(grid.card - textStart - inset, 0)
             return [
-                SkeletonPlaceholderShape(frame: CGRect(x: x, y: y, width: grid.card, height: grid.card), radius: DirectoriesPersonCardView.radius),
-                SkeletonPlaceholderShape(frame: CGRect(x: x + 16, y: y + grid.card + 16, width: min(120, max(grid.card - 32, 0)), height: 8), radius: 4, pulses: true),
+                SkeletonPlaceholderShape(frame: CGRect(x: x + inset, y: y + inset, width: portraitSide, height: portraitSide), radius: 9),
+                SkeletonPlaceholderShape(frame: CGRect(x: x + textStart, y: y + 18, width: min(124, text), height: 11), radius: 5, pulses: true),
+                SkeletonPlaceholderShape(frame: CGRect(x: x + textStart, y: y + 39, width: min(164, text), height: 9), radius: 4),
             ]
         }
     }
@@ -2006,7 +2023,7 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// Shows `people`, each card opening its person through `open`.
     func show(
-        _ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, photos: (any RoomAvatarImages)?, query: String,
+        _ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?, photos: (any RoomAvatarImages)?,
         open: @escaping (SearchPerson) -> Void
     ) {
         if cards.count != people.count { needsLayout = true }
@@ -2021,10 +2038,8 @@ private final class DirectoriesPeopleGridView: NSView {
             cards.append(card)
             addSubview(card)
         }
-        let ambiguous = DisplayNames.ambiguousPeople(people.map { ($0.user, $0.name) })
         for (card, person) in zip(cards, people) {
-            let handleMatch = !query.isEmpty && !person.name.localizedStandardContains(query) && person.user.rawValue.localizedStandardContains(query)
-            let handle = (ambiguous.contains(person.user) || handleMatch) && person.name != person.user.rawValue ? person.user.rawValue : nil
+            let handle = person.name == person.user.rawValue ? nil : person.user.rawValue
             card.show(person, own: person.user == own, presence: presence(person.user)?.presence, photos: photos, handle: handle)
             card.onPress = { open(person) }
         }
@@ -2051,7 +2066,7 @@ private final class DirectoriesPeopleGridView: NSView {
         guard count > 0 else { return 0 }
         let grid = Self.grid(in: width)
         let rows = (count + grid.columns - 1) / grid.columns
-        return 1 + CGFloat(rows) * (grid.card + Self.infoHeight + Self.gap) + 1
+        return 1 + CGFloat(rows) * (Self.cardHeight + Self.gap) + 1
     }
 
     /// The cards on their grid, each frame reaching a point past the card for its ring.
@@ -2066,8 +2081,8 @@ private final class DirectoriesPeopleGridView: NSView {
             let column = index % grid.columns
             let row = index / grid.columns
             let x = grid.x + CGFloat(column) * (grid.card + Self.gap)
-            let y = 1 + CGFloat(row) * (grid.card + Self.infoHeight + Self.gap)
-            let frame = NSRect(x: x - 1, y: y - 1, width: grid.card + 2, height: grid.card + Self.infoHeight + 2)
+            let y = 1 + CGFloat(row) * (Self.cardHeight + Self.gap)
+            let frame = NSRect(x: x - 1, y: y - 1, width: grid.card + 2, height: Self.cardHeight + 2)
             if card.frame != frame { card.frame = frame }
         }
         refreshPhotoInterest()
@@ -2085,7 +2100,7 @@ private final class DirectoriesPeopleGridView: NSView {
             let visible = enclosingScrollView?.documentVisibleRect, !visible.isEmpty
         {
             let grid = Self.grid(in: bounds.width)
-            let rowHeight = grid.card + Self.infoHeight + Self.gap
+            let rowHeight = Self.cardHeight + Self.gap
             let start = min(cards.count, max(0, Int(floor(visible.minY / rowHeight)) - 1) * grid.columns)
             let end = min(cards.count, (Int(ceil(visible.maxY / rowHeight)) + 1) * grid.columns)
             next = start..<max(start, end)
@@ -2109,30 +2124,14 @@ private final class DirectoriesPeopleGridView: NSView {
 
 /// The expensive, non-interactive part of a card, needed only near the viewport.
 private final class DirectoriesPersonArt {
-    /// The photo's square, which clips it.
-    let clip = NSView()
-    /// The ring and the rounded corners, over the photo.
     let ring = DirectoriesPersonRingView()
-    /// The photo, drawn past the clip so its own corners fall outside it.
-    let picture = PersonPictureView(size: .avatar(0))
-
-    /// Clip the photo at the top of the card.
-    init() {
-        clip.wantsLayer = true
-        clip.layer?.masksToBounds = true
-        clip.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        clip.addSubview(picture)
-    }
+    let picture = PersonPictureView(size: .avatar(DirectoriesPeopleGridView.portraitSide))
 }
 
-/// A person's card: the photo square on top, under it the name, "(you)" for the account's own and the presence dot.
+/// A compact profile target with the same identity in both rows of text and VoiceOver.
 private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHoverable {
-    /// The layout that resolves arrow keys while this card has focus.
     weak var grid: DirectoriesPeopleGridView?
-    /// The corners of the card and of the photo's top.
     static let radius: CGFloat = 8
-    /// The photo's lower corners while hovered.
-    static let hoverPhotoRadius: CGFloat = 4
 
     /// Offscreen results have no photo layers.
     private var art: DirectoriesPersonArt?
@@ -2185,21 +2184,20 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         showPresence(presence)
         guard person != self.person || own != self.own || photos !== self.photos || handle != self.handle else { return }
         self.handle = handle
-        toolTip = handle
         self.person = person
         self.own = own
         self.photos = photos
         let title = own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name
+        toolTip = [title, handle].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityLabel([title, handle].compactMap { $0 }.joined(separator: ", "))
         if let art { updatePhoto(in: art) }
         needsDisplay = true
     }
 
-    /// Slack's hover: the card washed lighter and the photo's lower corners rounded.
+    /// Hover covers the same area as the action.
     func pointerHoverChanged(_ hovered: Bool) {
         guard hovered != self.hovered else { return }
         self.hovered = hovered
-        art?.clip.layer?.cornerRadius = hovered ? Self.hoverPhotoRadius : 0
         art?.ring.hovered = hovered
         needsDisplay = true
     }
@@ -2211,7 +2209,7 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         needsDisplay = true
     }
 
-    /// The photo square across the card's top.
+    /// The portrait stays at the same resolution across column changes.
     override func layout() {
         super.layout()
         if let art { updatePhoto(in: art) }
@@ -2222,8 +2220,7 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         self.art = art
         art.ring.focused = focused
         art.ring.hovered = hovered
-        art.clip.layer?.cornerRadius = hovered ? Self.hoverPhotoRadius : 0
-        addSubview(art.clip)
+        addSubview(art.picture)
         addSubview(art.ring)
         updatePhoto(in: art)
     }
@@ -2233,50 +2230,36 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         guard let art else { return nil }
         self.art = nil
         art.picture.show(.unknown)
-        art.clip.removeFromSuperview()
+        art.picture.removeFromSuperview()
         art.ring.removeFromSuperview()
         return art
     }
 
-    /// Resize the same layer without changing its decode demand until it crosses a thumbnail size.
+    /// Column changes move the same fixed-size thumbnail without fetching a larger version.
     private func updatePhoto(in art: DirectoriesPersonArt) {
         guard let person else { return }
         let card = cardFrame
-        let side = card.width.rounded()
-        guard side > 0 else { return }
-        art.clip.frame = NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width)
+        let side = DirectoriesPeopleGridView.portraitSide
         art.ring.frame = bounds
-        let picture = art.picture
-        let outset = ceil(PersonPictureTokens.radius(side: side) * 0.4)
-        let size = PersonPictureSize.avatar(side + 2 * outset)
-        let pixels = [240, 480, 600].first { $0 >= size.pixels } ?? 960
-        let origin = (card.width - size.side) / 2
-        picture.pictureSize = size
-        picture.frame = NSRect(x: origin, y: origin, width: size.side, height: size.side)
-        picture.show(person: PersonPictureInput(user: person.user, photo: person.photo, lookupIfMissing: false), from: photos, pixels: pixels)
+        art.picture.frame = CGRect(x: card.minX + DirectoriesPeopleGridView.inset, y: card.midY - side / 2, width: side, height: side)
+        art.picture.show(person: PersonPictureInput(user: person.user, photo: person.photo, lookupIfMissing: false), from: photos)
     }
 
-    /// The fill, the photo's ground, and the name line.
     override func draw(_ dirtyRect: NSRect) {
         let card = cardFrame
         FabricColor.color(.cardBackground).setFill()
         NSBezierPath(roundedRect: card, xRadius: Self.radius, yRadius: Self.radius).fill()
-        FabricColor.color(.directoryPhotoFill).setFill()
-        PageCardPath.make(NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width), top: Self.radius, bottom: 0).fill()
-        if hovered {
-            FabricColor.color(.directoryCardHoverWash).setFill()
-            PageCardPath.make(NSRect(x: card.minX, y: card.minY + card.width, width: card.width, height: card.height - card.width), top: 0, bottom: Self.radius).fill()
-        }
         guard let person else { return }
         let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
         let ink = FabricColor.color(.bodyText)
-        let lineTop = card.minY + card.width + 10
+        let lineTop = card.midY - (handle == nil ? 11 : 21)
         let baseline = lineTop + 16.555
         let you = own ? L10n.directoriesPageYou() : ""
         let youWidth = you.isEmpty ? 0 : ceil(NSAttributedString(string: you, attributes: [.font: bold]).size().width * 2) / 2 + 4
         let dot: CGFloat = presence == nil ? 0 : 20
-        let x = card.minX + 16
-        var end = x + DirectoriesText.draw(person.name, font: bold, ink: ink, x: x, baseline: baseline, width: card.width - 32 - youWidth - dot)
+        let x = card.minX + DirectoriesPeopleGridView.textStart
+        let available = card.maxX - x - DirectoriesPeopleGridView.inset
+        var end = x + DirectoriesText.draw(person.name, font: bold, ink: ink, x: x, baseline: baseline, width: available - youWidth - dot)
         if !you.isEmpty {
             end += 4
             end += DirectoriesText.draw(you, font: bold, ink: ink, x: end, baseline: baseline, width: youWidth)
@@ -2286,7 +2269,7 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         }
         if let handle {
             DirectoriesText.draw(
-                handle, font: FormKit.metaFont, ink: FabricColor.color(.directoryDetail), x: x, baseline: baseline + 19, width: card.width - 32)
+                handle, font: FormKit.metaFont, ink: FabricColor.color(.directoryDetail), x: x, baseline: baseline + 19, width: available)
         }
     }
 
@@ -2404,7 +2387,7 @@ private final class DirectoriesPersonRingView: NSView {
         let radius = DirectoriesPersonCardView.radius
         if hovered {
             FabricColor.color(.directoryCardHoverWash).setFill()
-            NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width).fill(using: .sourceOver)
+            NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius).fill()
         }
         let outside = NSBezierPath(rect: bounds)
         outside.append(NSBezierPath(roundedRect: bounds, xRadius: radius + 1, yRadius: radius + 1))

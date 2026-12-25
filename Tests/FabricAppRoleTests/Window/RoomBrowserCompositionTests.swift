@@ -101,7 +101,7 @@ struct RoomBrowserCompositionTests {
         let redrawn = restored.allSatisfy { $0.artworkIdentity != nil }
         await open.close()
 
-        #expect(labels.contains(last.name))
+        #expect(labels.contains("\(last.name), \(last.user.rawValue)"))
         #expect(!first.isEmpty && first.count < people.count / 2)
         #expect(moved && focused == last.user)
         #expect(!end.isEmpty && end.count < people.count / 2)
@@ -242,6 +242,31 @@ struct RoomBrowserCompositionTests {
 
         #expect(closed)
         #expect(restored == AppScene.alice)
+    }
+
+    @Test func profileKeepsThePersonWhenTheGridReturnsAfterResize() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: CGSize(width: 1220, height: 820))
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        await open.scene.settle { directory.people.people.contains { $0.user == AppScene.alice } }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/" + AppScene.alice.rawValue, status: 200, body: #"{"displayname":"Alice"}"#)
+        try #require(directory.people.focus(AppScene.alice))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        await open.scene.settle { open.window.details.panel != nil }
+        SearchWindowTests.resize(window, to: CGSize(width: 710, height: 552))
+        let stacked = open.window.split.rightCardStacked
+        SearchWindowTests.resize(window, to: CGSize(width: 1220, height: 820))
+        _ = await open.scene.rest()
+        let resumed = directory.people.focusedPerson
+        Self.pressEscape(in: window)
+        let closed = open.window.details.panel == nil
+        let restored = directory.people.focusedPerson
+        await open.close()
+        #expect(stacked)
+        #expect(resumed == AppScene.alice)
+        #expect(closed && restored == AppScene.alice)
     }
 
     /// A narrowing query should leave known matches usable until the server corrects them.

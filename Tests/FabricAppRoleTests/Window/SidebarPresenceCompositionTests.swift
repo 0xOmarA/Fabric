@@ -37,7 +37,7 @@ struct SidebarPresenceCompositionTests {
         window.presentDirectory(tab: .people)
         let directory = try #require(window.directoryPage)
         func alice() -> NSView? {
-            directory.people.scroll.documentView?.subviews.first { $0.accessibilityLabel() == "Alice" }
+            directory.people.scroll.documentView?.subviews.first { $0.accessibilityLabel() == "Alice, \(AppScene.alice.rawValue)" }
         }
         await scene.settle { alice()?.accessibilityValue() as? String == DetailsPresence.online.shortText }
         let card = try #require(alice())

@@ -9,7 +9,7 @@ nonisolated package enum ProfileDocumentMetrics {
     /// Space above the profile picture.
     package static let photoTop: CGFloat = 16
     /// The largest photo.
-    package static let photoMaximum = PersonPictureTokens.profileMaximum
+    package static let photoMaximum: CGFloat = 176
     /// The photo's corners.
     package static let photoRadius = PersonPictureTokens.profileRadius
     /// The photo's action sits this far in from the photo's top and trailing edges.
@@ -63,18 +63,14 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let contactRow: CGFloat = 46.75
     /// Initial document proposal before it is placed in a clip view.
     package static let initialSize = CGSize(width: 400, height: 800)
-    /// A profile shown in less than this height keeps its portrait small, so the name, presence and the actions show
-    /// without scrolling (A137).
-    package static let shortPane: CGFloat = 560
     package static let shortPanePortrait: CGFloat = 120
 
-    /// The portrait's side for `width` of pane shown `visibleHeight` tall.
+    /// Keep a stable portrait while the photo loads. Leave most of a short
+    /// panel for the person's identity, actions and shared conversations.
     package static func portraitSide(width: CGFloat, visibleHeight: CGFloat?) -> CGFloat {
         let side = max(min(photoMaximum, width - 2 * paneInset), 0)
-        guard let visibleHeight, visibleHeight > 0, visibleHeight < shortPane else {
-            return side
-        }
-        return min(side, shortPanePortrait)
+        guard let visibleHeight, visibleHeight > 0 else { return side }
+        return min(side, max(shortPanePortrait, (visibleHeight / 4).rounded()))
     }
 }
 
@@ -148,8 +144,6 @@ open class ProfileDocument: FlippedProgrammaticView {
     package var actionSlots: [ActionSlot] = []
     /// The visible detail sections, each under a rule after the contact section.
     package var sections: [DetailsSection] = []
-    /// Kept for hosts that still set it; the photo shows full size either way.
-    package var compactPortrait = false
 
     /// Installs the person picture and native identity labels once.
     package init(
@@ -235,7 +229,10 @@ open class ProfileDocument: FlippedProgrammaticView {
     package func layoutProfile(width: CGFloat, apply: Bool) -> CGFloat {
         typealias M = ProfileDocumentMetrics
         let textWidth = max(width - 2 * inset, 0)
-        let side = M.portraitSide(width: width, visibleHeight: enclosingScrollView?.contentView.bounds.height)
+        let height = enclosingScrollView?.contentView.bounds.height
+        let side = M.portraitSide(width: width, visibleHeight: height)
+        let compact = height.map { $0 > 0 && $0 < 560 } ?? false
+        let padding = compact ? M.sectionPadding / 2 : M.sectionPadding
         var y = M.photoTop
         let photoFrame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
         if apply {
@@ -344,7 +341,7 @@ open class ProfileDocument: FlippedProgrammaticView {
             y += M.actionHeight
         }
         // The contact section: the user ID in place of Slack's email.
-        y += M.sectionPadding
+        y += padding
         fitRules(1 + sections.count)
         var ruleIndex = 0
         func rule() {
@@ -358,11 +355,11 @@ open class ProfileDocument: FlippedProgrammaticView {
             y += M.rule
         }
         rule()
-        y += M.sectionPadding
+        y += padding
         if apply {
             contactCaption.frame = lineFrame(contactCaption, x: inset, y: y, line: M.captionLine, width: textWidth)
         }
-        y += M.captionLine + M.captionGap
+        y += M.captionLine + (compact ? M.captionGap / 2 : M.captionGap)
         if apply {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -376,9 +373,9 @@ open class ProfileDocument: FlippedProgrammaticView {
         }
         y += M.contactRow
         for section in sections {
-            y += M.sectionPadding
+            y += padding
             rule()
-            y += M.sectionPadding
+            y += padding
             // The rows' own inset puts their words on the pane's.
             let x = inset - DetailsRowMetrics.rowInset - M.fieldInset
             let height = section.height(forWidth: width - 2 * x)
@@ -387,6 +384,6 @@ open class ProfileDocument: FlippedProgrammaticView {
             }
             y += height
         }
-        return y + (sections.isEmpty ? M.lastSectionPadding : M.sectionPadding / 2)
+        return y + (sections.isEmpty ? M.lastSectionPadding : padding / 2)
     }
 }

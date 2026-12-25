@@ -535,7 +535,7 @@ extension MainWindowController {
         }
         if details.shared?.model.user == person { return }
         details.shared = SharedConversationsFeed(
-            model: session.makeMutualRooms(with: person), readers: session.surface.readers,
+            model: session.makeMutualRooms(with: person), own: session.surface.account.userId, readers: session.surface.readers,
             previews: DirectoryReaderPreviews(reader: session.surface.links.directory), photos: session.avatars,
             photoPixels: Int((DetailsMetrics.conversationAvatar * (window?.backingScaleFactor ?? 2)).rounded(.up)),
             locale: parts.locale, clock: parts.time.continuous, options: { [weak self] in self?.parts.displayOptions.options ?? .standard }
@@ -670,6 +670,7 @@ final class SharedConversationsFeed {
     private weak var page: DetailsCardsPageView?
     /// The account's store, which names the rows.
     private let readers: ReaderPool
+    private let own: UserId
     /// Reads a server-side room summary using the same reader as room previews.
     private let previews: DirectoryReaderPreviews
     /// Decodes compact room pictures as they come in.
@@ -707,10 +708,11 @@ final class SharedConversationsFeed {
 
     /// Starts the first read for the profile. A pushed page can bind to this result later.
     init(
-        model: MutualRoomsModel, readers: ReaderPool, previews: DirectoryReaderPreviews, photos: any RoomAvatarImages, photoPixels: Int,
+        model: MutualRoomsModel, own: UserId, readers: ReaderPool, previews: DirectoryReaderPreviews, photos: any RoomAvatarImages, photoPixels: Int,
         locale: Locale, clock: any Clock<Duration>, options: @escaping @MainActor () -> DisplayOptions, countChanged: @escaping @MainActor () -> Void
     ) {
         self.model = model
+        self.own = own
         self.readers = readers
         self.previews = previews
         self.photos = photos
@@ -751,8 +753,9 @@ final class SharedConversationsFeed {
     private func resolve(_ rooms: [RoomId]) {
         let readers = readers
         let locale = locale
+        let own = own
         tasks.spawn { [weak self] in
-            let local = await Self.localSummaries(of: rooms, readers: readers, locale: locale)
+            let local = await Self.localSummaries(of: rooms, own: own, readers: readers, locale: locale)
             guard let self else {
                 return
             }
@@ -810,7 +813,16 @@ final class SharedConversationsFeed {
         order += list.rooms.map(\.room).filter { !kept.contains($0) }
         let rows = order.map { room in
             if let summary = summaries[room] {
-                return DetailsConversationEntry(room: room, name: summary.name, avatar: images[room].map(AvatarContent.photo))
+                let photo = images[room].map(AvatarContent.photo)
+                let lead: DetailsConversationRow.Lead?
+                if let peer = summary.peer {
+                    lead = .person(photo ?? .defaultAvatar(userID: peer))
+                } else if let glyph = summary.glyph {
+                    lead = .room(glyph)
+                } else {
+                    lead = photo.map(DetailsConversationRow.Lead.picture)
+                }
+                return DetailsConversationEntry(room: room, name: summary.name, lead: lead)
             }
             if unavailable.contains(room) {
                 return DetailsConversationEntry(room: room, name: L10n.detailsSharedRoomUnavailable(), style: .unavailable)
@@ -848,7 +860,9 @@ final class SharedConversationsFeed {
     }
 
     /// The store's summaries with a real display title. Missing summaries still need the room summary reader.
-    nonisolated private static func localSummaries(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: SharedConversationSummary] {
+    nonisolated private static func localSummaries(
+        of rooms: [RoomId], own: UserId, readers: ReaderPool, locale: Locale
+    ) async -> [RoomId: SharedConversationSummary] {
         await StoreReadRetry.once {
             try await readers.read { snapshot throws(StoreFailure) -> [RoomId: SharedConversationSummary] in
                 var named: [RoomId: SharedConversationSummary] = [:]
@@ -856,7 +870,13 @@ final class SharedConversationsFeed {
                     guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else { continue }
                     if case .roomId = summary.displayName { continue }
                     let title = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
-                    named[room] = SharedConversationSummary(name: title, avatar: summary.avatar)
+                    let face = try ConversationFaces.face(of: room, own: own, summary: summary, in: snapshot)
+                    var item = SharedConversationSummary(name: title, avatar: summary.avatar, peer: face.person)
+                    if face == .room, summary.kind == .room, summary.avatar == nil {
+                        let rule = try RoomFacts(account: own).joinRule(of: room, in: snapshot)
+                        if rule != .notKnown { item.glyph = RoomAccessGlyph(joinRule: rule) == .open ? .number : .lock }
+                    }
+                    named[room] = item
                 }
                 return named
             }.value
@@ -870,6 +890,8 @@ private nonisolated struct SharedConversationSummary: Sendable {
     let name: String
     /// The room's thumbnail, when one was advertised.
     let avatar: MxcUri?
+    var peer: UserId?
+    var glyph: DetailsValueGlyph?
 }
 
 /// A menu item that runs a closure: the items of the details' person menus and the space tile's menu.
