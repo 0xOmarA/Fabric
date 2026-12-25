@@ -17,16 +17,16 @@ nonisolated package enum ForwardDestinations {
     /// `m.room.message`, the one type Forward… sends; nil only if the identifier rules ever refused the name.
     package static let messageType = try? EventType("m.room.message")
 
-    /// Every conversation a copy may go to, with its name when the store summarised it, in the store's order.
-    package static func rooms(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] {
+    /// Every conversation a copy may go to, with its summary when available, in the store's order.
+    package static func rooms(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [(RoomId, RoomSummaryRecord?)] {
         guard let type = messageType else {
             return []
         }
         let facts = RoomFacts(account: user)
-        var found: [(RoomId, RoomDisplayName?)] = []
+        var found: [(RoomId, RoomSummaryRecord?)] = []
         for room in try ConversationMenuReads.joinedRooms(in: snapshot) {
-            if case .qualifies(let name) = try destination(room, type: type, facts: facts, in: snapshot) {
-                found.append((room, name))
+            if case .qualifies(let summary) = try destination(room, type: type, facts: facts, in: snapshot) {
+                found.append((room, summary))
             }
         }
         return found
@@ -50,22 +50,22 @@ nonisolated package enum ForwardDestinations {
     private static func destination(_ room: RoomId, type: EventType, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> Destination
     {
-        let name: RoomDisplayName?
+        let record: RoomSummaryRecord?
         switch try RoomSummaryRead.summary(of: room, in: snapshot) {
         case .summarised(let summary) where summary.kind == .space: return .excluded
-        case .summarised(let summary): name = summary.displayName
-        case .notSummarised: name = nil
+        case .summarised(let summary): record = summary
+        case .notSummarised: record = nil
         }
         if case .denied = try facts.capabilities(of: room, in: snapshot).send(type) {
             return .excluded
         }
-        return .qualifies(name)
+        return .qualifies(record)
     }
 
     /// One joined room as a destination.
     private enum Destination {
-        /// A copy may go there; its summarised name.
-        case qualifies(RoomDisplayName?)
+        /// A copy may go there. Keep the summary for the picker’s identity and access checks.
+        case qualifies(RoomSummaryRecord?)
         /// A space, or a conversation that refuses the type.
         case excluded
     }

@@ -597,12 +597,16 @@ package final class ForwardRecipientChip: RecipientTokenView {
     init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
         let leading = ForwardRecipientRow.face(of: recipient, side: Self.height - 2, glyph: 16, avatars: avatars)
         let person: Bool = if case .person = recipient.face { true } else { false }
+        let title = AppKitPromptChoice(title: recipient.name, identity: recipient.identity).menuTitle
+        let font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
+        let width: CGFloat = 320
+        let fits = (title as NSString).size(withAttributes: [.font: font]).width <= width
         super.init(
-            title: recipient.name, spokenName: recipient.name, help: nil,
-            font: FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard), ink: FabricColor.color(.nameText),
+            title: fits ? title : recipient.identity ?? title, spokenName: title, help: fits ? nil : title,
+            font: font, ink: FabricColor.color(.nameText),
             leading: leading, flushLeading: person,
             removeImage: FabricSymbol.image(SymbolUse(.xmark, 15, .regular)), removeLabel: L10n.forwardModalRemoveRecipient(),
-            maximumTitleWidth: 320, height: Self.height
+            maximumTitleWidth: width, height: Self.height
         ) {
             (FabricColor.color(.mentionOtherFill), nil)
         }
@@ -814,11 +818,17 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
         let title = NSMutableAttributedString(
             string: recipient.own ? L10n.composerMentionOwnName(name: UserText(recipient.name)) : recipient.name,
             attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)])
+        if let identity = recipient.identity {
+            title.append(NSAttributedString(
+                string: "  " + identity,
+                attributes: [.font: FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard),
+                             .foregroundColor: FabricColor.color(.headerSecondary)]))
+        }
         if let presence = recipient.presence {
             title.append(PresenceDot.text(presence, after: nameFont))
         }
         name = NSTextField(labelWithAttributedString: title)
-        name.lineBreakMode = .byTruncatingTail
+        name.lineBreakMode = recipient.identity == nil ? .byTruncatingTail : .byTruncatingMiddle
         super.init(frame: .zero)
         face.translatesAutoresizingMaskIntoConstraints = true
         addSubview(face)

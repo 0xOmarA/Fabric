@@ -1,4 +1,5 @@
 import FabricCore
+import FabricUI
 import Testing
 
 @testable import FabricAppRole
@@ -7,6 +8,19 @@ import Testing
 /// them apart by what a person reads, never by a whole room ID (V1N-3: two 44-character IDs made the menu wider than its
 /// sheet).
 struct ForwardDestinationIdentityTests {
+    @Test func namesakesKeepTheirHandlesAndTwoChatsWithOnePersonRemainDistinct() throws {
+        var sam = ConversationChoice(room: try RoomId("!first:example.org"), name: "Sam")
+        var other = ConversationChoice(room: try RoomId("!second:example.org"), name: "Sam")
+        sam.face = .person(try UserId("@sam:example.org"), photo: nil)
+        other.face = .person(try UserId("@samir:example.org"), photo: nil)
+        let two = ConversationChoice.display([sam, other])
+        #expect(two.map(\.identity) == ["@sam:example.org", "@samir:example.org"])
+        other.face = sam.face
+        let same = ConversationChoice.display([sam, other])
+        #expect(same[0].menuTitle != same[1].menuTitle)
+        #expect(same.allSatisfy { $0.menuTitle.contains("@sam:example.org") })
+    }
+
     /// A unique canonical address first, then a unique topic's opening words, then a unique member count, then the last
     /// six characters of the room ID; a name no other conversation has shows alone.
     @Test func duplicatesAreToldApartByWhatAPersonReads() throws {

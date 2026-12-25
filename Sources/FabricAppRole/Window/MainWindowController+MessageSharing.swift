@@ -58,24 +58,12 @@ extension MainWindowController {
                 return
             }
             guard self.session === session else { return }
-            let items = Dictionary(session.listModel.content.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let presence = Self.ownPresence(of: session)
-            let listed = destinations.map { destination in
-                var choice = destination
-                if let item = items[destination.room] {
-                    if item.ownConversation {
-                        // The room has no name of its own: the list names it after the account, as the sidebar does.
-                        choice = ConversationChoice(room: destination.room, name: RoomListText.title(item.title, locale: locale))
-                        choice.own = true
-                        choice.presence = presence
-                    }
-                    choice.face = Self.forwardFace(of: item)
-                }
-                return choice
-            }
-            // Slack lists the account's conversation with itself first, as "Name (you)".
-            let choices = listed.filter(\.own) + listed.filter { !$0.own }
-            let message = self.forwardSubject(of: event, in: timeline, listed: items[timeline.room], session: session)
+            var choices = destinations.filter(\.own)
+            for index in choices.indices { choices[index].presence = presence }
+            choices += destinations.filter { !$0.own }
+            let origin = choices.first { $0.room == timeline.room }
+            let message = self.forwardSubject(of: event, in: timeline, origin: origin, session: session)
             ui.chooseConversation(from: choices, about: message, on: self.window) { [weak self, weak session] choice in
                 let picked: (room: RoomId, comment: FirstMessage?)? =
                     switch choice {
@@ -96,10 +84,19 @@ extension MainWindowController {
 
     /// What Forward…'s modal shows of `event` of `timeline`: its sender, time and body as the transcript draws it, where
     /// it was sent ("Direct Message" for a person's conversation), whether Slack calls it private, and Copy Link.
-    private func forwardSubject(of event: EventId, in timeline: TimelineKey, listed: RoomListItem?, session: AccountSession) -> ForwardSubject {
-        let person = listed?.face.person != nil
-        let room = listed?.face == .room
-        let source: ForwardSource = person ? .direct : listed.map { .room(name: RoomListText.title($0.title, locale: parts.locale), access: $0.access) } ?? .unknown
+    private func forwardSubject(of event: EventId, in timeline: TimelineKey, origin: ConversationChoice?, session: AccountSession) -> ForwardSubject {
+        let source: ForwardSource
+        if let origin {
+            switch origin.face {
+            case .person: source = .direct
+            case .room(let access): source = .room(name: origin.name, access: access)
+            }
+        } else if let listed = session.listModel.content.items.first(where: { $0.id == timeline.room }) {
+            source = listed.face.person != nil ? .direct : .room(name: RoomListText.title(listed.title, locale: parts.locale), access: listed.access)
+        } else {
+            source = .unknown
+        }
+        let isPrivate = if case .room(_, .open) = source { false } else { true }
         let item = [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0?.displayedItem(of: event) }.first
         let body = item.map { item in
             ForwardPreviewBody(item: item, rows: PinsTabRows(
@@ -108,18 +105,9 @@ extension MainWindowController {
         }
         return ForwardSubject(
             preview: deletePreview(of: event), room: timeline.room, avatars: session.avatars, body: body, source: source,
-            isPrivate: listed.map { !room || $0.access == .closed } ?? false,
+            isPrivate: isPrivate,
             copyLink: { [weak self] in self?.pane.copyLink(to: event, in: timeline.room) },
             comment: pane.composer.map { ($0.makeComment(), parts.formatting) })
-    }
-
-    /// What leads `item`'s row in Forward…'s search: a person's avatar for their conversation, the sidebar's # or lock
-    /// for any other.
-    private static func forwardFace(of item: RoomListItem) -> ForwardRecipient.Face {
-        if let user = item.face.person {
-            return .person(user, photo: item.personAvatar)
-        }
-        return .room(item.access)
     }
 
     /// Reports a copy's result to its originating account. A retry rechecks the exact destination before submitting.

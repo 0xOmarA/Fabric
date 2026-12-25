@@ -51,31 +51,49 @@ nonisolated package struct MessageForwarding: Sendable {
         let user = user
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
-                let named = try ForwardDestinations.rooms(of: user, in: snapshot)
-                let choices = named.map { room, name in
-                    ConversationChoice(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? L10n.roomTitleUnnamed())
+                let rooms = try ForwardDestinations.rooms(of: user, in: snapshot)
+                let facts = RoomFacts(account: user)
+                var choices: [ConversationChoice] = []
+                for (room, summary) in rooms {
+                    // The visible sidebar may be filtered, paged, or showing a different space.
+                    // Name and identify every destination from the same snapshot as its permissions.
+                    let face: ConversationFace
+                    if let summary {
+                        face = try ConversationFaces.face(of: room, own: user, summary: summary, in: snapshot)
+                    } else {
+                        face = .room
+                    }
+                    let name: String
+                    if face == .person(user) {
+                        name = try OwnConversation.name(of: user, in: room, snapshot: snapshot).revealForDisplay()
+                    } else if let summary {
+                        name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
+                    } else {
+                        name = L10n.roomTitleUnnamed()
+                    }
+                    var choice = ConversationChoice(room: room, name: name)
+                    if let peer = face.person {
+                        choice.face = .person(peer, photo: try RoomSummaryRead.memberAvatar(of: peer, in: room, snapshot: snapshot))
+                        choice.own = peer == user
+                    } else {
+                        choice.face = .room(RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot)))
+                    }
+                    choices.append(choice)
                 }
                 let groups = Dictionary(grouping: choices, by: \.name)
-                let facts = RoomFacts(account: user)
-                var destinations: [ConversationChoice] = []
-                for choice in choices {
-                    guard (groups[choice.name]?.count ?? 0) > 1 else {
-                        destinations.append(choice)
-                        continue
-                    }
-                    // Another conversation shares the name: what can tell them apart is read (`ConversationChoice.display`).
-                    var alias: RoomAlias?
+                for index in choices.indices {
+                    let choice = choices[index]
+                    guard let group = groups[choice.name], group.count > 1 else { continue }
+                    if let person = choice.person, group.count(where: { $0.person == person }) == 1 { continue }
                     if case .content(let view) = try facts.state("m.room.canonical_alias", of: choice.room, in: snapshot) {
-                        alias = try? view.decode(RoomAlias.self, at: JSONKey("alias"))
+                        choices[index].alias = try? view.decode(RoomAlias.self, at: JSONKey("alias"))
                     }
-                    var topic: String?
                     if case .content(let view) = try facts.state("m.room.topic", of: choice.room, in: snapshot) {
-                        topic = try? view.decode(String.self, at: JSONKey("topic"))
+                        choices[index].topic = try? view.decode(String.self, at: JSONKey("topic"))
                     }
-                    let members = try facts.members(of: choice.room, in: snapshot).members.filter { $0.membership == .join }.count
-                    destinations.append(ConversationChoice(room: choice.room, name: choice.name, alias: alias, topic: topic, members: members))
+                    choices[index].members = try facts.members(of: choice.room, in: snapshot).members.count { $0.membership == .join }
                 }
-                return destinations.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                return choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             }.value
         } catch {
             Log.ui.error("the conversations to forward to could not be read: \(cases: error)")
@@ -228,13 +246,17 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     package let name: String
 
     /// The current locally stored canonical address, when one distinguishes the room.
-    package let alias: RoomAlias?
+    package var alias: RoomAlias?
     /// The conversation's topic, read when another conversation shares its name.
-    package let topic: String?
+    package var topic: String?
     /// How many people have joined it, read when another conversation shares its name.
-    package let members: Int?
+    package var members: Int?
     /// What leads its row in Forward…'s search: the person's avatar, or the room's # or lock, as the sidebar shows it.
     package var face: ForwardRecipient.Face = .room(.open)
+    var person: UserId? {
+        if case .person(let user, _) = face { return user }
+        return nil
+    }
     /// Whether it is the account's conversation with itself, listed first as "Name (you)".
     package var own = false
     /// The presence dot after its name.
@@ -253,17 +275,24 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     /// How many of a room ID's last characters tell two conversations apart when nothing a person reads does.
     static let idTail = 6
 
-    /// Conversations that share a name are told apart by what a person can read (V1N-3: two rooms showed 44-character
-    /// room IDs, which made the menu wider than its sheet): a canonical address no other of them has, else the opening
-    /// words of a topic no other of them has, else a member count no other of them has, else the last characters of the
-    /// room ID after an ellipsis. A name no other conversation has shows alone.
+    /// Keep the Matrix ID through search, selection and confirmation. If two conversations
+    /// lead to the same account, distinguish those rooms as well.
     package static func display(_ choices: [Self]) -> [AppKitPromptChoice] {
         let names = Dictionary(grouping: choices, by: \.name)
         return choices.map { choice in
-            guard let group = names[choice.name], group.count > 1 else {
-                return AppKitPromptChoice(title: choice.name)
+            let group = names[choice.name] ?? []
+            let identity: String?
+            if let person = choice.person, !choice.own {
+                let matches = group.filter { $0.person == person }
+                if matches.count > 1 {
+                    identity = person.rawValue + " · " + Self.identity(of: choice, among: matches)
+                } else {
+                    identity = choice.name == person.rawValue ? nil : person.rawValue
+                }
+            } else {
+                identity = group.count > 1 ? Self.identity(of: choice, among: group) : nil
             }
-            return AppKitPromptChoice(title: choice.name, identity: identity(of: choice, among: group))
+            return AppKitPromptChoice(title: choice.name, identity: identity)
         }
     }
 

@@ -17,6 +17,8 @@ nonisolated package struct ForwardRecipient: Sendable, Equatable {
     package let room: RoomId
     /// Its name as the search lists it.
     package let name: String
+    /// The handle or distinguishing room detail kept visible through selection.
+    package let identity: String?
     /// What leads its row and chip.
     package let face: Face
     /// Whether it is the account's conversation with itself, which the list leads with as "Name (you)".
@@ -24,10 +26,11 @@ nonisolated package struct ForwardRecipient: Sendable, Equatable {
     /// The presence dot after the name, Slack's for the account's own row.
     package let presence: PresenceMark?
 
-    package init(room: RoomId, name: String, face: Face, own: Bool = false, presence: PresenceMark? = nil) {
+    package init(room: RoomId, name: String, face: Face, identity: String? = nil, own: Bool = false, presence: PresenceMark? = nil) {
         self.room = room
         self.name = name
         self.face = face
+        self.identity = identity
         self.own = own
         self.presence = presence
     }
@@ -43,15 +46,23 @@ nonisolated package enum ForwardRecipientSearch {
         guard !wanted.isEmpty else {
             return recipients
         }
-        var ranked: [[ForwardRecipient]] = [[], [], []]
+        var ranked: [[ForwardRecipient]] = [[], [], [], []]
         for recipient in recipients {
             let name = fold(recipient.name)
-            if name.hasPrefix(wanted) {
+            let handle: String
+            if case .person(let user, _) = recipient.face {
+                handle = fold(user.rawValue)
+            } else {
+                handle = ""
+            }
+            if handle == wanted || handle.dropFirst() == wanted {
                 ranked[0].append(recipient)
-            } else if words(of: name).contains(where: { $0.hasPrefix(wanted) }) {
+            } else if name.hasPrefix(wanted) || handle.hasPrefix(wanted) || handle.dropFirst().hasPrefix(wanted) {
                 ranked[1].append(recipient)
-            } else if name.contains(wanted) {
+            } else if words(of: name).contains(where: { $0.hasPrefix(wanted) }) {
                 ranked[2].append(recipient)
+            } else if name.contains(wanted) || handle.contains(wanted) || recipient.identity.map({ fold($0).contains(wanted) }) == true {
+                ranked[3].append(recipient)
             }
         }
         return ranked.flatMap(\.self)

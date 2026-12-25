@@ -18,6 +18,15 @@ struct ForwardRecipientSearchTests {
         #expect(found == recipients)
     }
 
+    @Test func aHandleFindsOnlyTheIntendedPersonEvenOutsideTheSidebar() throws {
+        let one = ForwardRecipient(room: try RoomId("!one:example.org"), name: "Sam Rivera", face: .person(try UserId("@sam:example.org"), photo: nil))
+        let two = ForwardRecipient(room: try RoomId("!two:example.org"), name: "Sam Rivera", face: .person(try UserId("@samir:example.org"), photo: nil))
+        let choices = [one, two, try Self.room("Sam Rivera")]
+        #expect(ForwardRecipientSearch.matching("@sam:example.org", in: choices) == [one])
+        #expect(ForwardRecipientSearch.matching("samir", in: choices) == [two])
+        #expect(ForwardRecipientSearch.matching("Sam Rivera", in: choices) == choices)
+    }
+
     @Test func namesStartingWithTheTextComeBeforeWordsThenAnywhere() throws {
         let recipients = try ["team-design", "redesign", "Design reviews", "design-reference", "general"].map(Self.room)
 
