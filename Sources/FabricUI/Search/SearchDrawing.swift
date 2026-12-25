@@ -97,7 +97,8 @@ package func searchResultPills() -> SearchResultPillsView {
         let look = DesignAppearance(appearance)
         return SearchResultPillsView.Look(
             fill: FabricColor.resolved(.cardBackground, in: look).color, edge: FabricColor.resolved(.searchCardEdge, in: look).color,
-            ink: FabricColor.resolved(.searchSecondaryText, in: look).color, font: FabricFont.font(size: 12, weight: .regular, design: .standard),
+            ink: FabricColor.resolved(.searchSecondaryText, in: look).color, link: FabricColor.resolved(.link, in: look).color,
+            font: FabricFont.font(size: 12, weight: .regular, design: .standard),
             emojiFont: NSFont(name: "AppleColorEmoji", size: 13) ?? FabricFont.font(size: 13, weight: .regular, design: .standard))
     }
 }

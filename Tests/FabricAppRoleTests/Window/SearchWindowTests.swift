@@ -1,9 +1,9 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
-import FabricSearch
 import FabricSearch
 import FabricStore
 import FabricSync
@@ -162,6 +162,38 @@ struct SearchWindowTests {
         #expect(committed.1 == .thread(room, root: root))
         #expect(committed.2)
         #expect(!isOpen)
+    }
+
+    @Test func pressingTheReplyCountWritesToThatThreadAndBackRestoresTheResults() async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let root = try EventId("$root:fabric.test")
+        let reply = SceneMessage(
+            room: room, id: "$reply:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"Ready","m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}"#,
+            timestamp: 1_700_000_300_000)
+        let open = try await OpenWindow.launch(
+            rooms: 2, messages: 1, extra: [SceneMessage.text(root.rawValue, in: room, body: "alder print", at: 1_700_000_200_000), reply])
+        try await open.showRoomWithRows(open.rooms[1])
+        let search = try #require(open.window.search)
+        let window = try #require(open.window.window)
+        await open.scene.settled { search.search(for: "alder") }
+        await open.scene.settle { search.page.cards.first?.drawsRow == true }
+        window.layoutIfNeeded()
+        let card = try #require(search.page.cards.first)
+        let pills = try #require(card.subviews.compactMap { $0 as? SearchResultPillsView }.first)
+        let count = try #require(pills.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(count.accessibilityLabel()?.contains("1 reply") == true)
+        let middle = count.convert(CGPoint(x: count.bounds.midX, y: count.bounds.midY), to: nil)
+        #expect(window.contentView?.hitTest(middle) === count)
+        count.performClick(nil)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("x", window, code: 7))
+        await open.scene.settle { open.window.threadCard.composer?.textView.string == "x" }
+        let correct = open.window.inspector.content == .thread(room, root: root) && open.window.pane.composer?.textView.string == ""
+        open.window.perform(.back)
+        await open.scene.settle { search.isOpen }
+        let restored = search.page.chosen == root && search.page.model.text.text == "alder"
+        await open.close()
+        #expect(correct && restored)
     }
 
     /// The results card's width beside a chosen result follows the content area after an account switch: half of it,

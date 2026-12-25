@@ -415,7 +415,7 @@ extension MainWindowController {
     }
 
     /// Opens stored threads immediately and gives an unresolved root its own right-card state.
-    private func openThread(
+    func openThread(
         _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
         navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top,
         openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) = (nil, nil),
@@ -438,6 +438,7 @@ extension MainWindowController {
         cancelThreadOpening()
         if place == nil, let current = threadCard.content, current.room == timeline.room, current.root == root, split.isRightCardShown {
             if jump?.focusComposer != false { threadCard.focusComposer() }
+            if let navigation { resumeHistoryTyping(navigation, in: threadCard.composer) }
             applyThreadJump(jump, root: root)
             return
         }
@@ -455,8 +456,10 @@ extension MainWindowController {
             if navigation == nil { supersedePendingNavigation() }
             let owner = navigation ?? navigationTicket
             ticket = owner
-            shell.returningComposer = ReturningComposer(
-                navigation: owner, draft: draft, reply: thread.composer.textView, edit: threadCard.timeline.returningEdit(for: draft))
+            if shell.returningComposer?.navigation != owner {
+                shell.returningComposer = ReturningComposer(
+                    navigation: owner, draft: draft, reply: thread.composer.textView, edit: threadCard.timeline.returningEdit(for: draft))
+            }
         }
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: ticket)

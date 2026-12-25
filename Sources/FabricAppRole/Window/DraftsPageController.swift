@@ -1374,7 +1374,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         } else {
             let count = fileCount ?? searchResultPills()
             if fileCount == nil { addSubview(count) }
-            count.pills = SearchPageCardView.pills(replies: 0, reactions: [], files: card.fileNames.count)
+            count.pills = SearchPageCardView.pills(replies: nil, reactions: [], files: card.fileNames.count)
             fileCount = count
         }
         if let styled = card.styled {

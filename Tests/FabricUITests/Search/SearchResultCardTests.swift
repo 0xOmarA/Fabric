@@ -302,7 +302,7 @@ struct SearchResultCardTests {
         let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
             calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)) ?? today
         }
-        let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 8)
+        let filler = Array(repeating: "The quarterly review covers every region, the sales scripts and the support macros.", count: 14)
             .joined(separator: " ")
         let root = try EventId("$root")
         let messages = try [

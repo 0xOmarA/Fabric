@@ -46,6 +46,26 @@ struct SearchPreviewNavigationTests {
         #expect(selectedEvent == chosen)
     }
 
+    /// The search result itself is unchanged when somebody replies to it.
+    @Test func aVisibleResultGainsItsReplyWithoutReplacingTheCard() async throws {
+        let room = OpensAtFirstUnreadTests.room
+        let root = SceneMessage.text("$proof:fabric.test", in: room, body: "proofing", at: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [root])
+        let search = try #require(open.window.search)
+        await open.scene.settled { search.search(for: "proofing") }
+        await open.scene.settle { search.page.cards.count == 1 }
+        let card = try #require(search.page.cards.first)
+        let reply = SceneMessage(
+            room: room, id: "$answer:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"Ready","m.relates_to":{"rel_type":"m.thread","event_id":"$proof:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$proof:fabric.test"}}}"#,
+            timestamp: 1_700_000_300_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [reply])
+        await open.scene.settle { card.spoken.contains("1 reply") }
+        let kept = search.page.cards.first === card
+        await open.close()
+        #expect(kept)
+    }
+
     /// Two Down presses in the same turn as Return reach the new query's second
     /// card even if a different page is parked for history.
     @Test(arguments: [false, true])
@@ -63,8 +83,10 @@ struct SearchPreviewNavigationTests {
         let premature = search.page.chosen
         await search.page.model.settled()
         await search.page.settled()
+        if commit { await open.scene.settle { !search.isOpen } }
         let opened = !search.isOpen
         let cards = search.page.cards
+        let destination = open.session.shownRoom
         let selected = cards.filter(\.chosen).map(\.result.record.event)
         await open.close()
 
@@ -72,6 +94,7 @@ struct SearchPreviewNavigationTests {
         #expect(moved && premature == nil)
         #expect(opened == commit)
         #expect(cards.count == 2)
+        if commit { #expect(destination == cards.dropFirst().first?.result.record.room) }
         #expect(selected == Array(cards.dropFirst().prefix(1)).map(\.result.record.event))
     }
 

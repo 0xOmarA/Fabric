@@ -180,7 +180,7 @@ extension MainWindowController {
             self?.openSearch(text)
         }
         self.search = search
-        let indexed = surface.feed.subscribe([.timeline, .decryption, .redactions, .searchCoverage])
+        let indexed = surface.feed.subscribe([.timeline, .decryption, .redactions, .relations, .searchCoverage])
         let clock = OpenedClock.continuous(of: parts.time)
         search.indexChanges.spawn { [weak search] in
             defer { indexed.cancel() }
@@ -196,7 +196,11 @@ extension MainWindowController {
                     commits.append(contentsOf: indexed.drain())
                 }
                 guard let search, search.isOpen || search.parked != nil else { continue }
-                search.page.model.noteIndexChange()
+                var related: Set<EventId> = []
+                for commit in commits {
+                    for case .event(_, let id) in commit.changes.scopes(of: .relations) { related.insert(id) }
+                }
+                search.page.model.noteIndexChange(related: related)
                 guard search.isOpen || search.prepareWhileAway(commits) else { continue }
                 nextRead = clock.now.advanced(by: .milliseconds(120))
                 await search.page.model.refreshIfReady()
@@ -963,7 +967,7 @@ extension MainWindowController {
         // A preview until Return or a double click opens it for real: no read receipt, read marker or typing notice.
         publisher.showsSearchPreview = true
         session?.showsPreview = true
-        showSearchResult(destination, beside: true, prepared: prepared)
+        showPreview(destination, prepared: prepared)
         session?.showsPreview = false
         search.previewing = false
         // The conversation shown again replaced the view that had the keyboard (its composer): the results keep it, so
@@ -982,18 +986,9 @@ extension MainWindowController {
         refreshNavigation()
     }
 
-    /// Shows a result's `destination` at once. A result knows its thread, so nothing is looked up in the store, as
-    /// `showEvent` does for an event whose thread its sender did not know: a result in the main timeline shows its
-    /// conversation around it. A thread reply shows its thread beside the results (`beside`), since the thread card is
-    /// closed while they are open (3.6.6); once chosen with Return it opens as every jump to a thread reply does, the
-    /// conversation around the root with the thread card at the reply (3.8). Each shows before this returns, so the
-    /// preview's flags, the flash and the history entry Back parks the results at all see the result shown.
-    private func showSearchResult(_ destination: Destination, beside: Bool, prepared: PreparedTimelineOpening? = nil) {
+    /// A reply preview occupies the conversation pane while the results are open.
+    private func showPreview(_ destination: Destination, prepared: PreparedTimelineOpening?) {
         guard case .event(let account, let room, let event, let thread) = destination else {
-            navigate(to: destination)
-            return
-        }
-        if case .thread = thread, !beside {
             navigate(to: destination)
             return
         }
@@ -1001,19 +996,81 @@ extension MainWindowController {
         show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event), interactive: true, prepared: prepared)
     }
 
-    /// Return or a double-click on a result: it becomes the window's conversation and search closes; Back shows the
-    /// results again as they were.
+    /// Keep results on screen while reading the local page. A thread needs both
+    /// its parent and replies. The count opens the latest replies, a hit within
+    /// the thread opens at the actual match. Back returns to the same result.
     func commitSearchResult(_ destination: Destination) {
-        guard let search, let session else {
+        guard let search, let session else { return }
+        func commit(_ open: () -> Void) {
+            let parked = park(search, way: .back, committed: destination, account: session.surface.key)
+            searchField.clear()
+            closeSearch(restore: false)
+            leaveActivityForConversation(in: session)
+            open()
+            search.parked = parked(history.current)
+            refreshNavigation()
+        }
+        guard case .event(let account, let room, let event, let thread) = destination,
+              account == session.surface.key, search.isOpen, let shell = window as? ShellWindow else {
+            commit { navigate(to: destination) }
             return
         }
-        let parked = park(search, way: .back, committed: destination, account: session.surface.key)
-        searchField.clear()
-        closeSearch(restore: false)
-        leaveActivityForConversation(in: session)
-        showSearchResult(destination, beside: false)
-        search.parked = parked(history.current)
-        refreshNavigation()
+        if thread == .main, publisher.showsSearchPreview, timeline.searchJump?.event == event,
+            session.shownRoom == room, header.selectedTab == .messages, !paneCurtainShows,
+            lockedSlots.state == .active, isSignedIn(account) {
+            commit {
+                let ticket = startNavigation()
+                statistics.navigations += 1
+                if session.acceptPreview(event, in: room) {
+                    parts.recording.record(.navigated(.event(account, room, event)))
+                } else {
+                    show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event),
+                         navigation: ticket, interactive: true)
+                }
+            }
+            return
+        }
+        search.previewPreparation?.cancel()
+        supersedePendingNavigation()
+        let ticket = navigationTicket
+        let draft = TimelineKey(account: account, room: room, thread: thread)
+        let editor = thread == .main ? timeline : threadCard.timeline
+        let pending = ReturningComposer(navigation: ticket, draft: draft, reply: pane.composer?.textView, edit: editor.returningEdit(for: draft))
+        shell.makeFirstResponder(search.page.document)
+        shell.returningComposer = pending
+        search.previewPreparation = tasks.spawnCancellable {
+            let parent: PreparedTimelineOpening?
+            var replies: PreparedTimelineOpening?
+            let anchor: TimelineAnchor
+            switch thread {
+            case .main:
+                anchor = .around(event)
+                parent = await session.prepareOpening(of: room, at: anchor, speculative: true)
+            case .thread(let root):
+                anchor = .around(root)
+                (parent, replies) = await Self.threadOpenings(
+                    in: session, room: room, root: root, parent: anchor, replies: root == event ? .liveEnd : .around(event))
+            }
+            guard !Task.isCancelled, self.isCurrentNavigation(ticket), self.session === session, session.drawsInWindow,
+                  self.search === search, search.isOpen, self.lockedSlots.state == .active, self.isSignedIn(account),
+                  shell.returningComposer === pending else {
+                if shell.returningComposer === pending { shell.returningComposer = nil }
+                return
+            }
+            search.previewPreparation = nil
+            commit {
+                self.statistics.navigations += 1
+                self.show(room, of: account, anchor: anchor, thread: .main, record: .event(account, room, event),
+                          navigation: ticket, interactive: true, prepared: parent)
+                if case .thread(let root) = thread {
+                    let jump = root == event ? nil : ThreadCardJump(event: event, landing: .flash, focusConversation: true)
+                    let key = TimelineKey(account: account, room: room, thread: .main)
+                    self.openThread(root, in: key, jump: jump, navigation: ticket, openings: (parent, replies))
+                } else {
+                    self.resumeHistoryTyping(ticket, in: self.pane.composer)
+                }
+            }
+        }
     }
 
     /// Find in Conversation: the field scoped to the shown conversation, focused.

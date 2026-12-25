@@ -1730,17 +1730,7 @@ package final class AccountSession {
             services.focus.register(composer.textView, as: .mainComposer(room), in: window)
             services.focus.register(services.timeline.table, as: .timeline(room), in: window)
         }
-        let preview = showsPreview
-        if !preview {
-            selectRow(of: room)
-            if focusConversation {
-                services.focus.roomOpened(room, activeTab: pane.tabContent?.view)
-                if !pane.showsTabContent {
-                    services.timeline.resumeInlineEdit()
-                    ReturningComposer.waitForDraft(in: composer)
-                }
-            }
-        }
+        if !showsPreview { chooseConversation(room, composer: composer, focus: focusConversation) }
         // Restoring a viewport is still a visit to the conversation, not a jump to a specific message.
         let destination: TimelineAnchor = place == nil ? anchor : .liveEnd
         watchForEvent(of: destination, in: room)
@@ -1756,11 +1746,37 @@ package final class AccountSession {
             services.timeline.drawNow(restoring: place)
         }
         readCallPeer(of: room)
+        keepSelection(showsPreview ? nil : room, restoring: composer)
+    }
+
+    /// A preview is already a live message list. Accepting it only needs to make
+    /// this a real visit and focus the existing editor, preserving its draft.
+    func acceptPreview(_ event: EventId, in room: RoomId) -> Bool {
+        guard drawsInWindow, case .room(let shownRoom, let model, let composer) = shown, room == shownRoom, model.thread == .main,
+              services.timeline.model === model, services.pane.composer === composer, !services.pane.showsTabContent,
+              services.timeline.jumpRow(of: event) != nil else { return false }
+        let leaving = services.readingPlaces()
+        chooseConversation(room, composer: composer, focus: true)
+        watchForEvent(of: .around(event), in: room)
+        services.visited(HistoryEntry(account: surface.key, room: room, target: .message(event)), leaving)
+        keepSelection(room, restoring: nil)
+        return true
+    }
+
+    private func chooseConversation(_ room: RoomId, composer: ComposerController, focus: Bool) {
+        selectRow(of: room)
+        guard focus else { return }
+        services.focus.roomOpened(room, activeTab: services.pane.tabContent?.view)
+        if !services.pane.showsTabContent {
+            services.timeline.resumeInlineEdit()
+            ReturningComposer.waitForDraft(in: composer)
+        }
+    }
+
+    /// Only a committed choice changes the conversation kept for next launch.
+    private func keepSelection(_ kept: RoomId?, restoring composer: ComposerController?) {
         let selection = services.selection
         let account = surface.key
-        // A result shown beside the search results is no choice of the user's: the next launch opens on the conversation
-        // the user chose last, never on a preview.
-        let kept: RoomId? = preview ? nil : room
         if let kept {
             keptSelection = kept
             keptSelectionWriting += 1
@@ -1768,7 +1784,7 @@ package final class AccountSession {
         let writing = keptSelectionWriting
         let keeping = selectionKeeping
         tasks.spawn { [weak self] in
-            await composer.restoreDraft()
+            await composer?.restoreDraft()
             guard let kept else {
                 return
             }

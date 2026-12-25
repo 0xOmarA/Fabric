@@ -32,6 +32,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package var opened: (SearchMessageResult) -> Void = { _ in }
     /// Makes a message the window's conversation (Return, a double click).
     package var committed: (SearchMessageResult) -> Void = { _ in }
+    package var openedReplies: (SearchMessageResult) -> Void = { _ in }
     /// Escape on the page.
     package var escaped: () -> Void = {}
     /// Forwards a result's message (its hover action).
@@ -820,7 +821,17 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                     card = SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
                     if previous?.whole == true { card.showWhole() }
                 }
-                card.grew = { [weak self] in self?.relayout() }
+                card.grew = { [weak self, weak card] in
+                    guard let self, let card else { return }
+                    let wasVisible = scroll.contentView.documentVisibleRect.intersects(card.frame)
+                    relayout()
+                    if wasVisible { revealMatch(in: card) }
+                }
+                card.openReplies = { [weak self, weak card] in
+                    guard let self, let card, self.built[card.result.record.event] === card else { return }
+                    self.select(card.result.record.event)
+                    self.openedReplies(card.result)
+                }
                 card.acted = { [weak self, weak card] action, button in
                     guard let self, let card else { return }
                     self.act(action, on: card.result, from: button)
@@ -883,13 +894,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         guard let messageRows, !cards.isEmpty else {
             return
         }
-        let shown = cards.map(rowItem(of:))
+        let shown = cards.map { items[$0.result.record.event] ?? $0.recordRow }
         // A pill names the person as the conversation does: the senders' member names are learned before the text is
         // laid out, as a shown conversation teaches them (`TimelineViewController.senderNames(in:)`).
         messageRows.textLayout.names.learn(people: TimelineViewController.senderNames(in: shown))
         let context = messageRows.context
-        for card in cards {
-            card.describe(rowItem(of: card), in: context)
+        for (card, item) in zip(cards, shown) {
+            card.describe(item, in: context)
             messageRows.textLayout.names.learn(people: model.mentionedNames(of: card.result.record.event))
         }
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
@@ -952,7 +963,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// this Mac does not hold (found on the server, or let go of), the row the record makes. Every card is drawn from
     /// one of these by the same row (the owner's report of 2026-11-24).
     func rowItem(of card: SearchPageCardView) -> TimelineItem {
-        let item = model.items[card.result.record.event] ?? card.recordRow
+        let item = model.item(of: card.result.record.event) ?? card.recordRow
         // The card draws the date, the replies and the reactions itself, where Slack's result card puts them.
         return item.withHeader {
             $0.time = ""
@@ -966,7 +977,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         cardWidth = width
         guard let messageRows, let layoutWidth = rowLayoutWidth else {
             card.showRow(nil, height: 0, cut: false, marks: [])
-            return card.height
+            return card.height(at: width)
         }
         let event = card.result.record.event
         let held = rowItem(of: card)
@@ -1013,8 +1024,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
         card.showRow(configuration, height: rowHeight, cut: cut, marks: words, files: files, textless: captionless)
-        card.showPills(for: model.items[event].flatMap { TimelineRowHeader.header(of: $0.content) })
-        return card.height
+        card.showPills(for: model.item(of: event).flatMap { TimelineRowHeader.header(of: $0.content) })
+        return card.height(at: width)
     }
 
     /// The file card of `card`'s message: the one it shows, or a new one naming `file`, shared by its sender on its day.
@@ -1047,53 +1058,25 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         }
     }
 
-    /// Typesets a folded excerpt once per layout key, including its leading ellipsis when the match is below the first lines.
+    /// Keep short posts and checklists intact. On longer posts keep one
+    /// contiguous passage of the original layout, including the matching line.
     private func foldedText(of item: TimelineItem, width: LayoutWidth, words: [String], full: PreparedText, layout: TimelineTextLayout) -> PreparedText {
-        let row = layout.textRow(for: item, width: width, highlighting: words)
-        let key = row?.key
-        if let key, let text = foldedTexts[key] {
-            return text
-        }
-        let joined: PreparedText
-        if let row {
-            let document = SearchFragments.joined(row.document)
-            joined = document == row.document
-                ? full : (layout.excerpt(of: item, width: width, highlighting: words, from: nil, reshape: { _ in document }) ?? full)
-        } else {
-            joined = full
-        }
+        let count = SearchPageMetrics.bodyLines
+        guard full.lines.count > 2 * count else { return full }
+        let key = layout.textRow(for: item, width: width, highlighting: words)?.key
+        if let key, let text = foldedTexts[key] { return text }
         let text: PreparedText
-        if let first = Self.foldStart(joined, marks: words) {
-            let offset = joined.lines[first].range.utf16Range.lowerBound
-            let excerpt = layout.excerpt(of: item, width: width, highlighting: words, from: offset, reshape: SearchFragments.joined)
-            text = excerpt?.limited(toLines: SearchPageMetrics.bodyLines) ?? Self.folded(joined, marks: words)
+        if let line = Self.firstMarkLine(in: full, marks: words), line >= count {
+            let first = min(line - 1, full.lines.count - count)
+            let offset = full.lines[first].range.utf16Range.lowerBound
+            let excerpt = layout.excerpt(of: item, width: width, highlighting: words, from: offset)
+            text = excerpt?.limited(toLines: count) ?? full.window(fromLine: first, count: count)
         } else {
-            text = joined.limited(toLines: SearchPageMetrics.bodyLines)
+            text = full.limited(toLines: count)
         }
         if foldedTexts.count > 400 { foldedTexts.removeAll() }
         if let key { foldedTexts[key] = text }
         return text
-    }
-
-    /// What a folded card shows of `full`: its first lines, or, when the first of `marks` lies below them, the lines
-    /// around it, as Slack's result does (the owner's report 10 of 2026-11-22: a folded match showed an empty mark).
-    static func folded(_ full: PreparedText, marks: [String]) -> PreparedText {
-        let count = SearchPageMetrics.bodyLines
-        guard full.lines.count > count, let line = firstMarkLine(in: full, marks: marks), line >= count else {
-            return full.limited(toLines: count)
-        }
-        return full.window(fromLine: min(line - 1, full.lines.count - count), count: count)
-    }
-
-    /// The first line a folded card shows of `full` when it starts below the message's first line (the lines around
-    /// the first of `marks`, which lies below the first lines); nil when the card shows the first lines.
-    static func foldStart(_ full: PreparedText, marks: [String]) -> Int? {
-        let count = SearchPageMetrics.bodyLines
-        guard full.lines.count > count, let line = firstMarkLine(in: full, marks: marks), line >= count else {
-            return nil
-        }
-        let first = min(line - 1, full.lines.count - count)
-        return first > 0 ? first : nil
     }
 
     /// The index of the line of `full` where the first of `marks` starts; nil when none is in it.
@@ -1351,13 +1334,30 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         if let event { built[event]?.chosen = true }
     }
 
-    /// Moves the clip immediately using the laid-out frame. For a card taller than the viewport, shows its beginning.
+    /// Expanding a late hit can move it several screens away. Leave a visible
+    /// match in place, otherwise show the hit with context on either side.
+    @discardableResult
+    private func revealMatch(in card: SearchPageCardView) -> Bool {
+        card.layoutSubtreeIfNeeded()
+        let text = card.row.textView
+        let visible = scroll.contentView.documentVisibleRect
+        guard visible.height > 0, let hit = text.matchedRanges.first,
+            let box = text.text?.selectionRects(for: hit).first?.cgRect else { return false }
+        let mark = text.convert(box, to: document)
+        if mark.minY < visible.minY || mark.maxY > visible.maxY {
+            scrollOffset = CGPoint(x: 0, y: floor(mark.midY - visible.height / 2))
+        }
+        return true
+    }
+
+    /// For a card taller than the viewport, show the match or the start of the card.
     private func reveal(_ card: SearchPageCardView) {
         let visible = scroll.contentView.documentVisibleRect
         let frame = card.frame
         guard visible.height > 0, !frame.isEmpty, !visible.contains(frame) else {
             return
         }
+        if frame.height > visible.height, revealMatch(in: card) { return }
         let y = frame.height > visible.height || frame.minY < visible.minY ? floor(frame.minY) : ceil(frame.maxY - visible.height)
         scrollOffset = CGPoint(x: 0, y: y)
     }

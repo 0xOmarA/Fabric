@@ -134,6 +134,12 @@ package final class SearchPageModel: Observable {
         return storedItems.mapValues(\.row)
     }
 
+    /// A single row lookup during layout must not copy every result on the page.
+    package func item(of event: EventId) -> TimelineItem? {
+        registrar.access(self, keyPath: \.items)
+        return storedItems[event]?.row
+    }
+
     /// The names for a shown result's mention pills, from its conversation's store.
     package func mentionedNames(of event: EventId) -> [UserId: UserText] {
         registrar.access(self, keyPath: \.items)
@@ -361,9 +367,11 @@ package final class SearchPageModel: Observable {
         run()
     }
 
-    /// Includes changes while the page is kept for Back or Forward.
-    package func noteIndexChange() {
+    /// The index can return the same hits after a reaction or reply. Re-read
+    /// just those rows even if the message body and the result order agree.
+    package func noteIndexChange(related events: Set<EventId> = []) {
         indexChanged = true
+        for event in events { storedItemTexts[event] = nil }
     }
 
     /// A saved zero is not a confirmed answer after messages arrived.
@@ -393,7 +401,12 @@ package final class SearchPageModel: Observable {
         let first = SearchPageRequest(text: request.text, kind: request.kind, sort: request.sort, pageSize: depth)
         guard let updated = try? await source.page(first), sequence == newest, !Task.isCancelled else { return }
         if let facts = updated.coverage, facts != coverage { coverage = facts }
-        guard updated.items != before.items else { return }
+        if updated.items == before.items {
+            if storedItemTexts.count < storedItems.count {
+                await readItems(of: updated.items, sequence: sequence)
+            }
+            return
+        }
         await readItems(of: updated.items, sequence: sequence)
         guard sequence == newest, !Task.isCancelled, case .shown(let current) = storedState, current.searched == request else { return }
         // The person can reach the next page while the refresh or its message details
@@ -627,7 +640,7 @@ package final class SearchPageModel: Observable {
     ) async {
         guard sequence == newest else { return }
         if case .success(let shown) = answer {
-            await readItems(of: shown.items, sequence: sequence)
+            await readItems(of: shown.items, sequence: sequence, replacing: true)
             guard sequence == newest else { return }
         }
         if turned {
@@ -651,31 +664,34 @@ package final class SearchPageModel: Observable {
 
     /// Reads each locally available message before its result can show, and each file's message, whose picture its row
     /// draws as the transcript does (C-62).
-    private func readItems(of results: [SearchResultItem], sequence: UInt64) async {
-        guard let itemReader else {
-            return
-        }
+    private func readItems(of results: [SearchResultItem], sequence: UInt64, replacing: Bool = false) async {
+        guard let itemReader else { return }
+        if replacing { storedItemTexts.removeAll() }
         let records = results.compactMap { item -> SearchPageRecord? in
             switch item {
-            case .message(let hit) where storedItems[hit.record.event] == nil || storedItemTexts[hit.record.event] != hit.record.text:
+            case .message(let hit) where storedItemTexts[hit.record.event] != hit.record.text:
                 return hit.record
-            case .file(let hit) where storedItems[hit.event] == nil:
+            case .file(let hit) where storedItemTexts[hit.event] != hit.file.name:
                 guard let sender = hit.sender.user else { return nil }
                 return SearchPageRecord(event: hit.event, room: hit.room, sender: sender, threadRoot: nil, kinds: [], text: hit.file.name, sent: hit.sent)
             case .message, .file, .conversation, .person:
                 return nil
             }
         }
-        guard !records.isEmpty else {
-            return
-        }
+        guard replacing || !records.isEmpty else { return }
+        // Register the read before suspending so a change arriving during it
+        // still invalidates that record for the next pass.
+        for record in records { storedItemTexts[record.event] = record.text }
         var seen: Set<EventId> = []
-        let read = await itemReader.items(of: records.filter { seen.insert($0.event).inserted })
-        guard sequence == newest, !read.isEmpty else { return }
-        for record in records where read[record.event] != nil {
-            storedItemTexts[record.event] = record.text
+        let read = records.isEmpty ? [:] : await itemReader.items(of: records.filter { seen.insert($0.event).inserted })
+        guard sequence == newest else { return }
+        mutate(\.items) {
+            if replacing { storedItems.removeAll() }
+            for record in records {
+                storedItems[record.event] = read[record.event]
+                if read[record.event] == nil { storedItemTexts[record.event] = nil }
+            }
         }
-        mutate(\.items) { storedItems.merge(read) { _, new in new } }
     }
 
     /// Reads the names of every person and conversation the popovers offer, once.

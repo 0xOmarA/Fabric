@@ -255,17 +255,9 @@ package final class TimelineTextLayout {
         return text
     }
 
-    /// `item`'s text at `width` from UTF-16 offset `start` (a line's start in its prepared text) on, typeset now with
-    /// "…" in front for what is left out above: a search result folded around its match (LEAD-1). Not cached: a card
-    /// asks for it once as it is placed. Nil for a row with no text. `reshape` changes the document first, as a folded
-    /// result joins its fragments (`SearchFragments`), and a nil `start` typesets all of it.
-    package func excerpt(
-        of item: TimelineItem, width: LayoutWidth, highlighting words: [String], from start: Int?, reshape: (RichDocument) -> RichDocument = { $0 }
-    ) -> PreparedText? {
-        guard let whole = textRow(for: item, width: width, highlighting: words) else {
-            return nil
-        }
-        let row = TextRow(row: whole.row, key: whole.key, document: reshape(whole.document), style: whole.style, mark: whole.mark)
+    /// Mark the omitted prefix when a search match falls below the opening lines.
+    package func excerpt(of item: TimelineItem, width: LayoutWidth, highlighting words: [String], from start: Int) -> PreparedText? {
+        guard let row = textRow(for: item, width: width, highlighting: words) else { return nil }
         var request = request(for: row)
         request.excerptStart = start
         return TextLayoutEngine.preparedText(for: request, meter: meter)

@@ -68,6 +68,10 @@ extension MainWindowController {
         page.committed = { [weak self] result in
             self?.commitSearchResult(Self.destination(of: result, account: account))
         }
+        page.openedReplies = { [weak self] result in
+            let root = result.record.event
+            self?.commitSearchResult(.event(account, result.record.room, root, .thread(root: root)))
+        }
         page.forwarded = { [weak self] result in
             self?.forwardEvent(result.record.event, in: TimelineKey(account: account, room: result.record.room, thread: .main))
         }

@@ -7,7 +7,7 @@ package import Foundation
 internal import FabricStrings
 internal import FabricRichText
 internal import FabricSearch
-internal import FabricSync
+package import FabricSync
 internal import FabricTextLayout
 
 /// A message result of the results page: the component library's one result card (`SearchResultCardView`), filled
@@ -33,6 +33,8 @@ package final class SearchPageCardView: SearchResultCardView {
     package private(set) var drawsRow = false
     /// Told when Show More grew the card.
     package var grew: () -> Void = {}
+    /// The reply count requests the thread. The rest of the card previews the room.
+    package var openReplies: () -> Void = {}
     /// The message facts used for speech, available as soon as the store read returns.
     private var descriptionItem: (TimelineItem, TimelineRowContext)?
     /// Told when an action over the hovered card is pressed, with its button.
@@ -64,11 +66,13 @@ package final class SearchPageCardView: SearchResultCardView {
             contextGap: card.contextGap, glyphSide: card.glyph, glyphGap: card.glyphGap, badgeGap: SearchPageMetrics.badgeGap,
             badgeInset: SearchPageMetrics.badgeInset, labelHeight: SearchPageMetrics.contextLabel, dateTrailing: card.dateTrailing,
             pillsTop: card.pillsTop, pillsHeight: card.pillHeight, bottom: card.bottom, messageBottom: TimelineRowMetrics.runBottom,
-            labelPadding: SearchPageMetrics.labelPadding, actionsInset: card.actionsInset)
+            labelPadding: SearchPageMetrics.labelPadding, actionsInset: card.actionsInset, actionCount: SearchPageCardAction.allCases.count)
+        let counts = searchResultPills()
         let parts = SearchResultCardView.Parts(
             plate: searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") }), glyph: glyph, context: context,
-            badges: [leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, makeActions: Self.makeActions)
+            badges: [leftChip], date: dateLabel, pills: counts, fold: fold, makeActions: Self.makeActions)
         super.init(metrics: metrics, parts: parts)
+        counts.openReplies = { [weak self] in self?.openReplies() }
         let left = switch result.standing {
         case .joined: ""
         case .left: L10n.searchPageLeftChip()
@@ -122,16 +126,21 @@ package final class SearchPageCardView: SearchResultCardView {
         acted(all[sender.tag], sender)
     }
 
-    /// The count pills Slack draws under a result's text: the replies, then the reactions' emoji, the account's first, then
-    /// the files.
-    package static func pills(replies: Int, reactions: [ReactionItem], files: Int = 0) -> [SearchResultPill] {
+    /// Keep the leading reactions and their counts, with the account's own first.
+    package static func pills(replies: ThreadReplyCount?, reactions: [ReactionItem], files: Int = 0) -> [SearchResultPill] {
         var pills: [SearchResultPill] = []
-        if replies > 0 {
-            pills.append(SearchResultPill(glyph: IconOutline.comment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(replies)"))
+        if let replies, replies != .exact(0) {
+            let words = switch replies {
+            case .exact(let count): String(count)
+            case .approximate(let count): "\(count)+"
+            }
+            let title = L10n.actionsViewThread() + ", " + RowInteractionsLayout.repliesText(replies)
+            pills.append(SearchResultPill(glyph: IconOutline.comment.image(side: SearchPageMetrics.card.pillGlyph),
+                                          words: words, replyTitle: title))
         }
         let ordered = reactions.filter { $0.own != .none } + reactions.filter { $0.own == .none }
-        if let first = ordered.first, !first.key.isEmpty {
-            pills.append(SearchResultPill(glyph: nil, words: first.key, emoji: true))
+        for reaction in ordered.lazy.filter({ !$0.key.isEmpty && $0.count > 0 }).prefix(3) {
+            pills.append(SearchResultPill(glyph: nil, words: reaction.key, reactionCount: reaction.count))
         }
         if files > 0 {
             pills.append(SearchResultPill(glyph: IconOutline.attachment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(files)"))
@@ -141,10 +150,7 @@ package final class SearchPageCardView: SearchResultCardView {
 
     /// Shows the pills of the message's `header` as its conversation holds it.
     func showPills(for header: EventHeader?) {
-        let replies: Int = switch header?.thread {
-        case .root(.exact(let count), _), .root(.approximate(atLeast: let count), _): Int(count)
-        case .some(.none), nil: 0
-        }
+        let replies: ThreadReplyCount? = if case .root(let count, _)? = header?.thread { count } else { nil }
         showPills(Self.pills(replies: replies, reactions: header?.reactions ?? [], files: fileCards.count))
     }
 

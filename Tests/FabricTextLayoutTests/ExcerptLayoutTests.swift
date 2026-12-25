@@ -30,6 +30,16 @@ struct ExcerptLayoutTests {
         #expect(excerpt.interactiveRegions.map { excerpt.text(in: $0.range) } == ["run 1234"])
     }
 
+    @Test func anExcerptBeginningAtAListItemKeepsTheMarkerOnItsStop() throws {
+        var request = try LayoutFixtures.request(html: "<ol><li>Paper</li><li>Copper finish</li><li>Binding</li></ol>")
+        let full = TextLayoutEngine.preparedText(for: request)
+        let second = try #require(full.lines.dropFirst().first)
+        request.excerptStart = second.range.lowerBound.utf16Offset
+        let excerpt = TextLayoutEngine.preparedText(for: request)
+        #expect(excerpt.attributedString.string.hasPrefix("\t2.\tCopper finish"))
+        #expect(excerpt.lines.first?.origin.x == second.origin.x)
+    }
+
     /// No cut, or a cut at the text's start or past its end, lays out the whole text as it is.
     @Test(arguments: [nil, 0, 100_000] as [Int?])
     func noCutLaysOutTheWholeText(start: Int?) throws {

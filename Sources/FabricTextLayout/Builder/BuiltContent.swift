@@ -39,8 +39,11 @@ extension BuiltContent {
         guard start > 0, start < units.count else {
             return self
         }
-        let ellipsis = Self.leadingEllipsis.utf16.count
-        let shift = ellipsis - start
+        // A complete list marker already starts the excerpt. A character before
+        // its leading tab would be set in the hanging indent, over the avatar.
+        let startsItem = paragraphs.contains { $0.range.lowerBound == start && $0.format.role == .listItem }
+        let prefix = startsItem ? "" : Self.leadingEllipsis
+        let shift = prefix.utf16.count - start
         func moved(_ range: Range<Int>) -> Range<Int>? {
             let lower = max(range.lowerBound, start)
             guard range.upperBound > lower else {
@@ -71,7 +74,7 @@ extension BuiltContent {
         }
         let spans = spans.compactMap { span in moved(span.range).map { Span(range: $0, kind: span.kind) } }
         let kept = String(decoding: units[start...], as: UTF16.self)
-        return BuiltContent(text: Self.leadingEllipsis + kept, paragraphs: paragraphs, runs: runs, spans: spans, trailingSpace: trailingSpace)
+        return BuiltContent(text: prefix + kept, paragraphs: paragraphs, runs: runs, spans: spans, trailingSpace: trailingSpace)
     }
 }
 
