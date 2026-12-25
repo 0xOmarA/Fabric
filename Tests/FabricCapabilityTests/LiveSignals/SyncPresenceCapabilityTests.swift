@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricRuntime
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
@@ -149,6 +150,12 @@ struct SyncPresenceCapabilityTests {
             try await app.settle("Alice online", untilAsync: { (try? await server.presence(of: alice.userID, as: bob.account))?.presence == "online" })
             var watch = try await PresenceWatch.start(carol, on: server)
 
+            // Synapse can already show Alice online without sending her a presence
+            // report. Establish support in her app before expecting a one-off PUT.
+            try await bob.setPresence("unavailable")
+            try await app.settle("Alice sees Bob away", untilAsync: {
+                try app.ephemeral().presence[bob.user]?.state == "unavailable"
+            })
             let lockMark = try await app.listener.logMark()
             events.post(.sessionInactive)
             try await app.settle("Alice away at the server", untilAsync: {
