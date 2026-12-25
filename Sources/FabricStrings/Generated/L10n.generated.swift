@@ -737,6 +737,14 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case draftsPageSentEmptyTitle
     case draftsPageDelete
     case draftsPageEditDraft
+    case draftsPageReview
+    case draftsPageNotInRoom
+    case draftsPageReviewOnly
+    case draftsPageViewRoom
+    case draftsPageUnavailable
+    case draftsPageReviewExplanation
+    case draftsPageCopyText
+    case draftsPageCopyNames
     case draftsPageSendDraft
     case draftsPageDraftActions
     case draftsPageEdit
@@ -3224,6 +3232,14 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .draftsPageSentEmptyTitle: return .literal("Messages you send will appear here")
         case .draftsPageDelete: return .literal("Delete draft")
         case .draftsPageEditDraft: return .literal("Edit draft")
+        case .draftsPageReview: return .literal("Review draft")
+        case .draftsPageNotInRoom: return .literal("Review only · Not a member")
+        case .draftsPageReviewOnly: return .literal("Review only")
+        case .draftsPageViewRoom: return .literal("View conversation")
+        case .draftsPageUnavailable: return .literal("You can’t send messages here right now. Your draft is saved and you can copy it below.")
+        case .draftsPageReviewExplanation: return .literal("You can read and copy this draft here. You need to join the conversation to send it.")
+        case .draftsPageCopyText: return .literal("Copy text")
+        case .draftsPageCopyNames: return .literal("Copy file names")
         case .draftsPageSendDraft: return .literal("Send message")
         case .draftsPageDraftActions: return .literal("Draft actions")
         case .draftsPageEdit: return .literal("Edit")
@@ -4138,7 +4154,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .invitationsDeclineAll: return .literal("Decline All Invitations…")
         case .invitationsDeclineAllDetail: return .literal("The people in each of these conversations see that you declined.")
         case .invitationsDeclineAllConfirm: return .literal("Decline All")
-        case .detailsForgetDetail: return .literal("Its messages are removed from this Mac and from your account. You can't undo this.")
+        case .detailsForgetDetail: return .literal("Its messages are removed from this Mac and from your account. Any unsent drafts stay in Drafts & sent. You can’t undo this.")
         case .detailsForgetConfirm: return .literal("Forget")
         case .menuSpaceDetails: return .literal("Space Details…")
         case .departureSignOutAllTitle: return .literal("Sign Out of All Devices?")
@@ -5106,6 +5122,8 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case filesTabItemCount
     case filesTabDocumentCount
     case filesTabOlderMatchesBody
+    case draftsPageThreadParent
+    case draftsPageReviewTitle
     case draftsPageDeleteQuestion
     case draftsPageSelected
     case directoriesPageOpenAddress
@@ -6318,6 +6336,17 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("Checked "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" timeline entries so far."),
+            ])
+        case .draftsPageThreadParent:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("  ·  "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .draftsPageReviewTitle:
+            return L10nTemplate(segments: [
+                .literal("Draft in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .draftsPageDeleteQuestion:
             return L10nTemplate(segments: [
@@ -10177,6 +10206,16 @@ extension L10n {
     /// Progress after looking through a portion of the conversation.
     package static func filesTabOlderMatchesBody(count: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.filesTabOlderMatchesBody, arguments: [.plain(count)])
+    }
+
+    /// A draft reply's parent message, including the original sender.
+    package static func draftsPageThreadParent(sender: UserText, quote: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.draftsPageThreadParent, arguments: [.user(sender), .user(quote)])
+    }
+
+    /// The title of the local review of a draft.
+    package static func draftsPageReviewTitle(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.draftsPageReviewTitle, arguments: [.user(room)])
     }
 
     /// Confirmation before permanently deleting one or several unsent drafts.

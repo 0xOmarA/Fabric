@@ -107,9 +107,11 @@ package final class ReferenceTextView: NSScrollView {
     package static let textInset: CGFloat = 12
 
     /// The content scrolls vertically and can be selected and copied.
-    package init(text: String, title: String, font: NSFont, size: CGSize, inset: NSSize = NSSize(width: textInset, height: textInset)) {
+    package init(
+        text: String, title: String, font: NSFont, size: CGSize, inset: NSSize = NSSize(width: textInset, height: textInset), jsonBreaks: Bool = true
+    ) {
         let frame = CGRect(origin: .zero, size: size)
-        body = ReferenceSourceBody(frame: frame, source: text)
+        body = ReferenceSourceBody(frame: frame, source: text, jsonBreaks: jsonBreaks)
         super.init(frame: frame)
         hasVerticalScroller = true
         drawsBackground = false
@@ -171,9 +173,9 @@ final class ReferenceSourceBody: NSTextView {
     /// The container, as wide as the body.
     let container: NSTextContainer
 
-    init(frame: CGRect, source: String) {
+    init(frame: CGRect, source: String, jsonBreaks: Bool = true) {
         self.source = source
-        if source.contains(Self.mark) {
+        if !jsonBreaks || source.contains(Self.mark) {
             shown = source
         } else {
             var marked = ""

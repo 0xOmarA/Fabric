@@ -35,9 +35,7 @@ package final class RoomStandingModel: Observable {
         self.room = room
         query = LiveQuery(
             definition: RoomStandingDefinition(),
-            parameters: RoomStandingParameters(
-                room: room, own: own, access: capabilities.current.tokenAccess, versions: capabilities.current.versions,
-                sendsInEncryptedRooms: capabilities.current.availability(of: .sendInEncryptedRoom) == .offered), reader: reader, feed: feed,
+            parameters: RoomStandingParameters(room: room, own: own, capabilities: capabilities.current), reader: reader, feed: feed,
             scheduler: scheduler)
         query.start { [weak self] application in
             self?.applied(application)
@@ -327,4 +325,12 @@ nonisolated package struct RoomStandingParameters: Sendable, Equatable {
     package let versions: Knowledge<SupportedVersions>
     /// Whether the account may send in an encrypted room (a guest only from v1.2, ES 1.4.7).
     package let sendsInEncryptedRooms: Bool
+}
+
+extension RoomStandingParameters {
+    nonisolated init(room: RoomId, own: UserId, capabilities: AccountCapabilities) {
+        self.init(
+            room: room, own: own, access: capabilities.tokenAccess, versions: capabilities.versions,
+            sendsInEncryptedRooms: capabilities.availability(of: .sendInEncryptedRoom) == .offered)
+    }
 }

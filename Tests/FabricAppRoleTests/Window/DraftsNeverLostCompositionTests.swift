@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
@@ -249,6 +250,53 @@ struct DraftsNeverLostCompositionTests {
         #expect(left == DraftRead.none)
     }
 
+    @Test(arguments: [true, false])
+    func leavingWhileDraftsIsOpenKeepsALocalCopyAndWithdrawsSend(caption: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = open.window
+        let keeper = try #require(window.draftKeeper)
+        let room = open.rooms[0]
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        window.pane.pasteboard = board
+        board.setString("unchanged", forType: .string)
+        let text = "Booking, day 1."
+        if caption { try await keeper.save(Self.document(text), for: key) }
+        let file = ComposerAttachment.file(URL(fileURLWithPath: "/internal-location/itinerary.pdf"))
+        keeper.keepFiles([file], for: key)
+        window.presentDraftsPage()
+        let page = try #require(window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+        guard case .card(let first) = try #require(page.drafts.rows.first) else { return }
+        #expect(!first.reviewOnly)
+        let left = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"leave"},"event_id":"$left:fabric.test","origin_server_ts":1700000400000}"#
+        open.scene.transport.answerOnce(
+            .get, AppSceneRestTests.syncPath, status: 200,
+            body: #"{"next_batch":"s-left","rooms":{"leave":{"\#(room.rawValue)":{"timeline":{"events":[\#(left)]}}}}}"#)
+        await open.scene.settle {
+            if case .card(let card) = page.drafts.rows.first { return card.reviewOnly }
+            return false
+        }
+        guard case .card(let card) = try #require(page.drafts.rows.first) else { return }
+        #expect(card.reviewOnly)
+        #expect(!page.sendDraftNow(key))
+        page.drafts.open(card)
+        let review = try #require(window.form?.window.contentViewController as? PromptSheet)
+        review.cancelButton?.performClick(nil)
+        #expect(board.string(forType: .string) == "unchanged")
+        page.drafts.edit(card)
+        let second = try #require(window.form?.window.contentViewController as? PromptSheet)
+        second.confirmButton?.performClick(nil)
+        #expect(board.string(forType: .string) == (caption ? text : "itinerary.pdf"))
+        #expect(window.form == nil)
+        #expect(window.draftsPage === page)
+        #expect(keeper.files(for: key)?.items == [file])
+        #expect(try await keeper.drafts(of: open.account.key).count == 1)
+        #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+        await open.close()
+    }
+
     @Test func backKeepsTheSentTabAndOpeningADifferentPageDiscardsForward() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let controller = open.window
@@ -446,6 +494,35 @@ struct DraftsNeverLostCompositionTests {
         #expect(startedInDrafts)
         #expect(stayedOnPage)
         #expect(returned)
+    }
+
+    /// Two drafts sent to the same room need their parent to tell them apart.
+    @Test func theParentNamesTheReplyOnItsCardAndInItsDeleteQuestion() async throws {
+        let open = try await ThreadsPageCompositionTests.launch()
+        let keeper = try #require(open.window.draftKeeper)
+        let room = try #require(open.rooms.first)
+        for root in [ThreadsPageCompositionTests.theirs, ThreadsPageCompositionTests.others] {
+            let key = TimelineKey(account: open.account.key, room: room, thread: .thread(root: root))
+            try await keeper.save(Self.document("Count me in."), for: key)
+        }
+        open.window.presentDraftsPage()
+        let page = try #require(open.window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 2 }
+        let prompts = open.scene.prompts
+        prompts.confirmation = .cancelled
+        var parents: [String] = []
+        for case .card(let card) in page.drafts.rows {
+            let parent = try #require(card.parent)
+            parents.append(parent)
+            page.drafts.delete(card)
+            let question = try #require(prompts.confirmations.last)
+            #expect(question.detail.contains(parent))
+            #expect(question.defaultButton == .cancel)
+        }
+        #expect(parents.contains { $0.contains("lunch at noon?") })
+        #expect(parents.contains { $0.contains("anyone around?") })
+        #expect(try await keeper.drafts(of: open.account.key).count == 2)
+        await open.close()
     }
 
     /// Cancel keeps the selection, and only unchanged drafts are removed if the user confirms.

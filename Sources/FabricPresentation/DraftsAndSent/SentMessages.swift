@@ -233,17 +233,54 @@ nonisolated package struct ConversationDestination: Sendable, Equatable {
         let avatar = try RoomSummaryRead.memberAvatar(of: person, in: room, snapshot: snapshot)
         return ConversationDestination(room: room, title: title, mark: .person, person: person, personAvatar: avatar)
     }
+}
 
-    /// Each of `rooms` as `read` gives it, in one snapshot of `reader`.
+/// Destination and parent of a reply in Drafts. Use the same local events and device
+/// trust as the timeline. Listing a draft must never cause a history fetch.
+nonisolated package struct DraftDestination: Sendable {
+    package let destination: ConversationDestination
+    package let parent: ReferencedEvent?
+    package let repliesToDeletedParent: ThreadReplyCount?
+    package let standing: RoomStanding
+
+    /// Recheck the same rules as the live composer before submitting text or a file.
+    package static func standing(
+        _ key: TimelineKey, own: OwnDevice, capabilities: AccountCapabilities, reader: any SnapshotReading
+    ) async -> RoomStanding {
+        guard key.account == own.account else { return .other }
+        let parameters = RoomStandingParameters(room: key.room, own: own.user, capabilities: capabilities)
+        return (try? await reader.read { snapshot throws(StoreFailure) in
+            try RoomStandingDefinition().read(parameters, in: snapshot)
+        }.value) ?? .other
+    }
+
     package static func read(
-        _ rooms: Set<RoomId>, own: UserId, locale: Locale, reader: any SnapshotReading
-    ) async throws(StoreFailure) -> [RoomId: ConversationDestination] {
-        try await reader.read { snapshot throws(StoreFailure) in
-            var destinations: [RoomId: ConversationDestination] = [:]
-            for room in rooms {
-                destinations[room] = try read(room, own: own, locale: locale, in: snapshot)
+        _ keys: [TimelineKey], own: OwnDevice, capabilities: AccountCapabilities, formatter: TimeFormatter, reader: any SnapshotReading
+    ) async throws(StoreFailure) -> [TimelineKey: Self] {
+        guard !keys.isEmpty else { return [:] }
+        return try await reader.read { snapshot throws(StoreFailure) in
+            var rooms = MessageRooms(own: own)
+            var destinations: [RoomId: (ConversationDestination, RoomStanding)] = [:]
+            var results: [TimelineKey: Self] = [:]
+            for key in keys where key.account == own.account {
+                if destinations[key.room] == nil {
+                    let destination = try ConversationDestination.read(key.room, own: own.user, locale: formatter.locale, in: snapshot)
+                    let parameters = RoomStandingParameters(room: key.room, own: own.user, capabilities: capabilities)
+                    destinations[key.room] = (destination, try RoomStandingDefinition().read(parameters, in: snapshot))
+                }
+                guard let (destination, standing) = destinations[key.room] else { continue }
+                var parent: ReferencedEvent?
+                var replies: ThreadReplyCount?
+                if standing == .joined, case .thread(let root) = key.thread, let room = try rooms.room(key.room, in: snapshot) {
+                    let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: room.notices, formatter: formatter)
+                    parent = classifier.referenced(try room.events.referenced(root, in: snapshot))
+                    if case .shown(.redacted) = parent, case .summary(let summary) = try RelationsRead.threadSummary(of: root, in: snapshot) {
+                        replies = summary.replies
+                    }
+                }
+                results[key] = Self(destination: destination, parent: parent, repliesToDeletedParent: replies, standing: standing)
             }
-            return destinations
+            return results
         }.value
     }
 }

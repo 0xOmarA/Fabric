@@ -944,6 +944,8 @@ package enum PresentedFormKind {
     case encryptionProgress
     /// Tags › New Tag… of a conversation (DESIGN 3.4.6).
     case newTag(room: RoomId)
+    /// Local review of a draft from a conversation the account no longer belongs to.
+    case reviewDraft(RoomId)
     /// Slack's Set a status dialog.
     case setStatus
 
@@ -956,7 +958,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .activityLines, .managePacks, .encryption, .encryptionProgress, .serverSupport, .newTag, .setStatus: nil
+        case .activityLines, .managePacks, .encryption, .encryptionProgress, .serverSupport, .newTag, .setStatus, .reviewDraft: nil
         }
     }
 
@@ -966,7 +968,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report, .addAccount, .encryptionProgress: true
-        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag, .setStatus: false
+        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag, .setStatus, .reviewDraft: false
         }
     }
 

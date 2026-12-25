@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+package import FabricE2EE
 package import FabricPresentation
 package import FabricRichText
 internal import FabricProtocol
@@ -46,9 +47,9 @@ package final class DraftsPageController: ProgrammaticViewController {
 
     /// Where the page reads what it lists.
     package struct Sources {
-        let account: AccountKey
-        /// The account's user.
-        let own: UserId
+        let own: OwnDevice
+        let capabilities: LiveCapabilities
+        let feed: ChangeFeed
         /// The window's drafts, held ones included.
         let drafts: DraftKeeper
         let sent: SentMessagesModel
@@ -65,11 +66,12 @@ package final class DraftsPageController: ProgrammaticViewController {
 
         /// Sources from their parts.
         package init(
-            account: AccountKey, own: UserId, drafts: DraftKeeper, sent: SentMessagesModel, reader: any SnapshotReading, people: any RoomAvatarImages,
-            formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks, names: any MentionNameLookup = NoMentionNames()
+            own: OwnDevice, capabilities: LiveCapabilities, drafts: DraftKeeper, sent: SentMessagesModel, reader: any SnapshotReading, feed: ChangeFeed,
+            people: any RoomAvatarImages, formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks, names: any MentionNameLookup = NoMentionNames()
         ) {
             self.names = names
-            self.account = account
+            self.feed = feed
+            self.capabilities = capabilities
             self.own = own
             self.drafts = drafts
             self.sent = sent
@@ -85,6 +87,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     package struct Actions {
         /// Opens a draft's conversation or thread with the draft in its message box.
         let openDraft: (TimelineKey) -> Void
+        let reviewDraft: (DraftListing, String, RoomStanding) -> Void
         /// Opens a sent message, in its thread for a reply.
         let openSent: (SentMessage) -> Void
         /// Starts a new message.
@@ -95,19 +98,21 @@ package final class DraftsPageController: ProgrammaticViewController {
         let discarded: (DraftListing) -> Void
 
         /// Asks the user before discarding unsent work.
-        let confirmDelete: (Confirmation, @escaping @MainActor () -> Void) -> Void
+        let confirmDelete: (Confirmation, @escaping @MainActor () -> Void) -> ShownPrompt?
 
         /// Actions from their parts.
         package init(
-            openDraft: @escaping (TimelineKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
+            openDraft: @escaping (TimelineKey) -> Void, reviewDraft: @escaping (DraftListing, String, RoomStanding) -> Void,
+            openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
             sendDraft: @escaping (DraftListing) -> Void = { _ in },
             discarded: @escaping (DraftListing) -> Void = { _ in },
-            confirmDelete: @escaping (Confirmation, @escaping @MainActor () -> Void) -> Void
+            confirmDelete: @escaping (Confirmation, @escaping @MainActor () -> Void) -> ShownPrompt?
         ) {
             self.confirmDelete = confirmDelete
             self.sendDraft = sendDraft
             self.discarded = discarded
             self.openDraft = openDraft
+            self.reviewDraft = reviewDraft
             self.openSent = openSent
             self.newMessage = newMessage
         }
@@ -159,6 +164,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     private var draftCount = 0
     /// The exact drafts shown, used to check for intervening edits before acting on a card.
     private var entries: [TimelineKey: DraftListing] = [:]
+    private var deleting: (card: DraftsPageCard, prompt: ShownPrompt)?
     /// The drafts Edit has chosen.
     package private(set) var selection = DraftsPageSelection<TimelineKey>()
     /// Edit, over a Drafts tab that lists drafts.
@@ -196,6 +202,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     private let actions: Actions
     /// The number `DraftKeeper.observeChanges` gave.
     private var draftsObserver: Int?
+    private let listeners: ModelTasks
     /// Whether a read of the drafts runs.
     private var readingDrafts = false
     /// Whether a draft changed while the drafts were read.
@@ -216,11 +223,13 @@ package final class DraftsPageController: ProgrammaticViewController {
     package init(sources: Sources, actions: Actions) {
         self.sources = sources
         self.actions = actions
+        listeners = ModelTasks(taskActivity: sources.feed.taskActivity)
         super.init()
     }
 
     /// Stops hearing of the drafts' changes.
     isolated deinit {
+        deleting?.prompt.dismiss()
         if let draftsObserver {
             sources.drafts.stopObserving(draftsObserver)
         }
@@ -250,14 +259,14 @@ package final class DraftsPageController: ProgrammaticViewController {
                 selection.toggle(key)
                 updateShown()
             } else {
-                actions.openDraft(key)
+                open(row, for: key)
             }
         }
         drafts.delete = { [weak self] row in
             if case .draft(let key) = row.target { self?.confirmDeletion(of: [key]) }
         }
         drafts.edit = { [weak self] row in
-            if case .draft(let key) = row.target { self?.actions.openDraft(key) }
+            if case .draft(let key) = row.target { self?.open(row, for: key) }
         }
         drafts.send = { [weak self] row in
             if case .draft(let key) = row.target { self?.sendDraftNow(key) }
@@ -266,6 +275,7 @@ package final class DraftsPageController: ProgrammaticViewController {
             if case .sent(let message) = row.target { self?.actions.openSent(message) }
         }
         view = root
+        followParents()
         draftsObserver = sources.drafts.observeChanges { [weak self] in self?.refreshDrafts() }
         refreshDrafts()
         followSent()
@@ -301,8 +311,28 @@ package final class DraftsPageController: ProgrammaticViewController {
         FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
     }
 
-    /// Reads the drafts again: when the page opens and whenever one is held, saved, sent or deleted.
-    package func refreshDrafts() {
+    /// A parent can change or be redacted without any change to the draft.
+    private func followParents() {
+        let interest = RoomStandingDefinition().interest.union([.redactions, .decryption, .relations, .trust, .accountData])
+        let subscription = sources.feed.subscribe(interest)
+        listeners.spawn { [weak self] in
+            for await _ in subscription.wakeups {
+                guard let self else { break }
+                let changes = subscription.drain()
+                guard readingDrafts || entries.keys.contains(where: { key in
+                    changes.contains { ChangeMatch.touches($0.changes, kinds: interest, room: key.room) }
+                }) else { continue }
+                // The local message changed. Keep the same draft values, files and order.
+                let current = drafts.rows.compactMap { row -> DraftListing? in
+                    guard case .card(let card) = row, case .draft(let key) = card.target else { return nil }
+                    return entries[key]
+                }
+                refreshDrafts(keeping: current)
+            }
+        }
+    }
+
+    private func refreshDrafts(keeping current: [DraftListing]? = nil) {
         guard !readingDrafts else {
             draftsStale = true
             return
@@ -310,11 +340,14 @@ package final class DraftsPageController: ProgrammaticViewController {
         readingDrafts = true
         let sources = self.sources
         sources.tasks.spawn { [weak self] in
-            let read = await Self.listedDrafts(
-                of: sources.account, own: sources.own, locale: sources.formatter.locale, drafts: sources.drafts, reader: sources.reader)
+            let read: [DraftListing]?
+            if let current { read = current }
+            else { read = try? await sources.drafts.drafts(of: sources.own.account) }
+            let destinations = try? await DraftDestination.read(
+                read?.map(\.key) ?? [], own: sources.own, capabilities: sources.capabilities.current, formatter: sources.formatter, reader: sources.reader)
             guard let self else { return }
             readingDrafts = false
-            applyDrafts(read?.drafts, destinations: read?.destinations ?? [:])
+            applyDrafts(destinations == nil ? nil : read, destinations: destinations ?? [:])
             if draftsStale {
                 draftsStale = false
                 refreshDrafts()
@@ -322,31 +355,35 @@ package final class DraftsPageController: ProgrammaticViewController {
         }
     }
 
-    /// The drafts of `account` the Drafts tab lists, the most recently saved first, with their conversations: those whose
-    /// conversation the store names. The sidebar's Drafts & sent link counts the same list. Nil when the drafts cannot be
-    /// read.
-    package nonisolated static func listedDrafts(
-        of account: AccountKey, own: UserId, locale: Locale, drafts: any DraftStoring, reader: any SnapshotReading
-    ) async -> (drafts: [DraftListing], destinations: [RoomId: ConversationDestination])? {
-        guard let listed = try? await drafts.drafts(of: account) else { return nil }
-        let rooms = Set(listed.map(\.key.room))
-        let destinations = (try? await ConversationDestination.read(rooms, own: own, locale: locale, reader: reader)) ?? [:]
-        return (listed.filter { destinations[$0.key.room] != nil }, destinations)
+    private func parentLine(_ context: DraftDestination) -> String {
+        guard case .shown(let content) = context.parent,
+            let preview = ComposerReplyPreview(content: content, names: sources.names) else { return AppCopy.threadRootHidden }
+        guard let name = preview.sender else { return preview.quote }
+        let line = L10n.draftsPageThreadParent(sender: name, quote: UserText(preview.quote))
+        switch context.repliesToDeletedParent {
+        case .exact(let n): return line + "  ·  " + AppCopy.threadReplies(n)
+        case .approximate(let n): return line + "  ·  " + AppCopy.threadRepliesAtLeast(n)
+        case nil: return line
+        }
     }
 
     /// Shows the drafts read, each its own card.
-    private func applyDrafts(_ listed: [DraftListing]?, destinations: [RoomId: ConversationDestination]) {
+    private func applyDrafts(_ listed: [DraftListing]?, destinations: [TimelineKey: DraftDestination]) {
         let rows: [DraftsPageList.Row] = (listed ?? []).compactMap { draft in
-            guard let destination = destinations[draft.key.room] else { return nil }
+            guard let context = destinations[draft.key] else { return nil }
+            let destination = context.destination
             var thread = false
             if case .thread = draft.key.thread { thread = true }
             return .card(DraftsPageCard(
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
-                text: Self.preview(of: draft),
+                text: Self.preview(of: draft, editable: context.standing == .joined),
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
+                parent: context.standing == .joined && thread ? parentLine(context) : nil, standing: context.standing,
                 fileNames: draft.fileNames, needsFiles: draft.attachments.contains(where: \.needsFile)))
         }
         entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        // A redacted or changed parent must also leave an open confirmation sheet.
+        if let deleting, !rows.contains(.card(deleting.card)) { deleting.prompt.dismiss() }
         drafts.show(rows, failed: listed == nil)
         selection.list(rows.compactMap { row in
             if case .card(let card) = row, case .draft(let key) = card.target { key } else { nil }
@@ -434,19 +471,47 @@ package final class DraftsPageController: ProgrammaticViewController {
         text.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 
+    static func copyText(of draft: DraftListing) -> String {
+        PlainProjection.text(of: draft.document, for: .export, names: NoMentionNames()).revealForDisplay()
+    }
+
     /// Include file names in the preview, including when there is no caption.
-    private static func preview(of draft: DraftListing) -> String {
+    private static func preview(of draft: DraftListing, editable: Bool) -> String {
         let caption = oneLine(VisibleText.shown(of: draft.document))
         guard !draft.fileNames.isEmpty else { return caption }
-        let recovery = draft.attachments.contains(where: \.needsFile) ? L10n.composerFileReattach() : ""
+        let recovery = editable && draft.attachments.contains(where: \.needsFile) ? L10n.composerFileReattach() : ""
         return [recovery, caption, oneLine(draft.fileNames.joined(separator: ", "))].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     }
 
-    /// Sends the listed draft of `key` as a card's Send does; false when none is listed.
+    private func open(_ card: DraftsPageCard, for key: TimelineKey) {
+        guard let draft = entries[key] else { return }
+        if card.reviewOnly { actions.reviewDraft(draft, card.name, card.standing) }
+        else { actions.openDraft(key) }
+    }
+
+    /// Even a stale Send click cannot submit files or mark text as sent after leaving.
+    private var checkingSend: Set<TimelineKey> = []
+
     @discardableResult
     package func sendDraftNow(_ key: TimelineKey) -> Bool {
-        guard let draft = entries[key], draft.files === sources.drafts.files(for: key) else { return false }
-        actions.sendDraft(draft)
+        guard let draft = entries[key], draft.files === sources.drafts.files(for: key),
+            let row = drafts.rows.first(where: { row in
+                if case .card(let card) = row { return card.target == .draft(key) }
+                return false
+            }), case .card(let card) = row, !card.reviewOnly, !card.needsFiles, checkingSend.insert(key).inserted else { return false }
+        let sources = self.sources
+        sources.tasks.spawn { [weak self] in
+            let standing = await DraftDestination.standing(key, own: sources.own, capabilities: sources.capabilities.current, reader: sources.reader)
+            guard let self else { return }
+            checkingSend.remove(key)
+            guard entries[key]?.document == draft.document, draft.files === sources.drafts.files(for: key) else { return }
+            if standing == .joined {
+                actions.sendDraft(draft)
+            } else {
+                refreshDrafts()
+                actions.reviewDraft(draft, card.name, standing)
+            }
+        }
         return true
     }
 
@@ -455,11 +520,22 @@ package final class DraftsPageController: ProgrammaticViewController {
         guard !keys.isEmpty else { return }
         let originals = keys.compactMap { entries[$0] }
         guard originals.count == keys.count else { return }
+        var detail = L10n.draftsPageDeleteWarning()
+        var single: DraftsPageCard?
+        if keys.count == 1, let draft = originals.first {
+            for case .card(let card) in drafts.rows where card.target == .draft(draft.key) {
+                single = card
+                let title = (card.inThread ? L10n.draftsPageThreadIn() + " " : "") + card.name
+                detail = [title, card.parent, detail].compactMap { $0 }.joined(separator: "\n")
+                break
+            }
+        }
         let question = Confirmation(
-            message: L10n.draftsPageDeleteQuestion(count: keys.count), detail: L10n.draftsPageDeleteWarning(),
+            message: L10n.draftsPageDeleteQuestion(count: keys.count), detail: detail,
             confirmTitle: L10n.draftsPageDeleteChosen(), destructive: true, defaultButton: .cancel, reach: .onlyHere)
-        actions.confirmDelete(question) { [weak self] in
+        let prompt = actions.confirmDelete(question) { [weak self, single] in
             guard let self else { return }
+            if let single, !self.drafts.rows.contains(.card(single)) { return }
             let drafts = sources.drafts
             for draft in originals {
                 let key = draft.key
@@ -470,6 +546,10 @@ package final class DraftsPageController: ProgrammaticViewController {
                     try? await drafts.delete(key)
                 }
             }
+        }
+        if let single, let prompt, prompt.isShown {
+            deleting = (single, prompt)
+            prompt.whenGone { [weak self] in self?.deleting = nil }
         }
     }
 
@@ -614,6 +694,17 @@ package struct DraftsPageCard: Equatable {
     package let target: Target
     /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
     package var styled: NSAttributedString? = nil
+    /// The parent that distinguishes replies in the same conversation.
+    package var parent: String?
+    package var standing: RoomStanding = .joined
+    var reviewOnly: Bool { standing != .joined }
+    var contextLine: String? {
+        switch standing {
+        case .joined: parent
+        case .left, .banned, .bannedWithoutHistory, .invited, .notJoined: L10n.draftsPageNotInRoom()
+        default: L10n.draftsPageReviewOnly()
+        }
+    }
     /// Attachment names in sending order for the count and its hover text.
     package var fileNames: [String] = []
     package var needsFiles = false
@@ -838,7 +929,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[row] {
         case .day: DraftsPageDayRowView.height
-        case .card: DraftsPageRowView.cardHeight + topGap(at: row) + bottomRoom
+        case .card(let card): DraftsPageRowView.height(for: card) + topGap(at: row) + bottomRoom
         }
     }
 
@@ -1130,7 +1221,9 @@ private final class DraftsPageDayRowView: NSTableRowView {
 private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips {
     /// The reuse identifier.
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
-    static let cardHeight: CGFloat = 69
+    static func height(for card: DraftsPageCard?) -> CGFloat {
+        card?.contextLine == nil ? 69 : 91
+    }
     /// The room above each draft's card.
     static let draftGap: CGFloat = 16
     /// The ring a draft's card draws outside its edge.
@@ -1152,6 +1245,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private let nameGlyph = NSImageView()
     /// The conversation's name.
     private let name = NSTextField(labelWithString: "")
+    private let parent = NSTextField(labelWithString: "")
     /// The attachment count on a draft, also the target for inspecting the names.
     private var fileCount: SearchResultPillsView?
     private let words = NSTextField(labelWithString: "")
@@ -1190,9 +1284,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         }
         words.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
         words.textColor = FabricColor.color(.listCardDetail)
+        parent.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        parent.textColor = FabricColor.color(.draftCardTime)
         time.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
         time.textColor = FabricColor.color(.listCardDetail)
-        for label in [threadIn, name, words, time] {
+        for label in [threadIn, name, parent, words, time] {
             label.lineBreakMode = .byTruncatingTail
             label.maximumNumberOfLines = 1
             label.hideFromVoiceOver()
@@ -1207,7 +1303,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         actions.onSend = { [weak self] in self?.onSend() }
         actions.isHidden = true
         checkbox.isHidden = true
-        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, words, time, actions] as [NSView] {
+        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, parent, words, time, actions] as [NSView] {
             addSubview(view)
         }
         pressTarget.install(in: self)
@@ -1236,7 +1332,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     /// The card's part of the row.
     var cardFrame: NSRect {
         let x = choosing ? Self.choosingInset : Self.inset
-        return NSRect(x: x, y: gap, width: max(bounds.width - x - Self.inset, 0), height: Self.cardHeight)
+        return NSRect(x: x, y: gap, width: max(bounds.width - x - Self.inset, 0), height: Self.height(for: card))
     }
 
     /// What VoiceOver reads.
@@ -1244,7 +1340,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         guard let card else { return nil }
         let destination = (card.inThread ? threadIn.stringValue + " " : "") + name.stringValue
         let files = card.fileNames.isEmpty ? "" : "\(L10n.searchTabFiles()) (\(card.fileNames.count))"
-        return [destination, files, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [destination, card.contextLine ?? "", files, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// Lists the files without opening the draft or taking the keyboard.
@@ -1267,8 +1363,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         time.textColor = FabricColor.color(deletes ? .draftCardTime : .listCardDetail)
         let destination = card.destination
         threadIn.isHidden = !card.inThread
-        actions.canSend = !card.needsFiles
+        actions.canSend = !card.needsFiles && !card.reviewOnly
+        actions.reviewOnly = card.reviewOnly
         name.stringValue = card.name
+        parent.isHidden = card.contextLine == nil
+        parent.stringValue = card.contextLine ?? ""
         if card.fileNames.isEmpty {
             fileCount?.removeFromSuperview()
             fileCount = nil
@@ -1380,14 +1479,18 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         }
         name.sizeToFit()
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
+        let offset: CGFloat = parent.isHidden ? 0 : 22
+        if !parent.isHidden {
+            parent.frame = centred(parent, x: content - 2, width: max(card.maxX - pad - content + 4, 0), line: lineOne + 22)
+        }
         var previewX = content - 2
         if let fileCount {
-            fileCount.frame = NSRect(x: content, y: lineOne + 24, width: fileCount.intrinsicContentSize.width,
+            fileCount.frame = NSRect(x: content, y: lineOne + 24 + offset, width: fileCount.intrinsicContentSize.width,
                                      height: ShellCardMetrics.draftAttachmentHeight)
             previewX = fileCount.frame.maxX + 5
         }
         words.sizeToFit()
-        words.frame = centred(words, x: previewX, width: max(card.maxX - pad - previewX + 2, 0), line: lineOne + 22.5, half: .down)
+        words.frame = centred(words, x: previewX, width: max(card.maxX - pad - previewX + 2, 0), line: lineOne + 22.5 + offset, half: .down)
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -1479,6 +1582,17 @@ private final class DraftsPageActionGroup: ProgrammaticView {
     /// A draft with missing attachments can be opened or discarded, but has no direct send.
     var canSend = true {
         didSet { buttons.last?.isHidden = !canSend }
+    }
+
+    var reviewOnly = false {
+        didSet {
+            guard oldValue != reviewOnly else { return }
+            let button = buttons[1]
+            let label = reviewOnly ? L10n.draftsPageReview() : L10n.draftsPageEditDraft()
+            button.image = (reviewOnly ? IconOutline.openInWindow : IconOutline.edit).image(side: Self.glyph)
+            button.setVoiceOverLabel(label)
+            button.toolTip = label
+        }
     }
 
     /// Delete, Edit and Send, in Slack's order.

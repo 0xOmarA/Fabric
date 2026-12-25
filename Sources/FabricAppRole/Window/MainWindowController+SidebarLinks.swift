@@ -1,9 +1,11 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
 internal import FabricPresentation
 internal import FabricRichText
+internal import FabricStrings
 internal import FabricUI
 
 /// The links atop the Home list (DESIGN.md 3.4.3), Slack's sidebar links to its account pages: each opens its page in
@@ -108,6 +110,7 @@ extension MainWindowController {
         let surface = session.surface
         let account = surface.key
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
+        let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account)
         let sent: SentMessagesModel
         let refreshing: Bool
         if let previous = session.heldSent, previous.requestedRows == (place?.sentRows ?? PageRows(clamping: SentMessagesModel.pageRows)) {
@@ -117,16 +120,17 @@ extension MainWindowController {
         } else {
             refreshing = false
             sent = SentMessagesModel(
-                own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
+                own: own, reader: surface.readers, feed: surface.feed,
                 scheduler: scheduler, formatter: formatter, restoringRows: place?.sentRows)
         }
         session.heldSent = nil
         let today = ClockTranscriptDay(clock: parts.echoClock)
         let sources = DraftsPageController.Sources(
-            account: account, own: surface.account.userId, drafts: keeper, sent: sent, reader: surface.readers, people: peoplePhotos, formatter: formatter,
-            today: { today.today() }, tasks: tasks, names: mentionNames)
+            own: own, capabilities: session.capabilities, drafts: keeper, sent: sent, reader: surface.readers, feed: surface.feed,
+            people: peoplePhotos, formatter: formatter, today: { today.today() }, tasks: tasks, names: mentionNames)
         let actions = DraftsPageController.Actions(
             openDraft: { [weak self] key in self?.openDraftFromPage(key) },
+            reviewDraft: { [weak self] draft, name, standing in self?.reviewDraft(draft, in: name, standing: standing) },
             openSent: { [weak self] message in self?.openSentFromPage(message) },
             newMessage: { [weak self] in
                 guard let self, let session = self.session else { return }
@@ -135,8 +139,8 @@ extension MainWindowController {
             sendDraft: { [weak self] draft in self?.sendDraftFromPage(draft) },
             discarded: { [weak self] draft in self?.pane.composer?.discardIfShowing(draft) },
             confirmDelete: { [weak self, weak session] question, confirmed in
-                guard let self, let session, self.session === session else { return }
-                session.ui.confirm(question, on: window) { answer in
+                guard let self, let session, self.session === session else { return nil }
+                return session.ui.confirm(question, on: window) { answer in
                     if case .confirmed = answer { confirmed() }
                 }
             })
@@ -157,6 +161,76 @@ extension MainWindowController {
             return
         }
         mountRoomBrowser(.drafts(page), in: session)
+    }
+
+    /// An account-owned, local copy of unsent work. No composer, file access, room join or typing signals.
+    private func reviewDraft(_ draft: DraftListing, in name: String, standing: RoomStanding) {
+        guard let session, session.surface.key == draft.key.account else { return }
+        let title = L10n.draftsPageReviewTitle(room: UserText(name))
+        let text = DraftsPageController.copyText(of: draft)
+        let files = draft.fileNames.joined(separator: "\n")
+        let controls = FormKit.column([], spacing: 8)
+        func add(_ body: String, named label: String, font: NSFont, height: CGFloat) -> NSView? {
+            let box = ReferenceTextView(
+                text: body, title: label, font: font, size: CGSize(width: 432, height: height), inset: NSSize(width: 10, height: 8), jsonBreaks: false)
+            box.translatesAutoresizingMaskIntoConstraints = false
+            controls.addArrangedSubview(box)
+            box.heightAnchor.constraint(equalToConstant: height).isActive = true
+            box.widthAnchor.constraint(equalTo: controls.widthAnchor).isActive = true
+            box.drawsBackground = true
+            box.backgroundColor = FabricColor.color(.threadsField)
+            return box.documentView
+        }
+        var first: NSView?
+        if !text.isEmpty {
+            let measured = (text as NSString).boundingRect(
+                with: NSSize(width: 400, height: 184), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: FormKit.bodyFont])
+            let height = min(190, max(56, measured.height.rounded(.up) + 22))
+            first = add(text, named: L10n.draftsPageReview(), font: FormKit.bodyFont, height: height)
+        }
+        if !files.isEmpty {
+            let heading = "\(L10n.searchTabFiles()) (\(draft.fileNames.count))"
+            controls.addArrangedSubview(FormKit.label(heading, font: FormKit.fieldLabelFont, ink: .bodyText))
+            let height: CGFloat = 18 + CGFloat(min(draft.fileNames.count, 3)) * 18
+            let list = add(files, named: heading, font: FormKit.metaFont, height: height)
+            if first == nil { first = list }
+        }
+        let offerConversation: Bool = switch standing {
+        case .left(_, .none): false
+        case .left, .notJoined, .invited, .encryptionChangeFailed, .replaced: true
+        default: false
+        }
+        if offerConversation {
+            let open = FormKit.button(L10n.draftsPageViewRoom(), style: .plain, ink: .link)
+            open.target = self
+            open.action = #selector(viewDraftConversation)
+            controls.addArrangedSubview(open)
+        }
+        let detail: String = switch standing {
+        case .left, .notJoined, .invited: L10n.draftsPageReviewExplanation()
+        default: L10n.draftsPageUnavailable()
+        }
+        let copy = text.isEmpty ? L10n.draftsPageCopyNames() : L10n.draftsPageCopyText()
+        let question = PromptQuestion(
+            title: title, detail: detail, confirm: copy, cancel: L10n.draftsPageDone(),
+            defaultButton: .cancel, reach: .onlyHere)
+        let sheet = PromptSheet(question: question, control: controls, focus: first)
+        sheet.onEnd = { [weak self, weak sheet] answer in
+            guard let self, let sheet, self.form?.window.contentViewController === sheet else { return }
+            if answer == .alertFirstButtonReturn {
+                self.pane.pasteboard.clearContents()
+                self.pane.pasteboard.setString(text.isEmpty ? files : text, forType: .string)
+            }
+            self.closeForm()
+        }
+        present(.reviewDraft(draft.key.room), in: session.ui, controller: sheet)
+    }
+
+    /// This opens the conversation's normal join or recovery choices. It never joins by itself.
+    @objc private func viewDraftConversation() {
+        guard case .reviewDraft(let room) = form?.kind, let session, session.surface.key == form?.account else { return }
+        closeForm()
+        openDraftFromPage(TimelineKey(account: session.surface.key, room: room, thread: .main))
     }
 
     /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard

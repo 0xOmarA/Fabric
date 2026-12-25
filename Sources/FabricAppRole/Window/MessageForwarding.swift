@@ -63,15 +63,15 @@ nonisolated package struct MessageForwarding: Sendable {
                     } else {
                         face = .room
                     }
-                    let name: String
+                    let title: RoomTitle
                     if face == .person(user) {
-                        name = try OwnConversation.name(of: user, in: room, snapshot: snapshot).revealForDisplay()
+                        title = .plain(try OwnConversation.name(of: user, in: room, snapshot: snapshot))
                     } else if let summary {
-                        name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
+                        title = RoomTitle(summary.displayName, locale: locale)
                     } else {
-                        name = L10n.roomTitleUnnamed()
+                        title = .sentence(.unnamed)
                     }
-                    var choice = ConversationChoice(room: room, name: name)
+                    var choice = ConversationChoice(room: room, name: RoomListText.title(title, locale: locale))
                     if let peer = face.person {
                         choice.face = .person(peer, photo: try RoomSummaryRead.memberAvatar(of: peer, in: room, snapshot: snapshot))
                         choice.own = peer == user

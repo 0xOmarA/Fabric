@@ -32,7 +32,12 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
 
     /// The preview of a transcript row, or `nil` for a row that is not a message.
     package init?(item: TimelineItem, thumbnail: CGImage? = nil, names: any MentionNameLookup = NoMentionNames()) {
-        switch item.content {
+        self.init(content: item.content, thumbnail: thumbnail, names: names)
+    }
+
+    /// A stored thread parent, with the same treatment of spoilers, files and trust as a live reply.
+    package init?(content: TimelineItemContent, thumbnail: CGImage? = nil, names: any MentionNameLookup = NoMentionNames()) {
+        switch content {
         case .message(let message):
             self.init(
                 sender: TimelineText.sender(message.header.senderLabel),

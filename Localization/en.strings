@@ -2711,6 +2711,10 @@
 /* The words before a conversation's name on a Drafts & sent row whose draft or message is in a thread of it, as Slack's "Thread in #design". */
 "draftsPageThreadIn" = "Thread in";
 
+/* A draft reply's parent message, including the original sender. */
+/* @args sender:user, quote:user */
+"draftsPageThreadParent" = "%1$@  ·  %2$@";
+
 /* The title of the Drafts tab when the person has no unsent draft, as Slack's. */
 "draftsPageEmptyTitle" = "Draft messages to send when you’re ready";
 
@@ -2728,6 +2732,34 @@
 
 /* The VoiceOver name and tooltip of a hovered draft card's button that opens its conversation with the draft in the message box, as Slack's Edit draft. */
 "draftsPageEditDraft" = "Edit draft";
+
+/* Read a saved draft that cannot be sent in its conversation. */
+"draftsPageReview" = "Review draft";
+
+/* The draft card when the account has no current membership. */
+"draftsPageNotInRoom" = "Review only · Not a member";
+
+/* Draft whose room cannot currently take a message. */
+"draftsPageReviewOnly" = "Review only";
+
+/* When there is a route to rejoin, this opens the conversation without joining it. */
+"draftsPageViewRoom" = "View conversation";
+
+/* A draft in a read-only conversation, or when sending is unavailable for another reason. */
+"draftsPageUnavailable" = "You can’t send messages here right now. Your draft is saved and you can copy it below.";
+
+/* The title of the local review of a draft. */
+/* @args room:user */
+"draftsPageReviewTitle" = "Draft in %1$@";
+
+/* A draft in a conversation that the account no longer belongs to. */
+"draftsPageReviewExplanation" = "You can read and copy this draft here. You need to join the conversation to send it.";
+
+/* Copies the authored draft without attachment names. */
+"draftsPageCopyText" = "Copy text";
+
+/* Copies only the names when there is no draft text. */
+"draftsPageCopyNames" = "Copy file names";
 
 /* The VoiceOver name and tooltip of a hovered draft card's button that sends the draft as it stands, as Slack's Send message. */
 "draftsPageSendDraft" = "Send message";
@@ -6812,7 +6844,7 @@
 "detailsForgetQuestion" = "Forget “%1$@”?";
 
 /* What forgetting a conversation does. */
-"detailsForgetDetail" = "Its messages are removed from this Mac and from your account. You can't undo this.";
+"detailsForgetDetail" = "Its messages are removed from this Mac and from your account. Any unsent drafts stay in Drafts & sent. You can’t undo this.";
 
 /* The button that forgets a conversation. */
 "detailsForgetConfirm" = "Forget";

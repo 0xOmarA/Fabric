@@ -582,20 +582,18 @@ package final class AccountSession {
         guard !stopped else { return }
         let drafts = services.drafts
         let account = surface.key
-        let own = surface.account.userId
-        let locale = services.locale
-        let reader = surface.readers
         draftRead += 1
         let revision = draftRead
         tasks.spawn { [weak self] in
             guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
                 return
             }
-            let listed = await DraftsPageController.listedDrafts(of: account, own: own, locale: locale, drafts: drafts, reader: reader)
+            // The sidebar counts readable drafts without loading every conversation and reply.
+            let listed = try? await drafts.drafts(of: account)
             guard let self, !stopped, revision == draftRead else { return }
             list.draftRooms = rooms
             guard let listed else { return }
-            list.draftCount = listed.drafts.count
+            list.draftCount = listed.count
             replyDraftsChanged()
         }
     }

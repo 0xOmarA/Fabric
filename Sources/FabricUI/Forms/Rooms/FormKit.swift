@@ -288,7 +288,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
         edgeRole = .controlEdge
         titleFont = ContentButtonStyle.plain.font
         super.init(
-            .icon(image, label), metrics: Self.metrics(.plain, radius: radius, ringsItsFace: true),
+            .icon(image, label), metrics: Self.metrics(.plain, radius: radius, icon: true),
             palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, edge: .controlEdge, litByRow: false))
         )
         configurePointer()
@@ -303,7 +303,7 @@ package class FormButton: ContentButtonView, PointerHoverable {
         // Keyboard focus rings the button's square, as on its text buttons, never the glyph's own shape, which drew a
         // page's focused Close × as a heavy blurred cross (N28M-3, N28M-6).
         super.init(
-            .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain, ringsItsFace: true),
+            .icon(FabricSymbol.image(symbol), label), metrics: Self.metrics(.plain, icon: true),
             palette: ContentButtonPalette(Self.palette(style: .plain, ink: ink, edge: .controlEdge, litByRow: false))
         )
         configurePointer()
@@ -313,10 +313,10 @@ package class FormButton: ContentButtonView, PointerHoverable {
     package required init?(coder: NSCoder) { nil }
 
     /// Conveys the app's C67 measurements to the shared button.
-    private static func metrics(_ style: ContentButtonStyle, radius: CGFloat? = nil, ringsItsFace: Bool = false) -> ContentButtonMetrics {
+    private static func metrics(_ style: ContentButtonStyle, radius: CGFloat? = nil, icon: Bool = false) -> ContentButtonMetrics {
         ContentButtonMetrics(
             height: style.height, radius: radius ?? style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
-            fixedWidth: style == .plain ? style.height : nil, followsFaceFocusShape: ringsItsFace
+            fixedWidth: icon ? style.height : nil, followsFaceFocusShape: icon
         )
     }
 
