@@ -167,10 +167,7 @@ extension MainWindowController {
 
     /// Gives the normal message landing a visible transcript before it starts scrolling or flashing.
     private func openNotifiedConversation(_ room: RoomId, in session: AccountSession, target: NotifiedConversationTarget) {
-        if session.listView.tab == .mentions {
-            session.chooseView(.home, restoringConversation: false)
-            leaveActivityInbox()
-        }
+        leaveActivityForConversation(in: session)
         let account = session.surface.key
         switch target {
         case .message(let event, let thread):
@@ -290,6 +287,10 @@ extension MainWindowController {
         let jump = ThreadCardJump(event: event, landing: landing, focusConversation: focusConversation, focusComposer: focusConversation)
         if let session, session.surface.key == account, session.shownRoom == room, session.shownThread == .main,
             timeline.model?.key == key, isSignedIn(account) {
+            if activitySourceShown {
+                visit(HistoryEntry(account: account, room: room, target: .message(event)), leaving: readingPlaces())
+                refreshNavigation()
+            }
             showMessagesTab()
             parts.recording.record(.navigated(record))
             openThread(root, in: key, jump: jump, navigation: navigation)
@@ -370,8 +371,11 @@ extension MainWindowController {
     }
 
     /// Go Back restores the saved offset in the window around `anchor` before showing the thread card.
-    func openThread(_ root: EventId, in timeline: TimelineKey, restoring place: ReadingPlace, anchor: TimelineAnchor, navigation: Int) {
-        openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation)
+    func openThread(
+        _ root: EventId, in timeline: TimelineKey, restoring place: ReadingPlace, anchor: TimelineAnchor, navigation: Int,
+        prepared: PreparedTimelineOpening?
+    ) {
+        openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation, openings: (nil, prepared))
     }
 
     /// A cross-room page jump needs both transcripts. Get their local openings in
@@ -397,15 +401,15 @@ extension MainWindowController {
         }
     }
 
-    nonisolated private static func threadOpenings(
-        in session: AccountSession, room: RoomId, root: EventId
+    nonisolated static func threadOpenings(
+        in session: AccountSession, room: RoomId, root: EventId, parent: TimelineAnchor = .liveEnd, replies: TimelineAnchor = .liveEnd
     ) async -> (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) {
         await withTrackedTaskGroup(in: Activity.current, of: PreparedTimelineOpening?.self) { group in
             group.addTask("window.openPageReplies") {
-                await session.prepareOpening(of: room, at: .liveEnd, thread: .thread(root: root))
+                await session.prepareOpening(of: room, at: replies, thread: .thread(root: root), speculative: true)
             }
-            let parent = await session.prepareOpening(of: room, at: .liveEnd)
-            return (parent, await group.next() ?? nil)
+            let conversation = await session.prepareOpening(of: room, at: parent, speculative: true)
+            return (conversation, await group.next() ?? nil)
         }
     }
 
@@ -461,7 +465,9 @@ extension MainWindowController {
         } else {
             false
         }
-        if let heldRoot, place == nil, !expectsReplies {
+        if place != nil, openings.replies?.isCurrent == true, case .read(let rootItem?) = thread.model.threadRoot {
+            showThread(opening, rootItem: rootItem, session: session)
+        } else if let heldRoot, place == nil, !expectsReplies {
             showThread(opening, rootItem: heldRoot, session: session)
         } else {
             thread.model.contentApplied = { [weak self, weak model = thread.model] in

@@ -1,8 +1,10 @@
 import AppKit
 import FabricAPI
+import FabricAccount
 @testable import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -12,6 +14,66 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
+    @Test func backThroughSearchAndActivityReturnsToTheThreadEditor() async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 3, messagesPerRoom: 1)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let editor = try #require(controller.threadCard.composer?.textView)
+        editor.insertText("Before lunch", replacementRange: editor.selectedRange())
+        editor.setSelectedRange(NSRange(location: 7, length: 5))
+
+        open.scene.transport.answer(.get, "/_matrix/client/v3/notifications", status: 200, body: #"""
+            {"notifications":[{"actions":["notify",{"set_tweak":"highlight"}],"read":false,"room_id":"!room1:fabric.test",
+              "ts":1700000010000,"event":{"event_id":"$note:fabric.test","sender":"@alice:fabric.test",
+              "type":"m.room.message","origin_server_ts":1700000010000,
+              "content":{"msgtype":"m.text","body":"Samples?","m.mentions":{"user_ids":["@me:fabric.test"]}}}}]}
+            """#)
+        controller.perform(.mentions)
+        let inbox = try #require(controller.activityInbox)
+        let feed = try #require(inbox.view as? ActivityFeedPane)
+        func loadOlder() -> NSButton? {
+            feed.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.isEnabled && $0.title == L10n.activityInboxLoadOlderMentions() }
+        }
+        await open.scene.settle { loadOlder() != nil }
+        loadOlder()?.performClick(nil)
+        await open.scene.settle { inbox.adjacentActivity(.next, unreadOnly: false) != nil }
+        inbox.stepActivity(.next, unreadOnly: false)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let source = try #require(inbox.opened)
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        controller.commitSearchResult(.event(open.account.key, open.rooms[0], try EventId("$m0-0:fabric.test"), .main))
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        #expect(controller.activityInbox == nil)
+        controller.perform(.back)
+        #expect(search.isOpen)
+        controller.perform(.back)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        #expect(controller.activityInbox?.opened == source)
+        #expect(controller.activitySourceShown)
+        controller.perform(.back)
+        await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
+        _ = await open.scene.rest()
+        let resumed = try #require(controller.threadCard.composer?.textView)
+        #expect(window.firstResponder === resumed)
+        resumed.insertText("noon", replacementRange: resumed.selectedRange())
+        #expect(resumed.string == "Before noon")
+        #expect(controller.pane.composer?.textView.string == "")
+        controller.perform(.forward)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        #expect(controller.activityInbox?.opened == source)
+        #expect(controller.activitySourceShown)
+        controller.perform(.forward)
+        #expect(search.isOpen)
+        controller.perform(.forward)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        #expect(controller.activityInbox == nil)
+        #expect(!search.isOpen)
+        await open.close()
+    }
+
     @Test func activityFollowsTextSizeChangesWhileHomeIsOpen() async throws {
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()

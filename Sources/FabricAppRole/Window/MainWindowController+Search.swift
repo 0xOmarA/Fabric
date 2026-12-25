@@ -387,10 +387,7 @@ extension MainWindowController {
     /// and route subsequent typing only to this account, room and editor.
     private func openPickedRoom(_ room: RoomId, in session: AccountSession, following text: String) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
-        if session.listView.tab == .mentions {
-            session.chooseView(.home, restoringConversation: false)
-            leaveActivityInbox()
-        }
+        leaveActivityForConversation(in: session)
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
@@ -726,10 +723,17 @@ extension MainWindowController {
     func keepSearchLanding(beforeLeaving key: TimelineKey) {
         guard key.thread == .main, search?.isOpen != true, let current = history.current,
             current.account == key.account, current.room == key.room, case .message = current.target else { return }
-        history.keepPlace(readingPlaces())
-        if search?.parked?.at == current { search?.parked?.at = history.current }
+        saveHistoryPlace()
         history.visit(HistoryEntry(account: key.account, room: key.room))
         refreshNavigation()
+    }
+
+    /// Updating the viewport doesn't change the visit between which two search
+    /// steps were parked. Keep Forward working after a further step back.
+    func saveHistoryPlace() {
+        let current = history.current
+        history.keepPlace(readingPlaces())
+        if search?.parked?.at == current { search?.parked?.at = history.current }
     }
 
     /// The toolbar's Back and Forward follow what the commands would do now, search's steps included.
@@ -740,9 +744,14 @@ extension MainWindowController {
     /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview; the entry
     /// it leaves keeps `leaving`, where the person was reading it, which Back returns to. Results that gave way to the
     /// navigation showing it are parked at it, for Back.
-    func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
+    func visit(_ destination: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
+        }
+        var entry = destination
+        if activitySourceShown, let id = activityInbox?.opened, session?.surface.key == entry.account,
+            session?.listView.tab == .mentions {
+            entry.activity = .source(id, activityReplySource)
         }
         if newMessage == nil, let session, session.surface.key == entry.account {
             let space = stepping?.room == entry.room ? stepping?.space : nil
@@ -1001,6 +1010,7 @@ extension MainWindowController {
         let parked = park(search, way: .back, committed: destination, account: session.surface.key)
         searchField.clear()
         closeSearch(restore: false)
+        leaveActivityForConversation(in: session)
         showSearchResult(destination, beside: false)
         search.parked = parked(history.current)
         refreshNavigation()
@@ -1026,7 +1036,7 @@ extension MainWindowController {
     private func recentRooms(of account: AccountKey) -> [RoomId] {
         var seen: Set<RoomId> = []
         var rooms: [RoomId] = []
-        for entry in history.entries.reversed() where entry.page == nil && entry.account == account && !seen.contains(entry.room) {
+        for entry in history.entries.reversed() where entry.isRoomVisit && entry.account == account && !seen.contains(entry.room) {
             seen.insert(entry.room)
             rooms.append(entry.room)
         }

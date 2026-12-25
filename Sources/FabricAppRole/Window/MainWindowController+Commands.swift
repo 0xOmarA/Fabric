@@ -179,9 +179,9 @@ extension MainWindowController: MenuCommandHandling {
             } else {
                 applyTextSize(.standard)
             }
-        case .back where returnFromActivityDetail(): break
         case .back where leaveRoomBrowserPage(): break
         case .back where stepSearch(.back): break
+        case .back where !history.canStep(.back) && returnFromActivityDetail(): break
         case .back: step(.back)
         case .forward where stepSearch(.forward): break
         case .forward: step(.forward)
@@ -253,7 +253,7 @@ extension MainWindowController: MenuCommandHandling {
     /// it was left, its scroll and its draft with it.
     func step(_ direction: HistoryDirection) {
         keepPagePlace()
-        history.keepPlace(readingPlaces())
+        saveHistoryPlace()
         let left = history.current
         guard case .moved(let entry) = history.step(direction) else {
             return
@@ -261,7 +261,7 @@ extension MainWindowController: MenuCommandHandling {
         if roomBrowser?.page.isDestination == true {
             closeRoomBrowser(restoringFocus: entry.page == nil)
         }
-        if entry.page == nil, left?.page == nil, stepsBetweenTabs(from: left, to: entry) {
+        if entry.activity == left?.activity, entry.page == nil, left?.page == nil, stepsBetweenTabs(from: left, to: entry) {
             header.select(entry.target.tab)
             refreshNavigation()
             return
@@ -271,9 +271,11 @@ extension MainWindowController: MenuCommandHandling {
 
     /// Shows an account's retained history entry without recording a new visit.
     func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
-        if let page = entry.page {
+        if entry.activity == .feed || entry.page != nil {
             stepping = nil
             arrivalTab = nil
+            restoreActivityLayout(for: entry)
+            guard let page = entry.page else { return }
             switch page {
             case .threads(let place): presentThreadsPage(restoring: place)
             case .drafts(let place): presentDraftsPage(restoring: place)
@@ -285,23 +287,19 @@ extension MainWindowController: MenuCommandHandling {
         selectTabOnArrival(of: entry)
         // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
         // returns to that place alone, never to the message as well; a newer step replaces one still landing.
-        if direction == .forward, case .message(let event) = entry.target {
+        let landOnMessage = direction == .forward && entry.activity == nil
+        if case .message(let event) = entry.target, landOnMessage || entry.place == nil {
+            restoreActivityLayout(for: entry)
+            let ticket = startNavigation()
             tasks.spawn { [weak self] in
-                await self?.showStoredEvent(event, in: entry.room, of: entry.account)
+                await self?.showStoredEvent(event, in: entry.room, of: entry.account, navigation: ticket)
             }
-            return
-        }
-        guard let place = entry.place else {
-            if case .message(let event) = entry.target {
-                tasks.spawn { [weak self] in
-                    await self?.showStoredEvent(event, in: entry.room, of: entry.account)
-                }
-                return
-            }
+        } else if let place = entry.place {
+            returnTo(place, thread: entry.threadPlace, of: entry)
+        } else {
+            restoreActivityLayout(for: entry)
             show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room), interactive: true)
-            return
         }
-        returnTo(place, thread: entry.threadPlace, of: entry)
     }
 
     /// Returns to where the person was reading `entry`: the conversation opened around the first row of `place` the store
@@ -311,10 +309,41 @@ extension MainWindowController: MenuCommandHandling {
     private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry) {
         let ticket = startNavigation()
         let shell = window as? ShellWindow
+        let key = place.timeline
         if let shell, session?.surface.key == entry.account, shell.firstResponder is ComposerTextView, !shell.isComposing {
-            let draft = TimelineKey(account: entry.account, room: entry.room, thread: thread?.timeline.thread ?? .main)
+            let draft = thread?.timeline ?? key
             let destination = thread == nil ? timeline : threadCard.timeline
             shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft))
+        }
+
+        func land(at anchor: TimelineAnchor, parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening? = nil,
+                  threadAnchor: TimelineAnchor = .liveEnd) {
+            guard isLatestNavigation(ticket), session?.surface.key == entry.account, lockedSlots.state == .active else { return }
+            restoreActivityLayout(for: entry)
+            show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room),
+                 navigation: ticket, interactive: true, prepared: parent, resuming: place) { [weak self] _ in
+                guard let self, self.isLatestNavigation(ticket) else { return }
+                if entry.target.tab == .files, thread == nil, let shell = self.window as? ShellWindow,
+                    let pending = shell.returningComposer, pending.navigation == ticket {
+                    pending.resumeFileQuery(in: shell, for: key, files: self.filesTab)
+                    return
+                }
+                guard let thread, case .thread(let root) = thread.timeline.thread else {
+                    self.resumeHistoryTyping(ticket, in: self.pane.composer)
+                    return
+                }
+                self.openThread(root, in: key, restoring: thread, anchor: threadAnchor, navigation: ticket, prepared: replies)
+            }
+        }
+
+        // No asynchronous boundary is necessary when the live local window
+        // already contains the saved anchor. In particular, closing search and
+        // restoring a recent Activity conversation should be one visible change.
+        if thread == nil, let session, session.surface.key == entry.account, isSignedIn(entry.account),
+            let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around),
+            session.readyForJump(to: key, at: anchor) {
+            land(at: anchor, parent: nil)
+            return
         }
         tasks.spawn { [weak self, weak shell] in
             guard let self, let session = await self.session(of: entry.account, navigation: ticket) else {
@@ -322,30 +351,18 @@ extension MainWindowController: MenuCommandHandling {
                 return
             }
             let anchor = await Self.returnAnchor(of: place, in: session)
-            let threadAnchor: TimelineAnchor
-            if let thread, case .thread(let root) = thread.timeline.thread {
-                threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
-            } else {
-                threadAnchor = .liveEnd
-            }
-            guard self.isLatestNavigation(ticket) else {
-                return
-            }
-            let opening = await session.prepareHistoryReturn(to: entry.room, at: anchor)
             guard self.isLatestNavigation(ticket) else { return }
-            self.show(
-                entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room),
-                navigation: ticket, interactive: true, prepared: opening, resuming: place
-            ) {
-                [weak self] _ in
-                guard let self, self.isLatestNavigation(ticket) else { return }
-                guard let thread, case .thread(let root) = thread.timeline.thread else {
-                    self.resumeHistoryTyping(ticket, in: self.pane.composer)
-                    return
+            if let thread, case .thread(let root) = thread.timeline.thread {
+                let threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
+                let pages = await Self.threadOpenings(in: session, room: entry.room, root: root, parent: anchor, replies: threadAnchor)
+                guard self.isLatestNavigation(ticket) else { return }
+                if let replies = pages.replies {
+                    await self.threadCard.timeline.prepareOpening(replies, cardWidth: self.split.rightCardOpeningWidth)
                 }
-                self.openThread(
-                    root, in: TimelineKey(account: entry.account, room: entry.room, thread: .main), restoring: thread, anchor: threadAnchor,
-                    navigation: ticket)
+                land(at: anchor, parent: pages.parent, replies: pages.replies, threadAnchor: threadAnchor)
+            } else {
+                let opening = await session.prepareHistoryReturn(to: entry.room, at: anchor)
+                land(at: anchor, parent: opening)
             }
         }
     }

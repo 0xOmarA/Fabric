@@ -102,6 +102,19 @@ package final class ReturningComposer {
         return true
     }
 
+    /// Back can reveal a file query in place of the incoming room editor. Only
+    /// its focused field editor may take these keys. Never post them to the room.
+    package func resumeFileQuery(in window: ShellWindow, for key: TimelineKey, files: FilesTabViewController?) {
+        guard window.returningComposer === self else { return }
+        window.returningComposer = nil
+        guard draft == key, files?.model.room == key.room, let editor = files?.searchField.currentEditor(),
+            !window.isUnderSheet, !window.isComposing else { return }
+        for key in keys {
+            guard window.firstResponder === editor else { break }
+            if case .typing(let event) = key { editor.keyDown(with: event) }
+        }
+    }
+
     /// Wait for the original text and caret before appending. The reply editor can appear after the room editor.
     package func resume(in window: ShellWindow, composer: ComposerController?) {
         guard window.returningComposer === self else { return }

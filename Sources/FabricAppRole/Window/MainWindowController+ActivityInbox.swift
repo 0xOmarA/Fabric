@@ -35,11 +35,61 @@ extension MainWindowController {
         activitySourceReading = nil
         activityReplySource = nil
         closeRoomBrowser()
+        visitActivityFeed()
         showMessagesTab()
         activitySourceShown = false
         session.chooseView(.mentions)
         if mentions { activityInbox?.chooseMentions() }
         activityInbox?.focusRows()
+    }
+
+    /// Capture the outgoing thread while its card is still attached. The
+    /// conversation under a full-width feed is no longer the visible place.
+    private func visitActivityFeed() {
+        guard let current = history.current else { return }
+        history.keepPlace(readingPlaces())
+        var feed = HistoryEntry(account: current.account, room: current.room)
+        feed.activity = .feed
+        history.visit(feed)
+        refreshNavigation()
+    }
+
+    /// A committed destination leaves Activity, including a result that the
+    /// session can draw directly from the local store.
+    func leaveActivityForConversation(in session: AccountSession) {
+        guard self.session === session, session.listView.tab == .mentions else { return }
+        session.chooseView(.home, restoringConversation: false)
+        leaveActivityInbox()
+    }
+
+    /// Attach a detail only as its conversation arrives. The outgoing transcript
+    /// must never appear under the restored notification's selection.
+    func restoreActivityLayout(for entry: HistoryEntry) {
+        guard let session, session.surface.key == entry.account, session.ui.isLive,
+            lockedSlots.state == .active else { return }
+        guard let activity = entry.activity else {
+            leaveActivityForConversation(in: session)
+            return
+        }
+        switch activity {
+        case .feed:
+            activitySourceShown = false
+            activityInbox?.detailClosed()
+            session.chooseView(.mentions)
+            showActivityFeed(true)
+            activityInbox?.focusRows()
+            refreshNavigation()
+        case .source(let id, let source):
+            // The thread we are leaving belongs to the previous room. Closing it
+            // after mounting the feed would also close the incoming detail.
+            clearInspector(returningToActivity: false)
+            split.showRightCard(false)
+            activitySourceShown = true
+            session.chooseView(.mentions, restoringConversation: false)
+            showActivityFeed(true)
+            activityInbox?.restoreDetail(id)
+            activityReplySource = source
+        }
     }
 
     /// The normal shell keeps the inbox query on the session while its conversation is open or Home is chosen.
@@ -144,7 +194,7 @@ extension MainWindowController {
         tile.tabShowsDot = badge == .dot
     }
 
-    /// Back from a source restores the selected feed row. Main-history navigation resumes at the feed root.
+    /// Closing the detail returns to its selected feed row.
     func returnFromActivityDetail() -> Bool {
         guard activitySourceShown, session?.listView.tab == .mentions else { return false }
         activitySourceReading = nil
@@ -153,6 +203,7 @@ extension MainWindowController {
         activityInbox?.detailClosed()
         showActivityFeed(true)
         activityInbox?.focusRows()
+        visitActivityFeed()
         return true
     }
 
@@ -344,7 +395,7 @@ enum ActivitySourceAction {
 }
 
 /// A send can answer the opened occurrence group only in its own conversation or thread.
-nonisolated struct ActivityReplySource: Sendable {
+nonisolated struct ActivityReplySource: Sendable, Hashable {
     let account: AccountKey
     let event: EventKey
     let root: EventId?

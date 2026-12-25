@@ -51,7 +51,7 @@ final class ActivityInboxController: ProgrammaticViewController {
     private var selectionExpanded = false
     /// Rejects a pending bulk read after selection changes, even when the new predicate looks identical.
     private var selectionRevision = 0
-    private var opened: String?
+    private(set) var opened: String?
     private var failedPageRequest: Bool?
     private var readFailed: Bool { failedPageRequest != nil }
     private var actionFailure: (message: String, retry: () -> Void)?
@@ -379,6 +379,14 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     func detailClosed() {
         opened = nil
+        render()
+    }
+
+    /// History never activates a row. A group may have gained new members while
+    /// the reader was away, and those members haven't been seen by the reader.
+    func restoreDetail(_ id: String) {
+        opened = id
+        activationAnchor = id
         render()
     }
 

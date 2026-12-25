@@ -29,19 +29,21 @@ struct FilesTabCompositionTests {
         files.choose(.documents)
         files.searchField.stringValue = "doc1"
         _ = files.searchField.sendAction(files.searchField.action, to: files.searchField.target)
-        let window = try #require(controller.window)
+        let window = try #require(controller.window as? ShellWindow)
         try #require(window.makeFirstResponder(files.searchField))
         let lastDigit = NSRange(location: 3, length: 1)
         files.searchField.currentEditor()?.selectedRange = lastDigit
         open.session.openFromConversationList(open.rooms[1], origin: .pointer)
         await open.scene.settle { controller.shownFacts?.room == open.rooms[1] }
         controller.perform(.back)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("8", window, code: 28))
         await open.scene.settle { controller.filesTab?.showsNothingYet == false }
         let returned = try #require(controller.filesTab)
         window.layoutIfNeeded()
         _ = await open.scene.rest()
-        #expect(returned.searchField.stringValue == "doc1")
-        #expect(returned.searchField.currentEditor()?.selectedRange == lastDigit)
+        #expect(returned.searchField.stringValue == "doc8")
+        #expect(returned.searchField.currentEditor()?.selectedRange == NSRange(location: 4, length: 0))
+        #expect(controller.pane.composer?.textView.string == "")
         await open.close()
     }
 

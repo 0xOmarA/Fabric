@@ -1249,7 +1249,7 @@ package final class AccountSession {
             filter = listView.choose(tab, showing: listModel.filter)
         }
         scopeChanged = scopeChanged || tab != before.tab || filter != before.filter
-        chooseFilter(filter)
+        chooseFilter(filter, startsNavigation: restoringConversation)
         announceView(after: before)
     }
 
@@ -1279,12 +1279,14 @@ package final class AccountSession {
     }
 
     /// The window updates both rail marks when it follows this filter.
-    package func chooseFilter(_ filter: RoomListFilter) {
+    package func chooseFilter(_ filter: RoomListFilter, startsNavigation: Bool = true) {
         if filter != listModel.filter || scopeChanged {
             targetOpening?.task.cancel()
             targetOpening = nil
         }
-        personNavigated(nil)
+        // A destination that chose the rail as part of its own navigation
+        // already owns the pending editor and history ticket.
+        if startsNavigation { personNavigated(nil) }
         applyFilter(filter)
     }
 
@@ -1433,10 +1435,10 @@ package final class AccountSession {
         prepareConversations([room], after: .milliseconds(50), at: .liveEnd)
     }
 
-    func readyForJump(to key: TimelineKey) -> Bool {
+    func readyForJump(to key: TimelineKey, at anchor: TimelineAnchor = .liveEnd) -> Bool {
         let visibility = activityLines.visibility(of: key.room)
-        return preparedOpenings.contains { $0.matches(key, at: .liveEnd, visibility: visibility) }
-            || hasWarmWindow(for: key, at: .liveEnd)
+        return preparedOpenings.contains { $0.matches(key, at: anchor, visibility: visibility) }
+            || hasWarmWindow(for: key, at: anchor)
     }
 
     private func prepareConversations(_ rooms: [RoomId], after delay: Duration, at target: TimelineAnchor? = nil) {
