@@ -2172,7 +2172,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, visibleJumpPills.isEmpty,
             unreadBar.isHidden
         {
-            // Slack keeps the day's pill pinned at the top at rest too, not only while scrolling.
             showStickyDate(stickyLayout(of: separator, top: placed.top))
         } else {
             stickyDate.show(.hidden)
@@ -2349,9 +2348,16 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         return layout
     }
 
-    /// Shows the measured date at once, whole (DECISIONS "Motion": no fade).
+    /// Keep the day visible through a gesture. At rest, give an overlapping line and
+    /// its links back to the reader without changing the viewport or reflowing text.
     private func showStickyDate(_ layout: DatePillLayout) {
-        // Slack's pinned pill is the inline one, solid with its ring, not glass.
+        if !isLiveScrolling, scrollHoverRest == nil, !stickyDate.isInteracting {
+            let plate = table.convert(layout.frame, from: stickyDate)
+            if visibleTextFrames(near: plate).contains(where: { $0.intersects(plate) }) {
+                stickyDate.show(.hidden)
+                return
+            }
+        }
         stickyDate.showFloating(layout, material: .content, fadeSeconds: 0)
     }
 

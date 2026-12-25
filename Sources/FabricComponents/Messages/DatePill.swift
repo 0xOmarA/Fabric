@@ -208,6 +208,8 @@ package final class DatePillView: FlippedProgrammaticView {
     package var didCloseMenu: (() -> Void)?
     /// Whether the native control is still holding this press inside the pill.
     private var isHeld = false
+    /// A change behind the date must never take away a press or its open menu.
+    package var isInteracting: Bool { isHeld || menuIsOpen }
     /// The gap between the capsule and its native menu.
     private static let menuGap: CGFloat = 4
 

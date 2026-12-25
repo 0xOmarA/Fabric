@@ -433,6 +433,10 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         }
     }
 
+    /// Reserve Copy before the pointer enters the block so the message bar never moves
+    /// into the path to the button while it is appearing.
+    var codeCopyFrames: [CGRect] { codeCopies.map { $0.button.frame } }
+
     /// Each line's words, as wide as they are, in the view's coordinates.
     package var lineFrames: [CGRect] {
         prepared?.lines.map { CGRect(x: $0.origin.x, y: $0.top, width: $0.metrics.width, height: $0.bottom - $0.top) } ?? []

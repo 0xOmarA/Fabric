@@ -383,32 +383,30 @@ package final class TimelineRowView: TranscriptRowChrome {
             return
         }
         let mirror = LayoutMirror(self)
-        let frame = mirror(MessageReceiptLayout.frame(beside: mirror(anchor.line), bodyTrailing: mirror(anchor.body).maxX, contentWidth: contentWidth))
+        var frame = mirror(MessageReceiptLayout.frame(beside: mirror(anchor), contentWidth: contentWidth))
+        if let avatarFrame, frame.intersects(avatarFrame), !timeTip.isHidden {
+            frame = mirror(MessageReceiptLayout.frame(beside: mirror(timeTip.frame), contentWidth: contentWidth))
+        }
         button.frame = frame
         button.isHidden = !bounds.contains(frame)
     }
 
     /// Uses the last visible part of the body, before the message's reactions, replies and other actions.
-    private var receiptAnchor: (line: NSRect, body: NSRect)? {
-        if let preview = previewCards.last(where: { !$0.isHidden }) { return (preview.frame, preview.frame) }
-        if let mediaFrame { return (mediaFrame, mediaFrame) }
+    private var receiptAnchor: NSRect? {
+        if let preview = previewCards.last(where: { !$0.isHidden }) { return preview.frame }
+        if let mediaFrame { return mediaFrame }
         if !messageText.isHidden, let text = messageText.text, let line = text.lines.last(where: { $0.metrics.width > 0 }) {
             var anchor = NSRect(x: line.origin.x, y: line.top, width: line.metrics.width, height: line.bottom - line.top)
-            for decoration in text.decorations where decoration.kind == .codeBlock || decoration.kind == .inlineCode {
+            // The block background spans the column, even for a single short command.
+            for decoration in text.decorations where decoration.kind == .inlineCode {
                 for box in decoration.rects {
                     let rect = NSRect(x: box.x, y: box.y, width: box.width, height: box.height)
                     if rect.intersects(anchor) { anchor = anchor.union(rect) }
                 }
             }
-            let body = text.lines.reduce(anchor) { frame, line in
-                frame.union(NSRect(x: line.origin.x, y: line.top, width: line.metrics.width, height: line.bottom - line.top))
-            }
-            return (convert(anchor, from: messageText), convert(body, from: messageText))
+            return convert(anchor, from: messageText)
         }
-        return receiptDrawnAnchor.map { anchor in
-            let frame = LayoutMirror(self)(anchor)
-            return (frame, frame)
-        }
+        return receiptDrawnAnchor.map { LayoutMirror(self)($0) }
     }
 
     /// The short texts drawn (tests read them back).
@@ -430,6 +428,24 @@ package final class TimelineRowView: TranscriptRowChrome {
         let short = drawnLines.filter { !$0.text.isEmpty }.map(\.frame)
         let message = messageText.isHidden ? [] : messageText.lineFrames.map { convert($0, from: messageText) }
         return short + message
+    }
+
+    /// Text and controls that need to stay usable under a nearby message's action strip.
+    func hoverObstacles(in band: CGRect) -> [NSRect] {
+        var occupied = drawnLines.filter { !$0.text.isEmpty }.map(\.frame) + pillFrames
+        if !messageText.isHidden, let text = messageText.text {
+            let local = messageText.convert(band, from: self)
+            for line in text.lines {
+                if line.top >= local.maxY { break }
+                guard line.bottom > local.minY else { continue }
+                // The line's hit box also includes leading and interline padding.
+                let ink = CGRect(x: line.origin.x, y: line.glyphTop, width: line.metrics.width, height: line.metrics.ascent + line.metrics.descent)
+                if local.intersects(ink) { occupied.append(convert(ink, from: messageText)) }
+            }
+        }
+        if let mediaFrame { occupied.append(mediaFrame) }
+        if let messageReceipt, !messageReceipt.isHidden { occupied.append(messageReceipt.frame) }
+        return occupied
     }
 
     /// The picture of `card` under `item`'s message as the media viewer opens it (C71): the page's image the card draws,

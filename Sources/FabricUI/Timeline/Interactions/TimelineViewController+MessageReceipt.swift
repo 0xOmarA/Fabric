@@ -14,13 +14,13 @@ struct MessageReceiptTarget: Equatable {
 nonisolated enum MessageReceiptLayout {
     static let side: CGFloat = 16
 
-    static func frame(beside line: CGRect, bodyTrailing: CGFloat, contentWidth: CGFloat) -> CGRect {
-        let limit = contentWidth - 3
-        let inkEnd = ceil(line.maxX)
-        let width = min(side, max(12, limit - inkEnd - 1))
-        let preferred = max(inkEnd + 5, bodyTrailing - width - 5)
-        let x = min(preferred, limit - width)
-        return CGRect(x: x, y: max(line.minY, line.maxY - side), width: width, height: side)
+    /// Keep the full target out of the overlay scrollbar. A completely full line has
+    /// space in the leading gutter, where it cannot cover the last character.
+    static func frame(beside line: CGRect, contentWidth: CGFloat) -> CGRect {
+        let after = ceil(line.maxX) + 5
+        // Leave room for the time at the gutter's trailing edge on a grouped message.
+        let x: CGFloat = after + side <= contentWidth - 14 ? after : 3
+        return CGRect(x: x, y: max(line.minY, line.maxY - side), width: side, height: side)
     }
 }
 

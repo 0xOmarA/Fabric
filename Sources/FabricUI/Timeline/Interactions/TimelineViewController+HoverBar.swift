@@ -109,9 +109,11 @@ extension TimelineViewController {
         let remaining = right ? bar.minX - point.x : point.x - bar.maxX
         let travel = right ? point.x - previous.x : previous.x - point.x
         let rise = point.y - previous.y
-        guard remaining > 0, remaining <= 160, point.y >= bar.midY, point.y < bar.maxY,
-            travel > abs(rise), rise * remaining <= travel * (bar.maxY - point.y + 2)
-        else { return false }
+        // Once a wrapped first line has pushed the bar up, a shallow diagonal can cross
+        // the boundary well before the trailing edge. Keep it only on a path into the strip.
+        guard remaining > 0, travel > abs(rise), point.y >= bar.minY - 2, point.y <= bar.maxY + 2 else { return false }
+        let crossing = point.y + rise * remaining / travel
+        guard crossing >= bar.minY - 2, crossing <= bar.maxY + 2 else { return false }
         cancelApproach()
         let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
         let deadline = clock.now.advanced(by: MotionToken.hoverBarLinger.duration)
@@ -150,6 +152,7 @@ extension TimelineViewController {
             } catch { return }
             guard let self, !Task.isCancelled else { return }
             scrollHoverRest = nil
+            placeStickyDate()
             guard menuItem == nil, !selectionDragging, table.selectedRow < 0, pointerReport != nil,
                 let point = pointerLocation()
             else { return }
@@ -584,20 +587,75 @@ extension TimelineViewController {
         let y = flipped ? visible.minY + top : visible.maxY - top - height
         let mirror = LayoutMirror(view)
         let x = mirror.x(view.bounds.maxX - inset - width, width: width)
-        // One bar for every message (the owner's report of 2026-11-24): its full set at the trailing edge, rising over the
-        // row above as Slack's does, whatever text lies under it; it shows in one frame, with no fade (DECISIONS, Motion).
+        // Keep every action and the familiar trailing edge, without reflowing a message on hover.
         guard width <= visible.width else {
             dismissBarTooltip()
             hoverBar.isHidden = true
             followPointerInBar()
             return
         }
-        let frame = CGRect(x: x, y: y, width: width, height: height)
+        let ideal = CGRect(x: x, y: y, width: width, height: height)
+        let frame = clearActionFrame(ideal, on: rowInTable, viewport: table.convert(visible, from: view), floor: floor)
         if hoverBar.frame != frame || hoverBar.cells != wanted.cells { dismissBarTooltip() }
         hoverBar.show(wanted.cells, disabled: wanted.disabled, selected: HoverBarCells.given(wanted.cells, on: item))
         hoverBar.frame = frame
         hoverBar.reveal(fade: 0)
         followPointerInBar()
+    }
+
+    /// A continuation starts with text where a first message usually has a short header.
+    /// Find the nearest free interval in the trailing column, including the visible parts
+    /// of neighbouring rows. Stay in touch with this message so its controls can be reached.
+    private func clearActionFrame(_ ideal: CGRect, on row: CGRect, viewport: CGRect, floor: CGFloat) -> CGRect {
+        let bar = table.convert(ideal, from: view)
+        let top = max(viewport.minY + floor, row.minY - bar.height)
+        let bottom = min(viewport.maxY, row.maxY + bar.height / 2, max(viewport.minY, row.minY) + bar.height * 2)
+        guard top + bar.height <= bottom else { return ideal }
+        let band = CGRect(x: bar.minX, y: top, width: bar.width, height: bottom - top)
+        let range = table.rows(in: band)
+        guard range.length > 0 else { return ideal }
+        var occupied: [CGRect] = []
+        var copyTarget: CGRect?
+        for index in range.lowerBound..<range.upperBound {
+            guard let rowView = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
+            for frame in rowView.textView.codeCopyFrames where !rowView.textView.isHidden {
+                let copy = table.convert(frame, from: rowView.textView)
+                if copy.intersects(band) {
+                    occupied.append(copy.insetBy(dx: -2, dy: -2))
+                    if copy.intersects(bar) { copyTarget = copy }
+                }
+            }
+            for frame in rowView.hoverObstacles(in: rowView.convert(band, from: table)) {
+                let rect = table.convert(frame, from: rowView).insetBy(dx: -2, dy: -0.5)
+                if rect.intersects(band) { occupied.append(rect) }
+            }
+        }
+        guard occupied.contains(where: { $0.intersects(bar) }) else { return ideal }
+        var best: CGRect?
+        var start = top
+        func consider(until end: CGFloat) {
+            // Tighten only the padding if two paragraphs leave just enough room for
+            // the buttons. The actions, their centres and their hit areas stay intact.
+            let height = min(bar.height, ((end - start) * 2).rounded(.down) / 2)
+            guard height >= TimelineHoverBar.cellSide else { return }
+            let y = max(start, min(bar.minY, end - height))
+            if let best, height < best.height || (height == best.height && abs(y - bar.minY) >= abs(best.minY - bar.minY)) { return }
+            best = CGRect(x: bar.minX, y: y, width: bar.width, height: height)
+        }
+        for frame in occupied.sorted(by: { $0.minY < $1.minY }) {
+            consider(until: frame.minY)
+            start = max(start, frame.maxY)
+        }
+        consider(until: bottom)
+        if let best { return view.convert(best, from: table) }
+        // A code block between two full lines may have no free interval. Leave Copy
+        // at its normal corner and put the action strip next to it.
+        if let copyTarget {
+            let dx = view.userInterfaceLayoutDirection == .rightToLeft ? copyTarget.maxX + 5 - bar.minX : copyTarget.minX - 5 - bar.maxX
+            let shifted = bar.offsetBy(dx: dx, dy: 0)
+            if viewport.contains(shifted) { return view.convert(shifted, from: table) }
+        }
+        return ideal
     }
 
     /// Places the bar's top below the viewport's top, measured downwards. The maximum offset keeps its bottom visible.

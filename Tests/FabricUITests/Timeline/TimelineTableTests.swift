@@ -184,9 +184,8 @@ struct TimelineTableTests {
         await store.release()
     }
 
-    /// The same date stays pinned through a touch, a nudge, a longer scroll and the return to rest.
-    /// Moving a line beneath the pill must not cause a blink or change its day.
-    @Test func stickyDateStaysPinnedAcrossScrollingAndRest() async throws {
+    /// During a gesture keep the same date visible. Once the reader stops, expose the whole line.
+    @Test func stickyDateClearsTheLineWhenReadingResumes() async throws {
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
         let words = String(repeating: "Spacing between the header capsules and the tabs needs one more point everywhere. ", count: 4)
@@ -232,13 +231,14 @@ struct TimelineTableTests {
         let nudged = shown()
         move(104)
         let browsing = shown()
+        move(-108)
         let paused = shown(NSScrollView.didEndLiveScrollNotification)
         await timeline.tasks.untilRunning(atMost: 0)
         let ended = shown()
 
         #expect(line.width > TimelineWindow.size.width / 2)
-        #expect(atRest != nil)
-        #expect([touched, nudged, browsing, paused, ended].allSatisfy { $0 == atRest })
+        #expect(atRest == nil && ended == nil)
+        #expect(touched != nil && [nudged, browsing, paused].allSatisfy { $0 == touched })
         #expect(timeline.stickyDate.frame == initialFrame)
         window.close()
         await store.release()

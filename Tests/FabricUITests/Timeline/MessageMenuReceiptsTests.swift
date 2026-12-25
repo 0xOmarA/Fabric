@@ -22,21 +22,16 @@ struct MessageMenuReceiptsTests {
     /// Another member.
     static let alice = try! UserId("@alice:fabric.test")
 
-    /// The status follows the actual text block's bottom edge, including when its last line fills the column.
+    /// Keep the receipt close to the last word and out of the scrollbar when a line is full.
     @Test func messageReceiptStaysInsideShortAndWrappedMessages() {
         let short = CGRect(x: 60, y: 40, width: 90, height: 22)
         let full = CGRect(x: 60, y: 70, width: 324, height: 22)
-
-        let besideShort = MessageReceiptLayout.frame(beside: short, bodyTrailing: short.maxX, contentWidth: 400)
-        let belowLongerLine = MessageReceiptLayout.frame(beside: short, bodyTrailing: full.maxX, contentWidth: 400)
-        let besideFull = MessageReceiptLayout.frame(beside: full, bodyTrailing: full.maxX, contentWidth: 400)
-
+        let besideShort = MessageReceiptLayout.frame(beside: short, contentWidth: 400)
+        let besideFull = MessageReceiptLayout.frame(beside: full, contentWidth: 400)
         #expect(besideShort.minX == short.maxX + 5)
         #expect(besideShort.maxY == short.maxY)
-        #expect(belowLongerLine.maxX == full.maxX - 5)
-        #expect(belowLongerLine.maxY == short.maxY)
-        #expect(besideFull.minX > full.maxX)
-        #expect(besideFull.maxX <= 397)
+        #expect(besideFull.maxX < full.minX)
+        #expect(besideFull.width == besideShort.width)
         #expect(besideFull.maxY == full.maxY)
     }
 
