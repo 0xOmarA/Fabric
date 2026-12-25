@@ -39,10 +39,13 @@ struct UnreadsViewCompositionTests {
                 .filter { $0.isAccessibilityElement() && $0.accessibilityRole() == .button }
                 .compactMap { $0.accessibilityLabel() }
         }
+        let host = try #require(window.window)
+        host.makeFirstResponder(list.table)
         list.table.selectRowIndexes(IndexSet(integer: header), byExtendingSelection: false)
         list.markSelectedGroupRead()
         await open.scene.settle { window.unreadsList?.entries.contains { Self.isHeader($0, of: Self.room) } == false }
         let unreadAfter = try await Self.mainUnread(open)
+        let stayedInList = host.firstResponder === list.keyboardTarget && window.searchField.driver.panel.isHidden
         window.router.perform(.showMessagesScope, sender: nil)
         await open.scene.settle { window.unreadsList == nil }
         let ended = window.unreadsList == nil && !open.session.listView.showsUnreads
@@ -57,6 +60,7 @@ struct UnreadsViewCompositionTests {
             #expect(buttons.first?.contains("unread \(index)") == true)
         }
         #expect(unreadAfter == .exact(0))
+        #expect(stayedInList)
         #expect(ended)
     }
 

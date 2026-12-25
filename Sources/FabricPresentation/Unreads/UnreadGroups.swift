@@ -132,8 +132,10 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
                 UnreadMessageRead(event: event, source: try reader.referenced(event, in: snapshot))
             }
             let conversation = try reader.names.conversation(in: snapshot)
+            let count = Int(clamping: totals.unread)
             groups.append(UnreadGroupRead(
-                room: listed.room, roomName: conversation.name, roomMark: conversation.mark, count: Int(clamping: totals.unread),
+                room: listed.room, roomName: conversation.name, roomMark: conversation.mark,
+                count: totals.uncertainty.rawValue == 0 ? .exact(count) : .atLeast(count),
                 messages: messages, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot)))
         }
         return UnreadGroupsPage(groups: groups)
@@ -194,7 +196,7 @@ nonisolated package struct UnreadGroupRead: Sendable {
     /// Its mark, as its Home row draws it.
     package let roomMark: ConversationMark
     /// Its unread messages in all (the sidebar's number).
-    package let count: Int
+    package let count: BadgeCount
     /// The messages listed, oldest first.
     package let messages: [UnreadMessageRead]
     /// Whether the conversation is the server-notices room.
@@ -216,7 +218,7 @@ nonisolated package struct UnreadGroup: Sendable, Identifiable, Equatable {
     /// Its mark, as its Home row draws it.
     package let roomMark: ConversationMark
     /// Its unread messages in all, which may be more than the rows listed.
-    package let count: Int
+    package let count: BadgeCount
     /// The rows, oldest first.
     package let messages: [UnreadMessageRow]
 }

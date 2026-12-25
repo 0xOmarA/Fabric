@@ -32,10 +32,10 @@ struct UnreadGroupsTests {
 
         #expect(output.groups.map(\.id) == [Self.attic, Self.lounge])
         #expect(output.groups.map { $0.messages.map(\.id.rawValue) } == [["$a1"], ["$l2", "$l3"]])
-        #expect(output.groups.map(\.count) == [1, 2])
+        #expect(output.groups.map(\.count) == [.exact(1), .exact(2)])
         #expect(output.groups.last?.messages.first?.destination == .event(PresentationStore.account, Self.lounge, try EventId("$l2"), .main))
         #expect(limited.groups.last?.messages.map(\.id.rawValue) == ["$l2"])
-        #expect(limited.groups.last?.count == 2)
+        #expect(limited.groups.last?.count == .exact(2))
     }
 
     /// A collapsed group stays collapsed while it shows; reading its conversation takes the group away and forgets it.

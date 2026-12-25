@@ -94,6 +94,12 @@ package final class RoomListModel: Observable {
         }
     }
 
+    /// The transcript shares the same pending acknowledgement as the chosen row.
+    package func isOpeningRead(_ room: RoomId) -> Bool {
+        registrar.access(self, keyPath: \.content)
+        return openingsRead[room] != nil
+    }
+
     /// Clears this row for display and captures the store version the choice can mark as read.
     package func startOpeningRead(_ room: RoomId) -> CommitSeq? {
         let page: LoadedRoomList

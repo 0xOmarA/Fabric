@@ -61,8 +61,7 @@ nonisolated package struct TimelinePage: Sendable {
     package var storedThreadReplies: [SourceEvent] = []
     /// Our newest reply when the summary already counts it but it has no position in this thread yet.
     var countedSend: SourceEvent?
-    /// Where the New line and the bar over the transcript say the unread messages start, as the window holds it
-    /// (`UnreadHold`); nothing in a thread.
+    /// The arrival count while it still needs attention. The divider has its own reading position.
     package var unreadStart: UnreadStartPosition = .nothingUnread
     /// Whether the store counts anything of the main timeline unread now, whatever the window holds.
     package var anythingUnread = false
@@ -279,11 +278,8 @@ nonisolated package enum ReadMarkerSource: Sendable, Equatable {
     case before(OrderKey)
 }
 
-/// What a conversation's window holds of where its unread messages start (R10): while the person may be reading the
-/// window, the New line and the bar over the transcript stay where they were when the conversation was opened (or when the
-/// person came back to it), whatever is read meanwhile, even once the store counts nothing unread, until the conversation
-/// is left or Mark as Read is pressed, as Slack's do (owner report R10, the lead's decisions 2026-11-17, 2026-11-22 and
-/// 2026-12-07). While the window is away, they follow the store (`UnreadHoldBox.away()`).
+/// The divider holds the place where the person arrived even after reading the last message.
+/// The action in the bar ends as soon as that batch is read.
 ///
 /// ```swift
 /// let shown = parameters.unread.start(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot))
@@ -351,6 +347,8 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         var reading = UnreadHoldReading.reading
         /// The boundary captured before this window's own opening read cleared the sidebar.
         var selectedBoundary: UnreadHold?
+        /// New arrivals must not revive the action for an already read batch.
+        var acknowledged = false
         /// The newest stored position when the reader moved away from the live end.
         var historyTail: WindowCursor?
     }
@@ -363,7 +361,7 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
 
     /// What a read shows given the store's answer `live`, and the message the window landed on when it opens at the
     /// read position (`opensAtReadPosition`); the first answer is held from now on, while the person reads.
-    package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?) {
+    package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?, active: UnreadStartPosition) {
         state.withLock { state in
             let shown: UnreadStartPosition
             if let boundary = state.selectedBoundary {
@@ -375,6 +373,7 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
                 }
             } else {
                 shown = live
+                state.acknowledged = false
                 state.hold = UnreadHold.live.next(shown: live, anythingUnread: live != .nothingUnread) ?? .live
                 if state.reading == .returned {
                     state.reading = .reading
@@ -383,7 +382,8 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
             if opensAtReadPosition, state.landing == nil, case .event(let key, _) = shown {
                 state.landing = key
             }
-            return (shown, state.landing)
+            if live == .nothingUnread { state.acknowledged = true }
+            return (shown, state.landing, state.acknowledged ? .nothingUnread : shown)
         }
     }
 
@@ -426,6 +426,7 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         state.withLock {
             $0.hold = .live
             $0.selectedBoundary = nil
+            $0.acknowledged = false
         }
     }
 
@@ -606,7 +607,7 @@ nonisolated struct TimelineSnapshot {
         }
         let opening = parameters.opening?.placement(for: live)
         let anchor = opening?.anchor ?? parameters.anchor
-        let held = parameters.unread?.take(live: live, opensAtReadPosition: anchor == .readPosition) ?? (shown: live, landing: nil)
+        let held = parameters.unread?.take(live: live, opensAtReadPosition: anchor == .readPosition) ?? (shown: live, landing: nil, active: live)
         let unreadStart = held.shown
         switch anchor {
         case .liveEnd:
@@ -779,7 +780,7 @@ nonisolated struct TimelineSnapshot {
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: serverNotices,
             focused: focused, ownName: try reader.names.name(of: account, snapshot: snapshot),
             ownAvatar: try reader.names.avatar(of: account, snapshot: snapshot), directness: directness)
-        page.unreadStart = unreadStart
+        page.unreadStart = held.active
         page.anythingUnread = live != .nothingUnread
         page.openingPlacement = opening
         let events = MentionedPeople.events(of: rows)

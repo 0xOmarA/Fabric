@@ -13,6 +13,7 @@ package final class MentionsListPane: ProgrammaticView {
 
     /// The native heading the window labels as a heading for VoiceOver.
     package let heading: NSTextField
+    package let back = ActionButtonView()
     /// The native viewport that retains the active table's scroll position.
     package let scrollView = NSScrollView()
     /// The same neutral background as the other activity cards.
@@ -40,6 +41,12 @@ package final class MentionsListPane: ProgrammaticView {
         table.autoresizingMask = [.width]
         scrollView.documentView = table
         addSubview(field)
+        back.isBordered = false
+        back.title = ""
+        back.imagePosition = .imageOnly
+        back.contentTintColor = ink
+        back.isHidden = true
+        addSubview(back)
         addSubview(self.heading)
         addSubview(content)
     }
@@ -72,7 +79,9 @@ package final class MentionsListPane: ProgrammaticView {
         field.frame = bounds
         let height = max(bounds.height - Self.headerHeight, 0)
         let titleWidth = max(bounds.width - 2 * Self.headerInset, 0)
-        heading.frame = CGRect(x: Self.headerInset, y: height + Self.headerBottom, width: titleWidth, height: Self.headingHeight)
+        let offset: CGFloat = back.isHidden ? 0 : 24
+        back.frame = CGRect(x: Self.headerInset - 8, y: height + Self.headerBottom, width: 26, height: Self.headingHeight)
+        heading.frame = CGRect(x: Self.headerInset + offset, y: height + Self.headerBottom, width: max(0, titleWidth - offset), height: Self.headingHeight)
         let noticeHeight = notice?.height(forWidth: titleWidth) ?? 0
         notice?.frame = CGRect(x: Self.headerInset, y: height - noticeHeight, width: titleWidth, height: noticeHeight)
         let reserve = noticeHeight > 0 ? noticeHeight + Self.noticeGap : 0

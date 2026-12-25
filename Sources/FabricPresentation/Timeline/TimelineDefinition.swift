@@ -334,7 +334,7 @@ nonisolated package struct TimelineOutput: Sendable {
     /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
     /// output not built from a page, which counts every stored row as a drawn row.
     package var drawnRowStarts: [Int]? = nil
-    /// Where the New line and the bar over the transcript say the unread messages start (R10, `UnreadHold`).
+    /// The unread batch offered by the bar. The divider may outlive it.
     package var unreadStart: UnreadStartPosition = .nothingUnread
     /// Whether the store counts anything of the main timeline unread now.
     package var anythingUnread = false

@@ -12,9 +12,8 @@ import Testing
 @testable import FabricUI
 
 /// R10's bar ("290 new messages since 10:15 PM" with Mark as Read, the lead's decisions of 2026-11-17): it shows over
-/// the transcript of a conversation opened with unread messages, with the New line resting under it; the line and the
-/// bar stay where they were while some of the messages are read, and go together, in one update, once the store counts
-/// nothing unread or Mark as Read (the bar's button, Escape) is pressed. Every update the list applies is judged.
+/// the transcript of a conversation opened with unread messages, with the New line resting under it. The bar stays
+/// through partial reads and the line stays until dismissal.
 @MainActor
 @Suite(.scratchDirectory)
 struct UnreadSinceBarTests {
@@ -298,11 +297,8 @@ struct UnreadSinceBarTests {
         #expect(!bandAfterScroll.rowsHidden, "no row is hidden after the person's own scroll")
     }
 
-    /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to
-    /// `$m20`) and then all of them (the receipt at `$m300`) moves neither the New line nor the bar's words, as Slack's
-    /// stay while the channel is open; Mark as Read then takes both away without marking anything again, and the
-    /// conversation opened again shows neither.
-    @Test func theLineAndTheBarStayWhileTheConversationIsReadAndGoWhenItIsLeft() async throws {
+    /// A partial receipt keeps the action. A complete one retires it without moving the reading position.
+    @Test func theDividerStaysButMarkAsReadGoesAwayWhenCaughtUp() async throws {
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
         window.publisher.windowChanged(.keyAndVisible)
@@ -324,6 +320,7 @@ struct UnreadSinceBarTests {
         }
         _ = await window.settle(model)
         let partlyCounted = counted
+        let partial = window.timeline.unreadBar.isHidden ? nil : window.timeline.unreadBar.words.stringValue
         try await store.receipt(Self.room, from: StartCase.me, at: "$m300")
         for _ in 0..<50 where counted != 0 {
             _ = await window.settle(model)
@@ -335,7 +332,7 @@ struct UnreadSinceBarTests {
         let lineAfterAll = window.timeline.displayed.firstIndex { $0.content == .readMarker }.map { window.timeline.displayed[$0 + 1].id }
         let wordsAfterAll = window.timeline.unreadBar.isHidden ? nil : window.timeline.unreadBar.words.stringValue
         let firstAfter = window.timeline.topOffset(of: first)
-        window.timeline.unreadBar.markRead.performClick(nil)
+        window.timeline.table.cancelOperation(nil)
         _ = await window.settle(model)
         let lineAfterMark = window.timeline.displayed.contains { $0.content == .readMarker }
         let barAfterMark = !window.timeline.unreadBar.isHidden && window.timeline.unreadBar.isDescendant(of: window.timeline.view)
@@ -350,9 +347,10 @@ struct UnreadSinceBarTests {
 
         #expect(partlyCounted == 280 && counted == 0)
         #expect(readAfterReceipts)
-        #expect(updates.allSatisfy { $0.words == words && $0.lineOffset != nil }, "\(updates)")
+        #expect(partial == words)
+        #expect(updates.allSatisfy { $0.lineOffset != nil }, "\(updates)")
         #expect(lineAfterAll == first)
-        #expect(wordsAfterAll == words)
+        #expect(wordsAfterAll == nil)
         #expect(firstBefore != nil)
         #expect(firstAfter.map { after in firstBefore.map { abs(after - $0) < 1 } ?? false } == true, "the window moved: \(String(describing: firstBefore)) to \(String(describing: firstAfter))")
         #expect(!lineAfterMark && !barAfterMark && marked.isEmpty, "\(marked)")
@@ -499,6 +497,12 @@ struct UnreadSinceBarTests {
         #expect(askedOnReturn == [true, false])
         #expect(shownBack == [movedAgain, movedAgain])
         #expect(shownReading == [first, first, first])
+        let caughtUp = reading.take(live: .nothingUnread, opensAtReadPosition: false)
+        let nextArrival = reading.take(live: movedAgain, opensAtReadPosition: false)
+        #expect(caughtUp.shown == first && nextArrival.shown == first)
+        #expect(caughtUp.active == .nothingUnread && nextArrival.active == .nothingUnread)
+        reading.release()
+        #expect(reading.take(live: moved, opensAtReadPosition: false).active == moved)
     }
 
     /// A message arriving while the person reads a window that showed nothing unread gets no line and no bar, as Slack's

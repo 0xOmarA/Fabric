@@ -491,10 +491,13 @@ package final class TimelineModel: Observable {
         return TranscriptRuns.placed([TimelineItem(id: .invitationStart, content: .boundary(.roomStart))] + held, own: own)
     }
 
-    /// How many messages of the main timeline are unread and since when, as the window last read them (the bar over the
-    /// transcript, R10); nil while none are, and in a thread.
+    /// Only attached for a sidebar selection that submitted a read. A failed write
+    /// restores both the sidebar badge and the action above the conversation.
+    package weak var openingList: RoomListModel?
+
+    /// The active batch of unread messages above the transcript.
     package var unreadSince: UnreadSince? {
-        guard case .main = thread, case .event(_, let since) = shownOutput?.unreadStart else {
+        guard case .main = thread, case .event(_, let since) = shownOutput?.unreadStart, openingList?.isOpeningRead(room) != true else {
             return nil
         }
         return since
@@ -509,13 +512,10 @@ package final class TimelineModel: Observable {
         return shownOutput?.anythingUnread ?? false
     }
 
-    /// Whether the window shows the New line and the bar, which stay while the person reads even once nothing is unread
-    /// (R10).
+    /// The arrival divider stays at the original reading position after the action above it has gone.
     package var showsUnreadStart: Bool {
-        guard case .main = thread, case .event = shownOutput?.unreadStart else {
-            return false
-        }
-        return true
+        guard case .main = thread else { return false }
+        return shownOutput?.items.contains { $0.content == .readMarker } ?? false
     }
 
     /// Distinguishes a confirmed removal from a row outside the loaded window.

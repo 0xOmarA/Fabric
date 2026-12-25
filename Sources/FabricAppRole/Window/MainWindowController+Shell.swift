@@ -1364,7 +1364,10 @@ extension MainWindowController: MenuBarFacts {
             } else if session.listView.showsUnreads {
                 showUnreadsList()
             } else {
-                if unreadsList != nil { session.sidebar.showReplacement(nil) }
+                if unreadsList != nil {
+                    session.sidebar.showReplacement(nil)
+                    session.updateFirstConversationCard()
+                }
                 showActivityFeed(false)
             }
             followSidebarPalette()

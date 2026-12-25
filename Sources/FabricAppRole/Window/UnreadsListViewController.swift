@@ -46,8 +46,23 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     package private(set) var model: UnreadGroupsModel?
     /// The lines the table shows.
     package private(set) var entries: [Entry] = []
+    var changed: () -> Void = {}
+    var showRooms: () -> Void = {}
+
+    /// Follow the first visible preview, skipping collapsed conversations.
+    var firstUnread: Int? {
+        entries.firstIndex { if case .message = $0 { true } else { false } }
+    }
+
+    func openFirst() {
+        guard let firstUnread else { return }
+        table.selectRowIndexes(IndexSet(integer: firstUnread), byExtendingSelection: false)
+        table.scrollRowToVisible(firstUnread)
+        activate(row: firstUnread)
+    }
     /// Whether a frame is asked for.
     private var frameRequested = false
+    private var headerHeight = UnreadGroupHeaderView.height
 
     /// An Unreads view applying at `scheduler`'s frames.
     package init(
@@ -70,10 +85,17 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         emptyState != nil
     }
 
+    /// A roomless window shows the confirmation and return action in the main pane.
+    func showConfirmationInSidebar(_ show: Bool) {
+        emptyState?.isHidden = !show
+    }
+
     /// Builds the heading and the table.
     package override func loadView() {
         table.dataSource = self
         table.delegate = self
+        table.selectionHighlightStyle = .regular
+        table.floatsGroupRows = true
         table.target = self
         table.action = #selector(rowClicked(_:))
         table.onReturn = { [weak self] row in
@@ -84,8 +106,32 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             heading: L10n.unreadsHeader(), font: FabricFont.font(.headerTitle),
             ink: FabricColor.color(.nameText), fill: FabricColor.color(.tabField), table: table)
         pane.heading.setVoiceOverRole(.headingRole)
+        pane.back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 14, .semibold))
+        pane.back.toolTip = L10n.unreadsShowRooms()
+        pane.back.setVoiceOverLabel(L10n.unreadsShowRooms())
+        pane.back.target = self
+        pane.back.action = #selector(leaveUnreads(_:))
+        pane.back.isHidden = false
         self.pane = pane
         view = pane
+    }
+
+    @objc private func leaveUnreads(_ sender: Any?) {
+        showRooms()
+    }
+
+    package override func viewDidLayout() {
+        super.viewDidLayout()
+        let height = UnreadGroupHeaderView.height(forWidth: view.bounds.width)
+        guard headerHeight != height else { return }
+        let anchor = readingPosition(in: entries)
+        headerHeight = height
+        let headers = IndexSet(entries.indices.filter { if case .header = entries[$0] { true } else { false } })
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            table.noteHeightOfRows(withIndexesChanged: headers)
+        }
+        restore(anchor)
     }
 
     package func show(_ model: UnreadGroupsModel) {
@@ -120,6 +166,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             }
         showFailure(failed)
         apply(output?.groups ?? [], collapsed: collapsed, loaded: output != nil)
+        changed()
     }
 
     /// The lines of `groups`: each header, then its messages unless collapsed.
@@ -138,11 +185,38 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             return
         }
         let selected = entries.indices.contains(table.selectedRow) ? Self.identity(of: entries[table.selectedRow]) : nil
+        let anchor = readingPosition(in: next)
         entries = next
         table.reloadData()
         if let selected, let row = entries.firstIndex(where: { Self.identity(of: $0) == selected }) {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        } else if selected != nil {
+            table.deselectAll(nil)
         }
+        restore(anchor)
+    }
+
+    /// Another device can remove a whole group above the viewport. Keep the first
+    /// surviving visible entry at the same offset, including partially visible cards.
+    private func readingPosition(in next: [Entry]) -> (row: Int, offset: CGFloat)? {
+        // A shrinking parent clips the old table before the scroll view resizes.
+        // Only the clip view's own bounds describe where the person scrolled.
+        guard let visible = table.enclosingScrollView?.contentView.bounds, visible.minY > 0, !next.isEmpty else { return nil }
+        let rows = table.rows(in: visible)
+        for index in rows.location..<NSMaxRange(rows) where entries.indices.contains(index) {
+            let id = Self.identity(of: entries[index])
+            if let row = next.firstIndex(where: { Self.identity(of: $0) == id }) {
+                return (row, visible.minY - table.rect(ofRow: index).minY)
+            }
+        }
+        return nil
+    }
+
+    private func restore(_ position: (row: Int, offset: CGFloat)?) {
+        guard let position, let scroll = table.enclosingScrollView else { return }
+        let y = table.rect(ofRow: position.row).minY + position.offset
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, y)))
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// A line's identity across reads: the conversation of a header, the message of a row.
@@ -198,14 +272,20 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
 
     /// Shows or hides the empty state, the rows taking its place.
     private func showEmptyState(_ empty: Bool) {
-        guard empty != showsEmptyState else {
-            return
+        guard empty != showsEmptyState, let pane else { return }
+        let window = FormKit.window(of: pane)
+        // Hiding the focused table otherwise activates the toolbar search field.
+        if empty, let responder = window?.firstResponder as? NSView, responder === table || responder.isDescendant(of: table) {
+            window?.makeFirstResponder(pane)
         }
         emptyState = empty
             ? SidebarActivityState.empty(
                 title: L10n.unreadsEmptyTitle(), body: L10n.unreadsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance))
             : nil
-        pane?.show(emptyState)
+        pane.show(emptyState)
+        if !empty, failure == nil, window?.firstResponder === pane {
+            window?.makeFirstResponder(table)
+        }
     }
 
     /// Shows a failed read with Try Again: in the rows' place before any read, above the rows kept after.
@@ -247,24 +327,40 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             case .person: .personFill
             case .room(let access): access.sidebarSymbol
             }
+        let count = switch group.count {
+        case .exact(let number): L10n.unreadsGroupCount(count: number)
+        case .atLeast(let number): L10n.unreadsGroupAtLeast(count: number)
+        }
         let header = UnreadGroupHeaderView(
-            title: name, count: L10n.unreadsGroupCount(count: group.count), markReadTitle: L10n.unreadsMarkRead(),
+            title: name, count: count, markReadTitle: L10n.unreadsMarkRead(),
+            markReadImage: FabricSymbol.image(SymbolUse(.checkmark, 14, .semibold)),
             caret: FabricSymbol.image(SymbolUse(collapsed ? .chevronRight : .chevronDown, 11, .semibold)),
-            caretLabel: collapsed ? L10n.unreadsExpand() : L10n.unreadsCollapse(),
             mark: FabricSymbol.image(SymbolUse(symbol, 12, .regular)),
             titleFont: FabricFont.font(.senderName), countFont: FabricFont.font(.mentionsRowContext),
             ink: FabricColor.color(.nameText), secondaryInk: FabricColor.color(.metaText), actionInk: FabricColor.color(.link))
+        let room = UserText(name)
+        let toggle = collapsed ? L10n.unreadsExpandRoom(room: room) : L10n.unreadsCollapseRoom(room: room)
+        header.caret.setVoiceOverLabel(toggle)
+        header.caret.toolTip = toggle
+        let mark = L10n.unreadsMarkRoom(room: room)
+        header.markRead.setVoiceOverLabel(mark)
+        header.markRead.toolTip = mark
         header.onToggle = { [weak self] in self?.model?.setCollapsed(!collapsed, group.id) }
         header.onMarkRead = { [weak self] in self?.markRead(group.id) }
         header.setAccessibilityElement(true)
         header.setAccessibilityRole(.group)
-        header.setAccessibilityLabel("\(name), \(L10n.unreadsGroupCount(count: group.count))")
+        header.setAccessibilityLabel("\(name), \(count)")
         return header
     }
 }
 
 /// The lines.
 extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate {
+    package func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        guard entries.indices.contains(row), case .header = entries[row] else { return false }
+        return true
+    }
+
     /// One line per entry.
     package func numberOfRows(in tableView: NSTableView) -> Int {
         entries.count
@@ -273,7 +369,7 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
     /// A header's height or a message card's.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard entries.indices.contains(row), case .message = entries[row] else {
-            return UnreadGroupHeaderView.height
+            return headerHeight
         }
         return ActivityCardGeometry.mentionHeight
     }
@@ -285,8 +381,9 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
 
     /// A message uses the sidebar's card row; a header is a plain row holding the kit's header.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        guard entries.indices.contains(row), case .message(let message) = entries[row] else {
-            return nil
+        guard entries.indices.contains(row) else { return nil }
+        guard case .message(let message) = entries[row] else {
+            return UnreadHeaderRow()
         }
         let view = tableView.makeView(withIdentifier: ActivityMentionCard.reuseIdentifier, owner: nil) as? ActivityMentionCard
             ?? SidebarActivityState.unreadRow()
@@ -315,4 +412,21 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
         }
         return header(of: group, collapsed: collapsed)
     }
+}
+
+/// AppKit's floating group background can be transparent over the scrolling previews.
+/// Fill the whole band and draw the keyboard position using the same palette as the cards.
+private final class UnreadHeaderRow: NSTableRowView {
+    override var isSelected: Bool { didSet { needsDisplay = true } }
+    override var isEmphasized: Bool { didSet { needsDisplay = true } }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        FabricColor.color(.tabField).setFill()
+        dirtyRect.intersection(bounds).fill()
+        if isSelected {
+            ActivityCard.draw(in: bounds.insetBy(dx: 6, dy: 1), state: isEmphasized ? .focused : .selected, palette: .fabric())
+        }
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
 }

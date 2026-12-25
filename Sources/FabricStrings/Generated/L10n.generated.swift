@@ -410,10 +410,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case unreadsEmptyLine
     case unreadsLocalReadFailed
     case unreadsMarkRead
-    case unreadsCollapse
-    case unreadsExpand
     case emptyPaneUnreadOne
     case emptyPaneViewUnreads
+    case unreadsChoose
+    case unreadsOpenFirst
+    case unreadsShowRooms
     case mentionsOlderNotLoaded
     case mentionsOlderLoading
     case mentionsOlderFailed
@@ -2908,10 +2909,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .unreadsEmptyLine: return .literal("Messages you haven't read show up here, grouped by conversation.")
         case .unreadsLocalReadFailed: return .literal("Couldn't read your unread messages.")
         case .unreadsMarkRead: return .literal("Mark as read")
-        case .unreadsCollapse: return .literal("Collapse")
-        case .unreadsExpand: return .literal("Expand")
         case .emptyPaneUnreadOne: return .literal("One conversation has unread messages.")
         case .emptyPaneViewUnreads: return .literal("View unread messages")
+        case .unreadsChoose: return .literal("Choose a message in the list to read it here.")
+        case .unreadsOpenFirst: return .literal("Open first unread")
+        case .unreadsShowRooms: return .literal("Back to conversations")
         case .mentionsOlderNotLoaded: return .literal("Older mentions on the server aren't loaded yet.")
         case .mentionsOlderLoading: return .literal("Loading older mentions…")
         case .mentionsOlderFailed: return .literal("Older mentions couldn't be loaded from the server.")
@@ -5072,7 +5074,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case mediaViewerVideoLabel
     case aboutVersion
     case unreadsGroupCount
+    case unreadsGroupAtLeast
     case emptyPaneUnreadMany
+    case unreadsMarkRoom
+    case unreadsCollapseRoom
+    case unreadsExpandRoom
     case messagePillName
     case sidebarRemoveFromListQuestion
     case jumpToDateFinding
@@ -6011,10 +6017,31 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" new"),
             ])
+        case .unreadsGroupAtLeast:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal("+ new"),
+            ])
         case .emptyPaneUnreadMany:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" conversations have unread messages."),
+            ])
+        case .unreadsMarkRoom:
+            return L10nTemplate(segments: [
+                .literal("Mark "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" as read"),
+            ])
+        case .unreadsCollapseRoom:
+            return L10nTemplate(segments: [
+                .literal("Collapse "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .unreadsExpandRoom:
+            return L10nTemplate(segments: [
+                .literal("Expand "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .messagePillName:
             return L10nTemplate(segments: [
@@ -9976,9 +10003,29 @@ extension L10n {
         resolver.render(key: L10nFormat.unreadsGroupCount, arguments: [.integer(count)])
     }
 
+    /// An incomplete timeline can only give a lower bound.
+    package static func unreadsGroupAtLeast(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.unreadsGroupAtLeast, arguments: [.integer(count)])
+    }
+
     /// The empty conversation pane while several conversations have unread messages and none is open (A61).
     package static func emptyPaneUnreadMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.emptyPaneUnreadMany, arguments: [.integer(count)])
+    }
+
+    /// Spoken action for a single conversation in All unreads.
+    package static func unreadsMarkRoom(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.unreadsMarkRoom, arguments: [.user(room)])
+    }
+
+    /// Spoken action for a conversation whose messages are visible.
+    package static func unreadsCollapseRoom(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.unreadsCollapseRoom, arguments: [.user(room)])
+    }
+
+    /// Spoken action for a collapsed conversation.
+    package static func unreadsExpandRoom(room: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.unreadsExpandRoom, arguments: [.user(room)])
     }
 
     /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.

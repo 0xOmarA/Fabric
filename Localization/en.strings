@@ -1526,14 +1526,13 @@
 /* @args count:int */
 "unreadsGroupCount" = "%1$d new";
 
+/* An incomplete timeline can only give a lower bound. */
+/* @args count:int */
+"unreadsGroupAtLeast" = "%1$d+ new";
+
 /* The Unreads view's action that marks one conversation read, in Slack's words. */
 "unreadsMarkRead" = "Mark as read";
 
-/* The caret that collapses a conversation's group in the Unreads view. */
-"unreadsCollapse" = "Collapse";
-
-/* The caret that opens a collapsed conversation's group in the Unreads view. */
-"unreadsExpand" = "Expand";
 /* The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61). */
 "emptyPaneUnreadOne" = "One conversation has unread messages.";
 /* The empty conversation pane while several conversations have unread messages and none is open (A61). */
@@ -1541,6 +1540,27 @@
 "emptyPaneUnreadMany" = "%1$d conversations have unread messages.";
 /* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
 "emptyPaneViewUnreads" = "View unread messages";
+
+/* No conversation has been opened from All unreads yet. */
+"unreadsChoose" = "Choose a message in the list to read it here.";
+
+/* Explicitly open the earliest unread preview in the first conversation. */
+"unreadsOpenFirst" = "Open first unread";
+
+/* Leave grouped unread messages and show the conversation list. */
+"unreadsShowRooms" = "Back to conversations";
+
+/* Spoken action for a single conversation in All unreads. */
+/* @args room:user */
+"unreadsMarkRoom" = "Mark %1$@ as read";
+
+/* Spoken action for a conversation whose messages are visible. */
+/* @args room:user */
+"unreadsCollapseRoom" = "Collapse %1$@";
+
+/* Spoken action for a collapsed conversation. */
+/* @args room:user */
+"unreadsExpandRoom" = "Expand %1$@";
 
 /* The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6). */
 "mentionsOlderNotLoaded" = "Older mentions on the server aren't loaded yet.";

@@ -44,9 +44,21 @@ struct EmptyPaneUnreadsWindowTests {
         _ = await open.scene.rest()
         let shown = session.shownRoom
         let showsUnreads = session.listView.showsUnreads
+        let next = try #require(window.pane.tabContent?.view as? TextStateView)
+        let actions = next.buttons.map(\.title)
         let sent = open.scene.server.exchanges.map(\.request).filter {
             $0.method == .post && ($0.path.contains("/receipt/") || $0.path.contains("/read_markers"))
         }.map(\.path)
+        next.buttons.last?.performClick(nil)
+        await open.scene.settle { !session.listView.showsUnreads }
+        let returned = try #require(window.pane.tabContent?.view as? TextStateView)
+        let restored = returned.buttons.map(\.title)
+        returned.buttons.first?.performClick(nil)
+        await open.scene.settle { window.unreadsList?.entries.isEmpty == false }
+        let chooser = try #require(window.pane.tabContent?.view as? TextStateView)
+        chooser.buttons.first?.performClick(nil)
+        await open.scene.settle { session.shownRoom != nil }
+        let opened = session.shownRoom
         await open.quit()
 
         #expect(body == L10n.emptyPaneUnreadMany(count: 2))
@@ -54,6 +66,9 @@ struct EmptyPaneUnreadsWindowTests {
         #expect(showsUnreads)
         #expect(shown == nil)
         #expect(sent == [], "\(sent)")
+        #expect(actions == [L10n.unreadsOpenFirst(), L10n.unreadsShowRooms()])
+        #expect(restored == buttons)
+        #expect(opened == ids.first)
     }
 
     /// A scene whose stand-in person attends the window, signed in, joined by its first `/sync` to the two rooms with

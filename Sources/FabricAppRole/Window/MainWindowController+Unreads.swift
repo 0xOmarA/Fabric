@@ -44,12 +44,22 @@ extension MainWindowController {
         let actions = session.actions
         let list = UnreadsListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] destination in
             self?.openUnread(destination)
-        } markRead: { [weak self] room in
+        } markRead: { [weak self, weak session] room in
+            guard let session else { return }
             session.ui.spawn { ui in
                 await PressRecording.record(.markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.markRead(room)
                 }
             }
+        }
+        list.changed = { [weak self, weak session, weak list] in
+            guard let self, let session, let list, unreadsList === list else { return }
+            session.updateFirstConversationCard()
+            if let window { focus.register(list.keyboardTarget, as: .roomList, in: window) }
+        }
+        list.showRooms = { [weak self, weak list] in
+            guard let self, let list, unreadsList === list else { return }
+            toggleUnreadsView()
         }
         list.show(
             UnreadGroupsModel(

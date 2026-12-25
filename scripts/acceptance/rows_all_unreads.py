@@ -77,7 +77,7 @@ def s42(t: Row) -> None:
     t.check(lines["header"] < lines["messages"][0] < lines["messages"][1] < lines["messages"][2],
             f"the header comes first and the messages follow oldest first: {texts}")
 
-    app.press("role=AXButton;exact=Mark as read")
+    app.press(f"role=AXButton;label=Mark \u2068{name}\u2069 as read")
     t.wait(f"the group of “{name}” gone once marked read", lambda: group_lines(unreads_texts(app), name, words)["header"] is None, 20)
     t.wait("the view saying everything is read", lambda: app.find(label="You're all caught up") is not None, 20)
 

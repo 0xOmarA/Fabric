@@ -6,6 +6,10 @@ package import AppKit
 /// words, the symbols, the ink and what each does.
 package final class UnreadGroupHeaderView: FlippedProgrammaticView {
     package static let height = UnreadGroupMetrics.headerHeight
+    /// In a narrow list the name gets its own line above the count and action.
+    package static func height(forWidth width: CGFloat) -> CGFloat {
+        width < 244 ? 50 : height
+    }
 
     /// Opens or collapses the group.
     package let caret = ActionButtonView()
@@ -23,7 +27,7 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
 
     /// A header with the host's words, symbols and ink.
     package init(
-        title: String, count: String, markReadTitle: String, caret caretImage: NSImage?, caretLabel: String, mark markImage: NSImage?,
+        title: String, count: String, markReadTitle: String, markReadImage: NSImage?, caret caretImage: NSImage?, mark markImage: NSImage?,
         titleFont: NSFont, countFont: NSFont, ink: NSColor, secondaryInk: NSColor, actionInk: NSColor
     ) {
         self.title = NSTextField(labelWithString: title)
@@ -31,7 +35,9 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
         super.init(frame: CGRect(x: 0, y: 0, width: 0, height: UnreadGroupMetrics.headerHeight))
         self.title.font = titleFont
         self.title.textColor = ink
-        self.title.lineBreakMode = .byTruncatingTail
+        self.title.lineBreakMode = .byTruncatingMiddle
+        self.title.maximumNumberOfLines = 1
+        self.title.toolTip = title
         self.count.font = countFont
         self.count.textColor = secondaryInk
         caret.isBordered = false
@@ -39,7 +45,6 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
         caret.imagePosition = .imageOnly
         caret.title = ""
         caret.contentTintColor = secondaryInk
-        caret.setAccessibilityLabel(caretLabel)
         caret.target = self
         caret.action = #selector(toggled(_:))
         mark.image = markImage
@@ -47,6 +52,8 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
         mark.setAccessibilityElement(false)
         markRead.isBordered = false
         markRead.title = markReadTitle
+        markRead.image = markReadImage
+        markRead.imagePosition = .noImage
         markRead.font = countFont
         markRead.contentTintColor = actionInk
         markRead.attributedTitle = NSAttributedString(string: markReadTitle, attributes: [.font: countFont, .foregroundColor: actionInk])
@@ -61,25 +68,33 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
     override package func layout() {
         super.layout()
         let metrics = UnreadGroupMetrics.self
-        let middle = bounds.height / 2
-        caret.frame = CGRect(x: metrics.inset, y: middle - metrics.caretSide / 2, width: metrics.caretSide, height: metrics.caretSide)
-        var x = caret.frame.maxX + metrics.gap
+        let stacked = bounds.height > Self.height
+        let middle = stacked ? 14 : bounds.height / 2
+        let inset: CGFloat = stacked ? 8 : metrics.inset
+        let gap: CGFloat = stacked ? 4 : metrics.gap
+        caret.frame = CGRect(x: inset, y: middle - metrics.caretSide / 2, width: metrics.caretSide, height: metrics.caretSide)
+        var x = caret.frame.maxX + gap
         if mark.image != nil {
             mark.isHidden = false
             mark.frame = CGRect(x: x, y: middle - metrics.markSide / 2, width: metrics.markSide, height: metrics.markSide)
-            x = mark.frame.maxX + metrics.gap
+            x = mark.frame.maxX + gap
         } else {
             mark.isHidden = true
         }
-        let action = markRead.intrinsicContentSize
+        let compact = !stacked && bounds.width < 328 && markRead.image != nil
+        let position: NSControl.ImagePosition = compact ? .imageOnly : .noImage
+        if markRead.imagePosition != position { markRead.imagePosition = position }
+        let action = compact ? CGSize(width: 26, height: 26) : markRead.intrinsicContentSize
+        let lower = stacked ? bounds.height - 15 : middle
         markRead.frame = CGRect(
-            x: bounds.width - metrics.inset - ceil(action.width), y: middle - ceil(action.height) / 2, width: ceil(action.width), height: ceil(action.height))
+            x: bounds.width - inset - ceil(action.width), y: lower - ceil(action.height) / 2, width: ceil(action.width), height: ceil(action.height))
         let countSize = count.intrinsicContentSize
         let titleHeight = ceil(title.intrinsicContentSize.height)
-        let room = max(markRead.frame.minX - metrics.gap - x - ceil(countSize.width) - metrics.gap, 0)
-        title.frame = CGRect(x: x, y: middle - titleHeight / 2, width: min(ceil(title.intrinsicContentSize.width), room), height: titleHeight)
+        let end = markRead.frame.minX - gap - ceil(countSize.width)
+        let room = max((stacked ? bounds.width - inset : end - gap) - x, 0)
+        title.frame = CGRect(x: x, y: middle - titleHeight / 2, width: room, height: titleHeight)
         count.frame = CGRect(
-            x: title.frame.maxX + metrics.gap, y: middle - ceil(countSize.height) / 2, width: ceil(countSize.width), height: ceil(countSize.height))
+            x: stacked ? min(x, end) : end, y: lower - ceil(countSize.height) / 2, width: ceil(countSize.width), height: ceil(countSize.height))
     }
 
     /// The caret was pressed.

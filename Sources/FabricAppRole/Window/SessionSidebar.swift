@@ -104,6 +104,12 @@ package final class SessionSidebarController: ProgrammaticViewController {
 /// Unreads, which shows their messages without opening a conversation; nothing opens or is marked read by itself.
 @MainActor
 enum UnreadsWaitingCard {
+    enum State: Equatable {
+        case waiting(Int)
+        case choosing(canOpen: Bool)
+        case caughtUp
+    }
+
     /// Identifies this use of the replacement slot among ordinary conversation tabs.
     private static let identifier = NSUserInterfaceItemIdentifier("unreads-waiting-state")
 
@@ -112,11 +118,31 @@ enum UnreadsWaitingCard {
         pane.tabContent?.view.identifier == identifier
     }
 
-    /// Shows how many conversations have unread messages and the View Unreads action across the roomless pane.
-    static func show(in pane: RoomPaneController, unread: Int, viewUnreads: @escaping () -> Void) {
-        let body = unread == 1 ? L10n.emptyPaneUnreadOne() : L10n.emptyPaneUnreadMany(count: unread)
+    /// Entering the list never opens a message. Only the next explicit choice does.
+    static func show(in pane: RoomPaneController, state: State, list: UnreadsListViewController?, viewUnreads: @escaping () -> Void) {
+        let title: String
+        let body: String
+        var actions: [StateAction] = []
+        switch state {
+        case .waiting(let unread):
+            title = AppCopy.noRoomSelected
+            body = unread == 1 ? L10n.emptyPaneUnreadOne() : L10n.emptyPaneUnreadMany(count: unread)
+            actions.append(StateAction(title: L10n.emptyPaneViewUnreads(), perform: viewUnreads))
+        case .choosing(let canOpen):
+            title = L10n.unreadsHeader()
+            body = L10n.unreadsChoose()
+            if canOpen {
+                actions.append(StateAction(title: L10n.unreadsOpenFirst()) { [weak list] in list?.openFirst() })
+            }
+        case .caughtUp:
+            title = L10n.unreadsEmptyTitle()
+            body = L10n.unreadsEmptyLine()
+        }
+        if let list {
+            actions.append(StateAction(title: L10n.unreadsShowRooms()) { [weak list] in list?.showRooms() })
+        }
         let content = TextStateView(
-            title: AppCopy.noRoomSelected, body: body, actions: [StateAction(title: L10n.emptyPaneViewUnreads(), perform: viewUnreads)],
+            title: title, body: body, actions: actions,
             appearance: DesignAppearance(pane.view.effectiveAppearance))
         content.identifier = identifier
         content.frame = pane.body.bounds

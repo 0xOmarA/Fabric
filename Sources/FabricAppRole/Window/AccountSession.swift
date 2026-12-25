@@ -146,8 +146,8 @@ package final class AccountSession {
     /// Shows every unread message, grouped by conversation, opening none (the empty pane's View Unreads, A61); the window
     /// sets it.
     package var showUnreads: () -> Void = {}
-    /// The unread conversations the empty pane's card counts now, nil while it does not show (A61).
-    private var waitingUnreadCount: Int?
+    /// The current action of the empty pane, so a sync needn't rebuild its focused buttons.
+    private var unreadPrompt: UnreadsWaitingCard.State?
     /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
     /// an older store (the room before its other member arrived) never replaces a newer answer.
     private var callPeerReading = 0
@@ -455,9 +455,11 @@ package final class AccountSession {
     /// Keeps the roomless conversation card in step with the confirmed empty Home list, and with the unread
     /// conversations waiting while none is open: the card counts them and offers View Unreads, opening none by itself
     /// (A61; the launch opens no conversation the person did not choose).
-    private func updateFirstConversationCard() {
+    func updateFirstConversationCard() {
+        let groups = sidebar.replacement as? UnreadsListViewController
+        defer { groups?.showConfirmationInSidebar(shownRoom != nil || !UnreadsWaitingCard.isShown(in: services.pane)) }
         guard drawsInWindow, shownRoom == nil, listView.tab != .mentions else {
-            waitingUnreadCount = nil
+            unreadPrompt = nil
             return
         }
         let pane = services.pane
@@ -465,16 +467,24 @@ package final class AccountSession {
             FirstConversationCard.dismiss(in: pane)
             let roomless = UnreadsWaitingCard.isShown(in: pane) || { if case .status(let message) = pane.content { message == AppCopy.noRoomSelected } else { false } }()
             guard roomless else {
-                waitingUnreadCount = nil
+                unreadPrompt = nil
                 return
             }
-            let unread = list.displayed.filter { $0.badge != .none && $0.badge != .notCounted }.count
-            if unread == 0 {
-                waitingUnreadCount = nil
-                UnreadsWaitingCard.dismiss(in: pane)
-            } else if unread != waitingUnreadCount || !UnreadsWaitingCard.isShown(in: pane) {
-                waitingUnreadCount = unread
-                UnreadsWaitingCard.show(in: pane, unread: unread) { [weak self] in self?.showUnreads() }
+            let prompt: UnreadsWaitingCard.State
+            if let groups {
+                prompt = groups.showsEmptyState ? .caughtUp : .choosing(canOpen: groups.firstUnread != nil)
+            } else {
+                let count = list.displayed.count { $0.badge != .none && $0.badge != .notCounted }
+                guard count > 0 else {
+                    unreadPrompt = nil
+                    UnreadsWaitingCard.dismiss(in: pane)
+                    return
+                }
+                prompt = .waiting(count)
+            }
+            if prompt != unreadPrompt || !UnreadsWaitingCard.isShown(in: pane) {
+                unreadPrompt = prompt
+                UnreadsWaitingCard.show(in: pane, state: prompt, list: groups) { [weak self] in self?.showUnreads() }
             }
         } else if case .status(let message) = pane.content,
                   message == AppCopy.noRoomSelected || FirstConversationCard.isShown(in: pane) {
@@ -1680,6 +1690,8 @@ package final class AccountSession {
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: interactive && !firstRoom, prepared: opening,
             justCreated: creation?.room == room)
+        if listModel.isOpeningRead(room) { model.openingList = listModel }
+        else if let other = peek?.model, other.isOpeningRead(room) { model.openingList = other }
         let composer = makeComposer(for: model)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -1690,6 +1702,7 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
+        (sidebar.replacement as? UnreadsListViewController)?.showConfirmationInSidebar(true)
         if let place { services.timeline.expectReadingPlace(place) }
         services.timeline.show(model, history: surface.pagination, showsOpeningIndicator: firstRoom && !interactive)
         let pane = services.pane

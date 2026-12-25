@@ -170,7 +170,11 @@ struct FootNoticeClearanceCompositionTests {
             }
             let middle = CGPoint(x: inWindow.midX, y: inWindow.midY)
             let hit = content.hitTest(middle)
-            if !(hit.map { $0 === table || $0.isDescendant(of: table) } ?? false) {
+            // AppKit lifts the floating conversation header out of the table.
+            // It must still be the row under the pointer, even on the smallest pane.
+            let expected = table.rowView(atRow: row, makeIfNecessary: false)
+            let hitsRow = expected.map { hit === $0 || hit?.isDescendant(of: $0) == true } ?? false
+            if !hitsRow && hit !== table && hit?.isDescendant(of: table) != true {
                 problems.append("a click on row \(row) reaches \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
             }
         }
