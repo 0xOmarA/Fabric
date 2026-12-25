@@ -110,8 +110,14 @@ nonisolated package enum SearchPageWords {
             }
         }
         if let downloading = facts.downloading {
-            let text = L10n.searchPageCoverageDownloading(
-                date: coverageDate(downloading.oldest, now: now, calendar: calendar, locale: locale), conversations: conversations(downloading.conversations, locale: locale))
+            let count = conversations(downloading.conversations, locale: locale)
+            let text: String
+            if downloading.conversations == 1, let date = downloading.oldest {
+                text = L10n.searchPageCoverageDownloading(
+                    date: coverageDate(date, now: now, calendar: calendar, locale: locale), conversations: count)
+            } else {
+                text = L10n.searchPageCoverageGaps(conversations: count)
+            }
             sentences.append(SearchCoverageSentence(text: text, link: .showConversations))
         }
         if let waiting = facts.waitingForKeys {
@@ -131,6 +137,8 @@ nonisolated package enum SearchPageWords {
         if let percent = facts.indexingPercent {
             let share = (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
             sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageIndexing(share: share), link: nil))
+        } else if facts.queued > 0 {
+            sentences.append(SearchCoverageSentence(text: L10n.searchPageCoverageQueued(messages: messages(facts.queued, locale: locale)), link: nil))
         }
         return sentences
     }
@@ -165,6 +173,9 @@ nonisolated package enum SearchPageWords {
 
     /// The note's date (C6): month and year before this year, day and month this year.
     package static func coverageDate(_ date: Date, now: Date, calendar: Calendar, locale: Locale) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        }
         var style = Date.FormatStyle(date: .omitted, time: .omitted, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         if calendar.isDate(date, equalTo: now, toGranularity: .year) {
             style = style.day().month(.wide)

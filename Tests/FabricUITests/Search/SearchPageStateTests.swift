@@ -137,7 +137,7 @@ struct SearchPageStateTests {
         #expect(complete.emptyButton.isHidden)
         #expect(complete.note.isHidden)
         #expect(downloading.emptyTitle.stringValue == "No matches so far")
-        #expect(downloading.emptyHint.stringValue == "Search again when more messages are ready.")
+        #expect(downloading.emptyHint.stringValue == "Results update here as more messages become available.")
         #expect(!downloading.note.isHidden)
         #expect(downloading.note.frame.maxY <= downloading.emptyTitle.frame.minY)
         #expect(preparing.emptyTitle.stringValue == "No matches so far")
@@ -149,8 +149,33 @@ struct SearchPageStateTests {
         #expect(filtered.model.text.text == "zzqqxx")
     }
 
-    /// Mistake: a failure shown in red, as a toast, without its triangle, or with no way to try again; Try Again searching
-    /// nothing.
+    /// Reconnect after a failed page and use either entry point without leaving a local search.
+    @Test func earlierHistoryChecksOneChosenRoomAndCanRetryWithoutChangingTheQuery() async throws {
+        let room = try RoomId("!prints:example.org")
+        let missing = SearchIncompleteConversation(room: room, name: "Print plates", limit: .notDownloaded, canLoadHistory: true)
+        let facts = SearchCoverageFacts(downloading: SearchShortHistory(oldest: nil, conversations: 1), incomplete: [missing])
+        let page = try await Self.empty("zzqqxx", coverage: facts)
+        var tried: [RoomId] = []
+        page.loadHistory = {
+            tried.append($0)
+            return tried.count > 1
+        }
+        page.refresh()
+        page.showAccountConnection(SearchAccountConnection(server: "example.org", summary: "Offline"))
+        #expect(!page.emptyButton.isHidden && !page.emptyButton.isEnabled)
+        page.showAccountConnection(nil)
+        page.emptyButton.performClick(nil)
+        await page.settled()
+        #expect(page.note.accessibilityLabel()?.contains("Couldn’t load") == true)
+        let choices = try #require(page.incompleteMenu().items.first { $0.title == missing.name }?.submenu)
+        choices.performActionForItem(at: 0)
+        await page.settled()
+        #expect(tried == [room, room])
+        #expect(page.model.text.text == "zzqqxx")
+        #expect(page.note.accessibilityLabel()?.contains("Loaded more") == true)
+    }
+
+    /// Try Again searches the original terms after a failed search.
     @Test func aFailureSaysSoAndTryAgainSearchesAgain() async throws {
         let attempts = Atomic<Int>(0)
         let page = try Self.page { _ throws(SearchPageFailure) in

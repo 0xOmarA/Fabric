@@ -15,7 +15,7 @@ import Testing
 struct ShowConversationsWaitingTests {
     /// "Locked plans" has history still to download and four messages waiting for their keys; "Open plans" only has history
     /// still to download. Locked plans gets the waiting limit and stands after the waiting header and its help line; Open
-    /// plans stands under Still Downloading. Fails if the history's limit wins for Locked plans (develop 761f9f35fe, H24).
+    /// plans stands under Missing History. Fails if the history's limit wins for Locked plans (develop 761f9f35fe, H24).
     @Test func aConversationWaitingForKeysStandsUnderTheWaitingHelpEvenWhileItsHistoryDownloads() throws {
         let locked = try RoomId("!locked:example.org")
         let open = try RoomId("!open:example.org")
@@ -40,7 +40,7 @@ struct ShowConversationsWaitingTests {
         let titles = menu.items.map(\.title)
 
         #expect(limits.first { $0.room == locked }?.limit == .waitingForKeys(messages: 4))
-        let downloading = try #require(titles.firstIndex(of: "Still Downloading"), "\(titles)")
+        let downloading = try #require(titles.firstIndex(of: "Missing History"), "\(titles)")
         let waiting = try #require(titles.firstIndex(of: "Can't Be Read Yet"), "\(titles)")
         let help = try #require(titles.firstIndex(of: "Verify this Mac or enter your recovery key to read them."), "\(titles)")
         let lockedItem = try #require(titles.firstIndex(of: "Locked plans"), "\(titles)")

@@ -24,7 +24,7 @@ nonisolated package enum SyncPageCopy {
         let counts = overview.counts
         let total = counts.total
         if overview.activity == .off {
-            return "This copy of Fabric doesn't download history."
+            return "Background history downloads are off. Scroll up in a conversation to load older messages."
         }
         if total == 0 {
             return "There's no conversation to download yet."

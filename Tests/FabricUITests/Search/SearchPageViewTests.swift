@@ -212,9 +212,9 @@ struct SearchPageViewTests {
         let publicReading = say(publicFacts)
 
         #expect(complete.isEmpty)
-        #expect(downloading.map(\.text) == ["Searched back to March 2024 in 3 conversations while older messages download."])
+        #expect(downloading.map(\.text) == ["Some messages from 3 conversations aren’t on this Mac."])
         #expect(downloading.map(\.link) == [.showConversations])
-        #expect(thisYear.map(\.text) == ["Searched back to June 3 in 1 conversation while older messages download."])
+        #expect(thisYear.map(\.text) == ["Searched back to June 3 in 1 conversation."])
         #expect(waiting.map(\.text) == ["12 messages in 2 conversations can't be read yet, so they weren't searched."])
         #expect(waiting.map(\.link) == [.showConversations])
         #expect(never.map(\.text) == ["40 messages in 1 conversation can't be decrypted, so they weren't searched."])
@@ -237,7 +237,7 @@ struct SearchPageViewTests {
 
         #expect(complete.map(\.text) == [connection.summary])
         #expect(offline.map(\.text) == [
-            "Older messages on example.org will be searched when you're back online.", "Still preparing search: 99% of messages are searchable so far.",
+            "Disconnected from example.org. Searching messages on this Mac.", "Still preparing search: 99% of messages are searchable so far.",
         ])
         #expect(offline.allSatisfy { $0.link == nil })
         #expect(online == Array(offline.dropFirst()))
@@ -281,9 +281,9 @@ struct SearchPageViewTests {
         #expect(popped.count == 1)
         #expect(
             menu.items.map { $0.isSeparatorItem ? "—" : Self.plain($0.title) } == [
-                "Search coverage", "Searched back to March 2024 in 2 conversations while older messages download.",
+                "Search coverage", "Some messages from 2 conversations aren’t on this Mac.",
                 "12 messages in 1 conversation can't be read yet, so they weren't searched.", "—",
-                "Still Downloading", "Older messages are searched as they arrive.", "Ava Chen", "design-review", "—",
+                "Missing History", "Choose a conversation to check its history.", "Ava Chen", "design-review", "—",
                 "Can't Be Read Yet", "Verify this Mac or enter your recovery key to read them.", "launch-plans",
             ])
         #expect(
@@ -321,7 +321,7 @@ struct SearchPageViewTests {
             .map { Self.plain($0) }
 
         #expect(sentences.map(\.text) == [
-            "Searched back to March 2024 in 3 conversations while older messages download.",
+            "Some messages from 3 conversations aren’t on this Mac.",
             "1 message in 1 conversation can't be read yet, so they weren't searched.",
         ])
         #expect(sentences.map(\.link) == [.showConversations, nil])

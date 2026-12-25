@@ -1444,6 +1444,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageCoverageDetails
     case searchPageIncompleteDownloadingHeader
     case searchPageIncompleteDownloadingHelp
+    case searchPageLoadHistory
+    case searchPageOpenRoom
     case searchPageIncompleteWaitingHeader
     case searchPageIncompleteWaitingHelp
     case searchPageIncompleteWaitingHelpVerify
@@ -3938,8 +3940,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageShowConversations: return .literal("See gaps in search coverage")
         case .searchPagePartialCoverage: return .literal("These results cover only part of the message history.")
         case .searchPageCoverageDetails: return .literal("Search coverage")
-        case .searchPageIncompleteDownloadingHeader: return .literal("Still Downloading")
-        case .searchPageIncompleteDownloadingHelp: return .literal("Older messages are searched as they arrive.")
+        case .searchPageIncompleteDownloadingHeader: return .literal("Missing History")
+        case .searchPageIncompleteDownloadingHelp: return .literal("Choose a conversation to check its history.")
+        case .searchPageLoadHistory: return .literal("Load older messages")
+        case .searchPageOpenRoom: return .literal("Open conversation")
         case .searchPageIncompleteWaitingHeader: return .literal("Can't Be Read Yet")
         case .searchPageIncompleteWaitingHelp: return .literal("Verify this Mac or enter your recovery key to read them.")
         case .searchPageIncompleteWaitingHelpVerify: return .literal("Verify this Mac with another of your devices to read them.")
@@ -3950,7 +3954,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageNothingHint: return .literal("You may want to try using different keywords, checking for typos, or adjusting filters.")
         case .searchPageWidenDates: return .literal("Try a wider date range.")
         case .searchPageRemoveFilterHint: return .literal("Remove a filter to search more messages.")
-        case .searchPageSearchAgainLater: return .literal("Search again when more messages are ready.")
+        case .searchPageSearchAgainLater: return .literal("Results update here as more messages become available.")
         case .searchPageNothingYet: return .literal("No matches so far")
         case .searchPageLookingUpPeople: return .literal("Looking up people…")
         case .searchPageLookingUpConversations: return .literal("Looking up conversations…")
@@ -5400,6 +5404,8 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageMessagesMany
     case searchPageConversationsMany
     case searchPageCoverageDownloading
+    case searchPageCoverageGaps
+    case searchPageCoverageQueued
     case searchPageCoverageWaiting
     case searchPageCoverageNeverReadable
     case searchPageCoverageIndexing
@@ -5409,6 +5415,10 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageSharedByToday
     case searchPageSharedByYesterday
     case searchFileViewHint
+    case searchPageGapInRoom
+    case searchPageLoadingHistory
+    case searchPageLoadedHistory
+    case searchPageHistoryUnavailable
     case searchPageIncompleteSearchedBack
     case searchPageIncompleteWaiting
     case searchPageShowingInstead
@@ -7889,7 +7899,19 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" while older messages download."),
+                .literal("."),
+            ])
+        case .searchPageCoverageGaps:
+            return L10nTemplate(segments: [
+                .literal("Some messages from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" aren’t on this Mac."),
+            ])
+        case .searchPageCoverageQueued:
+            return L10nTemplate(segments: [
+                .literal("Preparing "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" for search."),
             ])
         case .searchPageCoverageWaiting:
             return L10nTemplate(segments: [
@@ -7913,9 +7935,9 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             ])
         case .searchPageCoverageOffline:
             return L10nTemplate(segments: [
-                .literal("Older messages on "),
+                .literal("Disconnected from "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" will be searched when you're back online."),
+                .literal(". Searching messages on this Mac."),
             ])
         case .searchPageRankedLine:
             return L10nTemplate(segments: [
@@ -7947,6 +7969,30 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("View "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" in Fabric"),
+            ])
+        case .searchPageGapInRoom:
+            return L10nTemplate(segments: [
+                .literal("Older messages from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" may be missing."),
+            ])
+        case .searchPageLoadingHistory:
+            return L10nTemplate(segments: [
+                .literal("Loading older messages from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .searchPageLoadedHistory:
+            return L10nTemplate(segments: [
+                .literal("Loaded more from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". You can search further back."),
+            ])
+        case .searchPageHistoryUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Couldn’t load older messages from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". Try again later."),
             ])
         case .searchPageIncompleteSearchedBack:
             return L10nTemplate(segments: [
@@ -11592,6 +11638,16 @@ extension L10n {
         resolver.render(key: L10nFormat.searchPageCoverageDownloading, arguments: [.plain(date), .plain(conversations)])
     }
 
+    /// Partial history with different limits in each conversation.
+    package static func searchPageCoverageGaps(conversations: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchPageCoverageGaps, arguments: [.plain(conversations)])
+    }
+
+    /// Local messages that are waiting to enter the index.
+    package static func searchPageCoverageQueued(messages: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchPageCoverageQueued, arguments: [.plain(messages)])
+    }
+
     /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").
     package static func searchPageCoverageWaiting(messages: String, conversations: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchPageCoverageWaiting, arguments: [.plain(messages), .plain(conversations)])
@@ -11635,6 +11691,26 @@ extension L10n {
     /// A hovered file card's second line, as Slack's ("View PNG in Slack"); kind is the file's extension in capitals.
     package static func searchFileViewHint(kind: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchFileViewHint, arguments: [.plain(kind)])
+    }
+
+    /// Empty local search with one conversation that can supply more history.
+    package static func searchPageGapInRoom(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchPageGapInRoom, arguments: [.user(name)])
+    }
+
+    /// Progress while requesting history from one conversation.
+    package static func searchPageLoadingHistory(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchPageLoadingHistory, arguments: [.user(name)])
+    }
+
+    /// An earlier page loaded, and there is still some history to check.
+    package static func searchPageLoadedHistory(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchPageLoadedHistory, arguments: [.user(name)])
+    }
+
+    /// A history request stopped without advancing the local search.
+    package static func searchPageHistoryUnavailable(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.searchPageHistoryUnavailable, arguments: [.user(name)])
     }
 
     /// A conversation's limit in that menu: searched back to a date ("12 March 2024").

@@ -18,7 +18,7 @@ import Testing
 /// A search for a word only an older message holds, while the conversation's older history is not yet on this Mac (C-399,
 /// lead 2026-11-24): the conversation holds its newest messages below a gap, as a first sync leaves it before the history
 /// sync brings the rest. Search covers what is on this Mac (the owner's report 7 of 2026-11-22: no search on the server),
-/// so the page finds nothing yet and says how far back it searched and that older messages are still downloading, never
+/// so the page finds nothing yet and says how far back it searched and which history might be missing, never
 /// only "Nothing turned up"; it asks the server nothing.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -26,8 +26,7 @@ struct SearchOlderHistoryWindowTests {
     /// The conversation.
     static let room = try! RoomId("!room0:fabric.test")
 
-    /// The note names the limit: "Searched back to … Older messages are still downloading.", and no request reaches the
-    /// server's search. Fails if the page said only "Nothing turned up", or asked the server.
+    /// The note names the limit and offers the joined room's history. The query stays local.
     @Test func aConversationWhoseOlderHistoryIsNotHereSaysSo() async throws {
         let time = ManualTimeSource()
         let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
@@ -55,11 +54,13 @@ struct SearchOlderHistoryWindowTests {
         page.refresh()
         let cards = page.cards.count
         let note = page.note.accessibilityLabel() ?? ""
+        let showsGap = !page.emptyButton.isHidden && page.emptyHint.stringValue.contains("Room 0")
         let asked = open.scene.transport.count(.post, "/_matrix/client/v3/search")
         await open.close()
 
         #expect(cards == 0)
-        #expect(note.contains("Searched back to") && note.contains("while older messages download"), "\(note)")
+        #expect(note.contains("Searched back to") && !note.contains("download"), "\(note)")
+        #expect(showsGap)
         #expect(asked == 0)
     }
 }

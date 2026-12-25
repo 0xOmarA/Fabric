@@ -5,15 +5,14 @@ internal import FabricStrings
 
 /// The menu "Show Conversations" opens under the coverage note (DESIGN.md 3.6.3, C4; the owner's report 12 of
 /// 2026-11-22, where the link did nothing): every incomplete conversation of the scope, complete, under a header saying
-/// why and a line saying what happens or what the person can do, each conversation an item that opens it. The
-/// conversations still downloading come first, as the note's sentences do.
+/// why and a line saying what the person can do. Joined rooms with gaps can load an earlier page in place.
 @MainActor
 package enum SearchCoverageMenu {
     /// The menu of `incomplete`, each item's `representedObject` its `RoomId`, sending `action` to `target`; the waiting
     /// conversations' line offers only what `remedies` says the account can do (C-433).
     package static func make(
         _ incomplete: [SearchIncompleteConversation], reasons: [String] = [], remedies: UndecryptableRemedies = .unknown, now: Date, calendar: Calendar,
-        locale: Locale, target: AnyObject?, action: Selector
+        locale: Locale, target: AnyObject?, action: Selector, load: Selector? = nil, canRequest: Bool = true
     ) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -52,10 +51,23 @@ package enum SearchCoverageMenu {
             for conversation in conversations {
                 let sharedName = (names[conversation.name.folding(options: [.caseInsensitive], locale: locale)]?.count ?? 0) > 1
                 let title = sharedName ? "\(conversation.name) · \(conversation.room.rawValue)" : conversation.name
-                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                func option(_ name: String, _ command: Selector) -> NSMenuItem {
+                    let item = NSMenuItem(title: name, action: command, keyEquivalent: "")
+                    item.target = target
+                    item.representedObject = conversation.room
+                    return item
+                }
+                let item = option(title, action)
                 item.subtitle = SearchPageWords.limit(conversation.limit, now: now, calendar: calendar, locale: locale)
-                item.target = target
-                item.representedObject = conversation.room
+                if conversation.canLoadHistory, let load {
+                    let choices = NSMenu()
+                    choices.autoenablesItems = false
+                    let earlier = option(L10n.searchPageLoadHistory(), load)
+                    earlier.isEnabled = canRequest
+                    choices.addItem(earlier)
+                    choices.addItem(option(L10n.searchPageOpenRoom(), action))
+                    item.submenu = choices
+                }
                 menu.addItem(item)
             }
         }

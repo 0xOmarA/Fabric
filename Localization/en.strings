@@ -5906,7 +5906,15 @@
 
 /* Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations". */
 /* @args date:text, conversations:text */
-"searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@ while older messages download.";
+"searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@.";
+
+/* Partial history with different limits in each conversation. */
+/* @args conversations:text */
+"searchPageCoverageGaps" = "Some messages from %1$@ aren’t on this Mac.";
+
+/* Local messages that are waiting to enter the index. */
+/* @args messages:text */
+"searchPageCoverageQueued" = "Preparing %1$@ for search.";
 
 /* Search results note when an older message matched by the signed-in user's name. */
 "searchPageOlderMention" = "Older results are matched by your name.";
@@ -5928,7 +5936,7 @@
 
 /* Coverage note while offline with unencrypted history missing. */
 /* @args server:text */
-"searchPageCoverageOffline" = "Older messages on %1$@ will be searched when you're back online.";
+"searchPageCoverageOffline" = "Disconnected from %1$@. Searching messages on this Mac.";
 
 /* One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000"). */
 /* @args count:text */
@@ -5981,10 +5989,32 @@
 "searchPageCoverageDetails" = "Search coverage";
 
 /* Section header in the menu Show Conversations opens: conversations whose older messages are still downloading. */
-"searchPageIncompleteDownloadingHeader" = "Still Downloading";
+"searchPageIncompleteDownloadingHeader" = "Missing History";
 
 /* Line under that header saying what happens to those conversations. */
-"searchPageIncompleteDownloadingHelp" = "Older messages are searched as they arrive.";
+"searchPageIncompleteDownloadingHelp" = "Choose a conversation to check its history.";
+
+/* User-initiated request for one page of local conversation history. */
+"searchPageLoadHistory" = "Load older messages";
+
+/* Alternative to requesting a history page from search. */
+"searchPageOpenRoom" = "Open conversation";
+
+/* Empty local search with one conversation that can supply more history. */
+/* @args name:user */
+"searchPageGapInRoom" = "Older messages from %1$@ may be missing.";
+
+/* Progress while requesting history from one conversation. */
+/* @args name:user */
+"searchPageLoadingHistory" = "Loading older messages from %1$@…";
+
+/* An earlier page loaded, and there is still some history to check. */
+/* @args name:user */
+"searchPageLoadedHistory" = "Loaded more from %1$@. You can search further back.";
+
+/* A history request stopped without advancing the local search. */
+/* @args name:user */
+"searchPageHistoryUnavailable" = "Couldn’t load older messages from %1$@. Try again later.";
 
 /* Section header in the menu Show Conversations opens: conversations with messages waiting for their keys. */
 "searchPageIncompleteWaitingHeader" = "Can't Be Read Yet";
@@ -6037,7 +6067,7 @@
 "searchPageRemoveFilterHint" = "Remove a filter to search more messages.";
 
 /* No local matches while the search index or older history is still being prepared. */
-"searchPageSearchAgainLater" = "Search again when more messages are ready.";
+"searchPageSearchAgainLater" = "Results update here as more messages become available.";
 
 /* Title of an empty results page while older history is still downloading. */
 "searchPageNothingYet" = "No matches so far";

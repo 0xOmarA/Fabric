@@ -5,6 +5,8 @@ internal import FabricCore
 internal import FabricE2EE
 package import FabricPresentation
 internal import FabricRuntime
+internal import FabricStore
+internal import FabricSync
 internal import FabricUI
 
 extension MainWindowController {
@@ -80,6 +82,21 @@ extension MainWindowController {
         }
         page.openedConversation = { [weak self] room in
             self?.commitSearchResult(.room(account, .room(room), via: []))
+        }
+        page.loadHistory = { [weak self, weak session, weak page] room in
+            guard let session, let page, self?.session === session, self?.search?.page === page else { return false }
+            // The menu can outlive membership. Only ever ask for a page of the chosen
+            // joined room. The query itself stays on this Mac.
+            let membership = try? await session.surface.readers.read { snapshot throws(StoreFailure) in
+                try RoomFacts(account: own.user).ownMembership(of: room, in: snapshot)
+            }.value
+            guard case .known(.joined) = membership, self?.session === session, self?.search?.page === page,
+                session.drawsInWindow, !Task.isCancelled else { return false }
+            guard case .paged(let report) = await session.surface.pagination.paginate(.historyFetch(room)) else { return false }
+            switch report.stop {
+            case .discardedStale, .unavailable, .noProgress: return false
+            default: return true
+            }
         }
         page.escaped = { [weak self] in
             self?.searchField.escape()

@@ -398,27 +398,37 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     func facts(of report: SearchCoverageReport) async -> SearchCoverageFacts {
         var facts = SearchCoverageFacts()
         facts.indexingPercent = Self.indexingPercent(of: report.preparing)
-        let waiting = report.incomplete.filter { $0.waitingForKeys + $0.queued > 0 }
+        facts.queued = report.incomplete.reduce(0) { $0 + $1.queued }
+        let waiting = report.incomplete.filter { $0.waitingForKeys > 0 }
         if !waiting.isEmpty {
-            facts.waitingForKeys = SearchUnreadMessages(messages: waiting.reduce(0) { $0 + $1.waitingForKeys + $1.queued }, conversations: waiting.count)
+            facts.waitingForKeys = SearchUnreadMessages(messages: waiting.reduce(0) { $0 + $1.waitingForKeys }, conversations: waiting.count)
         }
         let unreadable = report.incomplete.filter { $0.unreadable > 0 }
         if !unreadable.isEmpty {
             facts.neverReadable = SearchUnreadMessages(messages: unreadable.reduce(0) { $0 + $1.unreadable }, conversations: unreadable.count)
         }
-        let short = report.incomplete.compactMap { conversation -> Date? in
-            switch conversation.searchedBack {
-            case .back(let instant)?, .notDownloaded(let instant)?: TimeFormatter.date(of: instant)
-            case .all?, .nothing?, nil: nil
-            }
-        }
-        if let oldest = short.max() {
-            facts.downloading = SearchShortHistory(oldest: oldest, conversations: short.count)
-        }
         let limited = Self.limits(of: report)
-        let named = await conversations(of: limited.map(\.0))
-        let names = Dictionary(named.map { ($0.room, $0.name) }, uniquingKeysWith: { first, _ in first })
-        facts.incomplete = limited.map { room, limit in SearchIncompleteConversation(room: room, name: names[room] ?? title(.sentence(.unnamed)), limit: limit) }
+        let named = await conversations(of: limited.map(\.room))
+        let rooms = Dictionary(named.map { ($0.room, $0) }, uniquingKeysWith: { first, _ in first })
+        var short = 0
+        var oldest: Date?
+        for (room, limit) in limited {
+            let info = rooms[room]
+            var loadable = info?.membership == .joined && info?.mark != .space
+            switch limit {
+            case .searchedBack(let date):
+                short += 1
+                oldest = max(oldest ?? date, date)
+            case .notDownloaded:
+                // A forgotten room can retain an empty search record. There is no timeline to open or page.
+                if info?.membership == .other { continue }
+                short += 1
+            case .waitingForKeys: loadable = false
+            }
+            facts.incomplete.append(SearchIncompleteConversation(
+                room: room, name: info?.name ?? title(.sentence(.unnamed)), limit: limit, canLoadHistory: loadable))
+        }
+        if short > 0 { facts.downloading = SearchShortHistory(oldest: oldest, conversations: short) }
         return facts
     }
 
@@ -431,15 +441,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// What keeps one conversation's search short, if anything the note can say.
     static func limit(of conversation: SearchConversationCoverage) -> SearchCoverageLimit? {
-        // Messages waiting for their keys name the nearer limit, before how far back the history reaches: they appear once
-        // the keys arrive, and the person can bring them, so a conversation that also has history to fetch reads as waiting
-        // until none is left (the owner's report 12 of 2026-11-22; the lead's rule of 2026-11-27: waiting wins). The note's
-        // "Searched back to …" still counts such a conversation: it reads the report's dates, not this limit.
-        let waiting = conversation.waitingForKeys + conversation.queued
-        if waiting > 0 { return .waitingForKeys(messages: waiting) }
+        // Indexing work never calls for a recovery key. Prefer a real key gap when both limits apply.
+        if conversation.waitingForKeys > 0 { return .waitingForKeys(messages: conversation.waitingForKeys) }
         switch conversation.searchedBack {
-        case .back(let instant)?: return .searchedBack(to: TimeFormatter.date(of: instant))
-        case .notDownloaded?, .nothing?: return .notDownloaded
+        case .back(let instant)?, .notDownloaded(let instant)?: return .searchedBack(to: TimeFormatter.date(of: instant))
+        case .nothing?: return .notDownloaded
         case .all?, nil: break
         }
         return conversation.history == .gapsRemain ? .notDownloaded : nil

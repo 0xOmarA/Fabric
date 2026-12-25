@@ -81,7 +81,7 @@ struct SyncPaneTests {
         #expect(SyncPageCopy.detail(row) == "1,200 messages on this Mac, about 1,650 left.")
         #expect(SyncPageCopy.failure(.connection) == "Fabric couldn't reach the server.")
         #expect(SyncPageCopy.group(.failed, count: 2) == "Failed (2)")
-        #expect(SyncPageCopy.overall(SyncPageOverview(activity: .off, conversations: [])) == "This copy of Fabric doesn't download history.")
+        #expect(SyncPageCopy.overall(SyncPageOverview(activity: .off, conversations: [])) == "Background history downloads are off. Scroll up in a conversation to load older messages.")
         #expect(SyncPageCopy.overall(try Self.finished()) == "Search includes all downloaded history: 68 conversations, 13,600 messages.")
     }
 

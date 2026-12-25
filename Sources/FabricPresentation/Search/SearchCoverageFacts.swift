@@ -11,6 +11,8 @@ nonisolated package struct SearchCoverageFacts: Sendable, Hashable {
     package var waitingForKeys: SearchUnreadMessages?
     /// Messages that will never be readable.
     package var neverReadable: SearchUnreadMessages?
+    /// Stored messages waiting to be indexed.
+    package var queued = 0
     /// The share of messages searchable while the index is being prepared, 0 to 99.
     package var indexingPercent: Int?
     /// Every incomplete conversation of the scope, complete (C4).
@@ -34,15 +36,15 @@ nonisolated package struct SearchCoverageFacts: Sendable, Hashable {
     }
 }
 
-/// History still downloading: searched back to `oldest` in `conversations` conversations.
+/// How many conversations have missing history. A new room may have no known start date.
 nonisolated package struct SearchShortHistory: Sendable, Hashable {
     /// The oldest message held in the least-covered conversation (C6).
-    package let oldest: Date
+    package let oldest: Date?
     /// How many conversations are short.
     package let conversations: Int
 
     /// Facts of these parts.
-    package init(oldest: Date, conversations: Int) {
+    package init(oldest: Date?, conversations: Int) {
         self.oldest = oldest
         self.conversations = conversations
     }
@@ -71,11 +73,15 @@ nonisolated package struct SearchIncompleteConversation: Sendable, Hashable {
     /// Its limit.
     package let limit: SearchCoverageLimit
 
+    /// Only joined conversations with a local history gap can request another page.
+    package let canLoadHistory: Bool
+
     /// A conversation `name` short by `limit`.
-    package init(room: RoomId, name: String, limit: SearchCoverageLimit) {
+    package init(room: RoomId, name: String, limit: SearchCoverageLimit, canLoadHistory: Bool = false) {
         self.room = room
         self.name = name
         self.limit = limit
+        self.canLoadHistory = canLoadHistory
     }
 }
 

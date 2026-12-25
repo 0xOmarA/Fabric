@@ -48,6 +48,10 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package var unresolvedChanged: (String, [SearchUnresolvedFilter]) -> Void = { _, _ in }
     /// Opens a conversation chosen in the menu of Show Conversations.
     package var openedConversation: (RoomId) -> Void = { _ in }
+    /// An explicit request for the next page of a single conversation's history.
+    package var loadHistory: ((RoomId) async -> Bool)?
+    private enum HistoryStatus { case loading, loaded, failed }
+    private var historyRequest: (room: RoomId, status: HistoryStatus)?
     /// Asks the window's sheet for the first and the last day to search, starting on the days given, and hands on the
     /// days chosen (Date › Custom Range…, C-197); nil where no sheet can ask, and then More offers no Custom Range….
     package var chooseDateRange: ((_ initial: ClosedRange<Date>, _ chosen: @escaping @MainActor (ClosedRange<Date>) -> Void) -> Void)?
@@ -360,6 +364,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// on screen. Release the parked rows before AppKit attaches and lays them all out.
     /// Back and Forward reopen the parked page directly without starting a search.
     package func startSearch(_ text: String, showing kind: SearchResultKind?, opening: Bool) {
+        if historyRequest?.status != .loading { historyRequest = nil }
         select(nil)
         showUnreadableDateDraft(false)
         if opening { displayedRequest = nil }
@@ -415,6 +420,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         accountConnection = connection
         guard isViewLoaded else { return }
         refreshNote(state: model.state)
+        if directHistory != nil, case .shown = model.state { emptyButton.isEnabled = canLoadHistory }
         view.needsLayout = true
     }
 
@@ -631,6 +637,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let failedFilter: Bool = if case .failed(let request) = state { keepsVisibleResults(during: request) } else { false }
         let sentences = if failedFilter {
             [SearchCoverageSentence(text: L10n.searchPageUnavailable(), link: .tryAgain)]
+        } else if let historyNote, accountConnection == nil {
+            [historyNote]
         } else {
             SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
         }
@@ -737,10 +745,12 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             } else if items.isEmpty {
                 // Coverage already explains the progress beside the count.
                 let partial = model.coverage.downloading != nil || model.coverage.indexingPercent != nil
+                    || model.coverage.queued > 0 || model.coverage.waitingForKeys != nil
+                let direct = directHistory
                 empty = (
                     partial ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
-                    noResultsHint(partial: partial),
-                    model.text.hasFilters ? L10n.searchPageClearFilters() : nil
+                    direct.map { L10n.searchPageGapInRoom(name: UserText($0.name)) } ?? noResultsHint(partial: partial),
+                    model.text.hasFilters ? L10n.searchPageClearFilters() : (direct == nil ? nil : L10n.searchPageLoadHistory())
                 )
             }
         case .failed(let request):
@@ -762,6 +772,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         emptyHint.isHidden = empty?.hint.isEmpty ?? true
         emptyButton.isHidden = empty?.button == nil
         let failed = if case .failed = state { true } else { false }
+        emptyButton.isEnabled = failed || directHistory == nil || canLoadHistory
         emptyGlyph.isHidden = !failed
         unresolvedShown = unresolvedNow
         candidates.isHidden = unresolvedNow?.candidates.isEmpty ?? true
@@ -1831,10 +1842,31 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         return model.text.hasFilters ? L10n.searchPageRemoveFilterHint() : L10n.searchPageNothingHint()
     }
 
-    /// The empty state's button: Clear Filters, or Try Again under the error.
+    /// For a single gap the empty page can name the room before asking for a download.
+    private var directHistory: SearchIncompleteConversation? {
+        guard loadHistory != nil, !model.text.hasFilters, model.coverage.incomplete.count == 1,
+            let only = model.coverage.incomplete.first, only.canLoadHistory else { return nil }
+        return only
+    }
+
+    private var historyNote: SearchCoverageSentence? {
+        guard let historyRequest, let room = model.coverage.incomplete.first(where: { $0.room == historyRequest.room && $0.canLoadHistory }) else { return nil }
+        let name = UserText(room.name)
+        let text = switch historyRequest.status {
+        case .loading: L10n.searchPageLoadingHistory(name: name)
+        case .loaded: L10n.searchPageLoadedHistory(name: name)
+        case .failed: L10n.searchPageHistoryUnavailable(name: name)
+        }
+        return SearchCoverageSentence(text: text, link: .showConversations, warns: historyRequest.status == .failed)
+    }
+
+    private var canLoadHistory: Bool { historyRequest?.status != .loading && accountConnection == nil }
+
     @objc private func emptyButtonPressed(_ sender: Any?) {
         if case .failed = model.state {
             model.retry()
+        } else if let directHistory {
+            requestHistory(directHistory.room)
         } else {
             model.clearFilters()
         }
@@ -1863,7 +1895,25 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package func incompleteMenu() -> NSMenu {
         let reasons = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
         return SearchCoverageMenu.make(
-            model.coverage.incomplete, reasons: reasons.map(\.text), remedies: undecryptableRemedies, now: model.now, calendar: model.calendar, locale: locale, target: self, action: #selector(incompleteChosen(_:)))
+            model.coverage.incomplete, reasons: reasons.map(\.text), remedies: undecryptableRemedies, now: model.now, calendar: model.calendar,
+            locale: locale, target: self, action: #selector(incompleteChosen(_:)),
+            load: loadHistory == nil ? nil : #selector(earlierChosen(_:)), canRequest: canLoadHistory)
+    }
+
+    @objc private func earlierChosen(_ sender: NSMenuItem) {
+        if let room = sender.representedObject as? RoomId { requestHistory(room) }
+    }
+
+    private func requestHistory(_ room: RoomId) {
+        guard let loadHistory, canLoadHistory, model.coverage.incomplete.contains(where: { $0.room == room && $0.canLoadHistory }) else { return }
+        historyRequest = (room, .loading)
+        refresh()
+        tasks.spawn { [weak self] in
+            let loaded = await loadHistory(room)
+            guard let self else { return }
+            historyRequest = (room, loaded ? .loaded : .failed)
+            refresh()
+        }
     }
 
     /// A conversation of Show Conversations' menu was chosen.
