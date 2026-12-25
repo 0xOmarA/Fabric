@@ -328,7 +328,7 @@ struct TimelineActionsTests {
         let redactions = try await bench.commands(of: RedactCommand.self)
         await bench.close()
 
-        #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm, AppCopy.deleteConfirm])
+        #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [MessageConfirmationWords.delete.confirm, MessageConfirmationWords.delete.confirm])
         #expect(restAfterCancel == .resting)
         #expect(afterCancel == before)
         #expect(restAfterConfirm == .resting)

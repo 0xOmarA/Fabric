@@ -196,7 +196,7 @@ struct ThreadsTabActsTests {
         #expect(pinned && pinList == ["$reply:fabric.test"])
         #expect(sourced && sourcesShown == 1)
         #expect(reported && reportForm)
-        #expect(deleted && deleteAsked == [AppCopy.deleteQuestion])
+        #expect(deleted && deleteAsked == [MessageConfirmationWords.delete.title])
     }
 
     /// ⌘T (Conversation › Add Reaction) with focus in the card's timeline asks for a reaction to the card's message, the

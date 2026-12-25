@@ -116,7 +116,7 @@ package enum MessagePreviewCard {
     }
 }
 
-/// The words and confirming button of a message confirmation: Delete's, or Unpin from Room's "Remove pinned item".
+/// The words, style and initial focus of a message confirmation.
 nonisolated package struct MessageConfirmationWords: Sendable, Equatable {
     /// The heading.
     package let title: String
@@ -126,6 +126,13 @@ nonisolated package struct MessageConfirmationWords: Sendable, Equatable {
     package let confirm: String
     /// The confirming button's look.
     package let confirmStyle: SlackModalButton.Style
+    package var defaultButton: PromptDefaultButton = .confirm
+
+    /// Undo in an empty field affects a message that has already left the Mac.
+    package static var undoSend: Self {
+        Self(title: L10n.undoSendModalTitle(), question: L10n.undoSendModalSentence(),
+             confirm: L10n.undoSendModalConfirm(), confirmStyle: .destructive, defaultButton: .cancel)
+    }
 
     /// Slack's "Delete message", confirmed by its red Delete.
     package static var delete: Self {
@@ -220,8 +227,7 @@ package final class DeleteMessageModal {
         }
         shown[ObjectIdentifier(window)] = modal
         modal.previousResponder = Self.owner(of: window.firstResponder)
-        // The confirming button has the keyboard at first, with Slack's focus ring, so Return confirms as in Slack.
-        window.makeFirstResponder(modal.card.deleteButton)
+        window.makeFirstResponder(modal.card.initialButton)
         AccessibilityNotificationIsland.post(.created, for: modal.card)
         return modal
     }
@@ -589,13 +595,18 @@ package final class DeleteMessageCardView: FlippedProgrammaticView {
     /// The card holds the keyboard while no button has it, so the window behind never does.
     package override var acceptsFirstResponder: Bool { true }
 
+    /// Return after an accidental Command-Z should never remove a posted message.
+    fileprivate var initialButton: NSButton {
+        words.defaultButton == .cancel ? cancelButton : deleteButton
+    }
+
     /// The buttons that take the keyboard, in Tab's order.
     var focusOrder: [NSButton] {
         [closeButton, cancelButton, deleteButton]
     }
 
     /// The modal's keys, which never reach the window behind: Return and Space press the button with the keyboard (Return
-    /// presses Delete when none has it, as Slack's focused Delete does), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
+    /// presses the initial button when none has it), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
     /// other key is taken, apart from menu shortcuts (Command keys), which go on to the menus.
     package func key(_ event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command) {
@@ -605,7 +616,7 @@ package final class DeleteMessageCardView: FlippedProgrammaticView {
         let focused = focusOrder.first { $0 === window?.firstResponder }
         switch event.keyCode {
         case 36, 76:
-            (focused ?? deleteButton).performClick(nil)
+            (focused ?? initialButton).performClick(nil)
         case 49:
             focused?.performClick(nil)
         case 53:

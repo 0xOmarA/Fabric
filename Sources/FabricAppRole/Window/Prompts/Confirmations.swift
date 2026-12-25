@@ -33,12 +33,11 @@ package protocol WindowPrompting: AnyObject {
     @discardableResult
     func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void)
         -> ShownPrompt
-    /// Asks on `window` whether to delete the message `preview` shows: Slack's "Delete message" modal (DESIGN.md C68).
+    /// Confirms a single action on a message. The preview and its action stay together.
     @discardableResult
-    func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
-    /// Asks on `window` whether to unpin the message `preview` shows: Slack's "Remove pinned item" modal.
-    @discardableResult
-    func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
+    func confirmMessage(
+        _ preview: MessagePreview, words: MessageConfirmationWords, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void
+    ) -> ShownPrompt
     /// Shows on `window` the position Location is about to send, with a field for its description, and calls `answer`
     /// once: nothing is sent unless the user confirms.
     @discardableResult
@@ -181,16 +180,14 @@ extension WindowPrompting {
         chooseReaction(from: choices, on: window, answer: answer)
     }
 
-    /// Asks the delete question as any other (askers that draw no modal of their own).
+    /// Hosts without a preview still ask the same question as the visible window.
     @discardableResult
-    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
-        confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
-    }
-
-    /// Asks the unpin question as any other (askers that draw no modal of their own).
-    @discardableResult
-    package func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
-        confirm(Confirmation(message: L10n.unpinModalTitle(), detail: L10n.unpinModalSentence(), confirmTitle: L10n.unpinModalConfirm()), on: window, answer: answer)
+    package func confirmMessage(
+        _ preview: MessagePreview, words: MessageConfirmationWords, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void
+    ) -> ShownPrompt {
+        let question = Confirmation(message: words.title, detail: words.question, confirmTitle: words.confirm,
+                                    destructive: words.confirmStyle == .destructive, defaultButton: words.defaultButton)
+        return confirm(question, on: window, answer: answer)
     }
 
     /// Asks the question without a field (askers that draw none): no reason.
@@ -627,22 +624,9 @@ package final class SheetPrompts: WindowPrompting {
         return shown
     }
 
-    /// Slack's "Delete message" modal over the window (DESIGN.md C68, `message-actions/036`); dismissing the prompt
-    /// cancels it.
+    /// The preview, wording and initial keyboard action belong to the same request.
     @discardableResult
-    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
-        confirmMessage(preview, words: .delete, on: window, answer: answer)
-    }
-
-    /// Slack's "Remove pinned item" modal over the window, drawn as the delete modal with a green confirming button;
-    /// dismissing the prompt cancels it.
-    @discardableResult
-    package func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
-        confirmMessage(preview, words: .unpin, on: window, answer: answer)
-    }
-
-    /// The delete modal asking `words` about `preview` over `window`.
-    private func confirmMessage(
+    package func confirmMessage(
         _ preview: MessagePreview, words: MessageConfirmationWords, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void
     ) -> ShownPrompt {
         guard let window else {
@@ -775,42 +759,46 @@ extension SheetPrompts {
             return .gone
         }
         let words = FormTextBox(dialogInput: text, placeholder: "")
-        let address = FormTextBox(dialogInput: "", placeholder: "")
+        let address = FormTextBox(dialogInput: "", placeholder: L10n.composerLinkExample())
         let question = PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere)
         let sheet = PromptSheet(
             question: question, fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1,
             width: Self.linkSheetWidth)
         _ = sheet.view
         sheet.registerAnswerShortcuts(cancel: ComposerShortcuts.cancelPrompt, confirm: ComposerShortcuts.applyLink)
-        let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
-        var rejectedAddress = false
-        sheet.confirms = { sheet in
-            guard let refusal = validate(address.field.stringValue) else {
-                return true
+        // Use the space reserved below Link. Don't move the editor or announce
+        // an error on each keystroke while the user is finishing an address.
+        sheet.errorLabel?.textColor = FabricColor.color(.metaText)
+        sheet.errorLabel?.maximumNumberOfLines = 1
+        sheet.errorLabel?.lineBreakMode = .byTruncatingTail
+        sheet.confirmButton?.isEnabled = false
+        address.onChange = { [weak sheet, weak address] text in
+            let link = ComposerTypingRules.linkAddress(text)
+            sheet?.confirmButton?.isEnabled = link != nil
+            let hint: String?
+            if let link {
+                hint = link.inferred ? L10n.composerLinkDestination(address: link.url.shownAddress) : nil
+            } else {
+                hint = text.isEmpty ? nil : L10n.composerLinkInvalid()
             }
-            rejectedAddress = true
-            sheet.showError(refusal)
-            return false
+            sheet?.errorLabel?.stringValue = hint ?? ""
+            sheet?.errorLabel?.isHidden = hint == nil
+            sheet?.errorLabel?.toolTip = hint
+            address?.field.setAccessibilityHelp(hint ?? L10n.composerLinkExample())
         }
-        // Save stays off while the address is empty, as Slack's.
-        sheet.confirmButton?.isEnabled = !address.field.stringValue.isEmpty
-        address.onChange = { [weak sheet] text in
-            sheet?.confirmButton?.isEnabled = !text.isEmpty
-            if rejectedAddress {
-                sheet?.updateFieldError(validate(text))
-            }
-        }
+        address.onChange?(address.field.stringValue)
+        sheet.confirms = { _ in ComposerTypingRules.linkAddress(address.field.stringValue) != nil }
         for box in [words, address] {
             box.onReturn = { [weak sheet] in
                 sheet?.confirmButton?.performClick(nil)
             }
         }
         return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn, let url = try? LinkURL(address.field.stringValue) else {
+            guard response == .alertFirstButtonReturn, let link = ComposerTypingRules.linkAddress(address.field.stringValue) else {
                 answer(.cancelled)
                 return
             }
-            answer(.link(url, text: words.field.stringValue))
+            answer(.link(link.url, text: words.field.stringValue))
         }
     }
 }

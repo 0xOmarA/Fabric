@@ -174,7 +174,7 @@ struct EditLifetimeCompositionTests {
         let open = pane.inlineEditor
         await bench.close()
 
-        #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm])
+        #expect(bench.scene.prompts.confirmations.map(\.confirmTitle) == [MessageConfirmationWords.delete.confirm])
         #expect(rest == .resting)
         #expect(kinds == before)
         #expect(open === editor)

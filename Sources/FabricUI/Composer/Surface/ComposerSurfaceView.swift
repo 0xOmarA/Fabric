@@ -1,3 +1,4 @@
+internal import FabricRichText
 package import AppKit
 package import FabricComponents
 internal import AVKit
@@ -284,7 +285,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The placeholder fitted to the text area's width, for the subject and purpose it was fitted for.
     private var fittedPlaceholder: (subject: ComposerSubject, purpose: ComposerPurpose, width: CGFloat, value: ComposerPlaceholder)?
     /// The Return key setting the hint shows, whether it shows the moderation reason's line instead, and its width.
-    private var shownHint: (setting: ReturnKeySetting, reason: Bool, preparing: Int, width: CGFloat)?
+    private var shownHint: (setting: ReturnKeySetting, reason: Bool, preparing: Int, block: ReturnHint.Block?, width: CGFloat)?
     /// The typing line's width.
     private var typingWidth: CGFloat = 0
 
@@ -810,16 +811,44 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             textFocused = composer.window?.firstResponder === composer.textView
         }
         refreshFormatting()
+        refreshHint()
+        needsLayout = true
+        let size = measure(width: bounds.width)
+        let height = size.glassHeight + uploadBandHeight
+        if height != reportedHeight {
+            statistics.hostLayouts &+= 1
+            heightChanged()
+            composer.textView.viewportHeightChanged()
+        }
+    }
+
+    /// The arrow exits a block only at the document end. Check the current
+    /// paragraph there without walking every line in a long draft.
+    private static func exitHint(for composer: ComposerController) -> ReturnHint.Block? {
+        let view = composer.textView
+        let selection = view.selectedRange()
+        guard selection.length == 0, selection.location == view.storage?.length,
+            !view.hasMarkedText(), composer.popupVisibility == .hidden else { return nil }
+        switch view.paragraphBlock(at: selection.location) {
+        case .codeBlock(_): return view.caretLine() == .insideCodeBlock(.code) ? .code : nil
+        case .quote: return .quote
+        default: return nil
+        }
+    }
+
+    private func refreshHint() {
+        guard let composer else { return }
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
         // Use the reserved hint line for local work. A temporary progress band here
         // would move the transcript twice in the first frames of a send.
         let preparing = reason ? 0 : composer.preparingFileCount
-        if shownHint?.setting != setting || shownHint?.reason != reason || shownHint?.preparing != preparing {
+        let block = reason || preparing > 0 ? nil : Self.exitHint(for: composer)
+        if shownHint?.block != block || shownHint?.setting != setting || shownHint?.reason != reason || shownHint?.preparing != preparing {
             let hint = ReturnHint(
                 setting: setting,
                 plain: ComposerShortcuts.keyName(for: ComposerShortcuts.send),
-                shifted: ComposerShortcuts.keyName(for: ComposerShortcuts.newLine))
+                shifted: ComposerShortcuts.keyName(for: ComposerShortcuts.newLine), block: block)
             let text: NSAttributedString
             if preparing > 0 {
                 let label = L10n.composerPreparingFiles(count: preparing)
@@ -830,15 +859,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             returnHint.attributedStringValue = text
             sendButton.slackTooltip = SlackTooltip(L10n.tooltipSendNow(), keys: hint.sendKey.isEmpty ? [] : [hint.sendKey], placement: .above)
             composer.textView.setAccessibilityHelp(reason ? L10n.moderationReasonNotEncrypted() : hint.text)
-            shownHint = (setting, reason, preparing, stripWidth(of: text))
-        }
-        needsLayout = true
-        let size = measure(width: bounds.width)
-        let height = size.glassHeight + uploadBandHeight
-        if height != reportedHeight {
-            statistics.hostLayouts &+= 1
-            heightChanged()
-            composer.textView.viewportHeightChanged()
+            shownHint = (setting, reason, preparing, block, stripWidth(of: text))
+            needsLayout = true
         }
     }
 
@@ -1349,7 +1371,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         typingLine.frame = CGRect(x: sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
         // Slack's thread card leaves the key hint out; a reason still shows there.
-        let keyHintFits = purpose != .threadReply && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
+        let keyHintFits = (purpose != .threadReply || shownHint?.block != nil) && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         let showsHint = preparing || (sendability.sends && sendability.hasText && (reason || keyHintFits))
         returnHint.isHidden = !showsHint
         returnHint.frame = hintFrame
@@ -1827,6 +1849,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textObservers = [
             NotificationObservation(center: .default, names: [NSTextView.didChangeSelectionNotification], object: view, delivery: .duringPost) { [weak self] in
                 self?.refreshFormatting()
+                self?.refreshHint()
             },
         ]
         if let storage = view.storage {

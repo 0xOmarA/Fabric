@@ -49,7 +49,7 @@ extension MainWindowController {
             return .notHandled
         }
         deleteEvent(sent, in: key) { [weak composer] in
-            composer?.restoreUnsentText(transaction)
+            await composer?.restoreUnsentText(transaction)
         }
         return .handled
     }

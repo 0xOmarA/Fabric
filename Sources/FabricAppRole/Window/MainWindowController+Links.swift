@@ -19,14 +19,14 @@ extension MainWindowController {
     /// the event is redacted through the account's inbox, with no reason (the question has no reason field; W14.6's
     /// Remove… asks for one). When the server refuses the redaction, the window says so once ("This message couldn't be
     /// unsent." or "…removed.", with the refusal's reason and OK) and dismisses the refusal (DESIGN 3.8.5).
-    func deleteEvent(_ event: EventId, in timeline: TimelineKey, recorded: @escaping () -> Void = {}) {
+    func deleteEvent(_ event: EventId, in timeline: TimelineKey, restoringDraft: (@MainActor () async -> Void)? = nil) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
         let actions = session.actions
         let preview = deletePreview(of: event)
         ask(about: timeline.room, of: timeline.account) { reply in
-            let prompt = session.ui.confirmDelete(preview, on: window, answer: reply)
+            let prompt = session.ui.confirmMessage(preview, words: restoringDraft == nil ? .delete : .undoSend, on: window, answer: reply)
             if prompt != nil {
                 DeleteMessageModal.showing(in: window)?.card.showSender(in: timeline.room, from: session.avatars)
             }
@@ -43,7 +43,7 @@ extension MainWindowController {
                 guard let removal else {
                     return
                 }
-                recorded()
+                await restoringDraft?()
                 await MainWindowController.sayRefusal(of: removal, removed: .message, actions: actions) { ui.inform($0, detail: $1, on: self?.window) }
             }
         }

@@ -65,6 +65,32 @@ package enum ComposerTypingRules {
         return mailAddress(endingIn: word)
     }
 
+    /// Unlike a word in a sentence, the Link field must match in full. Keep
+    /// explicit schemes intact. Only supply a scheme we can show before Save.
+    package static func linkAddress(_ input: String) -> (url: LinkURL, inferred: Bool)? {
+        let text = input.trimmingASCIIWhitespace()
+        if let url = try? LinkURL(text) { return (url, false) }
+        guard !text.isEmpty, !text.contains(":"), !text.contains("\\"),
+            text.utf8.allSatisfy({ (0x21...0x7E).contains($0) }) else { return nil }
+
+        if let at = text.firstIndex(of: "@") {
+            let local = text[..<at]
+            guard !local.contains("%"), !local.hasPrefix("."), !local.hasSuffix("."), !local.contains(".."),
+                plainDomain(text[text.index(after: at)...]),
+                let (range, mail) = mailAddress(endingIn: text, allowingTrailing: false), range.lowerBound == 0 else { return nil }
+            return (mail, true)
+        }
+        guard plainDomain(text.prefix { !"/?#".contains($0) }), let web = try? LinkURL("https://" + text) else { return nil }
+        return (web, true)
+    }
+
+    private static func plainDomain(_ name: Substring) -> Bool {
+        guard name.utf8.count <= 253, !name.hasSuffix("."), ShownHost.of(String(name))?.isDeceptive == false else { return false }
+        return name.split(separator: ".").allSatisfy {
+            $0.utf8.count <= 63 && !$0.hasPrefix("-") && !$0.hasSuffix("-") && !$0.lowercased().hasPrefix("xn--")
+        }
+    }
+
     /// `document` with every bare mail address in its text linked to `mailto:`, as Slack links one at send; code,
     /// links and mentions stay as they are.
     package static func linkingMailAddresses(in document: RichDocument) -> RichDocument {

@@ -42,13 +42,18 @@ nonisolated package struct ComposerSendability: Sendable, Equatable {
 /// label.stringValue = hint.text // "Shift + Return to add a new line"
 /// ```
 nonisolated package struct ReturnHint: Sendable, Equatable {
+    nonisolated package enum Block: Sendable {
+        case code, quote
+    }
+    let block: Block?
     /// Whether the hint names the key that breaks the line.
     package let namesNewLine: Bool
     package let sendKey: String
     /// The key that breaks the line.
     package let newLineKey: String
 
-    package init(setting: ReturnKeySetting, plain: String = L10n.composerKeyReturn(), shifted: String = L10n.composerKeyShiftReturn()) {
+    package init(setting: ReturnKeySetting, plain: String = L10n.composerKeyReturn(), shifted: String = L10n.composerKeyShiftReturn(), block: Block? = nil) {
+        self.block = block
         namesNewLine = setting == .returnSends
         switch setting {
         case .returnSends:
@@ -67,14 +72,19 @@ nonisolated package struct ReturnHint: Sendable, Equatable {
 
     /// The sentence.
     package var text: String {
-        guard !shownKey.isEmpty else { return "" }
-        return namesNewLine ? L10n.composerNewLineHint(key: newLineKey) : L10n.composerSendHint(key: sendKey)
+        let instruction = shownKey.isEmpty ? "" : namesNewLine ? L10n.composerNewLineHint(key: newLineKey) : L10n.composerSendHint(key: sendKey)
+        guard let block else { return instruction }
+        let exit = block == .code ? L10n.composerLeaveCodeHint() : L10n.composerLeaveQuoteHint()
+        return instruction.isEmpty ? exit : instruction + "   ·   " + exit
     }
 
     /// The range of the key's name in `text`, which draws bold.
     package var keyRanges: [NSRange] {
-        guard !shownKey.isEmpty else { return [] }
-        let range = (text as NSString).range(of: shownKey)
-        return range.location == NSNotFound ? [] : [range]
+        let line = text as NSString
+        let keys = block == nil ? [shownKey] : [shownKey, "↓"]
+        return keys.compactMap { key in
+            let range = line.range(of: key)
+            return key.isEmpty || range.location == NSNotFound ? nil : range
+        }
     }
 }

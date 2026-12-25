@@ -499,6 +499,29 @@ struct ComposerSurfaceTests {
         #expect(ComposerPlaceholderTests.plain(surface.returnHint.stringValue) == "Shift + Return to add a new line")
     }
 
+    /// Offer Down only where it can start a paragraph outside this block.
+    @Test(arguments: [">quoted", "```print(n)"])
+    func blockExitFollowsTheCaret(_ text: String) {
+        let fixture = ComposerControllerFixture()
+        let field = fixture.controller.textView
+        field.returnSetting = .returnInsertsNewline
+        let surface = Self.surface(fixture, width: 320)
+        fixture.type(text)
+        Self.lay(surface)
+        let end = field.selectedRange()
+        let hint = surface.returnHint.stringValue
+        #expect(hint.contains("↓") && hint.contains("to send"))
+        #expect(!surface.returnHint.isHidden && surface.returnHint.frame.minX >= 0)
+        #expect(field.accessibilityHelp() == hint)
+
+        field.setSelectedRange(NSRange(location: end.location - 1, length: 0))
+        #expect(!surface.returnHint.stringValue.contains("↓"))
+        field.setSelectedRange(end)
+        #expect(surface.returnHint.stringValue == hint)
+        field.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(!surface.returnHint.stringValue.contains("↓"))
+    }
+
     /// A bar in the composer's place takes the glass at its own height and hides every part of the composer and the
     /// strip; taking it away brings the composer back.
     @Test func replacementBarTakesTheComposersGlass() {

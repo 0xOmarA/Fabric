@@ -861,6 +861,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerLinkSave
     case composerLinkText
     case composerLinkAddress
+    case composerLinkExample
     case composerLinkInvalid
     case composerRefusedInvite
     case composerRefusedKick
@@ -877,6 +878,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerCommandApp
     case composerSuggestionKeycap
     case composerKeyShiftReturn
+    case composerLeaveCodeHint
+    case composerLeaveQuoteHint
     case composerAdd
     case composerMoreFormatting
     case composerFormatting
@@ -1285,6 +1288,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case deleteModalConfirm
     case deleteModalCancel
     case deleteModalClose
+    case undoSendModalTitle
+    case undoSendModalSentence
+    case undoSendModalConfirm
     case unpinModalTitle
     case unpinModalSentence
     case unpinModalConfirm
@@ -3361,7 +3367,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerLinkSave: return .literal("Save")
         case .composerLinkText: return .literal("Text")
         case .composerLinkAddress: return .literal("Link")
-        case .composerLinkInvalid: return .literal("Enter a web or email address, such as https://example.org.")
+        case .composerLinkExample: return .literal("https://example.org or name@example.org")
+        case .composerLinkInvalid: return .literal("Enter a full link or email address.")
         case .composerRefusedInvite: return .literal("You can't invite people to this conversation.")
         case .composerRefusedKick: return .literal("You can't remove people from this conversation.")
         case .composerRefusedBan: return .literal("You can't ban people from this conversation.")
@@ -3377,6 +3384,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerCommandApp: return .literal("Fabric")
         case .composerSuggestionKeycap: return .literal("Enter")
         case .composerKeyShiftReturn: return .literal("Shift + Return")
+        case .composerLeaveCodeHint: return .literal("↓ to leave code")
+        case .composerLeaveQuoteHint: return .literal("↓ to leave the quote")
         case .composerAdd: return .literal("Add")
         case .composerMoreFormatting: return .literal("More Formatting")
         case .composerFormatting: return .literal("Formatting")
@@ -3785,6 +3794,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .deleteModalConfirm: return .literal("Delete")
         case .deleteModalCancel: return .literal("Cancel")
         case .deleteModalClose: return .literal("Close")
+        case .undoSendModalTitle: return .literal("Undo send?")
+        case .undoSendModalSentence: return .literal("Your text will return as a draft. Fabric will ask the server to permanently remove the message for everyone.")
+        case .undoSendModalConfirm: return .literal("Undo Send")
         case .unpinModalTitle: return .literal("Remove pinned item")
         case .unpinModalSentence: return .literal("Are you sure you want to remove this pinned item?")
         case .unpinModalConfirm: return .literal("Remove Pinned Item")
@@ -5157,6 +5169,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case joinLinkJoiningAs
     case knockLinkAskingAs
     case forwardFailureWithDestination
+    case composerLinkDestination
     case menuSpace
     case composerInvalidCommand
     case composerRefusedKickRole
@@ -6497,6 +6510,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal(" The destination was "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal("."),
+            ])
+        case .composerLinkDestination:
+            return L10nTemplate(segments: [
+                .literal("Links to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .menuSpace:
             return L10nTemplate(segments: [
@@ -10416,6 +10434,11 @@ extension L10n {
     /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
     package static func forwardFailureWithDestination(reason: String, destination: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.forwardFailureWithDestination, arguments: [.plain(reason), .plain(destination)])
+    }
+
+    /// The destination shown before saving when the Link field supplies a scheme.
+    package static func composerLinkDestination(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.composerLinkDestination, arguments: [.plain(address)])
     }
 
     /// Go menu item that opens one of the first nine spaces; the argument is its position.

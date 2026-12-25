@@ -218,7 +218,7 @@ extension MainWindowController {
         if case .unpin = choice {
             let preview = pinsTab?.messagePreview(of: event) ?? deletePreview(of: event)
             ask(about: timeline.room, of: timeline.account) { reply in
-                let prompt = session.ui.confirmUnpin(preview, on: window, answer: reply)
+                let prompt = session.ui.confirmMessage(preview, words: .unpin, on: window, answer: reply)
                 if prompt != nil {
                     DeleteMessageModal.showing(in: window)?.card.showSender(in: timeline.room, from: session.avatars)
                 }

@@ -25,7 +25,7 @@ struct ConversationPrompt {
 /// show, as a space's details do over another conversation, and closes with them.
 ///
 /// ```swift
-/// ask(about: room, of: account) { session.ui.confirmDelete(preview, on: window, answer: $0) } answer: { answer in ... }
+/// ask(about: room, of: account) { session.ui.confirmMessage(preview, words: .delete, on: window, answer: $0) } answer: { answer in ... }
 /// ```
 extension MainWindowController {
     /// Whether the window shows `room` of `account` now.

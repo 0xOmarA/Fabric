@@ -44,7 +44,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     private let scope = NSTextField(labelWithString: "")
     private let bulk = ActivityBulkSelectionBar(frame: .zero)
     private let closeSearch = ActivityFeedPane.iconButton()
-    private lazy var query = MemberLookupField(editorFont: style.controlFont(15), palette: { [weak self] _ in
+    private lazy var query = MemberLookupField(editorFont: style.controlFont(15), editorCell: ActivitySearchCell(textCell: ""), palette: { [weak self] _ in
         let style = self?.style ?? .system
         return .init(ink: style.unreadText, fill: style.surface, edge: style.actionRing, placeholder: style.rowMeta, focus: style.link)
     }) { ink in
@@ -196,8 +196,6 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         bind(search, #selector(revealSearch))
         icon(overflow, NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil), labels.more, #selector(showOverflow))
         query.placeholderString = labels.typeToFilter
-        // AppKit enumerates the native button as a child when assistive clients read a nonempty field.
-        // Leave the cell in place under our larger close target, with a single visible and spoken action.
         let cancel = (query.cell as? NSSearchFieldCell)?.cancelButtonCell
         cancel?.isTransparent = true
         cancel?.setAccessibilityElement(false)
@@ -206,6 +204,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         query.identifier = NSUserInterfaceItemIdentifier("activity-search")
         query.cell?.setAccessibilityIdentifier("activity-search")
         query.setAccessibilityLabel(labels.search)
+        query.cell?.setAccessibilityLabel(labels.search)
         query.delegate = self
         query.sendsSearchStringImmediately = true
         query.target = self
@@ -407,8 +406,10 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         filters.isOn = state.activeFilterCount > 0
         filters.words = filterWords
         filters.name(filterTitle)
-        if !state.filterNames.isEmpty { filters.toolTip = state.filterNames.joined(separator: ", ") }
-        filters.setAccessibilityValue(state.filterNames.isEmpty ? nil : state.filterNames.joined(separator: ", "))
+        let names = state.filterNames.isEmpty ? nil : state.filterNames.joined(separator: ", ")
+        filters.toolTip = names ?? filterTitle
+        filters.setAccessibilityHelp(names)
+        filters.cell?.setAccessibilityHelp(names)
         for button in [unread, filters, reset, search] {
             button.show(style: style)
         }
@@ -1152,6 +1153,18 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     /// One of the header's icon buttons (Slack's 28 pt `c-icon_button` with 8 pt corners).
     private static func iconButton() -> IconButtonView {
         IconButtonView(image: nil, label: "", shape: .header, colours: ActivityFeedStyle.system.icon)
+    }
+}
+
+/// Activity draws a magnifier and provides its own larger close button. Keep
+/// AppKit's internal cells intact but expose only the visible actions to clients.
+private final class ActivitySearchCell: MemberLookupCell {
+    override func accessibilityChildren() -> [Any]? { [] }
+
+    @available(macOS, deprecated: 10.10, message: "AppKit also queries search cell children through this method.")
+    nonisolated override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .children { return [] }
+        return super.accessibilityAttributeValue(attribute)
     }
 }
 

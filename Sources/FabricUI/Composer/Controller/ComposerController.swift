@@ -781,5 +781,5 @@ enum PendingRestore {
     /// Nothing waits.
     case none
     /// This document waits for the composition to end.
-    case document(RichDocument)
+    case document(RichDocument, handles: Set<UserId> = [])
 }

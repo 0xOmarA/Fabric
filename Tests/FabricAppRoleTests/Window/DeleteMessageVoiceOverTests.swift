@@ -35,7 +35,7 @@ struct DeleteMessageVoiceOverTests {
         let preview = try #require(open.window.timeline.messagePreview(of: event))
         let before = Self.elements(under: content)
 
-        SheetPrompts(sheets: QueuedSheets(), windows: .unrequested).confirmDelete(open.window.deletePreview(of: event), on: window) { _ in }
+        SheetPrompts(sheets: QueuedSheets(), windows: .unrequested).confirmMessage(open.window.deletePreview(of: event), words: .delete, on: window) { _ in }
         let modal = try #require(DeleteMessageModal.showing(in: window))
         window.layoutIfNeeded()
         let card = modal.card

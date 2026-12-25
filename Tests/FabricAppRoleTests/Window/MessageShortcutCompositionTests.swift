@@ -43,7 +43,7 @@ struct MessageShortcutCompositionTests {
         let questions = bench.scene.prompts.confirmations.map(\.confirmTitle)
         await bench.close()
 
-        #expect(questions == [AppCopy.deleteConfirm, AppCopy.deleteConfirm])
+        #expect(questions == [MessageConfirmationWords.delete.confirm, MessageConfirmationWords.delete.confirm])
         #expect(afterCancel.isEmpty)
         #expect(afterConfirmation.map(\.room) == [room])
         #expect(afterConfirmation.map(\.target) == [.event(selected)])

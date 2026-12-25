@@ -388,11 +388,11 @@ extension ComposerController {
 
     /// Puts back a document that waited for the input method's composition to end.
     func applyPendingRestore() {
-        guard case .document(let document) = pendingRestore, !textView.hasMarkedText() else {
+        guard case .document(let document, let handles) = pendingRestore, !textView.hasMarkedText() else {
             return
         }
         pendingRestore = .none
-        restore(document)
+        restore(document, handles: handles)
     }
 
     /// Takes the box's text for a send that leaves it in the box until its row is drawn (`endSendHold`): no pending
@@ -779,23 +779,25 @@ extension ComposerController {
     }
 
     /// Restores the original text after its redaction was recorded.
-    package func restoreUnsentText(_ transaction: TransactionId) {
+    package func restoreUnsentText(_ transaction: TransactionId) async {
         guard let send = recentTextSend, send.transaction == transaction else { return }
         recentTextSend = nil
-        restore(send.document)
+        let users = MentionExtractor.mentions(in: send.document).users
+        let handles: Set<UserId> = users.isEmpty ? [] : await distinguishMentions(users)
+        restore(send.document, handles: handles)
     }
 
     /// Puts `document` back: into an empty composer as it was, before anything typed since, and after a composition
     /// ends when text is marked. The text view does not report a document the controller sets, so the restored text
     /// schedules its draft save here: the send cancelled the pending save, and without one the text would be lost
     /// on a crash or quit.
-    private func restore(_ document: RichDocument) {
+    private func restore(_ document: RichDocument, handles: Set<UserId> = []) {
         guard !textView.hasMarkedText() else {
-            pendingRestore = .document(document)
+            pendingRestore = .document(document, handles: handles)
             return
         }
         let typedSince = textView.document
-        textView.setDocument(RichDocument(blocks: document.blocks + typedSince.blocks))
+        textView.setDocument(RichDocument(blocks: document.blocks + typedSince.blocks), handles: handles)
         scheduleDraftSave()
         stateChanged()
     }

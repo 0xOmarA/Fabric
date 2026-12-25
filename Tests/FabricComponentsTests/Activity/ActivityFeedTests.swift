@@ -541,6 +541,9 @@ struct ActivityFeedTests {
         var actions: [ActivityFeedAction] = []
         feed.onAction = { actions.append($0) }
         feed.focusSearch()
+        let cell = try #require(field.cell)
+        #expect(cell.accessibilityLabel() == "Search activity")
+        #expect(cell.accessibilityChildren()?.isEmpty == true)
 
         for code: UInt16 in [126, 53] {
             let editor = try #require(field.currentEditor() as? NSTextView)

@@ -71,12 +71,12 @@ struct SlackPromptTests {
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "The Find button needs one more point of padding.")
         var answers: [PromptAnswer] = []
 
-        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        prompts.confirmMessage(preview, words: .delete, on: window) { answers.append($0) }
         let first = try #require(DeleteMessageModal.showing(in: window))
         let card = first.card
         let parts = card.parts
         card.cancelButton.performClick(nil)
-        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        prompts.confirmMessage(preview, words: .delete, on: window) { answers.append($0) }
         let second = try #require(DeleteMessageModal.showing(in: window))
         second.card.deleteButton.performClick(nil)
 
@@ -89,6 +89,22 @@ struct SlackPromptTests {
         #expect(answers == [.cancelled, .confirmed])
         #expect(!first.isShown && !second.isShown)
         window.close()
+    }
+
+    @Test func undoSendExplainsDraftRecoveryAndStartsOnCancel() throws {
+        let (window, _) = Self.window()
+        let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
+        let preview = MessagePreview(sender: "Noor", senderID: "@noor:example.org", time: "9:23 AM", text: "Please use the proof.")
+        var answers: [PromptAnswer] = []
+        prompts.confirmMessage(preview, words: .undoSend, on: window) { answers.append($0) }
+        let card = try #require(DeleteMessageModal.showing(in: window)).card
+        #expect(card.words.question == L10n.undoSendModalSentence())
+        #expect(card.deleteButton.title == L10n.undoSendModalConfirm())
+        #expect(window.firstResponder === card.cancelButton)
+        #expect(card.parts.sentence.maxY <= card.parts.preview.minY)
+        _ = card.key(try Self.key(36, "\r", in: window))
+        #expect(answers == [.cancelled])
+        #expect(DeleteMessageModal.showing(in: window) == nil)
     }
 
     /// A confirmation that is already open follows the window down to its minimum supported width.
@@ -121,7 +137,7 @@ struct SlackPromptTests {
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
         var answers: [PromptAnswer] = []
 
-        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        prompts.confirmMessage(preview, words: .delete, on: window) { answers.append($0) }
         let card = try #require(DeleteMessageModal.showing(in: window)).card
         let first = window.firstResponder
         let typed = card.key(try Self.key(0, "a", in: window))
@@ -134,7 +150,7 @@ struct SlackPromptTests {
         let onCancel = window.firstResponder
         _ = card.key(try Self.key(36, "\r", in: window))
         let afterCancel = window.firstResponder
-        prompts.confirmDelete(preview, on: window) { answers.append($0) }
+        prompts.confirmMessage(preview, words: .delete, on: window) { answers.append($0) }
         let second = try #require(DeleteMessageModal.showing(in: window)).card
         _ = second.key(try Self.key(36, "\r", in: window))
         let afterDelete = window.firstResponder
@@ -156,11 +172,11 @@ struct SlackPromptTests {
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
         var answers: [PromptAnswer] = []
 
-        prompts.confirmUnpin(preview, on: window) { answers.append($0) }
+        prompts.confirmMessage(preview, words: .unpin, on: window) { answers.append($0) }
         let card = try #require(DeleteMessageModal.showing(in: window)).card
         let first = window.firstResponder
         _ = card.key(try Self.key(53, "\u{1b}", in: window))
-        prompts.confirmUnpin(preview, on: window) { answers.append($0) }
+        prompts.confirmMessage(preview, words: .unpin, on: window) { answers.append($0) }
         let second = try #require(DeleteMessageModal.showing(in: window)).card
         _ = second.key(try Self.key(36, "\r", in: window))
 

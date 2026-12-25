@@ -120,7 +120,7 @@ struct PromptSheetTests {
         let afterCorrection = (hidden: sheet.errorLabel?.isHidden, held: sheets.sheets.count, focus: sheet.window.initialFirstResponder)
         sheet.confirmButton?.performClick(nil)
 
-        #expect(!empty && invalid)
+        #expect(!empty && !invalid)
         #expect(sheet.fields.count == 2)
         #expect(sheet.fields.first?.field.stringValue == "release notes")
         #expect(width == SheetPrompts.linkSheetWidth, "\(width)")
@@ -136,7 +136,42 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
-    /// Add Link's one-line error shows without the sheet growing: its fields and buttons stay where they were (B-82).
+    /// The destination displayed above Save must be exactly the one used in the message.
+    @Test(arguments: ["example.org/orbit?x=1&y=2#cover", "team+print@example.org"])
+    func aBareAddressShowsItsDestinationBeforeSave(_ input: String) throws {
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let window = AccountSheetEndingTests.window()
+        var answers: [LinkAnswer] = []
+        _ = prompts.askForLink(text: "Orbit guide", on: window) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let address = try #require(sheet.fields.last)
+        let url = try LinkURL((input.contains("@") ? "mailto:" : "https://") + input)
+        address.field.stringValue = input
+        address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
+        let hint = try #require(sheet.errorLabel)
+        #expect(!hint.isHidden && hint.stringValue.contains(url.rawValue))
+        #expect(address.field.accessibilityHelp() == hint.stringValue)
+        #expect(address.field.stringValue == input)
+        #expect(sheet.window.shortcuts.perform(ComposerShortcuts.applyLink.id))
+        #expect(answers == [.link(url, text: "Orbit guide")])
+    }
+
+    @Test func addLinkDoesNotGuessAtIncompleteOrAmbiguousAddresses() {
+        for text in [
+            " ", "https:/", "../path", "//example.org", "example..org", "-example.org", "name@example.", "@name:example.org",
+            "data:text/html,x", "user:pass@example.org", "example.org:8443/path", "a%0Db@example.org", "sample.org\\example.org",
+            "a..b@example.org", "a@example.org/path", "exam\u{200B}ple.org", "example.org/hello world", "a@b@example.org",
+        ] {
+            #expect(ComposerTypingRules.linkAddress(text) == nil, "\(text)")
+        }
+        for text in ["http://example.org", "ftp://example.org/name", "mailto:help@example.org", "https://example.org:8443/path", "magnet:?xt=abc"] {
+            let parsed = ComposerTypingRules.linkAddress(text)
+            #expect(parsed?.url.rawValue == text && parsed?.inferred == false)
+        }
+    }
+
+    /// Add Link's one-line hint shows without the sheet growing: its fields and buttons stay where they were (B-82).
     @Test func addLinksErrorKeepsTheSheetsSize() throws {
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()

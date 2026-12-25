@@ -3201,8 +3201,15 @@
 /* Label of the link prompt's field for the link's address. */
 "composerLinkAddress" = "Link";
 
-/* The link prompt's line when the address can't be used as a link. */
-"composerLinkInvalid" = "Enter a web or email address, such as https://example.org.";
+/* The Link field accepts both websites and email addresses. */
+"composerLinkExample" = "https://example.org or name@example.org";
+
+/* The destination shown before saving when the Link field supplies a scheme. */
+/* @args address:text */
+"composerLinkDestination" = "Links to %1$@";
+
+/* A hint while the link field does not yet contain a complete address. */
+"composerLinkInvalid" = "Enter a full link or email address.";
 
 /* Go menu item that opens one of the first nine spaces; the argument is its position. */
 /* @args number:int */
@@ -3284,6 +3291,12 @@
 /* The hint under the composer while Return breaks the line; the argument is the key that sends. */
 /* @args key:text */
 "composerSendHint" = "%1$@ to send";
+
+/* At the end of a code block. Down Arrow starts a normal paragraph without sending. */
+"composerLeaveCodeHint" = "↓ to leave code";
+
+/* At the end of a quotation. Down Arrow starts a normal paragraph without sending. */
+"composerLeaveQuoteHint" = "↓ to leave the quote";
 
 /* Accessibility label and tooltip of the composer's add button. */
 "composerAdd" = "Add";
@@ -5305,6 +5318,15 @@
 
 /* The delete confirmation's close button's VoiceOver label (DESIGN.md C68). */
 "deleteModalClose" = "Close";
+
+/* Heading after Undo in an empty composer immediately after posting. */
+"undoSendModalTitle" = "Undo send?";
+
+/* Local recovery and the separate permanent removal requested from the server. */
+"undoSendModalSentence" = "Your text will return as a draft. Fabric will ask the server to permanently remove the message for everyone.";
+
+/* Confirm removal and return the text to this composer. */
+"undoSendModalConfirm" = "Undo Send";
 
 /* Unpin from Room's confirmation heading, as Slack's. */
 "unpinModalTitle" = "Remove pinned item";

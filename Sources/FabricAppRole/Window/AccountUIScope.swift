@@ -377,21 +377,13 @@ package final class AccountUIScope {
         }
     }
 
-    /// Asks on `window` for the account whether to delete the message `preview` shows (Slack's modal); as `confirm`.
+    /// The message confirmation is dismissed if its account goes away.
     @discardableResult
-    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt? {
-        return ask(.question) { [prompts] answered in
-            prompts.confirmDelete(preview, on: window) { choice in
-                answered { answer(choice) }
-            }
-        }
-    }
-
-    /// Asks on `window` for the account whether to unpin the message `preview` shows (Slack's modal); as `confirm`.
-    @discardableResult
-    package func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt? {
-        return ask(.question) { [prompts] answered in
-            prompts.confirmUnpin(preview, on: window) { choice in
+    package func confirmMessage(
+        _ preview: MessagePreview, words: MessageConfirmationWords, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void
+    ) -> ShownPrompt? {
+        ask(.question) { [prompts] answered in
+            prompts.confirmMessage(preview, words: words, on: window) { choice in
                 answered { answer(choice) }
             }
         }

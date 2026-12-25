@@ -129,12 +129,8 @@ nonisolated package enum AppCopy {
     /// The root could not be read or written on this Mac.
     package static let threadRootStoreUnavailable = "Fabric couldn't read this message on this Mac"
 
-    package static let deleteQuestion = "Delete this message?"
     /// Pin to Conversation or Unpin from Conversation that the room's power levels refuse (DESIGN.md 3.8.5).
     package static let pinRefused = "You can't change the pinned messages of this conversation."
-    package static let deleteDetail = "It is removed for everyone in the room. This can't be undone."
-    /// The confirming button of a row's Delete.
-    package static let deleteConfirm = "Delete"
     /// A row's View Source when the store no longer holds the event.
     package static let sourceUnavailable = "Fabric no longer keeps this event's source."
     /// Source is reading from this account's store.
