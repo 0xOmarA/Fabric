@@ -19,6 +19,30 @@ struct TimelineModelWindowTests {
     static let legacyPillContent =
         #"{"msgtype":"m.text","body":"Carol","format":"org.matrix.custom.html","formatted_body":"<a href=\"https://matrix.to/#/@carol:example.org\">Carol</a>"}"#
 
+    /// A conversation can have plenty of recent messages even when the last
+    /// batch of stored events is almost entirely replies in a side thread.
+    @Test func aBurstOfRepliesDoesNotLeaveTheFirstScreenAlmostEmpty() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Proofs", members: [PresentationStore.alice])
+        let messages = (0..<32).map { index in
+            TestMessage("$main\(index)", in: Self.room, body: "Sample \(index)", at: Self.dayTwo + Int64(index))
+        }
+        let root = TestMessage("$root", in: Self.room, body: "Which paper?", at: Self.dayTwo + 40)
+        let replies = (0..<42).map { index in
+            Self.threadReply("$reply\(index)", from: PresentationStore.alice, at: Self.dayTwo + 50 + Int64(index))
+        }
+        let latest = TestMessage("$latest", in: Self.room, body: "Tomorrow", at: Self.dayTwo + 100)
+        try await store.sync(messages + [root] + replies + [latest])
+        let context = store.timelineContext(frames: TestFrames())
+        let key = TimelineKey(account: context.account, room: Self.room, thread: .main)
+        let opening = try #require(
+            await TimelineModel.prepareOpening(context: context, key: key, at: .liveEnd, visibility: .everything, speculative: false))
+        let shown = opening.window.value.items.compactMap { $0.shownEvent?.rawValue }
+        #expect(shown.suffix(2) == ["$root", "$latest"])
+        #expect(shown.contains("$main16"))
+        #expect(!shown.contains { $0.hasPrefix("$reply") })
+    }
+
     /// The opening and the live view can share a page only across an unchanged snapshot.
     @Test(arguments: [false, true])
     func validatingAnOpeningReadsTheRowsAgainOnlyAfterAWrite(changed: Bool) async throws {

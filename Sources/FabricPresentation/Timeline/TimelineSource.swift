@@ -689,6 +689,13 @@ nonisolated struct TimelineSnapshot {
             }
         }
         var examinedStart = windowRows.first?.cursor
+        // A burst of thread replies can spend almost the entire opening read
+        // without adding a single row to the parent. Skip the extra classification
+        // for a screenful of plain messages and never move an unread landing.
+        let screen = 20
+        let compact = parameters.rows == .opening && windowRows.count == parameters.rows.value
+            && (anchor == .liveEnd || (anchor == .readPosition && unreadStart == .nothingUnread))
+        let checkOpening = compact && plain.count < screen
         if parameters.continuationOverlap != nil {
             let direction: (WindowEdge, WindowCursor)? =
                 switch anchor {
@@ -712,21 +719,25 @@ nonisolated struct TimelineSnapshot {
                 }
                 examinedStart = windowRows.first?.cursor
             }
-        } else if !parameters.visibility.hidden.isEmpty, anchor == .liveEnd || anchor == .readPosition {
+        } else if case .conversation = purpose, checkOpening || !parameters.visibility.hidden.isEmpty, anchor == .liveEnd || anchor == .readPosition {
             let builder = TimelineBuilder(
                 classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter, documents: documents),
                 formatter: parameters.formatter, visibility: parameters.visibility)
-            var empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
-            if empty, anchor == .readPosition, case .notAtLiveEnd = Self.liveEdge(of: windowRows, main: main) {
+            let minimum = checkOpening ? screen : 1
+            var drawn = builder.historyPrefix(in: rows, drawingAtMost: minimum).drawn
+            if drawn == 0, anchor == .readPosition, case .notAtLiveEnd = Self.liveEdge(of: windowRows, main: main) {
                 // An unread landing made up of hidden activity should still open on the newest visible messages.
                 windowRows = try snapshot.latestTimelineRows(in: main.sequence, limit: count).reversed()
                 rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
                 examinedStart = windowRows.first?.cursor
-                empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
+                drawn = builder.historyPrefix(in: rows, drawingAtMost: minimum).drawn
             }
-            if empty, let first = examinedStart {
+            if drawn < minimum, let first = examinedStart {
+                let seeking = drawn == 0 && !parameters.visibility.hidden.isEmpty
                 let (stored, added, oldest) = try readContinuation(
-                    toward: .older, from: first, budget: count, seekingVisible: true, builder: builder, readRow: readRow, in: snapshot)
+                    toward: .older, from: first, budget: seeking ? count : Int64(TimelineRows.page.value), seekingVisible: seeking,
+                    drawingAtMost: seeking ? TimelineRows.page.value : TimelineRows.opening.value - drawn,
+                    builder: builder, readRow: readRow, in: snapshot)
                 windowRows = stored + windowRows
                 rows = added + rows
                 examinedStart = oldest
@@ -796,18 +807,19 @@ nonisolated struct TimelineSnapshot {
     /// leaves room for more history. An empty opening with filtered activity can seek past any number of such batches
     /// before spending its budget on the surrounding history. A gap or boundary makes a batch worth retaining.
     private func readContinuation(
-        toward edge: WindowEdge, from cursor: WindowCursor, budget: Int64, seekingVisible: Bool = false, builder: TimelineBuilder,
+        toward edge: WindowEdge, from cursor: WindowCursor, budget: Int64, seekingVisible: Bool = false,
+        drawingAtMost target: Int = TimelineRows.page.value, builder: TimelineBuilder,
         readRow: (TimelineRow, borrowing ReadTransaction) throws(StoreFailure) -> SourceRow, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ([TimelineRow], [SourceRow], WindowCursor) {
         var scanned = cursor
         var stored: [TimelineRow] = []
         var source: [SourceRow] = []
-        var remaining = TimelineRows.page.value
+        var remaining = target
         var inMembershipRun = false
         var seeking = seekingVisible
         var receiptTail: (TimelineRow, SourceRow)?
         while Int64(stored.count) < budget, remaining > 0, !Task.isCancelled {
-            let page = Int64(TimelineRows.page.value)
+            let page = Int64(max(target, TimelineRows.opening.value))
             let limit = seeking ? page : min(budget - Int64(stored.count), page)
             let batch = try edge == .older
                 ? snapshot.timelineRows(before: scanned, limit: limit)

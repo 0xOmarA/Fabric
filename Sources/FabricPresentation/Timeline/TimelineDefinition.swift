@@ -271,6 +271,8 @@ nonisolated package enum TimelineAnchor: Sendable, Hashable {
 /// it reads more stored rows than that only when some of them draw nothing or fold into one line (joins and leaves,
 /// hidden events), and then only as many as it takes to reach those drawn rows or the end of what is stored.
 nonisolated package struct TimelineRows: Sendable, Hashable {
+    /// The small initial read used for interactive openings.
+    static let opening = TimelineRows(reading: 28)
     /// The rows of one page.
     package static let page = TimelineRows(clamping: TimelineWindow.pageRows)
     /// The largest window of rows that each draw one row.

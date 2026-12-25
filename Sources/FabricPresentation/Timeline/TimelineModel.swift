@@ -296,7 +296,7 @@ package final class TimelineModel: Observable {
         let definition = TimelineDefinition(own: context.own, documents: context.warm.documents)
         // A centred window spends half its rows above the saved top row. A compact live-end
         // page would leave too little below it to restore the offset on the first frame.
-        let rows: TimelineRows = if case .around = anchor { .page } else { TimelineRows(reading: 28) }
+        let rows: TimelineRows = if case .around = anchor { .page } else { .opening }
         let parameters = openingParameters(
             room: key.room, thread: key.thread, anchor: anchor, rows: rows, formatter: context.formatter, visibility: visibility)
         let dirty = speculative ? context.feed.latch {
@@ -364,7 +364,7 @@ package final class TimelineModel: Observable {
             return TimelineRows(reading: min(max(warm.value.cursors.count, TimelineRows.page.value), cap))
         }
         // Start an interactive open with enough rows for the first screen. The viewport asks for full pages as needed.
-        return opening ? TimelineRows(reading: 28) : .page
+        return opening ? .opening : .page
     }
 
     /// What the window shows.
