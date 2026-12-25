@@ -93,6 +93,24 @@ extension ThreadListViewController {
         table.scrollRowToVisible(index)
     }
 
+    /// An editor at the very top can keep its scroll anchor while the new reply
+    /// lands entirely above it. Reveal just the sent line and keep the box in view.
+    /// A reply arriving from elsewhere never moves the reader.
+    func revealSentReply(in root: EventId, pending: Set<TransactionId>) {
+        guard visibleReplyBeingEdited == root,
+              let sent = rows.lastIndex(where: { row in
+                  guard row.id.root == root, case .item(.outgoing(let transaction))? = row.item?.id else { return false }
+                  return pending.contains(transaction)
+              }),
+              let editor = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }),
+              editor < table.numberOfRows else { return }
+        let visible = scrollView.contentView.bounds
+        let top = max(table.rect(ofRow: sent).minY - 6, table.rect(ofRow: editor).maxY - visible.height, 0)
+        guard top < visible.minY else { return }
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: top))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
     /// Lets go of the live composer, its draft handed to the drafts at once, the card's box back at rest; with `root`,
     /// only when that thread's card holds it (the panel opening the thread takes the draft over).
     package func letGoOfReply(for root: EventId? = nil) {
@@ -132,7 +150,7 @@ extension ThreadListViewController {
             return
         }
         let replies = IndexSet(rows.indices.filter { rows[$0].id.place == .reply })
-        keepingReadingPlace(rows) {
+        keepingReadingPlace {
             for index in replies {
                 rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
             }

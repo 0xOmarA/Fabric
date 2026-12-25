@@ -127,11 +127,15 @@ package enum RelationsRead {
             }
             shown = ShownThread(replies: summary.replyCount, latest: summary.latest, activityCommit: summary.activityCommit)
         }
-        let count: ThreadReplyCount =
-            switch row.serverCount {
-            case .some(let server) where server > shown.replies: .approximate(atLeast: server)
-            case .some, .none: .exact(shown.replies)
-            }
+        // A root's bundled count can predate a redaction. Once the account has
+        // the entire thread, the same visible replies determine count and time.
+        let count: ThreadReplyCount
+        if let server = row.serverCount, server > shown.replies,
+            try snapshot.query(completeThreadQuery, Parameters(root, row.room)).isEmpty {
+            count = .approximate(atLeast: server)
+        } else {
+            count = .exact(shown.replies)
+        }
         return .summary(
             ThreadSummary(
                 replies: count, knownReplies: shown.replies, latest: try eventID(shown.latest, in: snapshot),
@@ -389,6 +393,18 @@ private let ignoredThreadReplyQuery: some StoreQuery<Parameters<EventNid, RoomNi
     SELECT COUNT(*) FROM event_relation AS r
     WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
       AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+    """
+)
+
+/// A completed thread order covers the current live end and contains no gap.
+/// Runs only for roots whose bundled count exceeds their visible count.
+/// One row for a complete thread. Binds the root and its home room.
+private let completeThreadQuery: some StoreQuery<Parameters<EventNid, RoomNid>, Int64> = SyncModule.query(
+    """
+    SELECT 1 FROM thread_state AS t
+    JOIN room_meta AS m ON m.room_nid = t.room_nid AND m.live_gap_seq = t.room_gap_seq
+    WHERE t.root_nid = ?1 AND t.room_nid = ?2 AND m.own_membership = 1
+      AND NOT EXISTS (SELECT 1 FROM thread_item AS i WHERE i.root_nid = t.root_nid AND i.kind = 2)
     """
 )
 

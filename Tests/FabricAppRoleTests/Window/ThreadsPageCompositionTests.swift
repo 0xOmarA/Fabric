@@ -26,6 +26,39 @@ struct ThreadsPageCompositionTests {
     /// Alice's thread in Room 0, which only Alice answered.
     nonisolated static let others = try! EventId("$others:fabric.test")
 
+    @Test func aReplyAtTheTopKeepsItsDestinationAndShowsItsOwnSend() async throws {
+        let open = try await Self.launch()
+        open.scene.transport.answer(.put, pathPrefix: ThreadsTabReplyCompositionTests.sendPrefix,
+                                    status: 200, body: #"{"event_id":"$confirmed:fabric.test"}"#)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        window.contentMinSize = NSSize(width: 640, height: 280)
+        SearchWindowTests.resize(window, to: NSSize(width: 960, height: 392))
+        try Self.pressThreadsLink(in: open)
+        let page = try #require(open.window.threadsPage)
+        let list = page.threads
+        await open.scene.settle { list.displayed.count == 2 }
+        window.layoutIfNeeded()
+        list.reply(in: Self.theirs)
+        _ = await open.scene.rest()
+        let editor = try #require(list.replyComposer)
+        let index = try #require(list.rows.firstIndex { $0.id.root == Self.theirs && $0.id.place == .reply })
+        let scroll = try #require(list.table.enclosingScrollView)
+        let clip = scroll.contentView
+        clip.scroll(to: NSPoint(x: 0, y: list.table.rect(ofRow: index).minY))
+        scroll.reflectScrolledClipView(clip)
+        window.layoutIfNeeded()
+        #expect(page.header.title.stringValue.contains("Room 0"))
+        #expect(page.header.title.stringValue.contains("lunch at noon?"))
+        await ThreadCardCompositionTests.send("Noon works", in: editor, open: open)
+        _ = await open.scene.rest()
+        let sent = try #require(list.rows.firstIndex { $0.item.map(ThreadsTabReplyCompositionTests.says("Noon works")) == true })
+        let frame = list.table.rect(ofRow: sent)
+        #expect(clip.bounds.minY <= frame.minY && frame.maxY <= clip.bounds.maxY)
+        #expect(window.firstResponder === editor.textView)
+        await open.close()
+    }
+
     /// Moving from the composer to the page and back must never open toolbar suggestions, even transiently.
     @Test func changingPagesSkipsSearch() async throws {
         let open = try await Self.launch()

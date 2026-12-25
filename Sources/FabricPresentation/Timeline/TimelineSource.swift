@@ -1221,8 +1221,8 @@ nonisolated struct SourceEventReader {
         let removedRow = depth.isRow && columns.redaction != .none
         let thread = !plainMain && (rowRelations || removedRow) ? try RelationsRead.threadSummary(of: nid, in: snapshot) : .noReplies
         var repliers: ThreadRepliers?
-        if case .summary = thread {
-            repliers = try names.repliers(of: nid.value, snapshot: snapshot)
+        if case .summary(let summary) = thread {
+            repliers = try names.repliers(of: nid.value, latest: summary.latest, snapshot: snapshot)
         }
         let edited = !plainMain && relational ? try edit(of: nid, in: snapshot) : (source: EditSource.unedited, at: nil)
         let readReactions = !plainMain && (rowRelations || (relational && depth.readsReactions))

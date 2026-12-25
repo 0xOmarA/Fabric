@@ -18,6 +18,32 @@ import Testing
 /// `s-live`.
 @Suite(.scratchDirectory)
 struct ThreadStartTests {
+    /// The bundle may still count a redacted reply. It is useful until the
+    /// server has finished the thread's history for the current live position.
+    @Test func aCompleteThreadSupersedesItsOldBundledCount() async throws {
+        let thread = try await StartedThread.make(tag: "count", relations: true, rootIndex: 12)
+        let root = thread.root
+        func count() async throws -> ThreadReplyCount? {
+            try await thread.fixture.read { snapshot throws(StoreFailure) in
+                guard case .summary(let summary) = try RelationsRead.threadSummary(of: root, in: snapshot) else { return nil }
+                return summary.replies
+            }
+        }
+        await thread.fixture.server.script(.threads, .body(["chunk": [thread.rootWithBundle(latest: 2)]]))
+        _ = try await thread.listThreads()
+        #expect(try await count() == .approximate(atLeast: 3))
+        await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(2), thread.reply(1)]]))
+        _ = await thread.fixture.controller.paginate(.threadStart(thread.room, root: root, targetReplies: try VisibleItemTarget(30)))
+        #expect(try await thread.gapCount() == 0)
+        #expect(try await count() == .exact(2))
+        let room = thread.room
+        _ = try await thread.fixture.write { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(room) else { return }
+            try txn.execute(limitedThreadHistorySync, nid, effect: .bookkeeping)
+        }
+        #expect(try await count() == .approximate(atLeast: 3))
+    }
+
     /// The root and its latest reply came only through the thread list, so the thread has no order: the open demand
     /// seeds it and sends one `/relations` backward from the live position with no `to`, places the replies oldest
     /// first, and closes the gap because the page names no `next_batch`.

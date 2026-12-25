@@ -210,6 +210,7 @@ extension ThreadListViewController {
         ) { [weak self] in
             self?.hideCardBar()
             self?.requestMediaViewport()
+            self?.followReadingContext()
         }
     }
 }

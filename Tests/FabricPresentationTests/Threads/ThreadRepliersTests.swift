@@ -45,6 +45,24 @@ struct ThreadRepliersTests {
         await store.release()
     }
 
+    @Test func theTimeAndFirstPortraitBelongToTheSameLatestReplyEvenWithClockSkew() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Repliers", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, from: PresentationStore.bob, body: "root", at: 1_700_000_000_000),
+            Self.reply("$early", from: PresentationStore.alice, at: 1_700_000_300_000),
+            Self.reply("$middle", from: PresentationStore.bob, at: 1_700_000_600_000),
+            Self.reply("$latest", from: PresentationStore.alice, at: 1_700_000_060_000),
+        ])
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        let summary = Self.replies(of: "$root", in: model)
+        #expect(summary?.repliers.map(\.user) == [PresentationStore.alice, PresentationStore.bob])
+        #expect(summary?.time == "10:14\u{202F}PM")
+        await store.release()
+    }
+
     /// Bob and carol reply, carol last; the account blocked carol: the bar names bob alone and bob's reply's time, as the
     /// count leaves carol's reply out.
     @Test func blockedRepliersAreLeftOut() async throws {

@@ -1,5 +1,7 @@
 package import FabricComponents
 package import AppKit
+internal import FabricPresentation
+internal import FabricTextLayout
 internal import FabricStrings
 package import FabricUI
 
@@ -28,10 +30,38 @@ package final class ThreadsPageController: ProgrammaticViewController {
         let root = ThreadsPageView(header: header)
         addChild(threads)
         root.cards = threads.view
+        threads.readingContextChanged = { [weak self] in self?.showContext($0) }
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(L10n.threadsPageTitle())
         view = root
+    }
+
+    /// Reuse the reply preview so a spoiler, deletion or unavailable original is
+    /// treated exactly as it is in the composer. No overlay covers the transcript.
+    private func showContext(_ thread: ThreadListItem?) {
+        let heading = L10n.threadsPageTitle()
+        let title = NSMutableAttributedString(string: heading, attributes: [
+            .font: FabricFont.font(.headerTitle), .foregroundColor: FabricColor.color(.bodyText),
+        ])
+        if let thread {
+            let room = threads.conversationTitle(of: thread.id)
+            let preview: String
+            if case .shown(let content) = thread.root, let quote = ComposerReplyPreview(content: content) {
+                preview = quote.quote
+            } else {
+                preview = AppCopy.threadRootHidden
+            }
+            title.append(NSAttributedString(string: "    \u{2068}\(room)\u{2069}", attributes: [
+                .font: FabricFont.font(size: 14, weight: .bold, design: .standard), .foregroundColor: FabricColor.color(.nameText),
+            ]))
+            title.append(NSAttributedString(string: "  ·  \u{2068}\(preview)\u{2069}", attributes: [
+                .font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText),
+            ]))
+        }
+        header.title.attributedStringValue = title
+        header.title.setVoiceOverLabel(title.string)
+        header.setAccessibilityLabel(title.string)
     }
 
     /// The view taking the keyboard: the cards' table.

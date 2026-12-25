@@ -88,6 +88,28 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     package private(set) var displayed: [ThreadListItem] = []
     /// The rows the table shows: every card flattened.
     package private(set) var rows: [ThreadsTabRow] = []
+    /// The full page can name a thread in its fixed header while its own heading is above the viewport.
+    var readingContextChanged: ((ThreadListItem?) -> Void)?
+    private var readingContextRoot: EventId?
+
+    func followReadingContext(refresh: Bool = false) {
+        guard let readingContextChanged else { return }
+        let clip = scrollView.contentView.bounds
+        let first = table.rows(in: clip).location
+        let root: EventId?
+        if rows.indices.contains(first) {
+            let row = rows[first]
+            switch row.id.place {
+            case .head, .bottom, .gap: root = nil
+            case .top, .row, .more, .reply: root = row.id.root
+            }
+        } else {
+            root = nil
+        }
+        guard refresh || root != readingContextRoot else { return }
+        readingContextRoot = root
+        readingContextChanged(root.flatMap { id in displayed.first { $0.id == id } })
+    }
     /// The rows' table heights and reaction layouts at `heightsWidth`.
     var rowMeasurements: [ThreadsTabRowKey: TimelineRowMeasurement] = [:]
     /// The width the heights were measured at.
@@ -381,6 +403,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         }
         if let editing { revealReply(in: editing) }
         restorePage()
+        followReadingContext()
         requestMediaViewport()
     }
 
@@ -548,13 +571,16 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         defer {
             if showsMessageReceipts || !messageReceipts.isEmpty { refreshMountedMessageReceipts() }
         }
+        let rowsChanged = target != rows
         displayed = items
-        if target != rows { apply(target) }
+        if rowsChanged { apply(target) }
         if output != nil, rows.isEmpty { returningTo = nil }
         restorePage()
         if let root = replyingIn, let timeline = liveReply?.model, !timeline.echoesAwaitingDraw.isEmpty {
+            revealSentReply(in: root, pending: timeline.echoesAwaitingDraw)
             timeline.echoesDrawn(rows.compactMap { $0.id.root == root ? $0.item : nil })
         }
+        followReadingContext(refresh: rowsChanged)
     }
 
     /// Installs the feedback for the current read before the room replaces its transcript.
@@ -585,7 +611,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     private func apply(_ target: [ThreadsTabRow]) {
         let plan = TableUpdatePlan(from: rows, to: target)
         let changed = IndexSet(plan.updates)
-        keepingReadingPlace(target) {
+        keepingReadingPlace {
             let wasEmpty = rows.isEmpty
             rows = target
             services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
@@ -644,22 +670,19 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         row.showTile(tile)
     }
 
-    /// Hold the first visible row still, except when a reply promotes the card being
-    /// edited above it. In that case keep the exchange together with the editor.
-    func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
+    /// While typing, keep the visible editor and its controls under the pointer.
+    /// Otherwise preserve the passage the reader is looking at.
+    func keepingReadingPlace(_ change: () -> Void) {
         let editing = visibleReplyBeingEdited
         defer {
             if let editing { revealReply(in: editing) }
             table.placeRowViews(afterUpdate: true)
         }
         let visible = scrollView.contentView.bounds
-        let first = table.rows(in: visible).location
-        let anchor: (key: ThreadsTabRowKey, offset: CGFloat)?
-        if let editing, rows.first?.id.root != editing, let head = target.first, head.id.root == editing {
-            anchor = (head.id, 0)
-        } else {
-            anchor = rows.indices.contains(first) ? (rows[first].id, table.rect(ofRow: first).minY - visible.minY) : nil
-        }
+        let first = editing.flatMap { root in
+            rows.firstIndex { $0.id.root == root && $0.id.place == .reply }
+        } ?? table.rows(in: visible).location
+        let anchor = rows.indices.contains(first) ? (key: rows[first].id, offset: table.rect(ofRow: first).minY - visible.minY) : nil
         change()
         guard let anchor, let index = rows.firstIndex(where: { $0.id == anchor.key }) else {
             return
@@ -807,7 +830,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             rowMeasurements[row.id] = measured
         }
         if !changed.isEmpty {
-            keepingReadingPlace(rows) {
+            keepingReadingPlace {
                 table.noteHeightOfRows(withIndexesChanged: changed)
             }
         }

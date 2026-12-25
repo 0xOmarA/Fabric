@@ -44,10 +44,10 @@ nonisolated package struct ThreadReplier: Sendable, Hashable {
 extension RoomNames {
     /// The repliers of the root `root` (its event integer) in `room`, named as the row names them; nil when the root has
     /// no valid reply from a sender who is not blocked.
-    nonisolated func repliers(of root: Int64, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    nonisolated func repliers(of root: Int64, latest: EventId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ThreadRepliers?
     {
-        let rows = try snapshot.query(threadRepliersQuery, Parameters(root, Int64(ThreadRepliers.shownLimit)))
+        let rows = try snapshot.query(threadRepliersQuery, Parameters(root, Int64(ThreadRepliers.shownLimit), latest.rawValue))
         guard let first = rows.first else {
             return nil
         }
@@ -60,25 +60,28 @@ extension RoomNames {
     }
 }
 
-/// A root's repliers, each with the time of their latest reply, the latest first: the replies the count folds, valid and
-/// in the root's home (a relation row of another room can still say valid until that room is recomputed, as
-/// `ShownThreadReplyQuery` says), from senders the account has not blocked.
+/// The count already resolved the latest visible reply after filtering blocked
+/// senders. Use that very event for the time and leading portrait. Backfill can
+/// write older replies in later commits, so rank the rest by timeline position.
 /// Runs per thread root of a timeline update.
 /// The repliers of one root.
-/// Binds the root's event integer and how many repliers to read.
-nonisolated private let threadRepliersQuery: some StoreQuery<Parameters<Int64, Int64>, ThreadReplierRow> = SyncModule.query(
+/// Binds the root, the maximum number of people and the latest visible reply.
+nonisolated private let threadRepliersQuery: some StoreQuery<Parameters<Int64, Int64, String>, ThreadReplierRow> = SyncModule.query(
     """
-    SELECT ur.user_id, MAX(e.origin_ts) AS latest_ts, MAX(e.first_commit) AS latest_commit
+    SELECT ur.user_id, latest.origin_ts
     FROM event_relation AS r
+    JOIN event AS latest ON latest.event_nid = (SELECT event_nid FROM event_ref WHERE event_id = ?3)
     JOIN event AS e ON e.event_nid = r.relating_nid
     JOIN user_ref AS ur ON ur.user_nid = r.sender_nid
+    LEFT JOIN timeline_item AS i ON i.event_nid = r.relating_nid
+    LEFT JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
     WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
-      AND r.room_nid = (
-        SELECT coalesce(he.room_nid, hf.room_nid) FROM event_ref AS hf LEFT JOIN event AS he ON he.event_nid = hf.event_nid
-        WHERE hf.event_nid = ?1)
+      AND r.room_nid = latest.room_nid
       AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
     GROUP BY r.sender_nid
-    ORDER BY latest_commit DESC, latest_ts DESC
+    ORDER BY MAX(r.relating_nid = latest.event_nid) DESC,
+             MAX(CASE WHEN s.role = 1 THEN i.order_key END) DESC,
+             MAX(e.first_commit) DESC, MAX(r.relating_nid) DESC
     LIMIT ?2
     """
 )
@@ -86,10 +89,10 @@ nonisolated private let threadRepliersQuery: some StoreQuery<Parameters<Int64, I
 /// One replier's row.
 nonisolated struct ThreadReplierRow: SQLRowDecodable, Sendable {
     let sender: UserId
-    /// Their latest reply's `origin_server_ts`.
+    /// The thread's latest visible reply time.
     let latest: ServerInstant
 
-    /// Decodes `user_id, latest_ts, latest_commit`.
+    /// Decodes the sender and latest visible reply time.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let sender = try? UserId(try row.text(0)) else {
             throw row.failure(0, .outOfRange)
