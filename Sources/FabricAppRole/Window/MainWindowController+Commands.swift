@@ -298,7 +298,7 @@ extension MainWindowController: MenuCommandHandling {
                 }
                 return
             }
-            show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room))
+            show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room), interactive: true)
             return
         }
         returnTo(place, thread: entry.threadPlace, of: entry)
@@ -330,8 +330,12 @@ extension MainWindowController: MenuCommandHandling {
             guard self.isLatestNavigation(ticket) else {
                 return
             }
-            self.timeline.expectReadingPlace(place)
-            self.show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room), navigation: ticket) {
+            let opening = await session.prepareHistoryReturn(to: entry.room, at: anchor)
+            guard self.isLatestNavigation(ticket) else { return }
+            self.show(
+                entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room),
+                navigation: ticket, interactive: true, prepared: opening, resuming: place
+            ) {
                 [weak self] _ in
                 guard let self, self.isLatestNavigation(ticket) else { return }
                 guard let thread, case .thread(let root) = thread.timeline.thread else {

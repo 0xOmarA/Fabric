@@ -1900,7 +1900,7 @@ extension MainWindowController: DestinationNavigating {
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
         navigation: Int? = nil, focusConversation: Bool = true, interactive: Bool = false, prepared: PreparedTimelineOpening? = nil,
-        then: @escaping (AccountSession) -> Void = { _ in }
+        resuming place: ReadingPlace? = nil, then: @escaping (AccountSession) -> Void = { _ in }
     ) {
         let ticket = navigation ?? startNavigation()
         closeRoomBrowser()
@@ -1911,7 +1911,7 @@ extension MainWindowController: DestinationNavigating {
             }
             session.show(
                 room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor,
-                thread: thread, focusConversation: focusConversation, interactive: interactive, prepared: prepared)
+                thread: thread, focusConversation: focusConversation, interactive: interactive, prepared: prepared, resuming: place)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1922,7 +1922,7 @@ extension MainWindowController: DestinationNavigating {
             guard let self, let opened = self.showDestination(opening, of: account, navigation: ticket) else { return }
             opened.show(
                 room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
-                thread: thread, focusConversation: focusConversation, interactive: interactive)
+                thread: thread, focusConversation: focusConversation, interactive: interactive, resuming: place)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }

@@ -1479,6 +1479,27 @@ package final class AccountSession {
         }
     }
 
+    /// History and sidebar returns can both show a previously read window immediately.
+    /// For a cold return do the local read before replacing the current conversation.
+    func prepareHistoryReturn(to room: RoomId, at anchor: TimelineAnchor) async -> PreparedTimelineOpening? {
+        let key = TimelineKey(account: surface.key, room: room, thread: .main)
+        guard !hasWarmWindow(for: key, at: anchor),
+            let opening = await prepareOpening(of: room, at: anchor, speculative: true)
+        else { return nil }
+        await services.timeline.prepareOpening(opening)
+        return opening
+    }
+
+    private func hasWarmWindow(for key: TimelineKey, at anchor: TimelineAnchor) -> Bool {
+        guard listModel.hasCurrentPage, activityLines.visibility(of: key.room) == .everything,
+              let window = services.warm.window(for: key) else { return false }
+        switch anchor {
+        case .liveEnd: return true
+        case .around(let event): return window.value.items.contains { $0.shownEvent == event }
+        default: return false
+        }
+    }
+
     /// Keep the current transcript readable until the destination's local page can take its place.
     private func openWithLocalPage(_ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil) {
         let anchor = listAnchor(for: room)
@@ -1490,13 +1511,7 @@ package final class AccountSession {
         }
         // A rail tab can show a cached sidebar while it refreshes. In that case only a checked
         // local opening can establish that the room still has nothing unread.
-        let warm = listModel.hasCurrentPage && visibility == .everything ? services.warm.window(for: key) : nil
-        let hasWarmWindow: Bool = switch anchor {
-        case .liveEnd: warm != nil
-        case .around(let event): warm?.value.items.contains(where: { $0.shownEvent == event }) == true
-        default: false
-        }
-        guard prepared == nil, !hasWarmWindow, shownRoom != room,
+        guard prepared == nil, !hasWarmWindow(for: key, at: anchor), shownRoom != room,
             list.displayed.contains(where: { $0.id == room && $0.standing == .member })
         else {
             if afterReading != nil { prepared?.keepUnreadBoundaryForSelection() }
@@ -1680,7 +1695,7 @@ package final class AccountSession {
         services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {
             if opening != nil { services.pane.view.layoutSubtreeIfNeeded() }
-            services.timeline.drawNow()
+            services.timeline.drawNow(restoring: place)
         }
         readCallPeer(of: room)
         let selection = services.selection
