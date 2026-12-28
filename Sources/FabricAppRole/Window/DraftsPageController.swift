@@ -63,13 +63,17 @@ package final class DraftsPageController: ProgrammaticViewController {
         let tasks: ModelTasks
         /// The names the sent messages' pills read.
         let names: any MentionNameLookup
+        /// Distinctions the person already saw in the room list.
+        let rooms: @MainActor () -> [RoomListItem]
 
         /// Sources from their parts.
         package init(
             own: OwnDevice, capabilities: LiveCapabilities, drafts: DraftKeeper, sent: SentMessagesModel, reader: any SnapshotReading, feed: ChangeFeed,
-            people: any RoomAvatarImages, formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks, names: any MentionNameLookup = NoMentionNames()
+            people: any RoomAvatarImages, formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks,
+            names: any MentionNameLookup = NoMentionNames(), rooms: @escaping @MainActor () -> [RoomListItem] = { [] }
         ) {
             self.names = names
+            self.rooms = rooms
             self.feed = feed
             self.capabilities = capabilities
             self.own = own
@@ -369,6 +373,7 @@ package final class DraftsPageController: ProgrammaticViewController {
 
     /// Shows the drafts read, each its own card.
     private func applyDrafts(_ listed: [DraftListing]?, destinations: [TimelineKey: DraftDestination]) {
+        let addresses = addresses(for: destinations.values.map(\.destination))
         let rows: [DraftsPageList.Row] = (listed ?? []).compactMap { draft in
             guard let context = destinations[draft.key] else { return nil }
             let destination = context.destination
@@ -378,7 +383,7 @@ package final class DraftsPageController: ProgrammaticViewController {
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
                 text: Self.preview(of: draft, editable: context.standing == .joined),
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
-                parent: context.standing == .joined && thread ? parentLine(context) : nil, standing: context.standing,
+                address: addresses[destination.room], parent: context.standing == .joined && thread ? parentLine(context) : nil, standing: context.standing,
                 fileNames: draft.fileNames, needsFiles: draft.attachments.contains(where: \.needsFile)))
         }
         entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -416,6 +421,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// The sent messages under their days' names, each day one card.
     private func sentRows(_ output: SentMessagesOutput) -> [DraftsPageList.Row] {
         let today = sources.today()
+        let addresses = addresses(for: output.items.map(\.destination))
         var rows: [DraftsPageList.Row] = []
         for day in SentDay.group(output.items) {
             if let stamp = day.day {
@@ -427,7 +433,7 @@ package final class DraftsPageController: ProgrammaticViewController {
                 var card = DraftsPageCard(
                     id: message.id.rawValue, destination: message.destination, name: name(of: message.destination), inThread: message.root != nil,
                     text: styled.map(SentPreviewLine.plain) ?? text(of: message),
-                    time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message))
+                    time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message), address: addresses[message.room])
                 card.styled = styled
                 rows.append(.card(card))
             }
@@ -461,6 +467,24 @@ package final class DraftsPageController: ProgrammaticViewController {
         return SentPreviewLine.text(of: item.document, names: sources.names, font: font, colour: FabricColor.color(.listCardDetail))
     }
 
+    /// A single draft can have a namesake in Home. Conversely, the page can
+    /// contain two matching destinations even if neither is in the sidebar.
+    private func addresses(for destinations: [ConversationDestination]) -> [RoomId: RoomListItem.AddressLabel] {
+        guard !destinations.isEmpty else { return [:] }
+        let rooms = Dictionary(destinations.map { ($0.room, $0) }, uniquingKeysWith: { first, _ in first })
+        let matches = DisplayNames.ambiguousIDs(rooms.map { ($0.key, name(of: $0.value)) })
+        var known: [RoomId: String] = [:]
+        for row in sources.rooms() where rooms[row.id] != nil {
+            if let address = row.addressLabel { known[row.id] = address.full }
+            else if matches.contains(row.id) { known[row.id] = row.addresses.first?.rawValue }
+        }
+        let choices = rooms.compactMap { room, destination -> (RoomId, String?)? in
+            guard matches.contains(room) || known[room] != nil else { return nil }
+            return (room, destination.person?.rawValue ?? known[room])
+        }
+        return RoomListItem.addressLabels(RoomListItem.distinguishingAddresses(choices), own: sources.own.user)
+    }
+
     /// The conversation's name as its row says it.
     private func name(of destination: ConversationDestination) -> String {
         RoomListText.title(destination.title, locale: sources.formatter.locale)
@@ -485,7 +509,7 @@ package final class DraftsPageController: ProgrammaticViewController {
 
     private func open(_ card: DraftsPageCard, for key: TimelineKey) {
         guard let draft = entries[key] else { return }
-        if card.reviewOnly { actions.reviewDraft(draft, card.name, card.standing) }
+        if card.reviewOnly { actions.reviewDraft(draft, card.recipient, card.standing) }
         else { actions.openDraft(key) }
     }
 
@@ -509,7 +533,7 @@ package final class DraftsPageController: ProgrammaticViewController {
                 actions.sendDraft(draft)
             } else {
                 refreshDrafts()
-                actions.reviewDraft(draft, card.name, standing)
+                actions.reviewDraft(draft, card.recipient, standing)
             }
         }
         return true
@@ -525,7 +549,7 @@ package final class DraftsPageController: ProgrammaticViewController {
         if keys.count == 1, let draft = originals.first {
             for case .card(let card) in drafts.rows where card.target == .draft(draft.key) {
                 single = card
-                let title = (card.inThread ? L10n.draftsPageThreadIn() + " " : "") + card.name
+                let title = (card.inThread ? L10n.draftsPageThreadIn() + " " : "") + card.recipient
                 detail = [title, card.parent, detail].compactMap { $0 }.joined(separator: "\n")
                 break
             }
@@ -694,6 +718,8 @@ package struct DraftsPageCard: Equatable {
     package let target: Target
     /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
     package var styled: NSAttributedString? = nil
+    package var address: RoomListItem.AddressLabel?
+    var recipient: String { address.map { name + " · " + $0.full } ?? name }
     /// The parent that distinguishes replies in the same conversation.
     package var parent: String?
     package var standing: RoomStanding = .joined
@@ -1222,7 +1248,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     /// The reuse identifier.
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
     static func height(for card: DraftsPageCard?) -> CGFloat {
-        card?.contextLine == nil ? 69 : 91
+        69 + (card?.address == nil ? 0 : 22) + (card?.contextLine == nil ? 0 : 22)
     }
     /// The room above each draft's card.
     static let draftGap: CGFloat = 16
@@ -1245,6 +1271,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private let nameGlyph = NSImageView()
     /// The conversation's name.
     private let name = NSTextField(labelWithString: "")
+    private let address = NSTextField(labelWithString: "")
     private let parent = NSTextField(labelWithString: "")
     /// The attachment count on a draft, also the target for inspecting the names.
     private var fileCount: SearchResultPillsView?
@@ -1286,9 +1313,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         words.textColor = FabricColor.color(.listCardDetail)
         parent.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
         parent.textColor = FabricColor.color(.draftCardTime)
+        address.font = parent.font
+        address.textColor = FabricColor.color(.listCardDetail)
         time.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
         time.textColor = FabricColor.color(.listCardDetail)
-        for label in [threadIn, name, parent, words, time] {
+        for label in [threadIn, name, address, parent, words, time] {
             label.lineBreakMode = .byTruncatingTail
             label.maximumNumberOfLines = 1
             label.hideFromVoiceOver()
@@ -1303,7 +1332,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         actions.onSend = { [weak self] in self?.onSend() }
         actions.isHidden = true
         checkbox.isHidden = true
-        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, parent, words, time, actions] as [NSView] {
+        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, address, parent, words, time, actions] as [NSView] {
             addSubview(view)
         }
         pressTarget.install(in: self)
@@ -1338,7 +1367,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     /// What VoiceOver reads.
     private var spoken: String? {
         guard let card else { return nil }
-        let destination = (card.inThread ? threadIn.stringValue + " " : "") + name.stringValue
+        let destination = (card.inThread ? threadIn.stringValue + " " : "") + card.recipient
         let files = card.fileNames.isEmpty ? "" : "\(L10n.searchTabFiles()) (\(card.fileNames.count))"
         return [destination, card.contextLine ?? "", files, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -1366,6 +1395,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         actions.canSend = !card.needsFiles && !card.reviewOnly
         actions.reviewOnly = card.reviewOnly
         name.stringValue = card.name
+        address.isHidden = card.address == nil
+        address.toolTip = card.address?.full
         parent.isHidden = card.contextLine == nil
         parent.stringValue = card.contextLine ?? ""
         if card.fileNames.isEmpty {
@@ -1479,9 +1510,17 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         }
         name.sizeToFit()
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
-        let offset: CGFloat = parent.isHidden ? 0 : 22
+        let width = max(card.maxX - pad - content + 4, 0)
+        var offset: CGFloat = 0
+        if let label = self.card?.address {
+            address.stringValue = label.text
+            if address.intrinsicContentSize.width > width { address.stringValue = label.compact }
+            offset += 22
+            address.frame = centred(address, x: content - 2, width: width, line: lineOne + offset)
+        }
         if !parent.isHidden {
-            parent.frame = centred(parent, x: content - 2, width: max(card.maxX - pad - content + 4, 0), line: lineOne + 22)
+            offset += 22
+            parent.frame = centred(parent, x: content - 2, width: width, line: lineOne + offset)
         }
         var previewX = content - 2
         if let fileCount {

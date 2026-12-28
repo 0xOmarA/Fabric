@@ -534,6 +534,32 @@ struct DraftsNeverLostCompositionTests {
         #expect(returned)
     }
 
+    @Test func evenOneDraftKeepsTheAddressThatDistinguishesItsRoomInHome() async throws {
+        let printRoom = try RoomId("!print:fabric.test")
+        let webRoom = try RoomId("!web:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 0) { scene, account in
+            for (room, alias) in [(printRoom, "#print"), (webRoom, "#web")] {
+                let address = SceneState(type: "m.room.canonical_alias", content: #"{"alias":"\#(alias):fabric.test"}"#)
+                try await scene.join([SceneRoom(room: room, name: "Editorial", state: [address])], in: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        await open.scene.settle { open.session.list.displayed.count == 2 }
+        let key = TimelineKey(account: open.account.key, room: webRoom, thread: .main)
+        try await #require(open.window.draftKeeper).save(Self.document("Please send the updated copy."), for: key)
+        open.window.presentDraftsPage()
+        let page = try #require(open.window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+        guard case .card(let card) = try #require(page.drafts.rows.first) else { return }
+        #expect(card.address?.text == "#web")
+        open.scene.prompts.confirmation = .cancelled
+        page.drafts.delete(card)
+        let prompt = try #require(open.scene.prompts.confirmations.last)
+        #expect(prompt.detail.contains("Editorial") && prompt.detail.contains("#web:fabric.test"))
+        #expect(!prompt.detail.contains("#print"))
+        await open.close()
+    }
+
     /// Two drafts sent to the same room need their parent to tell them apart.
     @Test func theParentNamesTheReplyOnItsCardAndInItsDeleteQuestion() async throws {
         let open = try await ThreadsPageCompositionTests.launch()
