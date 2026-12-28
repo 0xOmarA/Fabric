@@ -16,7 +16,7 @@ enum SettingsRow {
     /// A label row: a 15 pt Bold label over a 15 pt value (`metaText` for a placeholder) on 22 pt lines, an optional 13 pt
     /// line under it, a leading glyph before the value (a room's `#` or padlock), and a trailing link ("Edit", "Copy")
     /// on the label's line.
-    case label(label: String, value: String, placeholder: Bool, line: String?, glyph: DetailsValueGlyph?, link: (String, Selector)?, monospaced: Bool)
+    case label(label: String, value: String, placeholder: Bool, line: String?, glyph: DetailsValueGlyph?, link: (String, Selector)?, monospaced: Bool, repeated: Bool = false)
     /// A compact policy label and trailing role, with details for a combined value.
     case pair(label: String, value: String, explanation: String?)
     /// A heading with the single edit action for its card.
@@ -97,6 +97,7 @@ extension SettingsPersonRow {
         if let button, let action = self.button?.action {
             button.target = target
             button.action = action
+            button.setVoiceOverLabel("\(button.title), \(user)")
             // The button acts on the room for others to see, and refuses a click that only brings Fabric forward.
             button.refusesFirstClick = true
         }
@@ -216,7 +217,7 @@ package final class SettingsCardView: FormSurfaceView {
         let content: RoomSettingsRowContent
         var linkButton: LinkButton?
         switch row {
-        case .label(let label, let value, let placeholder, let line, let glyph, let link, let monospaced):
+        case .label(let label, let value, let placeholder, let line, let glyph, let link, let monospaced, let repeated):
             let title = FormKit.label(label, font: FabricFont.font(.prefsLabel), ink: .bodyText)
             let valueFont = monospaced ? FabricFont.font(size: 13, weight: .regular, design: .monospaced) : FabricFont.font(.prefsBody)
             let shown = lined(FormKit.label(value, font: valueFont, ink: placeholder ? .metaText : .bodyText, lines: 3))
@@ -235,6 +236,7 @@ package final class SettingsCardView: FormSurfaceView {
                 let button = LinkButton(title: title)
                 button.target = target
                 button.action = action
+                button.setVoiceOverLabel(repeated ? "\(title), \(label), \(value)" : "\(title), \(label)")
                 linkButton = button
             }
             content = .value(
@@ -254,6 +256,7 @@ package final class SettingsCardView: FormSurfaceView {
                 let button = LinkButton(title: FormsCopy.edit, size: AppKitSettingsValueLayout.fontSize, weight: .bold)
                 button.target = target
                 button.action = selector
+                button.setVoiceOverLabel("\(FormsCopy.edit), \(label)")
                 return button
             }
             content = .heading(title: title, action: linkButton)

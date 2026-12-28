@@ -76,6 +76,12 @@ package final class RoomSettingsSection {
     package init(_ title: String, rows: [Row], readOnly: Bool = false, footer: Feedback? = nil, headed: Bool = true) {
         var targets: [Command] = []
         let selector = #selector(Command.activate(_:))
+        // A section can list several alternative addresses or servers under one label.
+        let labels = rows.compactMap { row -> String? in
+            if case .value(let label, _, _, _, _) = row { return label }
+            return nil
+        }
+        let counts = Dictionary(grouping: labels, by: { $0 }).mapValues(\.count)
         let entries = rows.map { row -> RoomSettingsCardLayout.Entry in
             let content: SettingsRow
             let command: Command?
@@ -83,7 +89,7 @@ package final class RoomSettingsSection {
             case .value(let label, let value, let placeholder, let line, let link):
                 command = link
                 content = .label(label: label, value: value, placeholder: placeholder, line: line, glyph: nil,
-                                 link: link.map { ($0.title, selector) }, monospaced: false)
+                                 link: link.map { ($0.title, selector) }, monospaced: false, repeated: counts[label, default: 0] > 1)
             case .pair(let label, let value, let explanation):
                 command = nil
                 content = .pair(label: label, value: value, explanation: explanation)

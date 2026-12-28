@@ -62,6 +62,11 @@ struct RoomAdminCardUpdatesTests {
         DirectoryPointerTests.apply(tab, in: window)
         let controls = TestViews.all(NSButton.self, in: tab.view)
         let unblocks = controls.compactMap { $0 as? LinkButton }.filter { $0.title == "Unblock" }
+        let subjects = unblocks.map { $0.cell?.accessibilityLabel() }
+        #expect(subjects == ["Unblock, Server, west.example", "Unblock, Server, east.example"])
+        let edits = controls.compactMap { $0 as? LinkButton }.filter { $0.title == FormsCopy.edit }
+        let labels = edits.compactMap { $0.cell?.accessibilityLabel() }
+        #expect(!edits.isEmpty && Set(labels).count == edits.count)
         let retry = try #require(controls.first { $0.title == "Retry" })
         for control in unblocks { control.performClick(nil) }
         retry.performClick(nil)
