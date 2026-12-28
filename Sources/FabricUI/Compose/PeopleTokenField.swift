@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricStrings
 internal import FabricTextLayout
@@ -729,8 +730,11 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         releasePhotos()
         rows = []
+        var handles: [UserId: String] = [:]
+        for person in suggestions where person.showsUserID && person.name != nil { handles[person.user] = person.user.rawValue }
+        let labels = RoomListItem.addressLabels(handles)
         for (index, suggestion) in suggestions.enumerated() {
-            let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted, newMessage: newMessage)
+            let row = SuggestionRowView(suggestion, detail: labels[suggestion.user], isHighlighted: index == highlighted, newMessage: newMessage)
             row.onClick = { [weak self, weak row] in
                 guard let self, let row, rows.contains(where: { $0 === row }) else { return }
                 onChoose?(suggestion)
@@ -798,16 +802,17 @@ package final class SuggestionRowView: ProgrammaticView {
     private let click = RowClickTarget()
     /// The component keeps the pressed face separate from its keyboard selection.
     private let body: CompactListRowView
+    private let detail: RoomListItem.AddressLabel?
+    private let expandedWidth: CGFloat
     /// Whether the current press is held inside the row.
     private(set) var showingPress = false {
         didSet { body.pressedFill = showingPress ? FabricColor.color(.suggestionPressed) : nil }
     }
 
     /// A row for `suggestion`, highlighted or not.
-    convenience init(_ suggestion: PersonSuggestion, isHighlighted: Bool, newMessage: Bool = false) {
+    convenience init(_ suggestion: PersonSuggestion, detail: RoomListItem.AddressLabel?, isHighlighted: Bool, newMessage: Bool = false) {
         let avatar = AvatarView(side: Self.avatarSide, surface: .card)
         avatar.show(.defaultAvatar(userID: suggestion.user))
-        let detail = suggestion.showsUserID && suggestion.name != nil ? suggestion.user.rawValue : nil
         self.init(
             name: suggestion.name ?? suggestion.user.rawValue, detail: detail, spoken: suggestion.spoken,
             leading: avatar, isHighlighted: isHighlighted, newMessage: newMessage)
@@ -816,21 +821,25 @@ package final class SuggestionRowView: ProgrammaticView {
     convenience init(room: ForwardRecipient, isHighlighted: Bool) {
         let face = ForwardRecipientRow.face(of: room, side: Self.avatarSide, glyph: 18, avatars: nil)
         face.translatesAutoresizingMaskIntoConstraints = true
-        self.init(name: room.name, detail: nil, spoken: room.name, leading: face, isHighlighted: isHighlighted, newMessage: true)
+        let spoken = AppKitPromptChoice(title: room.name, identity: room.identity?.full).menuTitle
+        self.init(name: room.name, detail: room.identity, spoken: spoken, leading: face, isHighlighted: isHighlighted, newMessage: true)
     }
 
-    private init(name: String, detail: String?, spoken: String, leading: NSView, isHighlighted: Bool, newMessage: Bool) {
+    private init(name: String, detail: RoomListItem.AddressLabel?, spoken: String, leading: NSView, isHighlighted: Bool, newMessage: Bool) {
         avatar = leading as? AvatarView
         body = CompactListRowView(variant: .recipient, leading: leading)
         keycap = newMessage ? EnterKeycapView(
             title: L10n.composerSuggestionKeycap(), font: FabricFont.font(size: EnterKeycapView.standardSize, weight: .regular, design: .standard)) : nil
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
+        self.detail = detail
         body.title.stringValue = name
         body.title.font = FabricFont.font(size: CompactListRowVariant.recipientTitleSize, weight: .bold, design: .standard)
-        body.detail.stringValue = detail ?? ""
+        body.detail.stringValue = detail?.text ?? ""
         body.detail.font = FormKit.metaFont
         body.detail.isHidden = detail == nil
+        expandedWidth = body.recipientFittingWidth
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        if detail != nil { toolTip = spoken }
         body.frame = bounds
         body.autoresizingMask = [.width, .height]
         addSubview(body)
@@ -851,17 +860,24 @@ package final class SuggestionRowView: ProgrammaticView {
         body.title.textColor = FabricColor.color(primary ? .onPrimary : .nameText)
         body.detail.textColor = FabricColor.color(primary ? .onPrimary : .metaText)
         body.selection = highlighted ? FabricColor.color(keycap == nil ? .prefsNavSelected : .cardHighlight) : nil
-        keycap?.isHidden = !highlighted
         setAccessibilitySelected(highlighted)
         needsLayout = true
     }
 
     override package func layout() {
         super.layout()
+        if let detail, detail.text != detail.compact {
+            let text = bounds.width < expandedWidth ? detail.compact : detail.text
+            if body.detail.stringValue != text {
+                body.detail.stringValue = text
+                body.needsLayout = true
+            }
+        }
         guard let keycap else { return }
-        let fits = bounds.width >= fittingWidth + keycap.width + 40
+        keycap.isHidden = body.selection == nil || bounds.width < fittingWidth + keycap.width + 40
+        guard !keycap.isHidden else { return }
         let x = userInterfaceLayoutDirection == .rightToLeft ? 24 : bounds.width - keycap.width - 24
-        keycap.frame = fits ? NSRect(x: x, y: ((bounds.height - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height) : .zero
+        keycap.frame = NSRect(x: x, y: ((bounds.height - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height)
     }
 
     override package func hitTest(_ point: NSPoint) -> NSView? {

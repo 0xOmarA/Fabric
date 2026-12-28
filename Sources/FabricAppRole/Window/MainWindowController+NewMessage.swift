@@ -187,7 +187,9 @@ extension MainWindowController {
             case .room: face = .room(item.access)
             case .group, .personNotKnown: return nil
             }
-            return ForwardRecipient(room: item.id, name: RoomListText.title(item.title, locale: parts.locale), face: face)
+            return ForwardRecipient(
+                room: item.id, name: RoomListText.title(item.title, locale: parts.locale), face: face,
+                identity: item.addressLabel, addresses: item.addresses)
         }
     }
 

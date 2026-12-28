@@ -166,6 +166,55 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.room(studio)] && scene.pane.field.tokens.isEmpty)
     }
 
+    @Test func anAlternateAddressPicksTheRightRoomWithoutSearchingForPeople() async throws {
+        let scene = try await Self.typed("")
+        let picker = scene.pane.picker
+        let room = try RoomId("!late:example.org")
+        let address = try RoomAlias("#night-desk:example.org")
+        picker.recent = [
+            ForwardRecipient(
+                room: room, name: "Late editions", face: .room(.closed), addresses: [try RoomAlias("#evening:example.org"), address]),
+        ]
+        try await scene.type(address.rawValue)
+        let choice = try #require(picker.panel.rows.first)
+        #expect(choice.accessibilityLabel()?.contains(address.rawValue) == true)
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(scene.requests == [.room(room)] && scene.people.state == .none)
+    }
+
+    @Test func compactRecipientsKeepTheDistinctPartAndHideKeycapsThatDoNotFit() async throws {
+        let scene = try await Self.typed("")
+        let one = try RoomId("!one:example.org")
+        let two = try RoomId("!two:example.org")
+        let labels = RoomListItem.addressLabels([
+            one: "#publications-autumn-print-fr:example.org", two: "#publications-autumn-print-ar:example.org",
+        ], own: Self.ava)
+        let rooms = [one, two].map { ForwardRecipient(room: $0, name: "Production proofs", face: .room(.closed), identity: labels[$0]) }
+        let panel = scene.pane.picker.panel
+        scene.pane.picker.recent = rooms
+        try await scene.type("#production")
+        for width: CGFloat in [370, 800, 370] {
+            scene.window.setContentSize(NSSize(width: width, height: 480))
+            scene.draw()
+            for (index, language) in ["fr", "ar"].enumerated() {
+                let row = try #require(panel.rows.indices.contains(index) ? panel.rows[index] : nil)
+                let body = try #require(row.subviews.compactMap { $0 as? CompactListRowView }.first)
+                let key = try #require(row.subviews.compactMap { $0 as? EnterKeycapView }.first)
+                #expect(body.detail.stringValue.hasSuffix(language))
+                #expect(body.detail.attributedStringValue.size().width <= body.detail.bounds.width)
+                #expect(body.detail.stringValue.contains("autumn") == (width == 800))
+                #expect(key.isHidden || (!key.frame.isEmpty && row.bounds.contains(key.frame)))
+            }
+        }
+        scene.pane.picker.show([
+            PersonSuggestion(user: try UserId("@project.review.2027.contract.lead:example.org"), name: "Priya Chakravorty", showsUserID: true)
+        ])
+        scene.draw()
+        let row = try #require(panel.rows.first)
+        let key = try #require(row.subviews.compactMap { $0 as? EnterKeycapView }.first)
+        #expect(key.isHidden)
+    }
+
     @Test func typingAndReturningInOneTurnChoosesTheMatchInsteadOfTheFirstRecent() async throws {
         let scene = try await Self.typed("")
         let picker = scene.pane.picker

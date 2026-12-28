@@ -175,7 +175,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// Full addresses identify the destination to assistive tools. The shorter
     /// forms must still differ in a narrow sidebar, draft or forwarding picker.
     /// Only omit a local server when the caller knows the account.
-    package static func addressLabels(_ addresses: [RoomId: String], own: UserId? = nil) -> [RoomId: AddressLabel] {
+    package static func addressLabels<ID: Hashable>(_ addresses: [ID: String], own: UserId? = nil) -> [ID: AddressLabel] {
         let suffix = own.map { ":" + $0.server.rawValue }
         let names = addresses.map { room, address in
             // Two conversations with one person can add a second address after the handle.
@@ -187,7 +187,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
             }
             return (room: room, full: address, text: DisplayNames.visible(local))
         }.sorted { $0.text < $1.text }
-        var labels: [RoomId: AddressLabel] = [:]
+        var labels: [ID: AddressLabel] = [:]
         for (index, (room, full, text)) in names.enumerated() {
             // Preserve the first difference, even if both ends truncate the same way.
             let before = index > 0 ? text.commonPrefix(with: names[index - 1].text) : ""

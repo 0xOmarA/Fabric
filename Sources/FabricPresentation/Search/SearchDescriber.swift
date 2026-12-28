@@ -201,7 +201,7 @@ nonisolated struct RoomReader {
 
 extension RoomFacts {
     /// Canonical address first. Only inspect the state already held for the room.
-    func publishedAddresses(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomAlias] {
+    package func publishedAddresses(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomAlias] {
         guard case .content(let view) = try state("m.room.canonical_alias", of: room, in: snapshot),
             let content = try? CanonicalAliasContent(json: view) else { return [] }
         return (content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])

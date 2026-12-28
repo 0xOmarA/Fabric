@@ -77,6 +77,7 @@ nonisolated package struct MessageForwarding: Sendable {
                         choice.own = peer == user
                     } else {
                         choice.face = .room(RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot)))
+                        choice.addresses = try facts.publishedAddresses(of: room, in: snapshot)
                     }
                     choices.append(choice)
                 }
@@ -84,9 +85,11 @@ nonisolated package struct MessageForwarding: Sendable {
                 for index in choices.indices {
                     let choice = choices[index]
                     guard let group = groups[choice.name], group.count > 1 else { continue }
-                    if let person = choice.person, group.count(where: { $0.person == person }) == 1 { continue }
-                    if case .content(let view) = try facts.state("m.room.canonical_alias", of: choice.room, in: snapshot) {
-                        choices[index].alias = try? view.decode(RoomAlias.self, at: JSONKey("alias"))
+                    if let person = choice.person {
+                        if group.count(where: { $0.person == person }) == 1 { continue }
+                        choices[index].addresses = try facts.publishedAddresses(of: choice.room, in: snapshot)
+                    } else if let alias = choice.addresses.first, group.count(where: { $0.addresses.contains(alias) }) == 1 {
+                        continue
                     }
                     if case .content(let view) = try facts.state("m.room.topic", of: choice.room, in: snapshot) {
                         choices[index].topic = try? view.decode(String.self, at: JSONKey("topic"))
@@ -262,8 +265,8 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     /// Its name as the room list shows it.
     package let name: String
 
-    /// The current locally stored canonical address, when one distinguishes the room.
-    package var alias: RoomAlias?
+    /// The addresses this room publishes, main address first.
+    package var addresses: [RoomAlias]
     /// The conversation's topic, read when another conversation shares its name.
     package var topic: String?
     /// How many people have joined it, read when another conversation shares its name.
@@ -282,7 +285,7 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     package init(room: RoomId, name: String, alias: RoomAlias? = nil, topic: String? = nil, members: Int? = nil) {
         self.room = room
         self.name = name
-        self.alias = alias
+        addresses = alias.map { [$0] } ?? []
         self.topic = topic
         self.members = members
     }
@@ -315,7 +318,7 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
 
     /// What tells `choice` apart from the others of `group`, which share its name.
     static func identity(of choice: Self, among group: [Self]) -> String {
-        if let alias = choice.alias, group.filter({ $0.alias == alias }).count == 1 {
+        if let alias = choice.addresses.first, group.count(where: { $0.addresses.contains(alias) }) == 1 {
             return alias.rawValue
         }
         if let topic = shortTopic(choice.topic), group.filter({ shortTopic($0.topic) == topic }).count == 1 {

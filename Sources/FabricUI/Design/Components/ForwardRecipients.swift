@@ -18,7 +18,9 @@ nonisolated package struct ForwardRecipient: Sendable, Equatable {
     /// Its name as the search lists it.
     package let name: String
     /// The handle or distinguishing room detail kept visible through selection.
-    package let identity: RoomListItem.AddressLabel?
+    package fileprivate(set) var identity: RoomListItem.AddressLabel?
+    /// Local search keys only. Choosing a result always takes its room ID.
+    package let addresses: [RoomAlias]
     /// What leads its row and chip.
     package let face: Face
     /// Whether it is the account's conversation with itself, which the list leads with as "Name (you)".
@@ -26,11 +28,15 @@ nonisolated package struct ForwardRecipient: Sendable, Equatable {
     /// The presence dot after the name, Slack's for the account's own row.
     package let presence: PresenceMark?
 
-    package init(room: RoomId, name: String, face: Face, identity: RoomListItem.AddressLabel? = nil, own: Bool = false, presence: PresenceMark? = nil) {
+    package init(
+        room: RoomId, name: String, face: Face, identity: RoomListItem.AddressLabel? = nil, own: Bool = false,
+        presence: PresenceMark? = nil, addresses: [RoomAlias] = []
+    ) {
         self.room = room
         self.name = name
         self.face = face
         self.identity = identity
+        self.addresses = addresses
         self.own = own
         self.presence = presence
     }
@@ -47,11 +53,20 @@ nonisolated package enum ForwardRecipientSearch {
             return recipients
         }
         var ranked: [[ForwardRecipient]] = [[], [], [], []]
-        for recipient in recipients {
+        for var recipient in recipients {
             let name = fold(recipient.name)
             let handle: String
             if case .person(let user, _) = recipient.face {
                 handle = fold(user.rawValue)
+            } else if let alias = recipient.addresses.first(where: { address in
+                // A few letters of the local server name must not match every room.
+                let text = wanted.contains(":") ? address.rawValue : String(address.rawValue.prefix { $0 != ":" })
+                return fold(text).contains(wanted)
+            }) {
+                handle = fold(alias.rawValue)
+                if recipient.identity == nil, recipient.name != alias.rawValue, !name.contains(wanted) {
+                    recipient.identity = .init(full: alias.rawValue)
+                }
             } else {
                 handle = ""
             }

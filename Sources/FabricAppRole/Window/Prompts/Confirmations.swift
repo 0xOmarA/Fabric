@@ -674,7 +674,7 @@ package final class SheetPrompts: WindowPrompting {
         let recipients = choices.indices.map { index in
             ForwardRecipient(
                 room: choices[index].room, name: names[index].title, face: choices[index].face, identity: labels[choices[index].room],
-                own: choices[index].own, presence: choices[index].presence)
+                own: choices[index].own, presence: choices[index].presence, addresses: choices[index].addresses)
         }
         let subject = message ?? ForwardSubject(preview: MessagePreview(sender: "", senderID: "", time: "", text: ""), room: nil, avatars: nil)
         let slot = PromptSlot()

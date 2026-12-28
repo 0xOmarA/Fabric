@@ -27,6 +27,21 @@ struct ForwardRecipientSearchTests {
         #expect(ForwardRecipientSearch.matching("Sam Rivera", in: choices) == choices)
     }
 
+    @Test func aPublishedAddressFindsTheRoomAndExplainsTheMatch() throws {
+        let main = try RoomAlias("#evening-press:example.org")
+        let alternate = try RoomAlias("#night-desk:example.org")
+        let editions = ForwardRecipient(
+            room: try RoomId("!editions:example.org"), name: "Late editions", face: .room(.closed), addresses: [main, alternate])
+        let choices = [try Self.room("#night-desk:example.org archive"), editions]
+        let exact = ForwardRecipientSearch.matching(alternate.rawValue, in: choices)
+        #expect(exact.first?.room == editions.room)
+        #expect(exact.first?.identity?.full == alternate.rawValue)
+        #expect(ForwardRecipientSearch.matching("evening", in: choices).first?.identity?.full == main.rawValue)
+        #expect(ForwardRecipientSearch.matching("evening-press:example.org", in: choices).map(\.room) == [editions.room])
+        #expect(ForwardRecipientSearch.matching("example", in: [editions]).isEmpty)
+        #expect(ForwardRecipientSearch.matching("Late editions", in: choices) == [editions])
+    }
+
     @Test func namesStartingWithTheTextComeBeforeWordsThenAnywhere() throws {
         let recipients = try ["team-design", "redesign", "Design reviews", "design-reference", "general"].map(Self.room)
 
