@@ -212,6 +212,35 @@ struct ConversationHeaderViewTests {
         #expect(several.tabs[1].toolTip == nil)
     }
 
+    /// A resize can hide the sidebar or bring it back, leaving a 400 pt
+    /// conversation in both cases. New messages still need a visible way down.
+    @Test(arguments: [395, 400, 405, 425, 470, 610])
+    func incomingCountsNeverDisplaceTheTabsOrLoseTheirTarget(width: Int) throws {
+        let header = Self.header(showing: Self.room("!room"))
+        header.frame.size.width = CGFloat(width)
+        for pins in [nil, 2, 123] as [Int?] {
+            header.pinCount = pins
+            header.offerLatest(onEarlierPage: false, newMessages: 0)
+            header.layoutSubtreeIfNeeded()
+            let tabs = header.tabs.map(\.frame)
+            if width >= 400, (pins ?? 0) < 10 {
+                #expect(header.tabs.allSatisfy { $0.toolTip == nil })
+            }
+            for count in [0, 1, 9, 24, 152] {
+                header.offerLatest(onEarlierPage: true, newMessages: count)
+                header.layoutSubtreeIfNeeded()
+                let jump = try #require(header.subviews.compactMap { $0 as? NSButton }.first {
+                    !$0.isHidden && $0.action == NSSelectorFromString("latestPressed")
+                })
+                #expect(header.bounds.contains(jump.frame))
+                #expect(jump.frame.width >= ConversationHeaderView.buttonSide)
+                #expect(jump.frame.width >= jump.intrinsicContentSize.width)
+                #expect(header.tabs.map(\.frame) == tabs)
+                #expect(tabs.allSatisfy { !$0.intersects(jump.frame) })
+            }
+        }
+    }
+
     @Test func aPendingInvitationHasNoJumpToLatestAction() throws {
         let header = Self.header(showing: Self.room("!first"))
         header.offerLatest(onEarlierPage: true, newMessages: 0)

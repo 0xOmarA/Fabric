@@ -1253,30 +1253,41 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// under the labels' baseline (owner/02), reaching 8.5 pt past its symbol's ink and its label's. Each tab button is
     /// exactly as wide as its ink.
     private func layoutTabs(content: ConversationHeaderContent, width: CGFloat) {
-        var x = Self.firstTabInk
         let labelCentre = Self.height - 1 - Self.tabCentreAboveHairline
         var underlined = false
-        var measured: CGFloat = Self.firstTabInk
+        var ink: CGFloat = 0
+        var visible = 0
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
             button.isHidden = !shows(tab)
             guard !button.isHidden else { continue }
             (button as? HeaderTabButton)?.glyph = tab.glyph(selected: tab == markedTab)
             (button.cell as? HeaderTabCell)?.symbolOnly = false
             button.sizeToFit()
-            measured = (measured + button.frame.width + Self.tabPitchGap).rounded(.up)
+            ink += button.frame.width.rounded(.up)
+            visible += 1
         }
-        // Measure all the labels together so the controls stay in place when another tab is selected.
-        let compact = measured - Self.tabPitchGap + Self.underlineOverhang > width
+        // Keep space for the down arrow and up to "99+" even before a
+        // message arrives. Use the same positions on all tabs.
+        let reserve: CGFloat = content.tabs == .messagesOnly ? Self.underlineOverhang : 64
+        let end = width - reserve
+        let spaces = CGFloat(max(0, visible - 1))
+        let tight = Self.firstTabInk + ink + Self.tabPitchGap * spaces > end
+        var x = tight ? 14 : Self.firstTabInk
+        let gap = min(Self.tabPitchGap, max(10, ((end - x - ink) / max(1, spaces)).rounded(.down)))
+        let shortfall = x + ink + gap * spaces - end
+        let files = tabs.last.flatMap { $0.isHidden ? nil : $0 }
+        let compact = shortfall > 0 && shortfall > (files?.frame.width ?? 0) - Self.buttonSide
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
             guard !button.isHidden else {
                 continue
             }
             let selected = tab == markedTab
-            if compact {
+            let symbolOnly = compact || (tab == .files && shortfall > 0)
+            if symbolOnly {
                 (button.cell as? HeaderTabCell)?.symbolOnly = true
                 button.sizeToFit()
             }
-            button.toolTip = compact ? tab.label : nil
+            button.toolTip = symbolOnly ? tab.label : nil
             // The tab takes clicks over the row's whole height, its ink centred where it was (B-29, B-115: a click 6 pt
             // above or below the label chose nothing, the target being the ink's 16 to 18 pt).
             let tall = 2 * Self.tabCentreAboveHairline
@@ -1290,10 +1301,10 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             }
             // Tabs are spaced by what they show: the Pins tab's count widens its button only while it shows, and the tabs
             // after it move in the same layout pass. The next tab starts on a whole point.
-            x = (button.frame.maxX + Self.tabPitchGap).rounded(.up)
+            x = (button.frame.maxX + gap).rounded(.up)
         }
         underline.isHidden = !underlined
-        let room = width - x - 4
+        let room = width - (x - gap) - 20
         let show = offersLatest && content.tabs != .messagesOnly && markedTab == .messages && room >= Self.buttonSide
         let full = show && room >= latest.intrinsicContentSize.width + 12
         latest.isHidden = !full
