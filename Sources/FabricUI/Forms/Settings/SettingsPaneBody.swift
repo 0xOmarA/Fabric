@@ -61,7 +61,6 @@ package enum SettingsPaneBody {
             NotificationSettingsView(model: model, actions: actions, accountPicker: .whenNeeded(for: settings))
         case .notificationReadState(let state, let settings, let retry):
             NotificationPaneUnavailable(state: state, accountPicker: .whenNeeded(for: settings), retry: retry)
-                .id(settings.chosenAccount?.key)
         case .appearance(let model, let themes):
             AppearancePane(model: model, themes: themes)
         case .messagesAndMedia(let model, let activity, let settings):
@@ -167,11 +166,13 @@ struct SettingsColumnView: View {
     var body: some View {
         let pane = model.pane
         ScrollViewReader { scroll in
+            // Switching accounts inside a pane keeps the picker in view. Only
+            // the form resets, so a draft or sheet cannot follow another account.
             SettingsPaneLayout(
-                identity: SettingsColumnIdentity(row: pane.row, account: model.chosenAccount?.key),
+                identity: pane,
                 header: accountHeader(for: pane), notice: authenticationNotice, surface: contrast.colour(.cardBackground), separator: contrast.colour(.hairline)
             ) {
-                content.pane(pane).rows(in: scroll)
+                content.pane(pane).rows(in: scroll).id(model.chosenAccount?.key)
             }
         }
     }

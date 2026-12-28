@@ -1,5 +1,5 @@
 package import FabricComponents
-package import FabricCore
+internal import FabricCore
 package import AppKit
 package import FabricPresentation
 package import SwiftUI
@@ -139,21 +139,6 @@ package final class SettingsColumnsController: ProgrammaticViewController {
             showsBack = back
             showsBackChanged()
         }
-    }
-}
-
-/// The content column's identity: its row and the window's chosen account, so a pane drawn for another account (the
-/// Account pop-up's choice, or the next account once the chosen one left) is a new view whose state and sheets start
-/// empty, never the state of the account shown before.
-package struct SettingsColumnIdentity: Hashable, Sendable {
-    package let row: SettingsPaneRow
-    /// The window's chosen account, if any.
-    package let account: AccountKey?
-
-    /// The identity of `row` drawn for `account`.
-    package init(row: SettingsPaneRow, account: AccountKey?) {
-        self.row = row
-        self.account = account
     }
 }
 

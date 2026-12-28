@@ -162,7 +162,7 @@ struct SyncPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let accountPicker {
-                accountPicker.padding(.bottom, 16)
+                accountPicker
             }
             PrefsSection(SyncPageCopy.section, description: SyncPageCopy.description) {
                 if let overview = watch.overview {

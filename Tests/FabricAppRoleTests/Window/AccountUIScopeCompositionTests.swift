@@ -182,12 +182,12 @@ struct AccountUIScopeCompositionTests {
         let first = try await Self.models(of: open.account.key, in: panes, open: open)
         second.privacy.showSheet(.encryption(.enterRecovery))
         second.form.showPasswordSheet(.editing(newPassword: nil, other: nil))
-        let before = (model.chosenAccount?.key, SettingsColumnIdentity(row: model.pane.row, account: model.chosenAccount?.key))
+        let before = model.chosenAccount?.key
 
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         let after = (
             second.privacy.sheet, second.form.passwordSheet, panes.accountModels(AppScene.secondAccount) == nil, model.accounts.map(\.key),
-            model.chosenAccount?.key, first.privacy.sheet, SettingsColumnIdentity(row: model.pane.row, account: model.chosenAccount?.key)
+            model.chosenAccount?.key, first.privacy.sheet
         )
         try UnreadableRegistry.make(under: open.scene.paths)
         window.settings?.showAccounts()
@@ -196,14 +196,13 @@ struct AccountUIScopeCompositionTests {
         try UnreadableRegistry.restore(under: open.scene.paths)
         await open.close()
 
-        #expect(before.0 == AppScene.secondAccount)
+        #expect(before == AppScene.secondAccount)
         #expect(after.0 == nil)
         #expect(after.1 == nil)
         #expect(after.2)
         #expect(after.3 == [open.account.key])
         #expect(after.4 == open.account.key)
         #expect(after.5 == nil)
-        #expect(after.6 != before.1)
         #expect(unreadable.0 == [open.account.key])
         #expect(unreadable.1 == open.account.key)
     }

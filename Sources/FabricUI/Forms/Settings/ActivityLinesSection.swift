@@ -139,16 +139,16 @@ struct ActivityLinesSection: View {
     var body: some View {
         switch model.facts {
         case .reading:
-            PrefsSection(ActivityLineCopy.title, description: ActivityLineCopy.description, hasRows: false) {}
+            Self.pending(SettingsCopy.accountLoading)
         case .guest:
             PrefsText(ActivityLineCopy.guest, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         case .rows(let settings, let refused):
             PrefsSection(ActivityLineCopy.title, description: ActivityLineCopy.description) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(ActivityLineKind.allCases, id: \.self) { kind in
-                        PrefsCheckboxRow(
-                            ActivityLineCopy.settingsTitle(kind), help: ActivityLineCopy.settingsHelp(kind),
-                            isOn: Binding(get: { settings.setting(of: kind) == .show }, set: { on in model.perform(.set(kind, on ? .show : .hide)) }))
+                        Self.row(kind, isOn: Binding(
+                            get: { settings.setting(of: kind) == .show },
+                            set: { on in model.perform(.set(kind, on ? .show : .hide)) }))
                         if refused == kind {
                             PrefsErrorLine(ActivityLineCopy.writeFailed) { model.perform(.retry(kind)) }.padding(.bottom, 8)
                         }
@@ -160,6 +160,27 @@ struct ActivityLinesSection: View {
                 .disabled(settings.origin == .newerVersion)
             }
         }
+    }
+
+    /// This section ends the scroll view. Keep its wrapped height during a first read so
+    /// switching accounts doesn't push the selector down. Expose no choices until they load.
+    static func pending(_ message: String) -> some View {
+        PrefsSection(ActivityLineCopy.title, description: ActivityLineCopy.description) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(ActivityLineKind.allCases, id: \.self) { kind in
+                    row(kind, isOn: .constant(false))
+                }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay(alignment: .topLeading) {
+                PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            }
+        }
+    }
+
+    private static func row(_ kind: ActivityLineKind, isOn: Binding<Bool>) -> some View {
+        PrefsCheckboxRow(ActivityLineCopy.settingsTitle(kind), help: ActivityLineCopy.settingsHelp(kind), isOn: isOn)
     }
 }
 

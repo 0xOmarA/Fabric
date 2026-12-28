@@ -120,7 +120,7 @@ package enum SettingsWindowLayout {
 
 /// The Settings pane keeps the active header and notice pinned while sections scroll at the Settings measure.
 package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View, Content: View>: View {
-    /// Changes when a different pane or account needs fresh scrolling and local state.
+    /// Changes when a different pane needs a fresh scroll position.
     private let identity: Identity
     /// The optional account header.
     private let header: Header?

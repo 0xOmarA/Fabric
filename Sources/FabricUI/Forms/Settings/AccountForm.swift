@@ -1253,5 +1253,6 @@ struct SettingsAccountPopUp: View {
                         model.chooseAccount(accounts[index].key)
                     }
                 }))
+        .padding(.bottom, 16)
     }
 }

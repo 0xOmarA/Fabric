@@ -313,11 +313,11 @@ struct MessagesAndMediaPane: View {
             case .account(let contents):
                 VStack(alignment: .leading, spacing: 0) {
                     if let accountPicker {
-                        accountPicker.padding(.bottom, 16)
+                        accountPicker
                     }
                     switch contents {
                     case .waiting(let message):
-                        PrefsText(message, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                        ActivityLinesSection.pending(message)
                     case .ready(let section):
                         ActivityLinesSection(model: section)
                     }
