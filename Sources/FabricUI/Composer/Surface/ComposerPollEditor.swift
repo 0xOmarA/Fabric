@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricCore
 package import FabricSync
 internal import FabricStrings
 internal import FabricTextLayout
@@ -118,6 +119,26 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
     private var focusObservation: NSKeyValueObservation?
     /// The one choice that currently owns the native editor.
     private weak var focusedChoice: ComposerPollChoiceField?
+    /// Sidebar navigation can move focus before the room hands off its draft.
+    var lastAnswer: DraftEditingPosition.Answer?
+    private var answerSelection: NotificationObservation?
+
+    var editingAnswer: DraftEditingPosition.Answer? {
+        guard let field = focusedChoice, let editor = field.currentEditor() as? NSTextView else { return lastAnswer }
+        return DraftEditingPosition.Answer(index: field.tag, selection: editor.selectedRange())
+    }
+
+    func resume(_ answer: DraftEditingPosition.Answer, in window: NSWindow) -> NSTextView? {
+        guard fields.indices.contains(answer.index) else { return nil }
+        let field = fields[answer.index]
+        let length = field.stringValue.utf16.count
+        guard FormKit.window(of: field) === window, !field.isHiddenOrHasHiddenAncestor,
+              answer.selection.location <= length, answer.selection.length <= length - answer.selection.location,
+              window.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView else { return nil }
+        editor.setSelectedRange(answer.selection)
+        choiceList.choices.scrollToVisible(field.frame)
+        return editor
+    }
 
     /// A field's text changed: index and text.
     package var choiceChanged: @MainActor (Int, String) -> Void = { _, _ in }
@@ -244,6 +265,7 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         }
         fields.remove(at: index).removeFromSuperview()
         removeButtons.remove(at: index).removeFromSuperview()
+        lastAnswer = nil
         choiceRemoved(index)
         if let focusedChoice {
             layoutSubtreeIfNeeded()
@@ -287,10 +309,16 @@ package final class ComposerPollEditorRow: ComposerBandView, NSTextFieldDelegate
         guard focusedChoice !== field else { return }
         focusedChoice?.showsFocus = false
         focusedChoice = field
+        answerSelection = nil
         showChoicePosition()
         if let field {
             field.showsFocus = true
             choiceList.choices.scrollToVisible(field.frame)
+            answerSelection = NotificationObservation(center: .default, duringPostOf: [NSTextView.didChangeSelectionNotification]) { [weak self, weak field] object in
+                guard let self, let field, let editor = object as? NSTextView,
+                      editor === field.currentEditor(), !editor.hasMarkedText() else { return }
+                lastAnswer = DraftEditingPosition.Answer(index: field.tag, selection: editor.selectedRange())
+            }
         }
     }
 

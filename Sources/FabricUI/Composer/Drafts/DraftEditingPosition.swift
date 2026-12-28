@@ -22,6 +22,11 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
 
     /// The question lives in the document. Choices can be written before the first word of the question.
     var poll: ComposerPollDraft?
+    struct Answer: Equatable, Sendable {
+        let index: Int
+        let selection: NSRange
+    }
+    var answer: Answer?
     var hasContent: Bool { poll != nil || !fileNames.isEmpty }
 
     package static func including(_ names: [String], poll: ComposerPollDraft? = nil, in position: Self? = nil) -> Self? {
@@ -29,6 +34,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
         var saved = position ?? Self(selection: NSRange(location: 0, length: 0), firstCharacter: 0, lineOffset: 0)
         saved.fileNames = names
         saved.poll = poll
+        if poll == nil { saved.answer = nil }
         return saved
     }
 
@@ -64,6 +70,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     private static let filesPrefix = "<!--fabric-draft-files "
     private static let addressesPrefix = "<!--fabric-draft-addresses "
     private static let pollPrefix = "<!--fabric-draft-poll "
+    private static let answerPrefix = "<!--fabric-draft-answer "
     var header: String {
         // Separate comments keep the existing selection header and HTML readable on older builds.
         var result = editingHeader
@@ -74,7 +81,12 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
         if !typedAddresses.isEmpty {
             result += Self.addressesPrefix + typedAddresses.sorted().map(String.init).joined(separator: ",") + "-->"
         }
-        if let poll { result += Self.pollPrefix + poll.storedFields + "-->" }
+        if let poll {
+            result += Self.pollPrefix + poll.storedFields + "-->"
+            if let answer {
+                result += Self.answerPrefix + "\(answer.index) \(answer.selection.location) \(answer.selection.length)-->"
+            }
+        }
         return result
     }
 
@@ -87,9 +99,9 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     static func unpack(_ value: String) -> (String, Self?) {
         guard value.hasPrefix(prefix), let boundary = value.prefix(180).range(of: "-->") else { return (value, nil) }
         let values = value[value.index(value.startIndex, offsetBy: prefix.count)..<boundary.lowerBound].split(separator: " ")
-        var html = String(value[boundary.upperBound...])
+        var html = value[boundary.upperBound...]
         guard values.count == 4 || values.count == 9, let location = Int(values[0]), let length = Int(values[1]), let first = Int(values[2]),
-              let offset = Double(values[3]), location >= 0, length >= 0, first >= 0, offset.isFinite else { return (html, nil) }
+              let offset = Double(values[3]), location >= 0, length >= 0, first >= 0, offset.isFinite else { return (String(html), nil) }
         var result = Self(selection: NSRange(location: location, length: length), firstCharacter: first, lineOffset: offset)
         if values.count == 9, let leading = Int(values[4]), let trailing = Int(values[5]), let depth = Int(values[7]),
            (0...65536).contains(leading), (0...65536 - leading).contains(trailing) {
@@ -99,25 +111,30 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
                 result.lastParagraph = ComposerParagraph(block, depth: depth, quoted: values[8] == "1", keepsEmptyQuoteLine: values[6] == "explicit")
             }
         }
-        if html.hasPrefix(filesPrefix), let end = html.range(of: "-->") {
-            let encoded = html[..<end.lowerBound].dropFirst(filesPrefix.count)
-            if let data = Data(base64Encoded: String(encoded)) {
-                result.fileNames = String(decoding: data, as: UTF8.self).components(separatedBy: "\0")
-            }
-            html = String(html[end.upperBound...])
+        func take(_ prefix: String) -> Substring? {
+            guard html.hasPrefix(prefix), let end = html.range(of: "-->") else { return nil }
+            let content = html[..<end.lowerBound].dropFirst(prefix.count)
+            html = html[end.upperBound...]
+            return content
         }
-        if html.hasPrefix(addressesPrefix), let end = html.range(of: "-->") {
-            let offsets = html[..<end.lowerBound].dropFirst(addressesPrefix.count)
+        if let encoded = take(filesPrefix), let data = Data(base64Encoded: String(encoded)) {
+            result.fileNames = String(decoding: data, as: UTF8.self).components(separatedBy: "\0")
+        }
+        if let offsets = take(addressesPrefix) {
             result.typedAddresses = Set(offsets.split(separator: ",").compactMap { Int($0) })
-            html = String(html[end.upperBound...])
         }
-        if html.hasPrefix(pollPrefix), let end = html.range(of: "-->") {
-            let fields = html[..<end.lowerBound].dropFirst(pollPrefix.count)
+        if let fields = take(pollPrefix) {
             // Never present a saved poll as a sendable plain message on an unknown options format.
-            result.poll = ComposerPollDraft(storedFields: fields) ?? ComposerPollDraft()
-            html = String(html[end.upperBound...])
+            let poll = ComposerPollDraft(storedFields: fields) ?? ComposerPollDraft()
+            result.poll = poll
+            if let parts = take(answerPrefix)?.split(separator: " "), parts.count == 3,
+               let index = Int(parts[0]), poll.choices.indices.contains(index),
+               let start = Int(parts[1]), let length = Int(parts[2]), start >= 0, length >= 0,
+               start <= poll.choices[index].utf16.count, length <= poll.choices[index].utf16.count - start {
+                result.answer = Answer(index: index, selection: NSRange(location: start, length: length))
+            }
         }
-        return (html, result)
+        return (String(html), result)
     }
 }
 

@@ -54,6 +54,7 @@ extension ComposerController {
 
     /// The answer fields have their own native editors. Their changes never pass through the question.
     private func pollChanged() {
+        pendingAnswer = nil
         changedByPerson = true
         scheduleDraftSave()
         stateChanged()
@@ -67,7 +68,21 @@ extension ComposerController {
     /// The poll the editor would start now: nil until there is a question and two choices.
     package var pollToStart: PollStartDraft? {
         guard let pollDraft, model.capabilities.offers(.poll), !model.roomRefuses(.pollStart) else { return nil }
-        return pollDraft.start(question: textView.plainText(in: NSRange(location: 0, length: textView.string.utf16.count)))
+        let text = textView.string
+        let question = text.contains("\u{FFFC}") ? textView.plainText(in: NSRange(location: 0, length: text.utf16.count)) : text
+        return pollDraft.start(question: question)
+    }
+
+    /// The question owns focus during navigation. Only its own live answer editor may take over.
+    func resumePollAnswer(in window: NSWindow) -> NSTextView? {
+        guard let answer = pendingAnswer, let poll = pollDraft, window.firstResponder === textView,
+              let surface = observer as? ComposerSurfaceView, surface.composer === self else { return nil }
+        pendingAnswer = nil
+        // The draft read can finish before the first frame containing the choice fields.
+        window.layoutIfNeeded()
+        guard window.firstResponder === textView, surface.composer === self,
+              let row = surface.installedPoll, row.draft == poll else { return nil }
+        return row.resume(answer, in: window)
     }
 
     /// Return or Send in the editor: the poll goes to the observer, which starts it and answers `pollStarted()` or

@@ -1,5 +1,5 @@
 package import FabricCore
-internal import AppKit
+package import AppKit
 
 /// Editing keys that can be the first input in a new draft. A lone Return, Delete
 /// or movement key must never submit or change an existing draft during a handoff.
@@ -73,13 +73,19 @@ package final class ReturningComposer {
     }
 
     /// A warm transcript can be ready before the first read of its saved text and selection.
-    package static func waitForDraft(in composer: ComposerController?) {
-        guard let composer, !composer.draftRestored, !composer.changedByPerson, let draft = composer.draftKey,
+    @discardableResult
+    package static func waitForDraft(in composer: ComposerController?) -> NSTextView? {
+        guard let composer, !composer.changedByPerson, let draft = composer.draftKey,
             let window = composer.window as? ShellWindow, window.returningComposer == nil, window.firstResponder === composer.textView
-        else { return }
+        else { return nil }
+        if composer.draftRestored {
+            guard !window.isUnderSheet, !window.isComposing else { return nil }
+            return composer.resumePollAnswer(in: window)
+        }
         let pending = ReturningComposer(draft: draft, reply: composer.textView)
         window.returningComposer = pending
         pending.resume(in: window, composer: composer)
+        return nil
     }
 
     private func canTakeInput(in window: ShellWindow) -> Bool {
@@ -171,15 +177,17 @@ package final class ReturningComposer {
             let board = composer.textView.pasteboardForReading()
             guard pasteSource == (board.name, board.changeCount) else { return }
         }
+        let editor = composer.resumePollAnswer(in: window) ?? composer.textView
         for key in keys {
-            guard window.firstResponder === composer.textView, !window.isUnderSheet else { break }
+            guard window.firstResponder === editor, !window.isUnderSheet else { break }
             switch key {
-            case .text(let words): composer.textView.insertText(words, replacementRange: composer.textView.selectedRange())
-            case .typing(let event): composer.textView.keyDown(with: event)
+            case .text(let words): editor.insertText(words, replacementRange: editor.selectedRange())
+            case .typing(let event): editor.keyDown(with: event)
             case .shortcut(let event):
-                guard composer.textView.performKeyEquivalent(with: event) else { return }
+                guard editor.performKeyEquivalent(with: event) else { return }
             case .newLine:
                 // Resolve list and code-block editing at the restored caret. Never replay a send.
+                guard editor === composer.textView else { continue }
                 let action = composer.textView.newLineAction
                 if action != .send { composer.textView.performKeyAction(action) }
             }

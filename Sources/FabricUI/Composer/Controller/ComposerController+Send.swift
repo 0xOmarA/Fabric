@@ -282,6 +282,7 @@ extension ComposerController {
             return
         }
         if let poll = position?.poll { pollDraft = poll }
+        pendingAnswer = position?.answer
         textView.setDocument(document, handles: handles, position: position)
         if let position { restoreFileNames(position.fileNames) }
         savedEditingPosition = position
@@ -334,7 +335,11 @@ extension ComposerController {
         // A detached editor no longer knows its viewport. A file reminder's default
         // selection must never replace the one we saved while the editor was visible.
         let position = textView.draftEditingPosition ?? (draftChanged ? textView.draftCopyPosition : savedEditingPosition)
-        return DraftEditingPosition.including(selectedFiles?.names ?? [], poll: pollForDraft, in: position)
+        var saved = DraftEditingPosition.including(selectedFiles?.names ?? [], poll: pollForDraft, in: position)
+        if saved?.poll != nil {
+            saved?.answer = (observer as? ComposerSurfaceView)?.installedPoll?.editingAnswer ?? pendingAnswer
+        }
+        return saved
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
@@ -373,7 +378,7 @@ extension ComposerController {
         draftSaver.cancel()
         guard let draftKey, !draftSendCheckPending else { return }
         let position = draftPosition
-        guard draftChanged || (!textView.string.isEmpty && position != nil && position != savedEditingPosition) else {
+        guard draftChanged || ((!textView.string.isEmpty || pollForDraft != nil) && position != nil && position != savedEditingPosition) else {
             return
         }
         draftChanged = false
@@ -453,6 +458,7 @@ extension ComposerController {
     /// Empties the composer for a send: no pending draft save, no notice, typing stopped.
     func clearForSend() {
         draftSaver.cancel()
+        pendingAnswer = nil
         draftChanged = false
         autocomplete.dismiss()
         setNotice(nil)

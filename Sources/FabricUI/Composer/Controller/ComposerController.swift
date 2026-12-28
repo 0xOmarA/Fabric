@@ -106,6 +106,7 @@ package final class ComposerController: NSObject {
     package var attachmentDraftIsSendable: () -> Bool = { true }
     /// The poll the poll editor is writing (DESIGN C44), while the composer is the poll editor; the question is the text.
     package internal(set) var pollDraft: ComposerPollDraft?
+    var pendingAnswer: DraftEditingPosition.Answer?
     /// Whether a poll this composer started is being recorded, so a second press does not start it twice.
     var startingPoll = false
 
@@ -686,6 +687,7 @@ extension ComposerController: ComposerTextViewActions {
     /// A committed change: a waiting restore, the notice goes (the user edited the text it refers to, DESIGN.md 3.11.8),
     /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
+        pendingAnswer = nil
         host?.composerDidEditText(self)
         changedByPerson = true
         applyPendingRestore()

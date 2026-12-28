@@ -130,7 +130,10 @@ package final class FocusCoordinator {
         // the window. Keep it with the following keys until the selection is restored.
         if let shell = registrations[.mainComposer(room)]?.window as? ShellWindow,
             let field = composer as? ComposerTextView, let controller = field.actions as? ComposerController {
-            ReturningComposer.waitForDraft(in: controller)
+            if let answer = ReturningComposer.waitForDraft(in: controller) {
+                answer.keyDown(with: event)
+                return .forwarded
+            }
             if shell.returningComposer?.take(event, in: shell) == true { return .forwarded }
         }
         composer.keyDown(with: event)

@@ -444,6 +444,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Revisions belong to one editor. Two fresh drafts can both be at zero
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
+            installedPoll?.lastAnswer = nil
             self.composer?.clip?.cancelClip()
             showingSubmittedFiles = false
             lastRemoval = nil
@@ -834,6 +835,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if let poll = composer.pollDraft {
             pollRow.show(poll)
+        } else {
+            installedPoll?.lastAnswer = nil
         }
         if shownAttachments != composer.attachmentsRevision {
             showingSubmittedFiles = !chips.isEmpty && uploads == nil &&
@@ -1934,6 +1937,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func observeText(of view: ComposerTextView) {
         textFocused = composer?.window?.firstResponder === view
         view.focusChanged = { [weak view, weak self] focused in
+            if focused { self?.installedPoll?.lastAnswer = nil }
             if focused { self?.formatting.showTools(for: nil, in: self?.composer?.window) }
             // Hiding the glass resigns the field without anyone leaving it; the row is hidden with it and keeps the
             // focus it showed until the field really loses or gains the focus.

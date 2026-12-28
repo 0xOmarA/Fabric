@@ -470,6 +470,41 @@ struct ComposerFocusRealWindowTests {
         #expect(recovered == .saved(next))
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func reopeningAPollRestoresTheAnswerUnderEdit(immediate: Bool, throughSidebar: Bool) async throws {
+        let open = try await Self.launch()
+        let writer = try #require(open.controller.pane.composer)
+        let window = open.window
+        window.becomeKey()
+        writer.beginPoll()
+        writer.textView.insertText("When?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        for (index, text) in ["Sunday", "Monday", "Tuesday", "Wednesday 15:30"].enumerated() {
+            writer.setPollChoice(index, text)
+        }
+        window.layoutIfNeeded()
+        let row = open.controller.pane.composerSurface.pollRow
+        let last = try #require(row.fields.dropFirst(3).first)
+        try #require(window.makeFirstResponder(last))
+        let editor = try #require(last.currentEditor() as? NSTextView)
+        editor.setSelectedRange((editor.string as NSString).range(of: "30"))
+
+        if throughSidebar {
+            try #require(window.makeFirstResponder(open.session.list.table))
+        }
+        await open.scene.settled { open.session.open(open.rooms[1], origin: .keyboard) }
+        open.session.open(open.rooms[0], origin: .keyboard)
+        let restored = try #require(open.controller.pane.composer)
+        if !immediate { await open.scene.settle { restored.draftRestored } }
+        window.sendEvent(try Self.key("4", window, code: 21))
+        window.sendEvent(try Self.key("5", window, code: 23))
+        await open.scene.settle { restored.draftRestored }
+        let choice = restored.pollDraft?.choices.dropFirst(3).first
+        let question = restored.textView.string
+        await open.close()
+        #expect(question == "When?")
+        #expect(choice == "Wednesday 15:45")
+    }
+
     /// B-101: removing another answer preserves the editor and removing the focused answer hands it to a neighbour.
     @Test func removingAPollChoiceKeepsTypingInTheAnswers() async throws {
         let open = try await Self.launch()
