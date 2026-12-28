@@ -1040,8 +1040,11 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
         if let handle = content.addressLabel {
             let width = room - minimumBadge - sealWidth
-            let text = [content.name, content.shortName, handle.text].first { titleWidth($0) <= width } ?? handle.compact
-            let font = titleWidth(text) <= width ? FabricFont.font(.headerTitle) : FabricFont.font(size: 14, weight: .bold, design: .standard)
+            // An opaque ID alone is hard to recognise. Let the label truncate the middle when
+            // the trailing half still fits the whole distinguishing suffix.
+            let keepBoth = handle.full.first == "!" && width >= 2 * titleWidth(handle.compact) + titleWidth("…")
+            let text = keepBoth ? content.shortName : [content.name, content.shortName, handle.text].first { titleWidth($0) <= width } ?? handle.compact
+            let font = keepBoth || titleWidth(text) <= width ? FabricFont.font(.headerTitle) : FabricFont.font(size: 14, weight: .bold, design: .standard)
             if name.stringValue != text || name.font != font {
                 name.stringValue = text
                 name.font = font

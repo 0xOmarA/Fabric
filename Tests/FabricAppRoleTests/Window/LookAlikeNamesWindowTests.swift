@@ -180,6 +180,21 @@ struct LookAlikeNamesWindowTests {
         #expect(left.full == first.rawValue && right.full == second.rawValue)
         #expect(left.text != right.text)
         #expect(left.text.count < 10 && right.text.count < 10)
+
+        let header = ConversationHeaderView()
+        header.frame = CGRect(x: 0, y: 0, width: 412, height: ConversationHeaderView.height)
+        func show(_ name: String) {
+            header.show(ConversationHeaderContent(
+                name: name, kind: .privateRoom, star: .absent, notEncrypted: false, members: nil, alerts: .absent,
+                tabs: .messagesOnly, details: .none, find: false, addressLabel: left))
+            header.layoutSubtreeIfNeeded()
+        }
+        show("Editorial")
+        let short = header.nameFrame.frame.width
+        let title = "Editorial planning and production for the spring collection"
+        show(title)
+        #expect(header.nameFrame.frame.width > short)
+        #expect(header.accessibilityValue() as? String == title + " · " + first.rawValue)
     }
 
     @Test func twoDirectContactsWithOneNameKeepTheirIdentityThroughSelection() async throws {
