@@ -12,10 +12,7 @@ extension ComposerController {
         guard pollDraft == nil, model.room != nil, !isEditing else {
             return
         }
-        pollDraft = ComposerPollDraft()
-        if textView.string.isEmpty { stateChanged() }
-        else { pollChanged() }
-        window?.makeFirstResponder(textView)
+        replacePoll(with: ComposerPollDraft())
     }
 
     /// The editor's ✕ or Escape: the poll goes and the composer is the message box again; its text stays.
@@ -23,9 +20,23 @@ extension ComposerController {
         guard pollDraft != nil, !startingPoll else {
             return
         }
-        pollDraft = nil
-        startingPoll = false
-        pollChanged()
+        replacePoll(with: nil)
+    }
+
+    /// Cancelling a poll is a separate edit from typing its question. Keep the options as well as the
+    /// answers on the composer's undo stack. A recorded send clears that stack with the question.
+    private func replacePoll(with draft: ComposerPollDraft?) {
+        guard !startingPoll else { return }
+        let previous = pollDraft
+        textView.asUndoGroup {
+            textView.undoManager?.registerUndo(withTarget: self) { editor in
+                editor.replacePoll(with: previous)
+            }
+        }
+        pollDraft = draft
+        if previous == nil, pollForDraft == nil { stateChanged() }
+        else { pollChanged() }
+        window?.makeFirstResponder(textView)
     }
 
     /// A choice field's text changed.

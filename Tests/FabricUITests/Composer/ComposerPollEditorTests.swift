@@ -18,6 +18,33 @@ import Testing
 /// the editor, keeping the text.
 @MainActor
 struct ComposerPollEditorTests {
+    @Test func cancellingAPollCanBeUndoneUntilTheMessageIsSent() throws {
+        let fixture = ComposerControllerFixture()
+        let started = PollStarts()
+        let surface = Self.surface(fixture, started: started)
+        let composer = fixture.controller
+        let undo = try #require(composer.textView.undoManager)
+        fixture.type("Which day?")
+        try Self.choosePoll(surface)
+        Self.typeChoice("Monday", at: 0, in: surface)
+        Self.typeChoice("Tuesday", at: 1, in: surface)
+        composer.choosePollOption(.undisclosed)
+        composer.choosePollOption(.multipleAnswers)
+        let original = try #require(composer.pollToStart)
+
+        composer.cancelPoll()
+        #expect(composer.pollDraft == nil)
+        undo.undo()
+        #expect(composer.pollToStart == original)
+        undo.redo()
+        #expect(composer.pollDraft == nil && composer.textView.string == "Which day?")
+        undo.undo()
+        fixture.pressReturn()
+        composer.pollStarted()
+        #expect(started.polls == [original])
+        #expect(!undo.canUndo && !undo.canRedo)
+    }
+
     @Test func aPollQuestionUsesTheVisibleTextOfALinkChip() throws {
         let fixture = ComposerControllerFixture()
         let composer = fixture.controller
