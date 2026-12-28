@@ -31,7 +31,7 @@ extension ComposerController {
             needsRecipient()
             return
         }
-        guard !attachments.contains(where: \.needsFile), attachmentDraftIsSendable() else { return }
+        guard requireCurrentFiles(), !attachments.contains(where: \.needsFile), attachmentDraftIsSendable() else { return }
         if pollDraft != nil {
             recentTextSend = nil
             sendPoll()

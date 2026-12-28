@@ -3482,6 +3482,9 @@
 /* Why a restored draft requires an explicit file selection before sending. */
 "composerFileRecovery" = "Reattach or remove missing files.";
 
+/* A previously selected attachment has changed before Send. No part of this draft has been sent. */
+"composerFileChanged" = "A file changed after you attached it. Attach it again or remove it to send.";
+
 /* Opens the file chooser to replace unavailable attachments. */
 "composerChooseAgain" = "Choose files…";
 

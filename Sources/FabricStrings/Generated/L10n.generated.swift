@@ -936,6 +936,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerPastedImage
     case composerFileReattach
     case composerFileRecovery
+    case composerFileChanged
     case composerChooseAgain
     case composerFileKindPdf
     case composerFileKindZip
@@ -3468,6 +3469,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerPastedImage: return .literal("Pasted image")
         case .composerFileReattach: return .literal("Attach again")
         case .composerFileRecovery: return .literal("Reattach or remove missing files.")
+        case .composerFileChanged: return .literal("A file changed after you attached it. Attach it again or remove it to send.")
         case .composerChooseAgain: return .literal("Choose files…")
         case .composerFileKindPdf: return .literal("PDF")
         case .composerFileKindZip: return .literal("Zip")

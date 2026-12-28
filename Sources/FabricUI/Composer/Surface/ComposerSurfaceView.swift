@@ -730,11 +730,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func refreshAttachmentLimitNotice(liveNotice: ComposerNotice?) -> Bool {
         let limit = attachmentLimit()
         var refusal: (name: String, warning: ComposerAttachmentSizeWarning)?
-        var missing = false
+        var missing: String?
         for chip in chips where !showingSubmittedFiles {
             if chip.attachment.needsFile {
-                missing = true
-                chip.showFailure(ComposerAttachmentSizeWarning(limit: L10n.composerFileReattach(), explanation: L10n.composerFileRecovery()))
+                let reason: String
+                if case .changed = chip.attachment {
+                    reason = L10n.composerFileChanged()
+                    missing = reason
+                } else {
+                    reason = L10n.composerFileRecovery()
+                    if missing == nil { missing = reason }
+                }
+                chip.showFailure(ComposerAttachmentSizeWarning(limit: L10n.composerFileReattach(), explanation: reason))
                 continue
             }
             guard let limit, chip.content.exceeds(limit: limit) else {
@@ -749,8 +756,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             chip.showFailure(refusal?.warning)
         }
-        if missing {
-            noticeRow.show(L10n.composerFileRecovery(), actionTitle: composer?.mayAttach == true ? L10n.composerChooseAgain() : nil)
+        if let missing {
+            noticeRow.show(missing, actionTitle: composer?.mayAttach == true ? L10n.composerChooseAgain() : nil)
         } else if let refusal {
             noticeRow.show(refusal.name + ": " + refusal.warning.explanation)
         } else if let liveNotice {
@@ -758,7 +765,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
-        return refusal == nil && !missing
+        return refusal == nil && missing == nil
     }
 
     /// Act on the recovery notice currently visible in this composer.
@@ -1977,15 +1984,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     @concurrent nonisolated private static func readThumbnail(_ attachment: ComposerAttachment) async -> CGImage? {
         let input: ImageInput
         switch attachment {
-        case .missing: return nil
-        case .file(let url) where ComposerChipContent.isVideo(url):
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        case .missing, .changed: return nil
+        case .selected(let file) where ComposerChipContent.isVideo(file.url):
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file.url))
             generator.appliesPreferredTrackTransform = true
             let limit = ComposerAttachmentMetrics.previewPixelLimit
             generator.maximumSize = CGSize(width: limit, height: limit)
             return try? await generator.image(at: .zero).image
-        case .file(let url):
-            input = .file(url)
+        case .selected(let file):
+            input = .file(file.url)
         case .image(let data, _):
             input = .data(data)
         }

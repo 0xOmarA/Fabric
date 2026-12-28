@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricMedia
 package import FabricRichText
 
 /// What the composer's text view asks of its controller: the actions keys trigger and the state keys depend on.
@@ -41,16 +42,23 @@ package protocol ComposerTextViewActions: AnyObject {
 
 /// A file or image pasted into the composer, shown as a chip until sent.
 nonisolated package enum ComposerAttachment: Sendable, Hashable {
-    /// A file on disk.
-    case file(URL)
+    /// A file on disk, including the revision the person chose.
+    case selected(SelectedFile)
+    package static func file(_ url: URL) -> Self { .selected(SelectedFile(url)) }
     /// Display-only reminder from a sealed draft. The person must explicitly choose a file again.
     case missing(String)
+    /// The file at this path changed after selection. Keep just its name for reattachment.
+    case changed(String)
     /// Image data from the pasteboard with its type identifier.
     case image(Data, typeIdentifier: String)
 
-    package var needsFile: Bool {
-        if case .missing = self { return true }
-        return false
+    package var needsFile: Bool { reminder != nil }
+
+    var reminder: String? {
+        switch self {
+        case .missing(let name), .changed(let name): name
+        case .image, .selected: nil
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 package import FabricComponents
 package import AppKit
+internal import FabricMedia
 internal import FabricStrings
 internal import FabricTextLayout
 
@@ -38,9 +39,10 @@ nonisolated package struct ComposerChipContent: Sendable, Equatable {
     /// The chip of `attachment`, its size read with `size` (the file's byte count, if known).
     package init(attachment: ComposerAttachment, size: (URL) -> Int64?) {
         switch attachment {
-        case .missing(let name):
+        case .missing(let name), .changed(let name):
             self.init(name: name, detail: L10n.composerFileReattach(), isVisual: false)
-        case .file(let url):
+        case .selected(let file):
+            let url = file.url
             let kind = ComposerFileKind(url: url)
             let count = size(url)
             let summary = count.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? ""
@@ -144,25 +146,20 @@ final class ComposerChipPreviews {
 
     nonisolated enum Revision: Equatable {
         case pasted
-        case file(volume: UInt64, number: UInt64, bytes: Int64, modified: Date)
+        case file(SelectedFile.Revision)
 
         var byteCount: Int64? {
-            if case .file(_, _, let bytes, _) = self { return bytes }
+            if case .file(let revision) = self { return revision.bytes }
             return nil
         }
     }
 
     private var entries: [Entry] = []
 
-    /// Read the file identity together with the size the upload limit needs anyway.
-    /// A URL's cached resource values can outlive a replacement at that path.
+    /// A returning view must not display a cached preview after a replacement.
     nonisolated static func revision(of attachment: ComposerAttachment) -> Revision? {
-        guard case .file(let url) = attachment else { return .pasted }
-        guard ComposerChipContent.isVisual(url), let info = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)),
-            info[.type] as? FileAttributeType == .typeRegular,
-            let volume = info[.systemNumber] as? NSNumber, let number = info[.systemFileNumber] as? NSNumber,
-            let bytes = info[.size] as? NSNumber, let modified = info[.modificationDate] as? Date else { return nil }
-        return .file(volume: volume.uint64Value, number: number.uint64Value, bytes: bytes.int64Value, modified: modified)
+        guard case .selected(let file) = attachment else { return .pasted }
+        return SelectedFile.Revision(file.url).map(Revision.file)
     }
 
     /// An already decoded poster belongs in the first frame of the resumed draft.
@@ -185,7 +182,7 @@ final class ComposerChipPreviews {
     ) async -> (CGImage?, Double?) {
         let image = await thumbnail(attachment)
         var seconds: Double?
-        if video, case .file(let url) = attachment { seconds = await length(url) }
+        if video, case .selected(let file) = attachment { seconds = await length(file.url) }
         if let selection, let revision, let image, !video || seconds != nil, await Self.stillCurrent(revision, for: attachment) {
             entries.removeAll { $0.selection == nil || ($0.selection === selection && $0.index == index) }
             if entries.count == 24 { entries.removeFirst() }

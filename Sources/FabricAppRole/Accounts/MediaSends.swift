@@ -69,10 +69,19 @@ nonisolated package struct MediaSends: Sendable {
     ) async -> MediaSendOutcome {
         let prepared: PreparedAttachment
         switch attachment {
-        case .file(let url):
-            switch await prepare(url, name: url.lastPathComponent, preview: preview) {
+        case .selected(let file):
+            // This send may have waited behind another upload. Check again on
+            // both sides of staging before a send command can own the files.
+            guard file.isCurrent else { return .notPrepared(.unreadable) }
+            switch await prepare(file.url, name: file.url.lastPathComponent, preview: preview) {
             case .success(let made): prepared = made
             case .failure(let failure): return .notPrepared(failure)
+            }
+            guard file.isCurrent else {
+                let preparer = await media.preparers().attachments
+                preparer.remove(prepared.content)
+                if let thumbnail = prepared.files.thumbnail { preparer.remove(thumbnail) }
+                return .notPrepared(.unreadable)
             }
         case .bytes(let data, let name):
             let file: TemporaryPlaintext
@@ -205,8 +214,9 @@ nonisolated extension MediaPlan {
 
 /// A file the composer sends.
 nonisolated package enum FileToSend: Sendable, Equatable {
-    /// A file on disk, read where it is.
-    case file(URL)
+    /// The revision selected in the composer.
+    case selected(SelectedFile)
+    package static func file(_ url: URL) -> Self { .selected(SelectedFile(url)) }
     /// Bytes from the pasteboard, sent under this name.
     case bytes(Data, name: String)
 }

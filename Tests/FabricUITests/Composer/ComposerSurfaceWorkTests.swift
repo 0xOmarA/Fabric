@@ -12,6 +12,33 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerSurfaceWorkTests {
+    @Test func replacingAnAttachmentKeepsTheWholeDraftUntilTheFileIsChosenAgain() async throws {
+        let folder = try TestScratch.newFolder(named: "file-change")
+        let invoice = folder.appending(path: "Invoice.txt")
+        try Data("first".utf8).write(to: invoice)
+        let original = ComposerAttachment.file(invoice)
+        let other = ComposerAttachment.file(try Self.photo(side: 30))
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let editor = fixture.controller
+        fixture.type("Review both files")
+        editor.attach([other, original])
+        try Data("later".utf8).write(to: invoice, options: .atomic)
+        fixture.pressReturn()
+        fixture.pressReturn()
+        await editor.sendsSettled()
+
+        #expect(fixture.sender.sent.isEmpty && fixture.host.sentAttachments.isEmpty)
+        #expect(editor.textView.string == "Review both files")
+        #expect(editor.attachments == [other, .changed("Invoice.txt")])
+        #expect(surface.chips.last?.attachment.needsFile == true)
+        let replacement = ComposerAttachment.file(invoice)
+        #expect(replacement != original)
+        editor.attach([replacement])
+        #expect(editor.attachments == [other, replacement])
+        #expect(fixture.host.sentAttachments.isEmpty)
+    }
+
     /// A soft-wrapped word can be edited one character at a time, then removed without hiding the original line.
     @Test func deletingTheWrappedWordRestoresTheWholeFirstLine() throws {
         let fixture = ComposerControllerFixture()

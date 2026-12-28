@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 package import FabricCore
 package import FabricSync
+internal import FabricMedia
 internal import FabricPlatform
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
@@ -392,7 +393,7 @@ package final class ComposerController: NSObject {
             var next = attachments
             for file in chosen {
                 let name = ComposerChipContent(attachment: file, size: { _ in nil }).name
-                if let index = next.firstIndex(of: .missing(name)) { next[index] = file }
+                if let index = next.firstIndex(where: { $0.reminder == name }) { next[index] = file }
                 else { next.append(file) }
             }
             attachments = next
@@ -402,6 +403,25 @@ package final class ComposerController: NSObject {
         keepAttachmentChange()
         host?.composerAttachmentsChanged(self)
         stateChanged()
+    }
+
+    /// A file may have been replaced while the person was writing. Keep the
+    /// entire draft and require a new choice before sending any of the batch.
+    func requireCurrentFiles() -> Bool {
+        var checked = attachments
+        var changed = false
+        for (index, item) in attachments.enumerated() {
+            guard case .selected(let file) = item, !file.isCurrent else { continue }
+            checked[index] = .changed(file.url.lastPathComponent)
+            changed = true
+        }
+        guard changed else { return true }
+        attachments = checked
+        pastedChangeCounts.removeAll()
+        keepAttachmentChange()
+        host?.composerAttachmentsChanged(self)
+        stateChanged()
+        return false
     }
 
     /// Changing a file updates the selection seen by Drafts immediately. Hand off its

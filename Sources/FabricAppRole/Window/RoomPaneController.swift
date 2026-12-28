@@ -1060,8 +1060,8 @@ extension RoomPaneController: ComposerHost {
         var batch: [FileToSend] = []
         for attachment in attachments {
             switch attachment {
-            case .missing: return []
-            case .file(let url): batch.append(.file(url))
+            case .missing, .changed: return []
+            case .selected(let file): batch.append(.selected(file))
             case .image(let data, _): batch.append(.bytes(data, name: MediaSends.pastedImageName))
             }
         }
