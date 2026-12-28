@@ -9,7 +9,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private let unreadCount = NSTextField(labelWithString: "")
     private let sourceBadge = NSTextField(labelWithString: "")
     private let sender = NSTextField(labelWithString: "")
-    private let inviterID = NSTextField(labelWithString: "")
+    private let senderID = NSTextField(labelWithString: "")
     private let context = NSTextField(labelWithString: "")
     private let timestamp = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
@@ -41,9 +41,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         initials.alignment = .center
         unreadCount.alignment = .center
         sourceBadge.alignment = .center
-        inviterID.lineBreakMode = .byTruncatingMiddle
-        inviterID.maximumNumberOfLines = 1
-        for view in [avatar, initials, reason, sender, inviterID, context, timestamp, stateLabel, heading, unreadCount, sourceBadge] {
+        senderID.lineBreakMode = .byTruncatingMiddle
+        senderID.maximumNumberOfLines = 1
+        for view in [avatar, initials, reason, sender, senderID, context, timestamp, stateLabel, heading, unreadCount, sourceBadge] {
             view.setAccessibilityElement(false)
             addSubview(view)
         }
@@ -102,7 +102,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     var usesWideLines: Bool { Self.needsWideLines(bounds.width, scale: style.scale) }
 
     private static func handleHeight(_ row: ActivityFeedRow?, scale: CGFloat) -> CGFloat {
-        guard let id = row?.inviterID, row?.sender != id else { return 0 }
+        guard let id = row?.senderID, row?.sender != id else { return 0 }
         return ceil(16.25 * scale)
     }
 
@@ -114,8 +114,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let top = row.heading == nil ? 0 : headingHeight(density)
         let wide = needsWideLines(width, scale: style.scale)
         guard density == .detailed || wide else {
-            let invitation = stacksInvitation(row, width: width, scale: style.scale) ? ceil(45 * style.scale) + 5 : 0
-            return top + max(denseHeight(style.scale), invitation)
+            let stacked = stacksSender(row, width: width, scale: style.scale) ? ceil(45 * style.scale) + 5 : 0
+            return top + max(denseHeight(style.scale), stacked)
         }
         let preview: CGFloat
         if density == .dense {
@@ -195,18 +195,18 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let unread = row.unread > 0
         let ink = unread ? style.unreadText : style.rowText
         sender.stringValue = row.sender
-        sender.lineBreakMode = row.sender == row.inviterID ? .byTruncatingMiddle : .byTruncatingTail
-        sender.toolTip = row.inviterID
-        inviterID.isHidden = row.inviterID == nil || row.inviterID == row.sender
-        inviterID.stringValue = row.inviterID ?? ""
-        inviterID.toolTip = row.inviterID
-        inviterID.font = style.font(13)
-        inviterID.textColor = style.rowMeta
+        sender.lineBreakMode = row.sender == row.senderID ? .byTruncatingMiddle : .byTruncatingTail
+        sender.toolTip = row.senderID
+        senderID.isHidden = row.senderID == nil || row.senderID == row.sender
+        senderID.stringValue = row.senderID ?? ""
+        senderID.toolTip = row.senderID
+        senderID.font = style.font(13)
+        senderID.textColor = style.rowMeta
         let nameFont = style.font(15, emphasized: unread)
         let name = unread && density == .detailed ? (style.senderFont ?? nameFont) : nameFont
         // IDs without a display name have to share a line with the clock. Keep
         // them legible at large sizes without losing the distinguishing characters.
-        sender.font = row.sender == row.inviterID ? style.controlFont(min(18, name.pointSize), emphasized: unread) : name
+        sender.font = row.sender == row.senderID ? style.controlFont(min(18, name.pointSize), emphasized: unread) : name
         unreadCount.isHidden = !unread || (reservesActions && hovered)
         unreadCount.stringValue = row.unread > 99 ? "99+" : row.unread.formatted(.number.grouping(.never))
         unreadCount.font = style.controlFont(10, emphasized: true)
@@ -386,7 +386,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
               width: min(timeWidth, max(0, headerEnd - clockX)))
         if wide { showDenseActions() }
         if handle > 0 {
-            place(inviterID, x: x, lineTop: top + Self.previewTop(style.scale), line: handle, width: max(0, end - x))
+            place(senderID, x: x, lineTop: top + Self.previewTop(style.scale), line: handle, width: max(0, end - x))
         }
         let hasContext = density == .detailed && !context.stringValue.isEmpty
         let reasonBesidePreview = reason.image != nil && !hasContext && row?.preview.isEmpty == false
@@ -435,8 +435,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     /// Two lines fit the normal dense height. Enlarged text gets the height
     /// it needs to keep both the sender ID and the destination readable.
-    private static func stacksInvitation(_ row: ActivityFeedRow?, width: CGFloat, scale: CGFloat) -> Bool {
-        row?.inviterID != nil && width < 700 * scale
+    private static func stacksSender(_ row: ActivityFeedRow?, width: CGFloat, scale: CGFloat) -> Bool {
+        row?.senderID != nil && width < 700 * scale
     }
 
     private func layoutDense(_ content: CGRect, shift: CGFloat) {
@@ -459,8 +459,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
         // channel name as the person moves down the list.
         let actionX = shift == 0 ? bounds.width - denseActionInset - actionWidth : timeX
         let trailing = min(timeX, actionX) - 12
-        let stacked = Self.stacksInvitation(row, width: bounds.width, scale: style.scale)
-        let column = row?.inviterID == nil ? min(144, floor(width * 0.22)) : min(266 * style.scale, floor(width * 0.38))
+        let stacked = Self.stacksSender(row, width: bounds.width, scale: style.scale)
+        let column = row?.senderID == nil ? min(144, floor(width * 0.22)) : min(266 * style.scale, floor(width * 0.38))
         let senderWidth = stacked ? max(0, trailing - senderX) : column
         _ = layoutSender(x: senderX, top: middle - (stacked ? line : line / 2), width: senderWidth)
         let reasonX = stacked ? senderX : senderX + senderWidth + 8
@@ -479,7 +479,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         stateLabel.isHidden = !showsStatus
         let statusWidth = roomForBoth ? wanted : min(wanted, max(0, (trailing - x) * 0.35))
         let contextEnd = showsStatus ? trailing - statusWidth - 12 : trailing
-        place(context, x: contextEnd - contextWidth, lineTop: middle - small / 2, line: small, width: contextWidth)
+        place(context, x: contextEnd - contextWidth, lineTop: previewY - small / 2, line: small, width: contextWidth)
         if showsStatus {
             place(stateLabel, x: trailing - statusWidth, lineTop: previewY - small / 2, line: small, width: statusWidth)
         }
@@ -491,15 +491,20 @@ package final class ActivityNotificationRowView: NSTableCellView {
     /// Fits an optional source label alongside the sender without taking space from the timestamp.
     private func layoutSender(x: CGFloat, top: CGFloat, width: CGFloat) -> CGFloat {
         let line = 22.5 * style.scale
-        if !inviterID.isHidden && !usesWideLines {
+        if let full = row?.senderID, let short = row?.shortSenderID, !senderID.isHidden, let font = senderID.font {
+            let fits = sender.attributedStringValue.size().width + 8 + (full as NSString).size(withAttributes: [.font: font]).width <= width
+            let display = usesWideLines || fits ? full : short
+            if senderID.stringValue != display { senderID.stringValue = display }
+        }
+        if !senderID.isHidden && !usesWideLines {
             sourceBadge.isHidden = true
-            let idWidth = min(ceil(inviterID.attributedStringValue.size().width), width)
+            let idWidth = min(ceil(senderID.attributedStringValue.size().width), width)
             let available = max(0, width - idWidth - 7)
             let nameWidth = available < 32 ? 0 : min(ceil(sender.attributedStringValue.size().width), available)
             sender.isHidden = nameWidth == 0
             place(sender, x: x, lineTop: top, line: line, width: nameWidth)
             let start = nameWidth > 0 ? x + nameWidth + 7 : x
-            place(inviterID, x: start, lineTop: top, line: line, width: idWidth)
+            place(senderID, x: start, lineTop: top, line: line, width: idWidth)
             return start + idWidth
         }
         sender.isHidden = false

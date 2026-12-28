@@ -979,8 +979,27 @@ final class ActivityInboxController: ProgrammaticViewController {
         // These images are read-only in the feed. Keep sharing confined to this one
         // presentation so a later locale, appearance or symbol change takes effect.
         var glyphs: [ActivityReasons: NSImage] = [:]
+        // A filtered feed might contain just one of two contacts. Keep the
+        // distinction the person already saw in Home or DMs.
+        var contacts: [UserId: String] = [:]
+        for item in session?.list.displayed ?? [] {
+            if let peer = item.directPeer, let address = item.addressLabel {
+                contacts[peer] = address.compact
+            }
+        }
+        let ambiguous = DisplayNames.ambiguousIDs(groups.compactMap { group -> (UserId, String)? in
+            guard let actor = group.preview.actor, let label = group.preview.actorLabel else { return nil }
+            switch label {
+            case .name(let text): return (actor, ActivityFeedCopy.title(text))
+            case .userId(let id): return (actor, id.rawValue)
+            }
+        })
         return groups.enumerated().map { index, group in
             var row = entry(group, now: now, glyphs: &glyphs)
+            if let actor = group.preview.actor, row.senderID == nil, ambiguous.contains(actor) || contacts[actor] != nil {
+                row.senderID = actor.rawValue
+                row.shortSenderID = contacts[actor]
+            }
             let time = Date(timeIntervalSince1970: Double(group.preview.time.milliseconds) / 1000)
             let day = Self.dayStamp(of: time)
             if index > 0, let day, day != previous {
@@ -1049,7 +1068,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         let glyph = isInvitation ? ActivityReasons.invitation : reason
         if glyphs[glyph] == nil { glyphs[glyph] = ActivityFeedCopy.glyph(glyph, label: context) }
         return ActivityFeedRow(
-            id: group.id, sender: sender, inviterID: isInvitation ? preview.actor?.rawValue : nil,
+            id: group.id, sender: sender, senderID: isInvitation ? preview.actor?.rawValue : nil,
             invitationRoom: isInvitation && available ? room : nil, context: context, preview: text, pills: pills,
             time: timeText(time, now: now),
             unread: displayedUnread(group), total: group.members.count, opened: opened == group.id,

@@ -58,8 +58,10 @@ nonisolated package enum ActivityFeedLink: Equatable {
 package struct ActivityFeedRow {
     package var id: String
     package var sender: String
-    /// Show a checkable address alongside an inviter's chosen name.
-    package var inviterID: String?
+    /// Full Matrix ID for invitations and senders who share a name.
+    package var senderID: String?
+    /// The same distinguishing fragment as the sidebar when the full ID crowds out the name.
+    package var shortSenderID: String?
     /// The dense invitation icon already describes the action. Put the room first.
     package var invitationRoom: String?
     package var hasSenderLink: Bool
@@ -84,7 +86,7 @@ package struct ActivityFeedRow {
     package var heading: String?
 
     package init(
-        id: String, sender: String, inviterID: String? = nil, invitationRoom: String? = nil, context: String, preview: String,
+        id: String, sender: String, senderID: String? = nil, invitationRoom: String? = nil, context: String, preview: String,
         pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
         absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false,
@@ -93,7 +95,7 @@ package struct ActivityFeedRow {
         self.heading = heading
         self.id = id
         self.sender = sender
-        self.inviterID = inviterID
+        self.senderID = senderID
         self.invitationRoom = invitationRoom
         self.hasSenderLink = hasSenderLink
         self.context = context
@@ -114,8 +116,8 @@ package struct ActivityFeedRow {
     }
 
     var spokenSender: String {
-        guard let inviterID, inviterID != sender else { return sender }
-        return sender + ", " + inviterID
+        guard let senderID, senderID != sender else { return sender }
+        return sender + ", " + senderID
     }
 
     /// The row's spoken state distinguishes exact counts, selection, and the open source detail.

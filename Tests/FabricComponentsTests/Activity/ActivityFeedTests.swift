@@ -488,7 +488,7 @@ struct ActivityFeedTests {
     @Test(arguments: [CGFloat(1), CGFloat(2)])
     func denseInvitationKeepsTheAddressUntilTheRowIsReused(_ scale: CGFloat) throws {
         let row = ActivityNotificationRowView()
-        let invite = ActivityFeedRow(id: "invite", sender: "Maya Chen", inviterID: "@maya:localhost", context: "",
+        let invite = ActivityFeedRow(id: "invite", sender: "Maya Chen", senderID: "@maya:localhost", context: "",
                                      preview: "Invitation to Print partners", time: "09:21", unread: 1)
         var style = ActivityFeedStyle.system
         style.scale = scale
@@ -540,6 +540,27 @@ struct ActivityFeedTests {
         }
         row.showHover(false)
         #expect(!timestamp.isHidden && !count.isHidden)
+    }
+
+    @Test func denseSenderKeepsTheDistinctPartOfALongAddressAboveThePreview() throws {
+        let address = "@project.review.2027.contract.lead:localhost"
+        var entry = ActivityFeedRow(id: "message", sender: "Priya Chakravorty", senderID: address,
+                                    context: "Direct message", preview: "What time is the meeting?", time: "09:21")
+        entry.shortSenderID = "@…contract.lead"
+        let row = ActivityNotificationRowView()
+        row.frame = CGRect(x: 0, y: 0, width: 604, height: 50)
+        row.show(entry, density: .dense, style: .system, cleared: false, selecting: false, focused: false) { _ in }
+        row.layoutSubtreeIfNeeded()
+        let fields = row.subviews.compactMap { $0 as? NSTextField }
+        let handle = try #require(fields.first { $0.stringValue == address || $0.stringValue == entry.shortSenderID })
+        let context = try #require(fields.first { $0.stringValue == entry.context })
+        #expect(!context.isHidden && !handle.frame.intersects(context.frame))
+        #expect(handle.toolTip == address && row.accessibilityLabel()?.contains(address) == true)
+        row.frame.size.width = 400
+        row.layoutSubtreeIfNeeded()
+        #expect(handle.stringValue == entry.shortSenderID)
+        let name = try #require(fields.first { $0.stringValue == entry.sender })
+        #expect(!name.isHidden && !handle.isHidden && !name.frame.intersects(handle.frame))
     }
 
     @Test func changingActivityTabKeepsTheKeyboardUntilTheNewListIsKnownToBeEmpty() throws {

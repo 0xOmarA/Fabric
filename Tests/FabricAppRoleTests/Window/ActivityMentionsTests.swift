@@ -14,6 +14,39 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
+    @Test func matchingSendersInDifferentRoomsStillHaveDistinctActivityRows() async throws {
+        let other = try UserId("@design:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+            try await scene.name(AppScene.alice, "Alex", in: RoomId("!room0:fabric.test"), of: account.key)
+            try await scene.name(other, "Alex", in: RoomId("!room1:fabric.test"), of: account.key)
+        }
+        await open.waitUntilOwned()
+        let names = [AppScene.alice, other]
+        let alerts = names.enumerated().map { index, user in
+            #"""
+            {"actions":["notify",{"set_tweak":"highlight"}],"read":false,"room_id":"!room\#(index):fabric.test",
+             "ts":1700000010000,"event":{"event_id":"$note\#(index):fabric.test","sender":"\#(user.rawValue)",
+             "type":"m.room.message","origin_server_ts":1700000010000,
+             "content":{"msgtype":"m.text","body":"Ready?","m.mentions":{"user_ids":["@me:fabric.test"]}}}}
+            """#
+        }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/notifications", status: 200,
+                                    body: #"{"notifications":[\#(alerts.joined(separator: ","))]}"#)
+        open.window.perform(.mentions)
+        let inbox = try #require(open.window.activityInbox)
+        let feed = inbox.activityFeed
+        let older = { feed.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.title == L10n.activityInboxLoadOlderMentions() } }
+        await open.scene.settle { older() != nil }
+        older()?.performClick(nil)
+        await open.scene.settle { (feed.keyboardTarget as? NSTableView)?.numberOfRows == 2 }
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let labels = (0..<table.numberOfRows).compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: true)?.accessibilityLabel() }
+        for user in names {
+            #expect(labels.filter { $0.contains("Alex, " + user.rawValue) }.count == 1)
+        }
+        await open.close()
+    }
+
     @Test func anActivityViewNameNeedsAnExplicitCommit() throws {
         let editor = ActivityViewNameController(title: "Printing", summary: "Threads", excludesSearch: false)
         var saved: [String] = []
