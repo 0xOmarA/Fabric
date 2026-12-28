@@ -339,7 +339,7 @@ struct TimelineAssistiveTests {
         shownAfter.append(second.isShown)
         let third = show()
         let picker = try #require(AccessibilityElement(third.pickerView))
-        let thumbs = Self.descendants(of: picker).first { $0.role == "AXButton" && $0.label == "thumbs up sign" }
+        let thumbs = Self.descendants(of: picker).first { $0.role == "AXButton" && $0.label == "thumbs up" }
         let pressed = thumbs?.perform("AXPress") ?? false
         await Task { @MainActor in }.value
         shownAfter.append(third.isShown)
