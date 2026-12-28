@@ -10,6 +10,7 @@ nonisolated enum CallStrings {
     static var micLive: String { L10n.callMicLive() }
     static var micMuted: String { L10n.callMicMuted() }
     static var cameraLive: String { L10n.callCameraLive() }
+    static var otherAccount: String { L10n.callOtherAccount() }
     /// The camera button while the camera sends.
     static var turnCameraOff: String { L10n.callCameraOff() }
     /// The camera button while the camera is off.

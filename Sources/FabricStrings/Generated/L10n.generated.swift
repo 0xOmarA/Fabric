@@ -141,6 +141,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case callMicLive
     case callMicMuted
     case callCameraLive
+    case callOtherAccount
     case callCameraOff
     case callCameraOn
     case callCameraUnavailable
@@ -2678,6 +2679,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .callMicLive: return .literal("Mic on")
         case .callMicMuted: return .literal("Mic muted")
         case .callCameraLive: return .literal("Camera on")
+        case .callOtherAccount: return .literal("Call on another account")
         case .callCameraOff: return .literal("Turn Off Camera")
         case .callCameraOn: return .literal("Turn On Camera")
         case .callCameraUnavailable: return .literal("The camera is unavailable")

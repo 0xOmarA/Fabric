@@ -114,9 +114,9 @@ extension MainWindowController: MenuBarFacts {
     private func applyCallSurfaces() {
         let live = session?.calls.live.filter { $0.value.phase.activity != .finished } ?? [:]
         timeline.liveCalls = live.mapValues(\.call.call)
-        let coordinator = session?.calls.coordinator
-        showCallBar(coordinator?.capsule) { [weak coordinator] control in
-            coordinator?.capsulePressed(control)
+        let call = dockedCall()
+        showCallBar(call?.bar) { [weak owner = call?.owner] control in
+            owner?.capsulePressed(control)
         }
     }
 

@@ -1079,11 +1079,8 @@ package final class MainWindowController: NSWindowController {
         session.calls.changed = { [weak self] in
             self?.refreshShell()
         }
-        session.calls.surfacesChanged = { [weak self, weak session] in
-            guard let self, let session, self.session === session else {
-                return
-            }
-            self.refreshCallSurfaces()
+        session.calls.surfacesChanged = { [weak self] in
+            self?.refreshCallSurfaces()
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)

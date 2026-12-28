@@ -53,10 +53,10 @@ package final class CallCapsuleView: DockedCallBar {
 
     /// Refreshes the title and duration announcement for the current call.
     package func show(_ content: CallCapsuleContent) {
-        let title = CallStrings.windowTitle(with: content.name)
+        let title = content.name.map(CallStrings.windowTitle(with:)) ?? CallStrings.otherAccount
         showWindowButton.toolTip = CallStrings.showCallWindow + " · " + title
         showWindowButton.setAccessibilityHelp(showWindowButton.toolTip)
-        let spoken = [CallStrings.inCallLabel(content.name), content.duration, content.status, content.sharing ? CallStrings.stopSharing : ""]
+        let spoken = [content.name.map(CallStrings.inCallLabel) ?? title, content.duration, content.status, content.sharing ? CallStrings.stopSharing : ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
         showTitle(title, status: content.status, sharing: content.sharing, spoken: spoken)
     }

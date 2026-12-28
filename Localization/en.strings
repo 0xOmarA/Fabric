@@ -628,6 +628,9 @@
 /* The local camera is sending video while the call panel is hidden. */
 "callCameraLive" = "Camera on";
 
+/* A hidden call still running for a different signed-in account. Do not name its peer here. */
+"callOtherAccount" = "Call on another account";
+
 /* The camera button while the camera sends. */
 "callCameraOff" = "Turn Off Camera";
 

@@ -7,6 +7,8 @@ open class DockedCallBar: ProgrammaticView {
     /// The call's visible title.
     package let title = NSTextField(labelWithString: "")
     package let status = NSTextField(labelWithString: "")
+    private let titleFont: NSFont
+    private let compactFont: NSFont
     /// The native pop-out button.
     private let popOut: NSButton
     private let leave: NSButton
@@ -27,6 +29,8 @@ open class DockedCallBar: ProgrammaticView {
         self.leave = leave
         self.stopSharing = stopSharing
         self.actionWidths = actionWidths
+        titleFont = font
+        compactFont = NSFont(descriptor: font.fontDescriptor, size: 14) ?? font
         self.colours = colours
         super.init(frame: CGRect(x: 0, y: 0, width: DockedCallMetrics.initialWidth, height: height))
         wantsLayer = true
@@ -79,6 +83,8 @@ open class DockedCallBar: ProgrammaticView {
         stopSharing.frame = CGRect(x: stopX, y: center(side), width: widths.stop, height: side)
         let titleX = glyph.frame.maxX + DockedCallMetrics.titleGap
         let width = max(0, (stopSharing.isHidden ? popOutX : stopX) - inset - titleX)
+        let font = width < 200 ? compactFont : titleFont
+        if title.font != font { title.font = font }
         let textHeight = ceil(title.fittingSize.height)
         let statusHeight = status.isHidden ? 0 : ceil(status.fittingSize.height)
         let bottom = center(textHeight + statusHeight)

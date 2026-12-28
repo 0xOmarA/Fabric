@@ -329,6 +329,20 @@ extension MainWindowController {
         return shown + openedSessions().filter { opened in !shown.contains { $0 === opened } }
     }
 
+    /// Keep a hidden screen share within reach across account changes. Otherwise
+    /// prefer the shown account's call, as the Window menu does.
+    func dockedCall() -> (owner: CallSurfaceCoordinator, bar: CallCapsuleContent)? {
+        guard let session else { return nil }
+        var first: (CallSurfaceCoordinator, CallCapsuleContent)?
+        for candidate in callPreferenceSessions() where candidate.ui.isLive {
+            let owner = candidate.calls.coordinator
+            guard let bar = owner.dockedCall(showPeer: candidate === session) else { continue }
+            if bar.sharing { return (owner, bar) }
+            if first == nil { first = (owner, bar) }
+        }
+        return first
+    }
+
     /// Places every account's ring mirrors in one stack, whichever account receives the next invitation.
     func placeRingMirrors(at anchor: RingMirrorAnchor? = nil) {
         let sessions = callPreferenceSessions().filter { !$0.calls.coordinator.ringRooms.isEmpty }

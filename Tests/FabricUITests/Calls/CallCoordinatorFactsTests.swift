@@ -39,6 +39,11 @@ import Testing
         #expect(bar.status.stringValue == "Mic muted · Camera on")
         #expect(!bar.stopButton.isHidden && bar.stopButton.isEnabled)
         #expect(bar.status.frame.maxX < bar.stopButton.frame.minX)
+        bar.show(try #require(coordinator.dockedCall(showPeer: false)))
+        bar.layoutSubtreeIfNeeded()
+        #expect(bar.title.stringValue == "Call on another account")
+        #expect(bar.title.fittingSize.width <= bar.title.frame.width)
+        #expect(bar.status.fittingSize.width <= bar.status.frame.width)
         let leave = bar.endButton.frame
         bar.stopButton.performClick(nil)
         let received = await actions.next(1)

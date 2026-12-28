@@ -450,19 +450,25 @@ package final class CallSurfaceCoordinator {
     /// What the call capsule shows now (3.25.2): the call the in-call item follows with any label but Join, while its
     /// window is minimised or closed; `nil` otherwise.
     package var capsule: CallCapsuleContent? {
+        dockedCall(showPeer: true)
+    }
+
+    /// Another account can still end the call or stop sharing, without naming the peer in that workspace.
+    package func dockedCall(showPeer: Bool) -> CallCapsuleContent? {
         guard let item = inCallItem, item.label != .join, let call = facts[item.room], closed.contains(item.room) || minimised.contains(item.room)
         else {
             return nil
         }
         let status: String
-        if case .connected = call.stage, CallWindowContent.held(of: call.streams) == nil {
+        let held = CallWindowContent.held(of: call.streams)
+        if case .connected = call.stage, held == nil {
             let mic = call.microphone == .muted ? CallStrings.micMuted : CallStrings.micLive
             status = CallWindowContent.tiles(of: call).contains(.selfCamera) ? mic + " · " + CallStrings.cameraLive : mic
         } else {
-            let line = CallWindowContent.statusLine(of: call.stage, held: CallWindowContent.held(of: call.streams), connectedFor: nil)
-            status = line.text(name: item.peer)
+            let line = CallWindowContent.statusLine(of: call.stage, held: held, connectedFor: nil)
+            status = !showPeer && line == .peerHeld ? CallStrings.onHold : line.text(name: item.peer)
         }
-        return CallCapsuleContent(room: item.room, name: item.peer, duration: item.title, status: status, sharing: call.streams.sharing)
+        return CallCapsuleContent(room: item.room, name: showPeer ? item.peer : nil, duration: item.title, status: status, sharing: call.streams.sharing)
     }
 
     /// The dock only stops an active share. No repeated or late press can start capture.

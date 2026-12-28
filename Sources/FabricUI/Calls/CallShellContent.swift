@@ -52,14 +52,14 @@ nonisolated package enum InCallLabel: Sendable, Equatable {
 /// The docked call and the local media still active while its window is hidden.
 nonisolated package struct CallCapsuleContent: Sendable, Equatable {
     package let room: RoomId
-    /// The peer's name.
-    package let name: UserText
+    /// Only the call's own account shows the peer's name.
+    package let name: UserText?
     /// The duration or connection state in the accessible announcement.
     package let duration: String
     package let status: String
     package let sharing: Bool
 
-    package init(room: RoomId, name: UserText, duration: String, status: String, sharing: Bool) {
+    package init(room: RoomId, name: UserText?, duration: String, status: String, sharing: Bool) {
         self.room = room
         self.name = name
         self.duration = duration

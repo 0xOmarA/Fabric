@@ -242,6 +242,27 @@ struct CallShellCompositionTests {
         #expect(after == nil)
     }
 
+    @Test func aDockedCallFollowsAnAccountSwitchWithoutRevealingThePeer() async throws {
+        let open = try await WindowAccountSwitchTests.launch()
+        let window = open.window
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        try await Self.answerAndConnect(in: open)
+        try #require(calls.coordinator.window(for: room)).close()
+        await open.scene.settle { window.shell.dockBar != nil }
+        try await WindowAccountSwitchTests.choose(AppScene.secondAccount, in: open)
+        let bar = try #require(window.shell.dockBar as? CallCapsuleView)
+        #expect(bar.title.stringValue == "Call on another account")
+        #expect(bar.accessibilityLabel()?.contains("Call on another account") == true)
+        #expect(bar.showWindowButton.toolTip == "Show Call Window · Call on another account")
+        bar.endButton.performClick(nil)
+        await open.scene.settle { calls.live[room] == nil && window.shell.dockBar == nil }
+        #expect(window.session?.surface.key == AppScene.secondAccount)
+        await open.close()
+    }
+
     /// The toolbar draws nothing for a call, as Slack's title bar carries nothing for a huddle (`huddles/038`,
     /// `huddles/031`): while Alice's call rings for the user, connects and runs, the toolbar holds its band alone; and
     /// while the duration ticks on the scene's clock, which redraws the call's status each second, the toolbar is never
