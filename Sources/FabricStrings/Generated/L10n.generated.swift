@@ -844,6 +844,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerSendFailedKeyUnavailable
     case composerSendFailedStorage
     case composerEditFormattingUnavailable
+    case composerEditTooLarge
     case composerEditWaitingForRecording
     case composerPendingEdit
     case composerPendingEditEmpty
@@ -3385,6 +3386,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerSendFailedKeyUnavailable: return .literal("Your message wasn't sent because Fabric can't unlock its storage right now. It's back in the composer.")
         case .composerSendFailedStorage: return .literal("Your message wasn't sent because of a storage problem. It's back in the composer.")
         case .composerEditFormattingUnavailable: return .literal("This edit would remove formatting from the original message. Your changes are still here. Try changing the text within one formatted section at a time.")
+        case .composerEditTooLarge: return .literal("This edit is too large to send. Shorten the message or remove some formatting.")
         case .composerEditWaitingForRecording: return .literal("Fabric is still saving the original message on this Mac.")
         case .composerPendingEdit: return .literal("Others may see the original message before your edit.")
         case .composerPendingEditEmpty: return .literal("Enter some text to save this edit, or choose Cancel to keep the original.")

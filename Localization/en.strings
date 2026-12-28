@@ -3156,6 +3156,9 @@
 /* Inline edit warning when a change crosses rich formatting imported from another client. */
 "composerEditFormattingUnavailable" = "This edit would remove formatting from the original message. Your changes are still here. Try changing the text within one formatted section at a time.";
 
+/* An edit exceeds the size limit once the fallback and formatted text are included. */
+"composerEditTooLarge" = "This edit is too large to send. Shorten the message or remove some formatting.";
+
 /* Save pressed while the original message is still being recorded locally. */
 "composerEditWaitingForRecording" = "Fabric is still saving the original message on this Mac.";
 

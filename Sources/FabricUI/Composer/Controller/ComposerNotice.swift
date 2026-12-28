@@ -10,6 +10,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case sendFailed(CommandSubmitFailure)
     /// This edit crosses imported formatting the editor cannot reproduce. The original and draft are retained.
     case editFormattingUnavailable
+    case editTooLarge
     case editWaitingForRecording
     case pendingEditEmpty
     /// A slash command's argument was missing or invalid; the text was restored.
@@ -48,6 +49,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .sendFailed(.sealingKeyUnavailable): L10n.composerSendFailedKeyUnavailable()
         case .sendFailed(.storage): L10n.composerSendFailedStorage()
         case .editFormattingUnavailable: L10n.composerEditFormattingUnavailable()
+        case .editTooLarge: L10n.composerEditTooLarge()
         case .editWaitingForRecording: L10n.composerEditWaitingForRecording()
         case .pendingEditEmpty: L10n.composerPendingEditEmpty()
         case .invalidCommand(let name): L10n.composerInvalidCommand(command: name)

@@ -75,6 +75,29 @@ struct InlineEditorTests {
         #expect(command.kind == .edit)
     }
 
+    @Test func oversizedReplacementKeepsTheSelectionAndCanBeShortenedInPlace() async throws {
+        let fixture = ComposerControllerFixture()
+        let editor = InlineEditor(message: try Self.message(), from: fixture.controller, formatting: ComposerFormattingPreference(), in: Self.key)
+        let text = editor.composer.textView
+        // The text itself fits. The replacement, including its fallback, does not.
+        let long = String(repeating: "أ", count: 18_000)
+        text.insertText(long, replacementRange: NSRange(location: 0, length: text.string.utf16.count))
+        let selected = NSRange(location: 26, length: long.utf16.count - 26)
+        text.setSelectedRange(selected)
+        editor.save()
+        await editor.composer.sendsSettled()
+
+        #expect(fixture.sender.sent.isEmpty)
+        #expect(editor.isEditing && text.isEditable && text.selectedRange() == selected)
+        #expect(text.string == long && editor.composer.notice == .editTooLarge)
+        text.insertText("!", replacementRange: selected)
+        #expect(editor.composer.notice == nil)
+        editor.save()
+        await editor.composer.sendsSettled()
+        #expect(fixture.sender.sent.count == 1)
+        #expect(fixture.sender.sent.first?.target == .event(try EventId("$own")))
+    }
+
     /// An edit taken away while its save is still being recorded is kept (whether the save lands is not known yet); once
     /// the save lands, the edit no longer edits and is dropped when its room shows again, so no empty editor comes back
     /// over the message. Once a save fails instead, the edit comes back with its text, still editing.

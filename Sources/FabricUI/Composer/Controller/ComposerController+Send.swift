@@ -578,7 +578,7 @@ extension ComposerController {
         case .sent: .usedUp
         case .action(.invalidArgument): .kept
         case .action: .usedUp
-        case .restored, .refused, .needsFullAccount, .confirmSendAsText, .busy: .kept
+        case .restored, .editTooLarge, .refused, .needsFullAccount, .confirmSendAsText, .busy: .kept
         }
     }
 
@@ -623,6 +623,9 @@ extension ComposerController {
         case .restored(let document, let failure):
             restore(document)
             setNotice(.sendFailed(failure))
+        case .editTooLarge:
+            restore(written)
+            setNotice(.editTooLarge)
         case .action(.invalidArgument(let name)):
             restore(written)
             setNotice(.invalidCommand(name))

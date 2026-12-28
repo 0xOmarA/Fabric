@@ -289,8 +289,13 @@ package final class ComposerModel: Observable {
             }
         let send: SendRoomEventCommand
         do throws(CommandSubmitFailure) {
-            send = try await ComposerContent.prepare(
+            guard let prepared = try await ComposerContent.prepare(
                 room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: target, names: names, editingBody: originalEdit?.body)
+            else {
+                setPhase(.editing)
+                return .editTooLarge
+            }
+            send = prepared
         } catch {
             setPhase(.editing)
             return .restored(draft, error)
@@ -346,6 +351,8 @@ package enum ComposerOutcome: Equatable {
     case sent(TransactionId)
     /// The inbox could not record it; the view puts this document back and shows the failure.
     case restored(RichDocument, CommandSubmitFailure)
+    /// An edit too large to send. Keep the selection and let the writer shorten it.
+    case editTooLarge
     /// A slash command for the menus.
     case action(SlashAction)
     /// A room command the room's rules refuse: the view keeps the text and shows the refusal (ES 1.8.6 rule 10).
@@ -417,12 +424,13 @@ package enum ComposerPhase: Equatable {
 /// agent access builds its sends with the same code (agent access 6.5); this forwarder only maps the composer's mode.
 nonisolated package enum ComposerContent {
     /// Building HTML and validating imported Markdown can require parsing the entire message. Keep
-    /// that work off the UI executor after Return has handed off the draft.
+    /// that work off the UI executor after Return has handed off the draft. Nil for an oversized edit.
     @concurrent static func prepare(
         room: RoomId, own: UserId, document: RichDocument, msgtype: TextMsgtype, mode: ComposerMode,
         fallback: ThreadFallbackTarget, names: some MentionNameLookup, editingBody: UserText?
-    ) async throws(CommandSubmitFailure) -> SendRoomEventCommand {
-        try command(room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: fallback, names: names, editingBody: editingBody)
+    ) async throws(CommandSubmitFailure) -> SendRoomEventCommand? {
+        let send = try command(room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: fallback, names: names, editingBody: editingBody)
+        return send.exceedsEditLimit(sender: own) ? nil : send
     }
 
     /// The send command of `document` as `msgtype` in `mode`, sent by `own`, as FabricSync's `ComposerContent` builds it.

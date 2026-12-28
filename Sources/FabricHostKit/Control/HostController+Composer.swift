@@ -74,6 +74,7 @@ enum HostComposer {
         switch await composer.send(RichDocument(blocks: [.paragraph([.text(text)])])) {
         case .sent: return "sent"
         case .restored(_, let failure): return "restored: \(failure)"
+        case .editTooLarge: return "edit too large"
         case .action(let action): return "action: \(action)"
         case .refused(let refusal): return "refused: \(refusal.command)"
         case .needsFullAccount(let action): return "needsFullAccount: \(action)"

@@ -37,6 +37,12 @@ package struct SendRoomEventCommand: CommandPayload {
     /// The staged files of a media message.
     package let attachment: SendAttachment
 
+    /// A replacement includes both the fallback and the new content. Check the encoded
+    /// event with the send pipeline's allowance while the editor still holds the text.
+    package func exceedsEditLimit(sender: UserId) -> Bool {
+        kind == .edit && SendSize.of(content, type: eventType, room: room, sender: sender) >= SendSize.limit
+    }
+
     package init(
         room: RoomId, transaction: TransactionId, lane: SendLane = .room, eventType: EventType, content: JSONObject,
         kind: OutgoingKind = .message, target: SendTarget = .none, thread: SendThread = .main, attachment: SendAttachment = .none
