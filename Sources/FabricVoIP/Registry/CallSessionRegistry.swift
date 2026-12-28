@@ -205,6 +205,23 @@ package actor CallSessionRegistry {
         await act(.setMute(track, state), in: room)
     }
 
+    /// A docked call has no window tracking pending presses. Toggle from the
+    /// session's current state so two presses can precede the next UI update.
+    package func toggleMicrophone(in call: CallKey) async {
+        guard let serial = rooms[call.room], let session = slots[serial]?.session, session.call == call else { return }
+        let current: MuteState
+        switch session.phase {
+        case .preparingInvite(let setup): current = setup.mute.microphone
+        case .inviting(let invite): current = invite.mute.microphone
+        case .answering(_, _, let answer): current = answer.mute.microphone
+        case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _):
+            guard party.hold == .none else { return }
+            current = party.mute.microphone
+        case .incoming, .ended: return
+        }
+        await process(serial, .user(.setMute(.microphone, current == .muted ? .unmuted : .muted)))
+    }
+
     /// Sends one keypad tone as DTMF in the room's connected call (spec "DTMF"), after the tones pressed before it; a
     /// tone goes to the call only while its phase takes tones (`CallSessionPhase.toneSession`: the engine reported
     /// that the audio carries them), and the answer says whether it went, so the window can say it did not.

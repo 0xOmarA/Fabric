@@ -10,6 +10,22 @@ import Testing
     /// The room of every test.
     private let room = TestIDs.room("mute")
 
+    @Test func aQueuedMicrophoneToggleCannotUnmuteTheNextCallInTheRoom() async throws {
+        let harness = SessionHarness()
+        let registry = harness.registry
+        let first = try await registry.startCall(in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        await registry.hangUp(in: room)
+        let second = try await registry.startCall(in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        await registry.toggleMicrophone(in: second)
+        await registry.toggleMicrophone(in: first)
+        await harness.advance(.milliseconds(200))
+        guard case .inviting(let invite) = await harness.phase(in: room) else {
+            Issue.record("The replacement call should be ringing")
+            return
+        }
+        #expect(invite.mute.microphone == .muted)
+    }
+
     /// Mute is chosen while the capture of an outgoing call is still being created: the capture is muted once it
     /// exists, the invite describes the microphone as muted and the ringing call reads muted.
     @Test func muteWhilePreparingAnOutgoingCallReachesTheCaptureAndTheInvite() async throws {

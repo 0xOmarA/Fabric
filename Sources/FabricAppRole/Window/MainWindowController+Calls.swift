@@ -25,26 +25,46 @@ extension MainWindowController {
             perform: { [weak self] in self?.conversationCallShortcut()?() })
         for (command, control) in CallViewController.shortcutControls where command.scope == .call {
             dispatcher.register(
-                command, isInScope: { [weak self] in self?.currentCallControl != nil },
-                isEnabled: { [weak self] in self?.currentCallControl?.content.state(of: control)?.isEnabled == true }, repetition: .singlePress,
-                perform: { [weak self] in self?.currentCallControl?.perform(control) })
+                command, isInScope: { [weak self] in self?.shortcutCall != nil },
+                isEnabled: { [weak self] in self?.callShortcut(control) != nil }, repetition: .singlePress,
+                perform: { [weak self] in self?.callShortcut(control)?() })
         }
     }
 
-    /// The shown account's active call controls, or the only other account's active call controls.
-    private var currentCallControl: CallViewController? {
-        if let session, let shown = callControl(of: session) { return shown }
-        let others = openedSessions().filter { $0 !== session }.compactMap(callControl(of:))
-        return others.count == 1 ? others.first : nil
+    /// Resolve the call before checking for a window. Closing its panel must
+    /// never hand its shortcuts to another account's visible call.
+    private var shortcutCall: (owner: AccountCalls, room: RoomId)? {
+        var other: (AccountCalls, RoomId)?
+        for candidate in callPreferenceSessions() where candidate.ui.isLive {
+            let calls = candidate.calls
+            guard let item = calls.coordinator.inCallItem, item.label != .join else { continue }
+            if candidate === session { return (calls, item.room) }
+            guard other == nil else { return nil }
+            other = (calls, item.room)
+        }
+        return other
     }
 
-    /// A session's visible or minimized panel for the call it is following.
-    private func callControl(of session: AccountSession) -> CallViewController? {
-        let calls = session.calls
-        guard let active = calls.coordinator.inCallItem, active.label != .join else {
-            return nil
+    /// Visible and minimized panels own their buttons. A closed panel still
+    /// permits muting the call, stopping a share and leaving from the main window.
+    private func callShortcut(_ control: CallControl) -> (() -> Void)? {
+        guard let (owner, room) = shortcutCall else { return nil }
+        let coordinator = owner.coordinator
+        if let controller = coordinator.window(for: room)?.callViewController {
+            guard controller.content.state(of: control)?.isEnabled == true else { return nil }
+            return { controller.perform(control) }
         }
-        return calls.coordinator.window(for: active.room)?.callViewController
+        guard let bar = coordinator.capsule, bar.room == room, let snapshot = owner.live[room] else { return nil }
+        switch control {
+        case .microphone:
+            guard CallWindowContent(CallFacts(snapshot, after: nil)).state(of: .microphone)?.isEnabled == true else { return nil }
+            let registry = owner.registry
+            let call = snapshot.call
+            return { [weak self] in self?.tasks.spawn { await registry.toggleMicrophone(in: call) } }
+        case .hangUp: return { coordinator.capsulePressed(.hangUp) }
+        case .screenShare where bar.sharing: return { coordinator.capsulePressed(.screenShare) }
+        default: return nil
+        }
     }
 
     /// The existing start, join or leave action offered for the shown conversation.

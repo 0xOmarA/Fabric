@@ -257,6 +257,12 @@ struct CallShellCompositionTests {
         #expect(bar.title.stringValue == "Call on another account")
         #expect(bar.accessibilityLabel()?.contains("Call on another account") == true)
         #expect(bar.showWindowButton.toolTip == "Show Call Window · Call on another account")
+        let shell = try #require(window.window as? ShellWindow)
+        let mute = try ComposerFocusRealWindowTests.key(" ", shell, modifiers: [.command, .shift], code: 49)
+        try #require(shell.takesRegisteredShortcut(mute))
+        await open.scene.settle { bar.status.stringValue == "Mic muted" }
+        #expect(calls.coordinator.window(for: room) == nil)
+        #expect(window.session?.surface.key == AppScene.secondAccount)
         bar.endButton.performClick(nil)
         await open.scene.settle { calls.live[room] == nil && window.shell.dockBar == nil }
         #expect(window.session?.surface.key == AppScene.secondAccount)
