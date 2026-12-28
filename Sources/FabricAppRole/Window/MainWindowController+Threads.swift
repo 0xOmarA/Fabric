@@ -70,6 +70,7 @@ extension MainWindowController {
             }
         }
         threadCard.pane = pane
+        pane.replyCard = threadCard
         pane.drawsThread = { [weak self] key in
             guard let self, self.lockedSlots.state == .active,
                 let card = self.threadCard.timeline.model?.key, card == key, self.split.isRightCardShown

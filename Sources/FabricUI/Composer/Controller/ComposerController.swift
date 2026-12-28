@@ -38,6 +38,13 @@ package final class ComposerController: NSObject {
         }
     }
     package let model: ComposerModel
+
+    /// Associate a local echo with the timeline that currently holds the editor.
+    package func showSends(in timeline: TimelineModel) {
+        model.onSubmitting = { [weak timeline] transaction in timeline?.noteBoxSends([transaction]) }
+        model.whenEchoDrawn = { [weak timeline] send, drawn in timeline?.whenEchoDrawn(of: send, drawn) ?? false }
+        model.onNotRecorded = { [weak timeline] transaction in timeline?.noteBoxSendNotRecorded(transaction) }
+    }
     /// The room view hosting the composer.
     package weak var host: (any ComposerHost)?
     /// Asks the user questions.

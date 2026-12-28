@@ -3,10 +3,12 @@ import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricSearch
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -16,6 +18,52 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchWindowTests {
+    @Test(arguments: [false, true])
+    func returningFromTheSameThreadPreviewKeepsOnlyTheCurrentReply(send: Bool) async throws {
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let window = open.window
+        let card = window.threadCard
+        let original = try #require(card.composer)
+        let insert = NSRange(location: NSNotFound, length: 0)
+        original.textView.insertText("The printer is ready", replacementRange: insert)
+        let file = ComposerAttachment.file(try TestScratch.newFolder(named: "proof").appending(path: "paper.txt"))
+        if !send { original.attach([file]) }
+        let search = try #require(window.search)
+        await open.scene.settled { search.search(for: "reply") }
+        await open.scene.settle { !search.page.cards.isEmpty }
+        await open.scene.settled { search.page.choose(ThreadCardCompositionTests.reply) }
+        await open.scene.settle { open.session.shownThread == .thread(root: ThreadCardCompositionTests.root) }
+        let preview = try #require(window.pane.composer)
+        window.window?.makeFirstResponder(preview.textView)
+        #expect(preview.textView.string == "The printer is ready")
+        #expect(preview.textView.isDescendant(of: window.pane.composerSurface))
+        if send {
+            await ThreadCardCompositionTests.send(" for the second proof.", in: preview, open: open)
+            let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) {
+                $0.content["body"] == "The printer is ready for the second proof."
+            }
+            #expect(ThreadComposerCompositionTests.relation(of: sent)?["rel_type"] == "m.thread")
+            await open.scene.settle { preview.textView.string.isEmpty }
+        } else {
+            preview.textView.insertText(" tomorrow", replacementRange: insert)
+            preview.textView.setSelectedRange(NSRange(location: 21, length: 8))
+        }
+        await open.scene.settled { window.perform(.back) }
+        await open.scene.settle { !search.isOpen && open.session.shownThread == .main }
+        let returned = try #require(card.composer)
+        #expect(returned.textView.isDescendant(of: card.composerSurface))
+        #expect(returned.textView.string == (send ? "" : "The printer is ready tomorrow"))
+        #expect(returned.attachments == (send ? [] : [file]))
+        if !send {
+            #expect(returned.textView.selectedRange() == NSRange(location: 21, length: 8))
+            returned.textView.undoManager?.undo()
+            #expect(returned.textView.string == "The printer is ready")
+        }
+        #expect(window.pane.composer?.textView.string == "")
+        await open.close()
+    }
+
     @Test func cancellingSearchInANarrowWindowRestoresTheConversationWithoutMovingTheWindow() async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])

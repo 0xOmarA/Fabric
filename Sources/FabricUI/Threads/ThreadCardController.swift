@@ -153,6 +153,35 @@ package final class ThreadCardController: ProgrammaticViewController {
         timeline.show(model, history: history)
         self.composer = composer
         composerTimeline = model
+        attach(composer, to: content)
+        uploads.follow(model)
+        view.setAccessibilityLabel(L10n.threadCardLabel(replies: self.content?.repliesWords ?? content.repliesWords))
+        view.needsLayout = true
+        timeline.refreshInlineEditor(for: composer)
+    }
+
+    /// Search can cover this card with the very same thread. Move its live
+    /// editor, including unsaved text, files and Undo, instead of loading a copy.
+    package func editorForPreview(of model: TimelineModel) -> ComposerController? {
+        guard let composer, composer.draftKey == model.key, composerTimeline?.key == model.key else { return nil }
+        composer.textView.breakUndoCoalescing()
+        composerSurface.bind(nil)
+        composer.showSends(in: model)
+        return composer
+    }
+
+    /// The covering view has relinquished the text view. A card closed or
+    /// changed in the meantime has no claim on the outgoing editor.
+    package func resumeAfterPreview(_ editor: ComposerController) {
+        guard composer === editor, let composerTimeline, let content else { return }
+        editor.textView.breakUndoCoalescing()
+        editor.endPreview()
+        editor.showSends(in: composerTimeline)
+        attach(editor, to: content)
+        view.needsLayout = true
+    }
+
+    private func attach(_ composer: ComposerController, to content: ThreadCardContent) {
         composer.host = self
         composer.prompts = pane
         composer.window = hostWindow
@@ -161,10 +190,6 @@ package final class ThreadCardController: ProgrammaticViewController {
         }
         composerSurface.bind(composer)
         composerSurface.show(subject: content.composerSubject)
-        uploads.follow(model)
-        view.setAccessibilityLabel(L10n.threadCardLabel(replies: self.content?.repliesWords ?? content.repliesWords))
-        view.needsLayout = true
-        timeline.refreshInlineEditor(for: composer)
     }
 
     /// Follow edits and removals in the displayed root. The reply preview already

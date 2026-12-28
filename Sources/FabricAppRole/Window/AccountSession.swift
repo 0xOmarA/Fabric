@@ -1713,7 +1713,8 @@ package final class AccountSession {
             justCreated: creation?.room == room)
         if listModel.isOpeningRead(room) { model.openingList = listModel }
         else if let other = peekModel, other.isOpeningRead(room) { model.openingList = other }
-        let composer = makeComposer(for: model)
+        let previewEditor = showsPreview ? services.pane.replyCard?.editorForPreview(of: model) : nil
+        let composer = previewEditor ?? makeComposer(for: model)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
@@ -1833,9 +1834,6 @@ package final class AccountSession {
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: model.thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
-        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
-        composerModel.whenEchoDrawn = { [weak model] send, drawn in model?.whenEchoDrawn(of: send, drawn) ?? false }
-        composerModel.onNotRecorded = { [weak model] transaction in model?.noteBoxSendNotRecorded(transaction) }
         let candidates = MentionCandidates(readers: surface.readers, own: surface.account.userId)
         let composer = ComposerController(
             configuration: ComposerConfiguration(
@@ -1848,6 +1846,7 @@ package final class AccountSession {
                 typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
+        composer.showSends(in: model)
         composer.distinguishMentions = { users in await candidates.distinguishing(users, in: room) }
         composer.signalSink = composing
         composer.activityOccurrences = { [weak composer, activityOccurrences = services.activityOccurrences] mode in

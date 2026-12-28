@@ -154,6 +154,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     /// composer came with, which the card's upload pill follows, so its files count as that card's uploads whether or not
     /// the card's timeline shows a model at the moment of the send.
     package var threadCardTimeline: (ComposerController) -> TimelineModel? = { _ in nil }
+    weak var replyCard: ThreadCardController?
     /// Send as File on a message too long to send as text: the window sends the file where the message was going and
     /// drops the message only once the file's send is recorded, so a file that cannot be sent keeps the text (DESIGN
     /// 3.12.3).
@@ -599,6 +600,10 @@ package final class RoomPaneController: ProgrammaticViewController {
     /// shows.
     private func apply(_ content: PaneContent) {
         timeline.leaveInlineEdit()
+        let previous = composer
+        defer {
+            if let previous, previous !== composer { replyCard?.resumeAfterPreview(previous) }
+        }
         self.content = content
         guard isViewLoaded else {
             return
