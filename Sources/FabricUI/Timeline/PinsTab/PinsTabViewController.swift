@@ -294,14 +294,8 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
 
     /// What Unpin's confirmation shows of `event`: as the transcript's `messagePreview(of:)`; nil while it resolves.
     package func messagePreview(of event: EventId) -> MessagePreview? {
-        guard let item = shownPins.first(where: { $0.event == event }).flatMap(Self.item(of:)), let header = TimelineRowHeader.header(of: item.content) else {
-            return nil
-        }
-        return MessagePreview(
-            sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
-            dated: CardTimeLabel.text(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),
-            stamp: CardTimeLabel.stamp(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),
-            text: TimelineText.summary(of: item.content, context: rowContext))
+        guard let item = shownPins.first(where: { $0.event == event }).flatMap(Self.item(of:)) else { return nil }
+        return MessagePreview(item, context: rowContext)
     }
 
     /// The row of a shown pin; nil for one still resolving.

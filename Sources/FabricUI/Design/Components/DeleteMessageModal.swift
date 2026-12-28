@@ -27,6 +27,17 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
         self.stamp = stamp ?? time
         self.text = text
     }
+
+    /// Confirm the same sender and message whether the user acted in Pins or in the transcript.
+    init?(_ item: TimelineItem, context: TimelineRowContext) {
+        guard let header = TimelineRowHeader.header(of: item.content) else { return nil }
+        let sender = AppKitPromptChoice(title: TimelineText.senderName(header.senderLabel), identity: header.senderAside?.text)
+        self.init(
+            sender: sender.menuTitle, senderID: header.sender.rawValue, time: header.time,
+            dated: CardTimeLabel.text(time: header.time, day: header.day, today: context.today, locale: context.locale),
+            stamp: CardTimeLabel.stamp(time: header.time, day: header.day, today: context.today, locale: context.locale),
+            text: TimelineText.summary(of: item.content, context: context))
+    }
 }
 
 /// Where a forwarded message was sent, as Forward…'s card names it under the sender.

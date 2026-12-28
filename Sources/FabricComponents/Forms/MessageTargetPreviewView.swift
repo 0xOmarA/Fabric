@@ -133,7 +133,7 @@ package final class MessageTargetPreviewView: FlippedProgrammaticView {
         border.stroke()
 
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.lineBreakMode = .byTruncatingMiddle
         let column = textWidth(for: bounds.width)
         let time = NSAttributedString(string: content.time, attributes: [.font: fonts.time, .foregroundColor: colours.time])
         let name = NSAttributedString(
@@ -147,8 +147,8 @@ package final class MessageTargetPreviewView: FlippedProgrammaticView {
             x: byline.x + nameWidth + bylineGap, y: byline.y + name.size().height - time.size().height - 2,
             width: timeWidth, height: Self.bylineHeight
         ))
-        let excerpt = NSAttributedString(
-            string: content.text, attributes: [.font: fonts.message, .foregroundColor: colours.body, .paragraphStyle: paragraph])
+        // The body wraps just as it did during measurement. Only the final visible line is elided.
+        let excerpt = NSAttributedString(string: content.text, attributes: [.font: fonts.message, .foregroundColor: colours.body])
         excerpt.draw(
             with: CGRect(x: byline.x, y: byline.y + Self.bylineHeight, width: column, height: messageHeight(for: bounds.width)),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]

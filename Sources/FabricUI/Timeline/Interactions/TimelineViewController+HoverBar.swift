@@ -1053,12 +1053,7 @@ extension TimelineViewController {
 
     /// Forward can show a stored event even when its source card has closed.
     package func messagePreview(for item: TimelineItem) -> MessagePreview? {
-        guard let header = TimelineRowHeader.header(of: item.content) else { return nil }
-        return MessagePreview(
-            sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
-            dated: CardTimeLabel.text(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),
-            stamp: CardTimeLabel.stamp(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),
-            text: TimelineText.summary(of: item.content, context: rowContext))
+        MessagePreview(item, context: rowContext)
     }
 
     /// The row view of `id` while the table has it loaded, to anchor a picker or a menu to.
