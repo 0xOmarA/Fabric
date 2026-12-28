@@ -285,6 +285,7 @@ extension MainWindowController: MenuCommandHandling {
             restoreActivityLayout(for: entry)
             guard let page = entry.page else { return }
             switch page {
+            case .directories(let place): presentDirectory(restoring: place)
             case .threads(let place): presentThreadsPage(restoring: place)
             case .drafts(let place): presentDraftsPage(restoring: place)
             }

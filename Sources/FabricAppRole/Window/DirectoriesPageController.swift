@@ -10,10 +10,21 @@ package import FabricSync
 internal import FabricTextLayout
 package import FabricUI
 
+/// One visit keeps the active filter and position, never copies of directory results.
+nonisolated package struct DirectoryPagePlace: Hashable, Sendable {
+    let space: RoomId?
+    let tab: DirectoriesPageController.Tab
+    let query: String
+    let filter: DirectoriesRoomFilter
+    let offset: CGFloat
+    let room: String?
+    let person: UserId?
+}
+
 /// The Directories page (DESIGN.md 3.4.3), Slack's Directories view: People's grid of cards and Rooms' card of rows.
 package final class DirectoriesPageController: ProgrammaticViewController {
     /// The page's tabs, in Slack's order.
-    package enum Tab: String, CaseIterable {
+    nonisolated package enum Tab: String, CaseIterable, Sendable {
         case people
         /// The public rooms.
         case rooms
@@ -108,9 +119,16 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     private var serverPeople: (query: String, people: [SearchPerson]) = ("", [])
     /// The text the displayed cards actually match. A quick Return must never open a stale result.
     private var displayedPeopleQuery = ""
+    private enum PeopleChoice {
+        case first
+        case openSingleMatch
+        case returningTo(UserId)
+    }
+    private var pendingPeopleChoice: PeopleChoice?
     private var profileOrigin: UserId?
     /// The words last typed in Rooms' field, which narrow the listed rooms until the server answers them.
     private var typedRooms: String?
+    private var returningToRooms: DirectoryPagePlace?
     /// Reuse the directory already read while a more specific search is in flight.
     private var roomMatches = DirectoriesRoomMatches()
     /// The words of Rooms' empty state shown.
@@ -165,10 +183,16 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                 return true
             }
         }
-        peopleField.onChange = { [weak self] _ in self?.searchPeople() }
+        peopleField.onChange = { [weak self] _ in
+            self?.pendingPeopleChoice = nil
+            self?.profileOrigin = nil
+            self?.people.lastChoice = nil
+            self?.searchPeople(edited: true)
+        }
         peopleField.onDown = { [weak self] in self?.enterPeople(openSingleMatch: false) ?? false }
         peopleField.onReturn = { [weak self] in _ = self?.enterPeople(openSingleMatch: true) }
         roomsField.onChange = { [weak self] text in
+            self?.returningToRooms = nil
             self?.typedRooms = text.trimmingCharacters(in: .whitespacesAndNewlines)
             self?.rooms.startAtTop()
             self?.model.typed(text)
@@ -206,6 +230,11 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// Shows `tab`'s field and list.
     package func show(_ tab: Tab) {
+        let switching = tab != self.tab
+        if switching {
+            returningToRooms = nil
+            stopPeopleLookup()
+        }
         self.tab = tab
         _ = view
         tabs.show(
@@ -221,6 +250,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         (view as? DirectoriesPageView)?.showRooms(tab == .rooms)
         if tab == .people {
             people.refreshPresence(sources.presence())
+            if switching { resumePeopleLookup() }
         }
     }
 
@@ -244,10 +274,55 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         (tab == .people ? peopleField : roomsField).field
     }
 
+    var pagePlace: DirectoryPagePlace {
+        let field = tab == .rooms ? roomsField : peopleField
+        let scroll = tab == .rooms ? rooms.scroll : people.scroll
+        let selected = rooms.table.selectedRow
+        return DirectoryPagePlace(
+            space: sources.space(), tab: tab, query: field.field.currentEditor()?.string ?? field.text, filter: roomFilter,
+            offset: scroll.contentView.bounds.minY,
+            room: tab == .rooms && rooms.rows.indices.contains(selected) ? rooms.rows[selected].id : nil,
+            person: tab == .people ? people.focusedPerson ?? profileOrigin ?? people.lastChoice : nil)
+    }
+
+    /// Restore the visible tab's search without repeating an unchanged lookup.
+    func restore(_ place: DirectoryPagePlace) {
+        show(place.tab)
+        if tab == .rooms, roomFilter != place.filter { choose(place.filter) }
+        let field = tab == .rooms ? roomsField : peopleField
+        if field.text != place.query {
+            field.text = place.query
+            if tab == .people {
+                searchPeople()
+            } else {
+                field.onChange?(place.query)
+            }
+        }
+        // Do not give Return to the retained table before checking membership in this space.
+        if tab == .rooms, readingJoined {
+            returningToRooms = place
+            rooms.table.deselectAll(nil)
+            focus()
+            return
+        }
+        restoreResults(place)
+    }
+
+    private func restoreResults(_ place: DirectoryPagePlace) {
+        view.layoutSubtreeIfNeeded()
+        let scroll = tab == .rooms ? rooms.scroll : people.scroll
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: place.offset))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        if let id = place.room, let row = rooms.rows.firstIndex(where: { $0.id == id }), rooms.focusRow(row) { return }
+        focus()
+        if let person = place.person { _ = choosePerson(.returningTo(person)) }
+    }
+
     /// On return, resume at the room the person just inspected. The server
     /// may have reordered the results or dropped that room entirely.
     package func focus(returningTo room: RoomId? = nil) {
         _ = view
+        if tab == .people { people.lastChoice = nil }
         if tab == .rooms, let room, let row = rooms.rows.firstIndex(where: { $0.id == room.rawValue }),
            rooms.focusRow(row) { return }
         guard FormKit.window(of: view)?.makeFirstResponder(keyboardTarget) != true else { return }
@@ -302,7 +377,15 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                     readLocalPeople()
                 }
             }
-            if again { readJoinedRooms() }
+            if again {
+                readJoinedRooms()
+            } else if let place = returningToRooms {
+                returningToRooms = nil
+                if tab == .rooms, let editor = roomsField.field.currentEditor(),
+                    FormKit.window(of: view)?.firstResponder === editor {
+                    restoreResults(place)
+                }
+            }
         }
     }
 
@@ -319,6 +402,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let changes = feed.subscribe(membership.union([.peopleDirectory]))
         let watch = ModelTasks(taskActivity: feed.taskActivity)
         membershipChanges = watch
+        resumePeopleLookup()
         watch.spawn { [weak self] in
             for await _ in changes.wakeups {
                 guard let self, !Task.isCancelled else { return }
@@ -337,7 +421,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// Read both tabs again on return, even if the selected space has not changed.
     func refreshMembership() {
         readJoinedRooms()
-        if sources.space() == loadedSpace { searchPeople() }
+        readLocalPeople()
     }
 
     /// Presence reports can arrive without any room, membership or search result changing.
@@ -349,6 +433,8 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// Keep the field contents locally and stop following the store when the page leaves the window.
     func leaveDirectory() {
         profileOrigin = nil
+        returningToRooms = nil
+        stopPeopleLookup()
         membershipChanges?.cancelAll()
         membershipChanges = nil
         for box in [peopleField, roomsField] {
@@ -394,7 +480,9 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         }
         let rows = items.enumerated().map { index, kind in row(kind, place: .of(index, in: items.count), state: state) }
         let current = typedRooms == nil || typedRooms == state.query
+        let hadCursor = rooms.table.selectedRow >= 0 && FormKit.window(of: view)?.firstResponder === rooms.table
         rooms.show(rows, more: current && state.nextBatch != nil && state.activity == .idle && state.listingRetry == nil)
+        if hadCursor, rooms.table.selectedRow < 0 { focus() }
         let empty = rows.isEmpty ? roomsEmptyState(state, typed: typed) : nil
         if empty?.key != roomsEmptyKey {
             roomsEmptyKey = empty?.key
@@ -513,6 +601,9 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     package func open(room: RoomPreviewSummary) {
         if !isJoined(room), model.offer(for: room) == .joinQueued { return }
         if isJoined(room) {
+            if let index = rooms.rows.firstIndex(where: { $0.id == room.id.rawValue }) {
+                rooms.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            }
             actions.openRoom(RoomLink(room: .room(room.id), event: nil, via: [], intent: .open))
         } else if let preview = actions.previewRoom {
             preview(room)
@@ -557,6 +648,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// Narrows or orders Rooms' list as a menu choice does.
     package func choose(_ filter: DirectoriesRoomFilter) {
+        returningToRooms = nil
         roomFilter = filter
         rooms.startAtTop()
         refreshMenus()
@@ -608,13 +700,33 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// Enters only results for the current query. Return can open an unambiguous match directly.
     private func enterPeople(openSingleMatch: Bool) -> Bool {
+        choosePerson(openSingleMatch ? .openSingleMatch : .first)
+    }
+
+    /// The field can be several keystrokes ahead of the local index. Do not open the previous
+    /// query's only match, or forget Return just because the new read is still pending.
+    private func choosePerson(_ choice: PeopleChoice) -> Bool {
+        guard tab == .people else { return false }
         let text = peopleQuery
-        guard text == displayedPeopleQuery, !people.showsLoading else { return false }
-        if openSingleMatch, !text.isEmpty, people.people.count == 1, let person = people.people.first {
+        if text != displayedPeopleQuery || people.showsLoading || (people.people.isEmpty && remoteSearch != nil) {
+            pendingPeopleChoice = choice
+            return true
+        }
+        pendingPeopleChoice = nil
+        if case .returningTo(let user) = choice { return people.focus(user) }
+        if case .openSingleMatch = choice, !text.isEmpty, people.people.count == 1, let person = people.people.first {
             people.open(person)
             return true
         }
         return people.focusFirst()
+    }
+
+    private func completePeopleChoice() {
+        guard let choice = pendingPeopleChoice else { return }
+        pendingPeopleChoice = nil
+        guard let editor = peopleField.field.currentEditor() as? NSTextView, !editor.hasMarkedText(),
+            FormKit.window(of: view)?.firstResponder === editor, !view.isHiddenOrHasHiddenAncestor else { return }
+        _ = choosePerson(choice)
     }
 
     /// Escape leaves the results before it clears the search that produced them.
@@ -655,11 +767,24 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     }
 
     /// Only a new query restarts the remote lookup. Either answer may arrive first.
-    private func searchPeople() {
+    private func searchPeople(edited: Bool = false) {
         remoteSearch?.cancel()
-        let text = peopleQuery
+        remoteSearch = nil
         readLocalPeople()
-        guard !text.isEmpty, sources.space() == loadedSpace else { return }
+        resumePeopleLookup(edited: edited)
+    }
+
+    private func stopPeopleLookup() {
+        pendingPeopleChoice = nil
+        remoteSearch?.cancel()
+        remoteSearch = nil
+    }
+
+    /// Keep the query when browsing elsewhere, but only send it while the People tab is mounted.
+    private func resumePeopleLookup(edited: Bool = false) {
+        let text = peopleQuery
+        guard tab == .people, membershipChanges != nil, remoteSearch == nil, !text.isEmpty,
+            edited || text != serverPeople.query, sources.space() == loadedSpace else { return }
         let sources = self.sources
         remoteSearch = sources.tasks.spawnCancellable { [weak self] in
             do {
@@ -667,7 +792,14 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             } catch {
                 return
             }
-            guard let directory = await sources.directoryPeople(text), let self, !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return }
+            let response = await sources.directoryPeople(text)
+            guard let self, !Task.isCancelled else { return }
+            remoteSearch = nil
+            guard let directory = response else {
+                completePeopleChoice()
+                return
+            }
             serverPeople = (text, directory)
             if text == displayedPeopleQuery {
                 showPeople(known: localPeople, directory: directory, text: text)
@@ -689,6 +821,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                 Self.emptyState(title: L10n.directoriesPageNoPeople(), detail: FormsCopy.noResultsBody)
             }
         (view as? DirectoriesPageView)?.peopleEmpty = empty
+        completePeopleChoice()
     }
 
     // MARK: Parts
@@ -866,7 +999,7 @@ extension DirectoryMembership {
 }
 
 /// The Rooms tab's membership and room type menus and its sort, as Slack's Channels tab narrows and orders its list.
-nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
+nonisolated package struct DirectoriesRoomFilter: Hashable, Sendable {
     /// Which rooms by the account's membership.
     package enum Membership: CaseIterable, Sendable {
         /// Every room.
@@ -1272,6 +1405,11 @@ package final class DirectoriesPeopleGrid {
 
     /// The person to return to after a profile closes, independent of the current sort order.
     var focusedPerson: UserId? { document.focusedPerson }
+    /// A sidebar press can take the keyboard before the outgoing directory is saved.
+    var lastChoice: UserId? {
+        get { document.lastChoice }
+        set { document.lastChoice = newValue }
+    }
 
     /// Finds the same person even if the grid has rearranged since the last search.
     func focus(_ user: UserId) -> Bool {
@@ -1740,6 +1878,7 @@ private final class DirectoriesPeopleGridView: NSView {
     /// Receives Up from the first row of cards.
     var returnToSearch: () -> Void = {}
 
+    var lastChoice: UserId?
     /// Identifies the card holding the keyboard, if focus is still in this grid.
     var focusedPerson: UserId? {
         guard let card = FormKit.window(of: self)?.firstResponder as? DirectoriesPersonCardView, card.isDescendant(of: self) else { return nil }
@@ -1752,6 +1891,7 @@ private final class DirectoriesPeopleGridView: NSView {
         layoutSubtreeIfNeeded()
         let card = cards[index]
         guard window.makeFirstResponder(card) else { return false }
+        lastChoice = card.person?.user
         card.scrollToVisible(card.bounds)
         return true
     }

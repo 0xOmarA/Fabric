@@ -202,12 +202,13 @@ struct RoomBrowserCompositionTests {
         let directory = try #require(open.window.directoryPage)
         directory.peopleField.text = "alice"
         directory.peopleField.onChange?("alice")
-        await open.scene.settle { directory.people.people.map(\.user) == [AppScene.alice] }
         let profile = "/_matrix/client/v3/profile/" + AppScene.alice.rawValue
         open.scene.transport.answer(.get, profile, status: 200, body: #"{"displayname":"Alice"}"#)
 
+        // Return can precede the local search result.
         directory.peopleField.onReturn?()
         await open.scene.settle { open.window.details.panel != nil }
+        #expect(directory.people.people.map(\.user) == [AppScene.alice])
         Self.pressEscape(in: window)
         let kept = directory.peopleField.text
         let closed = open.window.details.panel == nil
@@ -218,6 +219,51 @@ struct RoomBrowserCompositionTests {
 
         #expect(closed && kept == "alice")
         #expect(keptPage && cleared.isEmpty)
+    }
+
+    @Test func peopleLookupOnlyGoesToTheServerForTheVisibleQuery() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let path = "/_matrix/client/v3/user_directory/search"
+        open.scene.transport.answer(.post, path, status: 200, body: #"{"limited":false,"results":[]}"#)
+        open.window.presentDirectory(tab: .people)
+        let page = try #require(open.window.directoryPage)
+        await open.scene.settle { page.people.people.count >= 2 }
+        func advance() async {
+            _ = await open.scene.rest()
+            await open.scene.time.advance(by: .milliseconds(400))
+            _ = await open.scene.rest()
+        }
+
+        page.peopleField.text = "alice"
+        page.peopleField.onChange?("alice")
+        page.show(.rooms)
+        await advance()
+        let hidden = open.scene.transport.count(.post, path)
+        page.show(.people)
+        await advance()
+        let visible = open.scene.transport.count(.post, path)
+        page.show(.rooms)
+        page.show(.people)
+        await advance()
+        let resumed = open.scene.transport.count(.post, path)
+        page.peopleField.text = ""
+        page.peopleField.onChange?("")
+        page.peopleField.text = "alice"
+        page.peopleField.onChange?("alice")
+        await advance()
+        let retried = open.scene.transport.count(.post, path)
+        page.peopleField.text = "carol"
+        page.peopleField.onChange?("carol")
+        open.window.perform(.back)
+        await advance()
+        let departed = open.scene.transport.count(.post, path)
+        await open.close()
+
+        #expect(hidden == 0)
+        #expect(visible == 1)
+        #expect(resumed == visible)
+        #expect(retried == 2)
+        #expect(departed == retried)
     }
 
     @Test func closingACompactProfileGivesTheKeyboardBackToTheSameCard() async throws {
@@ -699,6 +745,42 @@ struct RoomBrowserCompositionTests {
 
         #expect(kept)
         #expect(offered == retries, "\(status): Try Again \(offered ? "offered" : "not offered")")
+    }
+
+    @Test func backRestoresEachDirectoryVisitAndForwardReturnsToTheSelectedRoom() async throws {
+        let open = try await Self.launch(messages: 2)
+        let window = open.window
+        func choose(_ room: Int) async throws {
+            window.perform(.joinRoom)
+            let page = try #require(window.directoryPage)
+            let query = "Room \(room)"
+            page.roomsField.text = query
+            page.roomsField.onChange?(query)
+            var filter = DirectoriesRoomFilter()
+            filter.membership = room == 1 ? .joined : .all
+            page.choose(filter)
+            await open.scene.settle { page.rooms.rows.contains { $0.name == query } }
+            #expect(page.pressRow(named: query))
+            await open.scene.settle { open.session.shownRoom == open.rooms[room] && window.directoryPage == nil }
+        }
+        try await choose(1)
+        try await choose(0)
+        window.perform(.back)
+        _ = await open.scene.rest()
+        #expect(window.directoryPage?.roomsField.text == "Room 0")
+        window.perform(.back)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && window.directoryPage == nil }
+        window.perform(.back)
+        _ = await open.scene.rest()
+        let previous = try #require(window.directoryPage)
+        #expect(previous.tab == .rooms)
+        #expect(previous.roomsField.text == "Room 1")
+        #expect(previous.roomFilter.membership == .joined)
+        #expect(open.session.list.currentLink == .directories)
+        window.perform(.forward)
+        _ = await open.scene.rest()
+        #expect(window.directoryPage == nil && open.session.shownRoom == open.rooms[1])
+        await open.close()
     }
 
     /// The first result, both filters and the sort control can all be reached in the shortest window.

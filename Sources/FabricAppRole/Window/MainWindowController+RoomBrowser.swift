@@ -143,11 +143,11 @@ struct RoomBrowserPresence {
         /// The account's unsent drafts and sent messages (the Home list's Drafts & sent link, 3.4.3).
         case drafts(DraftsPageController)
 
-        /// Whether the page is a destination of its own, which Escape does not leave and Back never returns to a directory from.
+        /// The sidebar links are history destinations. A preview can sit temporarily over one.
         var isDestination: Bool {
             switch self {
-            case .threads, .drafts: true
-            case .directory, .preview, .space: false
+            case .directory, .threads, .drafts: true
+            case .preview, .space: false
             }
         }
     }
@@ -198,9 +198,19 @@ extension MainWindowController {
     }
 
     /// Shows the account's retained Directories page, on `tab` where one is given, else on the tab it showed last.
-    func presentDirectory(tab: DirectoriesPageController.Tab? = nil) {
+    func presentDirectory(tab: DirectoriesPageController.Tab? = nil, restoring place: DirectoryPagePlace? = nil) {
         guard let session, session.drawsInWindow else { return }
+        if let place {
+            let scope: RoomListFilter
+            if let space = place.space, session.rail.displayed.contains(where: { $0.id == space }) {
+                scope = .space(space)
+            } else {
+                scope = .all
+            }
+            if scope != session.listModel.filter { session.chooseScope(scope, restoringConversation: false) }
+        }
         if let directoryPage {
+            if let place { directoryPage.restore(place); return }
             if let tab { directoryPage.show(tab) }
             directoryPage.focus()
             return
@@ -210,7 +220,7 @@ extension MainWindowController {
         // A new page starts its own read in viewDidLoad. A cached one needs the current scope before it mounts.
         if page.isViewLoaded { page.refreshMembership() }
         if let tab { page.show(tab) }
-        mountRoomBrowser(.directory(page), in: session)
+        mountRoomBrowser(.directory(page), in: session, directoryPlace: place)
     }
 
     /// Both tabs must use the same room graph at the same store version.
@@ -319,7 +329,7 @@ extension MainWindowController {
     }
 
     /// Replaces the conversation card’s overlay while leaving the sidebar interactive.
-    func mountRoomBrowser(_ page: RoomBrowserPresence.Page, in session: AccountSession) {
+    func mountRoomBrowser(_ page: RoomBrowserPresence.Page, in session: AccountSession, directoryPlace: DirectoryPagePlace? = nil) {
         guard self.session === session, session.drawsInWindow else { return }
         let before = roomBrowser
         let sectionBefore = before?.previousSection ?? session.list.selectedSection
@@ -339,7 +349,6 @@ extension MainWindowController {
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
         if let draftsPage { session.heldSent = draftsPage.leavePage() }
-        // The Threads and Drafts & sent pages are destinations: Back from one never returns to a directory shown before it.
         let returnToDirectory = before?.fromDirectory == true && !page.isDestination
         roomBrowser = RoomBrowserPresence(
             session: session, previousFocus: focusBefore, previousSection: sectionBefore, returnToDirectory: returnToDirectory, page: page)
@@ -349,9 +358,12 @@ extension MainWindowController {
         conversationCard.overlayReach = .inPlaceOfHeader(0)
         switch page {
         case .directory(let page):
+            recordPage(.directories(page.pagePlace))
             page.followMembership(in: session.surface.feed)
             conversationCard.slots.fill(.overlay, with: page)
-            if before?.returnToDirectory == true, case .showing(let shown) = preview {
+            if let directoryPlace {
+                page.restore(directoryPlace)
+            } else if before?.returnToDirectory == true, case .showing(let shown) = preview {
                 page.focus(returningTo: shown.summary.id)
             } else {
                 page.focus()
@@ -403,6 +415,7 @@ extension MainWindowController {
     /// Capture the active editor before detaching its card, not the room covered by it.
     func keepPagePlace() {
         guard roomBrowser?.session === session else { return }
+        if let directoryPage { history.keepPage(.directories(directoryPage.pagePlace)) }
         if let threadsPage { history.keepPage(.threads(threadsPage.threads.pagePlace)) }
         if let draftsPage { history.keepPage(.drafts(draftsPage.pagePlace)) }
     }

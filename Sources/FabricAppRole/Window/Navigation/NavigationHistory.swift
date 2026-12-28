@@ -204,6 +204,8 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
 
 /// Unlike a transient preview, a sidebar destination is a stop on the path between rooms.
 nonisolated package enum HistoryPage: Sendable, Hashable {
+    /// The directory tab, its search, and the result under inspection.
+    case directories(DirectoryPagePlace)
     /// The Threads list and the reply being written there.
     case threads(ThreadsPagePlace)
     /// The Drafts or Sent list and the card being read.
@@ -212,6 +214,7 @@ nonisolated package enum HistoryPage: Sendable, Hashable {
     /// The sidebar destination shared by all visits to this page.
     var link: SidebarLink {
         switch self {
+        case .directories: .directories
         case .threads: .threads
         case .drafts: .draftsAndSent
         }

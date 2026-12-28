@@ -53,7 +53,6 @@ package struct NewMessagePresence {
         case conversation(HeaderTab)
         case thread(HistoryEntry)
         case activity
-        case directory
         case page(HistoryPage)
     }
     let origin: Origin
@@ -126,7 +125,7 @@ extension MainWindowController {
         keepPagePlace()
         saveHistoryPlace()
         let origin: NewMessagePresence.Origin
-        if directoryPage != nil { origin = .directory }
+        if let directoryPage { origin = .page(.directories(directoryPage.pagePlace)) }
         else if roomBrowser?.page.isDestination == true, let page = history.current?.page { origin = .page(page) }
         else if case .thread = inspector.content, let entry = history.current, entry.threadPlace != nil { origin = .thread(entry) }
         else if session.listView.tab == .mentions { origin = .activity }
@@ -801,7 +800,7 @@ extension MainWindowController {
         case .activity:
             if let entry = history.current, entry.activity != nil { restoreActivityLayout(for: entry) }
             else { showActivityView() }
-        case .directory: presentDirectory()
+        case .page(.directories(let place)): presentDirectory(restoring: place)
         case .page(.threads(let place)): presentThreadsPage(restoring: place)
         case .page(.drafts(let place)): presentDraftsPage(restoring: place)
         }
