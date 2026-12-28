@@ -44,7 +44,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
-    /// Invitation actions are shown immediately below the conversation header.
+    /// Invitation actions do not have a typing indicator below them.
     private var reviewingInvitation = false
     private var makeStandingBar: (() -> RoomStandingBar?)?
     /// What the shown room's bottom area shows.
@@ -312,14 +312,12 @@ package final class RoomPaneController: ProgrammaticViewController {
         switch content {
         case .room:
             composerSurface.frame.size.width = bounds.width
-            // An invitation sits above the transcript. It has no typing indicator or Return hint below it.
-            composerSurface.bottomInset = reviewingInvitation ? 0 : ComposerLayout.bottomInset
+            // Keep the invitation's identity and the decision together at the foot of the transcript.
+            composerSurface.bottomInset = reviewingInvitation ? 12 : ComposerLayout.bottomInset
             let accessory = composerSurface.accessoryHeight(cardHeight: top)
-            let invitationInset: CGFloat = reviewingInvitation ? 12 : 0
-            let listHeight = max(top - accessory - invitationInset - ComposerLayout.listGap, 0)
-            let composerY = reviewingInvitation ? top - accessory - invitationInset : 0
-            let composerFrame = NSRect(x: 0, y: composerY, width: bounds.width, height: accessory)
-            let listFrame = NSRect(x: 0, y: reviewingInvitation ? 0 : accessory + ComposerLayout.listGap, width: bounds.width, height: listHeight)
+            let listY = accessory + ComposerLayout.listGap
+            let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            let listFrame = NSRect(x: 0, y: listY, width: bounds.width, height: max(top - listY, 0))
             ComposerGrowth.place(
                 composer: composerSurface, at: composerFrame, transcript: timeline.view, at: listFrame)
             status.frame = .zero
@@ -362,6 +360,7 @@ package final class RoomPaneController: ProgrammaticViewController {
         self.makeStandingBar = makeStandingBar
         standing = .composer
         reviewingInvitation = false
+        timeline.inviterAtActions = nil
         composerSurface.showReplacement(nil)
         apply(.room(composer))
     }
@@ -375,12 +374,14 @@ package final class RoomPaneController: ProgrammaticViewController {
         let showsBar: Bool
         switch standing {
         case .composer:
+            timeline.inviterAtActions = nil
             showsBar = false
         case .bar(let content):
             if standingBar == nil {
                 standingBar = makeStandingBar?()
             }
             standingBar?.show(content)
+            timeline.inviterAtActions = standingBar == nil ? nil : content.invitation?.inviter.user
             showsBar = true
             timeline.discardInlineEdit(for: composer)
         }

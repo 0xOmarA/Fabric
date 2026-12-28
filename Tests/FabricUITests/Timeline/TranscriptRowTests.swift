@@ -393,6 +393,24 @@ struct TranscriptRowTests {
         #expect(height == lowest + TimelineRowMetrics.invitationInsets.bottom)
     }
 
+    @Test func invitationWithASenderAtTheButtonsKeepsTheRoomAndEncryptionTogether() throws {
+        let room = try RoomId("!paper:fabric.test")
+        let row = TimelineItem(id: .invitationStart, content: .boundary(.roomStart))
+        var shown = TranscriptIntro(room: room, title: .plain(UserText("Paper exchange and print proofs")), direct: false, encryption: .encrypted)
+        shown.invitation = InviterName(user: try UserId("@sam:example.org"), name: UserText("Sam Taylor"))
+        shown.inviterShownByActions = true
+        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
+        let width: CGFloat = 380
+        let height = TimelineRowLines.introHeight(of: .known(shown), textWidth: TimelineRowMetrics.textWidth(inTableOf: width), locale: Self.locale, today: .unknown)
+        let drawing = TimelineRowLines.drawing(for: row, width: width, height: height, context: context, reveal: .resting)
+        let avatar = try #require(drawing.introAvatar)
+        let words = drawing.lines.map(\.text).joined(separator: " ")
+        #expect(words.contains("Paper exchange and print proofs"))
+        #expect(words.contains(L10n.timelineIntroEncrypted()))
+        #expect(!words.contains("@sam:example.org"))
+        #expect(drawing.lines.allSatisfy { $0.frame.maxY <= height && !$0.frame.intersects(avatar.frame) })
+    }
+
     /// Reaction pills that do not fit one line wrap onto the next, as Slack wraps them: in a narrow column twelve
     /// reactions take more than one line, every pill stays inside the column, and the row's height grows by the extra
     /// lines the pills take.

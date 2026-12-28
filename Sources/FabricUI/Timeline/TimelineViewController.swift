@@ -497,6 +497,12 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     var wantedLoadState = TranscriptLoadState.hidden
     /// Whether this opening may show the waiting indicator while its first rows arrive.
     var showsOpeningIndicator = true
+    /// Keep a standalone introduction complete when the bar shows a refusal or another decision.
+    package var inviterAtActions: UserId? {
+        didSet {
+            if inviterAtActions != oldValue, model != nil { requestFrame() }
+        }
+    }
     /// Whether messages the model cannot bring itself may still arrive (the account is a member and sync delivers them):
     /// the host turns it off while the conversation shows an invitation or another standing in place of its composer,
     /// so a transcript with nothing to bring does not say it is loading.
@@ -1700,6 +1706,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// A room's first-day actions or the direct conversation's other person, using the rows as a fallback.
     private func introForDisplay(_ model: TimelineModel, among rows: [TimelineItem], today: TranscriptToday) -> TranscriptIntroState {
         guard case .known(var intro) = model.intro?.state else { return .unknown }
+        if let inviter = intro.invitation {
+            intro.inviterShownByActions = inviter.user == inviterAtActions
+        }
         if !intro.setup.isEmpty {
             if model.key.thread == .main, let created = intro.creation, today == .known(created.day) {
                 intro.setup.removeAll { !$0.available(to: model.capabilities.current) }

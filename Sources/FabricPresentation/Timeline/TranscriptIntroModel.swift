@@ -36,6 +36,8 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     /// then says "Sam Taylor (@sam:example.org) invited you" where a joined conversation says where it begins. Read
     /// through the lookup the sidebar's invitation rows use, so the two always name the same person.
     package var invitation: InviterName?
+    /// The pane already names this inviter, including their address, beside the invitation choices.
+    package var inviterShownByActions = false
     /// Who created the room and on which day, which a room's intro says before where the room begins, as Slack's channel
     /// foreword does ("You created this channel yesterday."); nil while the store holds no create event, and for a
     /// direct conversation, whose intro says no such thing.

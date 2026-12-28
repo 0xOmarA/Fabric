@@ -1349,57 +1349,53 @@ nonisolated package enum TimelineRowLines {
     /// sentence is cut at the argument.
     private static let isolationMarks = CharacterSet(charactersIn: "\u{2066}\u{2067}\u{2068}\u{2069}")
 
-    /// An invitation's intro (DESIGN 3.15.2 with C39's room intro, A80): the 72 pt portrait, the inviter's face for a
-    /// direct invitation and the room's monogram otherwise (no picture: an invitation's pictures follow 3.15.1's own-server
-    /// rule); 12 pt under it the title in `introTitle`; 4 pt under that the line that says who invited the account, their
-    /// name always beside their user ID ("Sam Taylor (@sam:example.org) invited you", hostile-input A6); then the
-    /// encryption line 6 pt under it, absent while unknown.
-    private static func invitationIntro(_ intro: TranscriptIntro, inviter: InviterName, title: String, textWidth: CGFloat, into drawing: inout RowDrawing) {
+    /// A pending invitation has one sender caption. When the actions supply it, the room's title sits
+    /// beside its portrait. A standalone introduction also carries the inviter's full address.
+    @discardableResult
+    private static func invitationIntro(
+        _ intro: TranscriptIntro, inviter: InviterName, title: String, textWidth: CGFloat, into drawing: inout RowDrawing
+    ) -> CGFloat {
         let leading = TimelineRowMetrics.introInset
         let side = TimelineRowMetrics.invitationAvatarSide
-        let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
-        let layout = invitationLayout(intro, title: title, inviter: inviter, width: width)
+        let gaps = TimelineRowMetrics.invitationGaps
+        let inset = TimelineRowMetrics.invitationInsets
+        let available = TimelineRowMetrics.introWidth(textWidth: textWidth)
+        let beside = intro.inviterShownByActions && available >= side + gaps.title + 160
+        let indent = beside ? side + gaps.title : 0
+        let width = available - indent
+        let titleStyle: RowLineStyle = beside ? .introPersonTitle : .introTitle
+        let titleFont = titleStyle.font
+        let titleHeight = ceil(titleFont.ascender - titleFont.descender) + 2
+        let titles = TranscriptNoticeLayout.wrappedLines(title, font: titleFont, width: width, limit: beside ? 3 : 2)
+        let titleBlock = CGFloat(titles.count) * titleHeight
         let face: AvatarContent? = intro.direct ? intro.person.map { .defaultAvatar(userID: $0) } : nil
+        let top = beside ? gaps.title : inset.top
+        let avatar = NSRect(x: leading, y: top, width: side, height: side)
         drawing.introAvatar = IntroAvatar(
             content: face ?? .roomMonogram(roomID: intro.room.rawValue, name: title), photo: face == nil ? nil : intro.personAvatar,
-            frame: NSRect(x: leading, y: TimelineRowMetrics.invitationInsets.top, width: side, height: side), invitation: true)
-        for (index, words) in layout.titles.enumerated() {
-            let frame = NSRect(x: leading, y: layout.title + CGFloat(index) * layout.titleHeight, width: width, height: layout.titleHeight)
-            drawing.lines.append(RowLine(text: words, frame: frame, style: .introTitle))
+            frame: avatar, invitation: true)
+        var y = beside ? top + max(0, (side - titleBlock) / 2) : avatar.maxY + gaps.title
+        for words in titles {
+            let frame = NSRect(x: leading + indent, y: y, width: width, height: titleHeight)
+            drawing.lines.append(RowLine(text: words, frame: frame, style: titleStyle))
+            y += titleHeight
         }
-        for (index, words) in layout.details.enumerated() {
-            let frame = NSRect(x: leading, y: layout.invited + CGFloat(index) * layout.invitedHeight, width: width, height: layout.invitedHeight)
-            drawing.lines.append(RowLine(text: words, frame: frame, style: .notice))
+        y = max(y, avatar.maxY)
+        if !intro.inviterShownByActions {
+            let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
+            let details = TranscriptNoticeLayout.wrappedLines(InviterText.invitedYou(inviter), font: RowLineStyle.notice.font, width: available, limit: 3)
+            y += gaps.body
+            for words in details {
+                let frame = NSRect(x: leading, y: y, width: available, height: height)
+                drawing.lines.append(RowLine(text: words, frame: frame, style: .notice))
+                y += height
+            }
         }
-        if let encryption = layout.encryption {
-            encryptionLine(intro.encryption, x: leading, top: encryption, width: width, into: &drawing)
+        if intro.encryption != .unknown {
+            encryptionLine(intro.encryption, x: leading, top: y + gaps.encryption, width: available, into: &drawing)
+            y = drawing.lines.last?.frame.maxY ?? y
         }
-    }
-
-    /// Where an invitation's intro puts its parts, top down, and where its last part ends; one place for the drawing and
-    /// the row's height, so the two never disagree.
-    private static func invitationLayout(_ intro: TranscriptIntro, title name: String, inviter: InviterName, width: CGFloat)
-        -> (titles: [String], details: [String], title: CGFloat, titleHeight: CGFloat, invited: CGFloat, invitedHeight: CGFloat,
-            encryption: CGFloat?, bottom: CGFloat)
-    {
-        let gaps = TimelineRowMetrics.invitationGaps
-        let titleFont = RowLineStyle.introTitle.font
-        let titleHeight = ceil(titleFont.ascender - titleFont.descender) + 2
-        let invitedHeight = ceil(bodyFont.ascender - bodyFont.descender) + 1
-        let title = TimelineRowMetrics.invitationInsets.top + TimelineRowMetrics.invitationAvatarSide + gaps.title
-        let titles = TranscriptNoticeLayout.wrappedLines(name, font: titleFont, width: width, limit: 2)
-        let details = TranscriptNoticeLayout.wrappedLines(InviterText.invitedYou(inviter), font: RowLineStyle.notice.font, width: width, limit: 3)
-        let invited = title + CGFloat(titles.count) * titleHeight + gaps.body
-        let invitedBottom = invited + CGFloat(details.count) * invitedHeight
-        guard intro.encryption != .unknown else {
-            return (titles, details, title, titleHeight, invited, invitedHeight, nil, invitedBottom)
-        }
-        let encryption = invitedBottom + gaps.encryption
-        // The encryption line's height as `encryptionLine` draws it, so the row ends where its last line does.
-        var line = RowDrawing()
-        encryptionLine(intro.encryption, x: 0, top: 0, width: .greatestFiniteMagnitude, into: &line)
-        let lineHeight = (line.lines.map(\.frame.maxY) + line.marks.map(\.frame.maxY)).max() ?? 0
-        return (titles, details, title, titleHeight, invited, invitedHeight, encryption, encryption + lineHeight)
+        return y + inset.bottom
     }
 
     /// A direct conversation's intro as Slack draws it (`owner/02`, measured at its 1x scale, where its 15 pt body and
@@ -1559,13 +1555,11 @@ nonisolated package enum TimelineRowLines {
     /// known and its View Profile button while the person is, and 40 pt under it, so the button sits 60 pt over the day
     /// divider's hairline as in `owner/02`.
     package static func introHeight(of state: TranscriptIntroState, textWidth: CGFloat, locale: Locale, today: TranscriptToday) -> CGFloat {
-        if case .known(let intro) = state, let inviter = intro.invitation {
-            let layout = invitationLayout(
-                intro, title: introTitle(intro.title, locale: locale), inviter: inviter, width: TimelineRowMetrics.introWidth(textWidth: textWidth))
-            return layout.bottom + TimelineRowMetrics.invitationInsets.bottom
-        }
         guard case .known(let intro) = state else { return TimelineRowMetrics.introHeight }
         var drawing = RowDrawing()
+        if let inviter = intro.invitation {
+            return invitationIntro(intro, inviter: inviter, title: introTitle(intro.title, locale: locale), textWidth: textWidth, into: &drawing)
+        }
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         if !intro.isOneToOne {
             let lines = roomIntroSentence(
