@@ -59,7 +59,7 @@ struct SeenBySheetTests {
         let times = MessageMenuReceiptsTests.listsTimes
         let expected = (0..<76).reversed().map { index -> String in
             let moment = times.moment(of: ServerInstant(milliseconds: 1_700_000_300_000 + Int64(index) * 60_000))
-            return (index < 40 ? "at " : "by ") + moment
+            return index < 40 ? moment : "by " + moment
         }
         #expect(list.items.filter { $0.representedObject is SeenByPerson }.count == 20)
         #expect(showAllWords == "Show All 76" && showAllActs)
@@ -179,10 +179,19 @@ struct SeenBySheetTests {
         window.isReleasedWhenClosed = false
         window.contentViewController = sheet
         await sheet.open()
+        window.layoutIfNeeded()
+        let table = sheet.table
+        let scroll = try #require(table.enclosingScrollView)
+        table.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
+        let person = sheet.readers[3].reader.user
+        let offset = table.rect(ofRow: 3).minY - scroll.documentVisibleRect.minY
         let opened = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
 
         source.readers.insert(MessageReader(user: try UserId("@newcomer:example.org"), readAt: nil), at: 0)
         await sheet.open()
+        window.layoutIfNeeded()
+        #expect(table.selectedRow == 4 && sheet.readers[4].reader.user == person)
+        #expect(abs(table.rect(ofRow: 4).minY - scroll.documentVisibleRect.minY - offset) <= 1)
         let reloaded = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
         window.close()
 

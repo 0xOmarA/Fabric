@@ -325,13 +325,14 @@ package final class MessageMenuReceipts {
             }
             let item = NSMenuItem(title: row.name, action: selector, keyEquivalent: "")
             item.attributedTitle = title
+            item.subtitle = row.reader.identity?.compact
             item.target = target
             let person = SeenByPerson(
                 user: row.reader.reader.user,
                 face: TimelinePeoplePhotos.content(of: row.reader.avatar, user: row.reader.reader.user.rawValue, in: photos))
             item.representedObject = person
             item.image = image(of: person.face)
-            item.setAccessibilityLabel(row.time.isEmpty ? row.name : L10n.actionsMenuSeenByPerson(person: UserText(row.name), time: row.time))
+            item.setAccessibilityLabel(spoken(row.reader, time: row.time))
             menu.addItem(item)
         }
         if readers.count > named.count {
@@ -421,8 +422,16 @@ package final class MessageMenuReceipts {
         guard let instant = reader.reader.readAt else {
             return ""
         }
-        let moment = when(instant, shown: times.time(of: instant), times: times, today: today)
-        return reader.reader.atMessage ? L10n.seenByAtTime(time: moment) : L10n.seenByByTime(time: moment)
+        let clock = times.time(of: instant)
+        let moment = when(instant, shown: clock, times: times, today: today)
+        if !reader.reader.atMessage { return L10n.seenByByTime(time: moment) }
+        // Dated moments already join the date and time with “at”.
+        return moment == clock ? L10n.seenByAtTime(time: clock) : moment
+    }
+
+    static func spoken(_ reader: NamedReader, time: String) -> String {
+        let person = AppKitPromptChoice(title: name(of: reader), identity: reader.identity?.full).menuTitle
+        return time.isEmpty ? person : L10n.actionsMenuSeenByPerson(person: UserText(person), time: time)
     }
 
     /// A reader's name as the Seen by list and sheet write it: their disambiguated name in the room, else their ID.

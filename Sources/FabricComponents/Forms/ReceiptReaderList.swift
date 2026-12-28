@@ -33,20 +33,6 @@ package enum ReceiptReaderList {
         AppKitFormViewport(table: table, preferredHeight: preferredHeight)
     }
 
-    /// Keeps the active reader notice and its actions on the same line as the ordinary sheet gutters.
-    package static func statusLine(label: NSTextField, actions: [NSButton]) -> NSStackView {
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let bar = NSStackView(views: [label, spacer] + actions)
-        bar.orientation = .horizontal
-        bar.alignment = .centerY
-        bar.spacing = spacing
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        return bar
-    }
-
     /// Return and Enter in the receipt table open the selected person's profile.
     package final class ReceiptReaderTable: NSTableView {
         package var onOpen: ((Int) -> Void)?
@@ -72,14 +58,18 @@ package enum ReceiptReaderList {
         package let portrait: NSView
 
         /// Builds the cell with its current name and localized time.
-        package init(portrait: NSView, name: String, time: String, spoken: String, nameFont: NSFont, nameInk: NSColor,
+        package init(portrait: NSView, name: String, time: String, spoken: String, handle: String? = nil, nameFont: NSFont, nameInk: NSColor,
                      timeFont: NSFont, timeInk: NSColor) {
             self.portrait = portrait
             super.init(frame: .zero)
-            let body = CompactListRowView(variant: ReceiptReaderList.rowVariant, leading: portrait)
+            let identity = handle.map { NSTextField(labelWithString: $0) }
+            identity?.font = timeFont
+            identity?.textColor = timeInk
+            let body = CompactListRowView(variant: ReceiptReaderList.rowVariant, leading: portrait, subtitle: identity)
             body.title.stringValue = name
             body.title.font = nameFont
             body.title.textColor = nameInk
+            if handle != nil { toolTip = spoken }
             body.detail.stringValue = time
             body.detail.font = timeFont
             body.detail.textColor = timeInk

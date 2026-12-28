@@ -44,10 +44,18 @@ package enum RoomSummaryRead {
     package static func memberName(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> MemberNameLookup
     {
-        guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user) else {
-            return .notNamed
-        }
-        return try memberName(of: user, nid: userNid, in: roomNid, store: snapshot)
+        try memberLabel(of: user, in: room, snapshot: snapshot).name
+    }
+
+    /// Keep the room's existing distinction even if only one of two namesakes appears on a page.
+    /// Both facts come from the same stored display name, with no second membership lookup.
+    package static func memberLabel(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> (name: MemberNameLookup, showsUserID: Bool)
+    {
+        guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user),
+            let full = try toldApart(of: user, nid: userNid, in: roomNid, store: snapshot) else { return (.notNamed, false) }
+        let name = PersonName.alone(full)
+        return (.named(UserText(name)), name != full && full.hasSuffix(" (\(user.rawValue))"))
     }
 
     /// `memberName(of:in:snapshot:)` for a room and a person already interned, in a reader snapshot or in the

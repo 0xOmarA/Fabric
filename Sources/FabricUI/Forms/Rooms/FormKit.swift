@@ -875,7 +875,7 @@ package final class FormSheetView: FormSurfaceView {
     /// `dialog` in Slack's dialog anatomy, its title and close as the modal's.
     package init(
         width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
-        buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
+        buttons: [FormButton], status: NSTextField? = nil, notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
         height: CGFloat? = nil, modal: Bool = false, dialog: Bool = false
     ) {
         // The whole title, on as many lines as it needs: a question is never cut mid-sentence (V1N-11, V1N-15).
@@ -889,7 +889,7 @@ package final class FormSheetView: FormSurfaceView {
         close.action = #selector(NSResponder.cancelOperation(_:))
         body = FormKit.column(views, spacing: spacing)
         self.buttons = buttons
-        self.step = step.map { FormKit.label($0, font: FormKit.bodyFont, ink: .metaText) }
+        self.step = status ?? step.map { FormKit.label($0, font: FormKit.bodyFont, ink: .metaText) }
         self.notice = notice
         preferredWidth = width
         super.init(fill: .cardBackground, edge: nil, radius: 0)

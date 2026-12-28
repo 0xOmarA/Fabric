@@ -101,6 +101,9 @@ package final class MessageReceiptIndicator: NSObject {
         guard !Task.isCancelled else { return }
         let names = named.map { reader in
             let name = MessageMenuReceipts.displayName(of: reader).split(whereSeparator: \.isNewline).joined(separator: " ")
+            if let handle = reader.identity?.compact {
+                return name.count + handle.count + 3 <= 40 ? name + " · " + handle : handle
+            }
             return name.count > 40 ? String(name.prefix(40)) + "…" : name
         }
         render(delivery: delivery, count: order?.count, names: names, unavailable: order == nil)

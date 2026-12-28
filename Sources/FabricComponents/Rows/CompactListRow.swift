@@ -203,6 +203,8 @@ package final class CompactListRowView: FlippedProgrammaticView {
     package let title = NSTextField(labelWithString: "")
     /// Time, count, account address or secondary information.
     package let detail = NSTextField(labelWithString: "")
+    /// A second line with its own truncation, so a long title cannot displace an identity.
+    private let subtitle: NSTextField?
     /// The active option's background, under its labels. Passive lists leave it clear.
     package var selection: NSColor? {
         didSet { needsDisplay = true }
@@ -215,18 +217,19 @@ package final class CompactListRowView: FlippedProgrammaticView {
     /// A row with optional decoration. A passive row can expose one spoken name for all its contents.
     package init(
         variant: CompactListRowVariant, role: CompactListRowVariant.Role = .entry,
-        leading: NSView? = nil, leadingWidth: CGFloat? = nil, spoken: String? = nil
+        leading: NSView? = nil, leadingWidth: CGFloat? = nil, spoken: String? = nil, subtitle: NSTextField? = nil
     ) {
         self.variant = variant
         self.role = role
         self.leading = leading
         self.leadingWidth = leadingWidth
+        self.subtitle = subtitle
         super.init(frame: .zero)
         if let leading {
             leading.setAccessibilityElement(false)
             addSubview(leading)
         }
-        for label in [title, detail] {
+        for label in [title, detail, subtitle].compactMap({ $0 }) {
             label.maximumNumberOfLines = 1
             label.lineBreakMode = .byTruncatingTail
             label.setAccessibilityElement(false)
@@ -278,7 +281,13 @@ package final class CompactListRowView: FlippedProgrammaticView {
             titleWidth: titleWidth, detailWidth: detail.isHidden ? nil : detailWidth,
             rtl: userInterfaceLayoutDirection == .rightToLeft, leadingWidth: leadingWidth)
         if let leading { leading.frame = variant.leadingFrame(sizes.leading, for: leading) }
-        title.frame = sizes.title
+        if let subtitle {
+            let height = subtitle.intrinsicContentSize.height
+            title.frame = sizes.title.offsetBy(dx: 0, dy: -(height / 2).rounded())
+            subtitle.frame = CGRect(x: title.frame.minX, y: title.frame.maxY, width: title.frame.width, height: height)
+        } else {
+            title.frame = sizes.title
+        }
         detail.frame = sizes.detail
     }
 

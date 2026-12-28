@@ -90,13 +90,20 @@ nonisolated package struct MessageReadersReading: Sendable {
     @concurrent package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
         let room = room
         do {
-            return NamedReader.seenByOrder(try await self.readers.read { snapshot throws(StoreFailure) -> [NamedReader] in
-                try readers.map { reader throws(StoreFailure) in
-                    NamedReader(
-                        reader: reader, name: try RoomSummaryRead.memberName(of: reader.user, in: room, snapshot: snapshot),
-                        avatar: try RoomSummaryRead.memberAvatar(of: reader.user, in: room, snapshot: snapshot))
+            let result = try await self.readers.read { snapshot throws(StoreFailure) in
+                var handles: [UserId: String] = [:]
+                let named = try readers.map { reader throws(StoreFailure) in
+                    let label = try RoomSummaryRead.memberLabel(of: reader.user, in: room, snapshot: snapshot)
+                    if label.showsUserID { handles[reader.user] = reader.user.rawValue }
+                    return NamedReader(reader: reader, name: label.name,
+                                       avatar: try RoomSummaryRead.memberAvatar(of: reader.user, in: room, snapshot: snapshot))
                 }
-            }.value)
+                return (named, handles)
+            }.value
+            var named = result.0
+            let identities = RoomListItem.addressLabels(result.1, own: account)
+            for index in named.indices { named[index].identity = identities[named[index].reader.user] }
+            return NamedReader.seenByOrder(named)
         } catch {
             Log.ui.error("the names of a message's readers could not be read: \(cases: error)")
             return nil
@@ -163,8 +170,10 @@ nonisolated package enum SeenBy: Sendable, Equatable {
 nonisolated package struct NamedReader: Sendable, Equatable {
     /// The reader and their receipt time.
     package let reader: MessageReader
-    /// Their disambiguated name, when the summary projection named them.
+    /// Their name, when the summary projection named them.
     package let name: MemberNameLookup
+    /// The handle that also distinguishes this reader on the conversation's sender lines.
+    package fileprivate(set) var identity: RoomListItem.AddressLabel?
     /// Their picture in the room, which their row of the Seen by list shows once decoded (C28).
     package let avatar: MxcUri?
 
@@ -182,7 +191,9 @@ nonisolated package struct NamedReader: Sendable, Equatable {
         if leftMinute != rightMinute {
             return leftMinute > rightMinute
         }
-        return sortName(of: left).localizedStandardCompare(sortName(of: right)) == .orderedAscending
+        let order = sortName(of: left).localizedStandardCompare(sortName(of: right))
+        if order == .orderedSame { return left.reader.user.rawValue < right.reader.user.rawValue }
+        return order == .orderedAscending
     }
 
     /// The minute a reader read at, or the smallest value when the server gave no time.

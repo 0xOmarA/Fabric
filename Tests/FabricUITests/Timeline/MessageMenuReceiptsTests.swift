@@ -166,7 +166,7 @@ struct MessageMenuReceiptsTests {
         #expect(mineSection.map { Self.withoutIsolates($0.title) } == ["Delivered \(sent)", "Seen by 2"])
         #expect(mineSection.map(\.isEnabled) == [false, true])
         let list = try #require(mineSection.last?.submenu)
-        #expect(list.items.map { Self.withoutIsolates($0.title) } == ["Alice\tby \(alice)", "Bob\tat \(bob)"])
+        #expect(list.items.map { Self.withoutIsolates($0.title) } == ["Alice\tby \(alice)", "Bob\t\(bob)"])
         #expect(list.items.allSatisfy { $0.image != nil && $0.isEnabled && $0.action != nil })
         #expect(list.items.first?.accessibilityLabel().map(Self.withoutIsolates) == "Alice, by \(alice)")
         #expect(Self.lastSection(of: theirs).map(\.title) == ["Seen by 1"])
@@ -197,6 +197,26 @@ struct MessageMenuReceiptsTests {
         #expect(bob == 1)
         #expect(window.actions.opened == [.mention(.user(ListsStore.bob))])
         window.close()
+        await store.release()
+    }
+
+    @Test func aReaderIsIdentifiedEvenIfTheirNamesakeHasNotReadTheMessage() async throws {
+        let store = try await ListsStore.make()
+        let room = try RoomId("!art:example.org")
+        let remote = try UserId("@alice:another.test")
+        try await store.join(room, name: "Art", members: [ListsStore.alice, ListsStore.bob, remote])
+        let lookup = MessageReadersReading(room: room, thread: .main, account: ListsStore.me, readers: store.readers)
+        let when = ServerInstant(milliseconds: 1_700_000_400_000)
+        let readers = try #require(await lookup.named([
+            MessageReader(user: remote, readAt: when, atMessage: true), MessageReader(user: ListsStore.bob, readAt: when),
+        ]))
+        let times = Self.listsTimes
+        let day = try times.dayStamp(of: when)
+        let menu = MessageMenuReceipts.list(of: readers, times: times, today: .known(day), target: NSObject(), selector: #selector(NSObject.copy))
+        #expect(menu.items.first?.subtitle == remote.rawValue)
+        #expect(menu.items.first?.accessibilityLabel()?.contains(remote.rawValue) == true)
+        #expect(menu.items.last?.subtitle == nil)
+        #expect(Self.withoutIsolates(menu.items[0].title) == "Alice\tat \(times.time(of: when))")
         await store.release()
     }
 

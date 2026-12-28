@@ -128,15 +128,15 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
             button.action = action
         }
         let line = FormKit.label(L10n.seenByReadUpToHereOrLater(), font: FormKit.metaFont, ink: .metaText, lines: 2)
-        let footer = ReceiptReaderList.statusLine(label: showing, actions: [tryAgainButton, reloadButton, loadMoreButton])
+        showing.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
         done.action = #selector(donePressed)
         done.keyEquivalent = "\r"
         drawFooter()
         let form = FormSheetView(
-            width: ReceiptReaderList.sheetWidth, title: title(), body: [line, readerList, footer],
-            spacing: ReceiptReaderList.spacing, buttons: [done])
+            width: ReceiptReaderList.sheetWidth, title: title(), body: [line, readerList],
+            spacing: ReceiptReaderList.spacing, buttons: [tryAgainButton, reloadButton, loadMoreButton, done], status: showing)
         if let parentWindow {
             readerList.fit(in: form, parentHeight: parentWindow.contentLayoutRect.height)
         }
@@ -203,6 +203,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         }
         // A selection can change while names are being read.
         let current = readers.indices.contains(table.selectedRow) ? readers[table.selectedRow].reader.user : nil
+        let place = readingPosition()
         loading = false
         retryRefresh = false
         takings += 1
@@ -215,11 +216,27 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         table.reloadData()
         if let current, let row = readers.firstIndex(where: { $0.reader.user == current }) {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-            table.scrollRowToVisible(row)
         } else {
             table.deselectAll(nil)
         }
+        if let place, let row = readers.firstIndex(where: { $0.reader.user == place.user }) {
+            table.layoutSubtreeIfNeeded()
+            let y = table.rect(ofRow: row).minY - place.offset
+            readerList.contentView.scroll(to: NSPoint(x: 0, y: y))
+            readerList.reflectScrolledClipView(readerList.contentView)
+        }
         await finishPage()
+    }
+
+    /// Keep a selected reader at the same height on Reload. After a manual scroll, anchor the
+    /// first visible reader instead. At the top, leave space for the newest arrivals.
+    private func readingPosition() -> (user: UserId, offset: CGFloat)? {
+        let visible = readerList.documentVisibleRect
+        let range = table.rows(in: visible)
+        guard range.length > 0 else { return nil }
+        let row = NSLocationInRange(table.selectedRow, range) ? table.selectedRow : range.location
+        guard readers.indices.contains(row), row == table.selectedRow || visible.minY > 0 else { return nil }
+        return (readers[row].reader.user, table.rect(ofRow: row).minY - visible.minY)
     }
 
     /// Names the next page of the order taken; before the order was taken (a failed open), takes it.
@@ -377,9 +394,10 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         let words = rowWords(row)
         let portrait = AvatarView(side: ReceiptReaderList.rowVariant.leadingSide, surface: .card)
         portrait.show(rowFace(row))
-        let spoken = words.time.isEmpty ? words.name : L10n.actionsMenuSeenByPerson(person: UserText(words.name), time: words.time)
+        let reader = readers[row]
         return ReceiptReaderList.Cell(
-            portrait: portrait, name: words.name, time: words.time, spoken: spoken,
+            portrait: portrait, name: words.name, time: words.time,
+            spoken: MessageMenuReceipts.spoken(reader, time: words.time), handle: reader.identity?.compact,
             nameFont: FormKit.dialogButtonFont, nameInk: FabricColor.color(.nameText),
             timeFont: FormKit.metaFont, timeInk: FabricColor.color(.metaText))
     }
