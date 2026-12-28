@@ -331,19 +331,14 @@ extension ThreadCardController: TimelineActionHandling {
     /// A row action of the card's timeline: Reply and Reply in Thread answer within the thread in the card's composer,
     /// Edit loads the message there; the rest go to the window.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in key: TimelineKey) {
-        guard let composer, let content, let event = item.shownEvent else {
-            pane?.perform(action, on: item, in: key)
-            return
-        }
         switch action {
         case .reply, .replyInThread:
+            guard let composer, let content, let event = item.shownEvent else { return }
             _ = composer.beginReply(to: event, thread: .thread(root: content.root))
             focusComposer()
         case .edit:
-            guard case .message(let message) = item.content, message.header.authorship == .own else {
-                return
-            }
-            editInPlace(EditableMessage(message))
+            guard composer?.draftKey == key, let message = item.editableMessage else { return }
+            editInPlace(message)
         default:
             pane?.perform(action, on: item, in: key)
         }

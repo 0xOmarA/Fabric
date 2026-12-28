@@ -60,7 +60,7 @@ struct QueueEditing {
         }
         switch try frozenness(of: record, in: txn) {
         case .editable:
-            try OutgoingRows.rewriteContent(edit.content, of: record, in: &txn)
+            try revise(record, with: edit.content, in: &txn)
         case .frozen(let header):
             try replace(.pending(edit.item), with: edit, dependencies: [IntentDependency(target: header.id, kind: .mustSucceedFirst)], context: context, in: &txn)
         case .settled:
@@ -70,6 +70,14 @@ struct QueueEditing {
         case .foreign:
             Log.sync.notice("edit ignored: the item is not a message this build sends")
         }
+    }
+
+    /// The original send carries the exact reply and thread fallback, which a
+    /// replacement's new content deliberately omits.
+    func revise(_ record: OutgoingRecord, with content: JSONObject, in txn: inout WriteTransaction) throws(StoreFailure) {
+        var revised = content
+        revised["m.relates_to"] = try OutgoingRows.content(of: record, in: txn)["m.relates_to"]
+        try OutgoingRows.rewriteContent(revised, of: record, in: &txn)
     }
 
     /// Cancels `item` while nothing of it can have reached the server: while it is editable, or frozen with every
@@ -98,7 +106,7 @@ struct QueueEditing {
             if let left {
                 try OutgoingRows.setPhase(.withdrawn(left), of: record, in: &txn)
             } else {
-                try OutgoingRows.delete(record, in: &txn)
+                try removeCancelled(record, in: &txn)
             }
             return .cancelled
         case .editable(let header), .frozen(let header):
@@ -106,7 +114,7 @@ struct QueueEditing {
             switch try control.cancel(header.id, in: &txn) {
             case .cancelled, .noRow:
                 guard let left else {
-                    try OutgoingRows.delete(record, in: &txn)
+                    try removeCancelled(record, in: &txn)
                     return .cancelled
                 }
                 Log.sync.notice("cancelled after an upload reached the server: the item stays as a notice")
@@ -123,12 +131,28 @@ struct QueueEditing {
             if case .sent = record.phase {
                 return .declined
             }
-            try OutgoingRows.delete(record, in: &txn)
+            try removeCancelled(record, in: &txn)
             return .cancelled
         case .foreign:
             Log.sync.notice("cancel declined: the item is not a message this build sends")
             return .declined
         }
+    }
+
+    /// A replacement of a withdrawn message has no independent meaning or visible row.
+    /// Leaving it parked on the cancelled intent would block every later send in the room.
+    private func removeCancelled(_ record: OutgoingRecord, in txn: inout WriteTransaction) throws(StoreFailure) {
+        if record.kind == .message {
+            for row in try txn.query(OutgoingSQL.dependents, record.transaction.rawValue) where row.kind == .edit {
+                let edit = try row.record(in: txn)
+                guard edit.room == record.room else { continue }
+                switch try control.cancel(edit.intent, in: &txn) {
+                case .cancelled, .noRow: try OutgoingRows.delete(edit, in: &txn)
+                case .attemptInFlight, .alreadySettled, .bytesFrozen, .notThisBuild: break
+                }
+            }
+        }
+        try OutgoingRows.delete(record, in: &txn)
     }
 
     /// Reopens `item`'s parked or failed intent and shows it queued; an item kept unencrypted only when the person said

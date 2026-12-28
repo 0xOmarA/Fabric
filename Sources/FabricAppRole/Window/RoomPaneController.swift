@@ -740,7 +740,11 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails,
+        case .edit:
+            guard drawsOwnTranscript, self.timeline.model?.key == timeline, let message = item.editableMessage else { return }
+            editInPlace(message)
+            return
+        case .reply, .replyInThread, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails,
             .markUnreadFromHere:
             break
         }
@@ -765,15 +769,6 @@ extension RoomPaneController: TimelineActionHandling {
                 composer?.beginReply(to: target, thread: .thread(root: root))
                 focusComposer()
             }
-        case .edit:
-            guard drawsOwnTranscript else {
-                return
-            }
-            guard case .message(let message) = item.content, message.header.authorship == .own else {
-                Log.ui.notice("Edit opened nothing: the row is not an own message")
-                return
-            }
-            editInPlace(EditableMessage(message))
         case .copyLink:
             copyLink(to: event, in: timeline.room)
         case .react:
@@ -798,7 +793,7 @@ extension RoomPaneController: TimelineActionHandling {
                 return
             }
             markUnreadFrom(event, TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
-        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+        case .edit, .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
             break

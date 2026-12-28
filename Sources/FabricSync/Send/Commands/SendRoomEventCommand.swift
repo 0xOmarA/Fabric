@@ -96,9 +96,18 @@ package struct SendRoomEventHandler: CommandHandler {
     package typealias Payload = SendRoomEventCommand
     /// Creates the intent; its registry holds `SendRoomEventKind`.
     let creator: IntentCreator
+    private let queue: QueueEditing?
 
     /// Used by the send pipeline and account-owned wrappers that record local context in the same import.
-    package init(creator: IntentCreator) { self.creator = creator }
+    package init(creator: IntentCreator) {
+        self.creator = creator
+        queue = nil
+    }
+
+    init(queue: QueueEditing) {
+        creator = queue.creator
+        self.queue = queue
+    }
 
     /// Creates the intent and its row.
     package func handle(_ command: ImportedCommand<SendRoomEventCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -111,10 +120,22 @@ package struct SendRoomEventHandler: CommandHandler {
                 target = .event(event)
             case .notSentYet:
                 if case .found(let record) = try OutgoingRows.record(of: pending, in: txn) {
+                    // Import and freeze share a transaction boundary. Before the freeze the
+                    // original can carry the correction itself. Afterwards the ordinary edit
+                    // waits on its target, preserving formatting and mention deltas.
+                    if send.kind == .edit, record.room != send.room || record.kind != .message { return }
+                    if send.kind == .edit, let queue,
+                        case .object(let revision)? = send.content["m.new_content"],
+                        case .editable = try queue.frozenness(of: record, in: txn) {
+                        queue.shareWatches.release(for: record.transaction)
+                        try queue.revise(record, with: revision, in: &txn)
+                        return
+                    }
                     dependencies.append(IntentDependency(target: record.intent, kind: .mustSucceedFirst))
                 }
             case .gone:
-                break
+                // The original was cancelled while this edit was still in the inbox.
+                if send.kind == .edit { return }
             }
         }
         let payload = SendRoomEventPayload(

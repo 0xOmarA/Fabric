@@ -21,7 +21,11 @@ nonisolated package enum ComposerContent {
         case placed(MessagePlacement)
         /// An edit of `target`, whose shown revision already mentions `mentions`, so the edit's outer `m.mentions`
         /// lists only the users it adds (spec "Edits of events with mentions").
-        case edit(EventId, mentions: DocumentMentions)
+        case edit(SendTarget, mentions: DocumentMentions)
+
+        package static func edit(_ event: EventId, mentions: DocumentMentions) -> Self {
+            .edit(.event(event), mentions: mentions)
+        }
     }
 
     /// The send command of `document` as `msgtype` in `mode`, sent by `own`: no `m.mentions.user_ids` (the message's,
@@ -35,11 +39,14 @@ nonisolated package enum ComposerContent {
         let eventType = try messageType()
         switch mode {
         case .edit(let target, let previous):
+            guard target != .none else {
+                throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "edit without a message")))
+            }
             let message = content(of: document, msgtype: msgtype, own: own, names: names, editingBody: editingBody)
             let outer = revisionMentions(message.mentions, beyond: previous)
             return SendRoomEventCommand(
                 room: room, transaction: transaction, eventType: eventType, content: edit(of: target, replacing: message.content, mentioning: outer),
-                kind: .edit, target: .event(target))
+                kind: .edit, target: target)
         case .placed(let placement):
             let message = content(of: document, msgtype: msgtype, own: own, names: names)
             let relation = placement.relation(fallback: fallback)
@@ -85,7 +92,7 @@ nonisolated package enum ComposerContent {
     /// mentions of the new version, and the outer `m.mentions` set to `outer`, the mentions due to this revision
     /// (DC 12.7, spec "Event replacements", "Edits of events with mentions"). The outer object is always present, so
     /// receivers never fall back to matching the fallback body.
-    private static func edit(of target: EventId, replacing message: JSONValue, mentioning outer: MentionsContent) -> JSONObject {
+    private static func edit(of target: SendTarget, replacing message: JSONValue, mentioning outer: MentionsContent) -> JSONObject {
         let new = object(message)
         var fallback = JSONObject(
             members: new.members.map { member -> JSONObject.Member in
@@ -97,8 +104,9 @@ nonisolated package enum ComposerContent {
             })
         fallback["m.mentions"] = outer.jsonValue()
         fallback["m.new_content"] = .object(new)
-        fallback["m.relates_to"] = ["rel_type": "m.replace", "event_id": .string(target.rawValue)]
-        return fallback
+        // RelationFill supplies a pending target's event ID before transmission.
+        fallback["m.relates_to"] = ["rel_type": "m.replace"]
+        return RelationFill.apply(fallback, target: target)
     }
 
     /// The mentions due to an edit revision: the users `new` mentions that `previous` (the edited revision's

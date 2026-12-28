@@ -53,8 +53,8 @@ extension ComposerController {
         guard !endUnchangedEdit(written) else {
             return
         }
-        guard !model.mode.awaitsEvent else {
-            setNotice(.editWaitingForDelivery)
+        guard !model.mode.awaitsRecording else {
+            setNotice(.editWaitingForRecording)
             return
         }
         guard case .editing = model.phase, queuedSends.isEmpty, sendsInFlight == 0 else {

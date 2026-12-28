@@ -324,7 +324,7 @@ package final class TimelineModel: Observable {
             let local = items.filter {
                 $0.submittedAt != nil && isOnItsWay($0.phase) && matches($0.thread, in: key.thread)
             }
-            if !local.isEmpty { opening.pending = (local, await records(for: local, refused: [])) }
+            if !local.isEmpty { opening.pending = (local, await records(for: local, refused: [], editsFrom: items)) }
         }
         return opening.isCurrent && !Task.isCancelled ? opening : nil
     }
@@ -2142,19 +2142,20 @@ package final class TimelineModel: Observable {
     /// Parse HTML off the UI executor. A sent message may be corrected before sync places it.
     /// The queue is in submission order, and an edit of a thread reply travels on the main lane.
     @concurrent private static func records(
-        for items: [OutgoingItem], refused: Set<TransactionId>, editsFrom room: [OutgoingItem] = []
+        for items: [OutgoingItem], refused: Set<TransactionId>, editsFrom room: [OutgoingItem]
     ) async -> [OutgoingEchoItem] {
-        var revisions: [EventId: JSONObject] = [:]
+        var revisions: [SendTarget: JSONObject] = [:]
         for edit in room where edit.kind == .edit {
-            if case .event(let target) = edit.target, case .object(let text)? = edit.content["m.new_content"] {
-                revisions[target] = text
+            if case .object(let text)? = edit.content["m.new_content"] {
+                revisions[edit.target] = text
             }
         }
         return items.compactMap { item in
             guard var echo = echo(item) else { return nil }
             if item.kind == .message {
-                let revision: JSONObject? = if case .sent(let event) = item.phase { revisions[event] } else { nil }
-                let content = revision ?? item.content
+                let delivered: JSONObject? = if case .sent(let event) = item.phase { revisions[.event(event)] } else { nil }
+                let content = delivered ?? revisions[.pending(item.transaction)] ?? item.content
+                echo.recorded = item.source != .submitted
                 if let json = try? JSONDocument.parse(JSONValue.object(content).encoded()),
                    let message = try? RoomMessageContent(json: json.root) {
                     let document = RichContent.document(for: message)

@@ -18,27 +18,17 @@ nonisolated package enum NewestOwnMessage {
     ) -> EditableMessageLookup {
         for item in items.reversed() {
             if case .outgoing(let echo) = item.content, echo.kind == .message, echo.media == nil, echo.heldAct == nil {
-                // Never walk past the message just sent to edit a different one. The server's
-                // acceptance gives us the real target, even before sync places it in the room.
-                guard let document = echo.document, let mentions = echo.editingMentions, !echo.writtenInOlderVersion,
-                      TimelineRowAction.permits(.edit, own: true, capabilities: capabilities, room: room, forwarding: .unknown, thread: thread)
+                // Never walk past a message just sent and edit an earlier one by mistake.
+                guard TimelineRowAction.available(for: item, capabilities: capabilities, room: room, thread: thread).contains(.edit),
+                    let message = item.editableMessage
                 else { return .none }
-                let target: TimelineItemID
-                switch echo.phase {
-                case .sent(let event): target = .event(event)
-                case .queued, .sending, .waiting: target = .outgoing(echo.transaction)
-                case .uploading, .blocked, .withdrawn, .failed: return .none
-                }
-                return .message(EditableMessage(
-                    target: target, document: MessageParagraphs.forEditing(document, body: echo.body), mentions: mentions, body: echo.body,
-                    kind: echo.style == .emote ? .emote : echo.style == .notice ? .notice : .text))
+                return .message(message)
             }
-            guard case .message(let message) = item.content, message.header.authorship == .own,
-                TimelineRowAction.available(for: item, capabilities: capabilities, room: room, thread: thread).contains(.edit)
-            else {
-                continue
+            if case .message = item.content,
+                TimelineRowAction.available(for: item, capabilities: capabilities, room: room, thread: thread).contains(.edit),
+                let message = item.editableMessage {
+                return .message(message)
             }
-            return .message(EditableMessage(message))
         }
         return .none
     }
@@ -53,7 +43,32 @@ extension TimelineViewController {
     }
 }
 
+extension OutgoingEchoItem {
+    nonisolated var editTarget: TimelineItemID? {
+        guard kind == .message, media == nil, heldAct == nil, document != nil, editingMentions != nil, !writtenInOlderVersion else { return nil }
+        switch phase {
+        case .sent(let event): return .event(event)
+        case .queued, .sending, .waiting: return .outgoing(transaction)
+        case .uploading, .blocked, .withdrawn, .failed: return nil
+        }
+    }
+}
+
 extension TimelineItem {
+    /// The row menu and Up must open the same text, even before sync places the message.
+    nonisolated package var editableMessage: EditableMessage? {
+        switch content {
+        case .message(let message) where message.header.authorship == .own && message.header.pendingRedaction == .none:
+            return EditableMessage(message)
+        case .outgoing(let echo):
+            guard let target = echo.editTarget, let document = echo.document, let mentions = echo.editingMentions else { return nil }
+            return EditableMessage(
+                target: target, document: MessageParagraphs.forEditing(document, body: echo.body), mentions: mentions, body: echo.body,
+                kind: echo.style == .emote ? .emote : echo.style == .notice ? .notice : .text)
+        default: return nil
+        }
+    }
+
     /// An accepted local message can be edited with its real event ID. It is still
     /// a local row for history, unread markers and receipts until the sync arrives.
     var editableEvent: EventId? {

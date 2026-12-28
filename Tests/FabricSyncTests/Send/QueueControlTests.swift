@@ -62,6 +62,67 @@ struct QueueControlTests {
         #expect(harness.server.puts.map(\.body) == [SendHarness.content("final").jsonValue().encoded()])
     }
 
+    @Test func correctingAQueuedThreadReplyPreservesItsPlacementAndOriginalTransaction() async throws {
+        let harness = try await SendHarness.make()
+        let root = try EventId("$thread")
+        let reply = try EventId("$earlier")
+        let relation = MessagePlacement.reply(to: reply, .thread(root: root)).relation(fallback: .root)
+        let original = SendRoomEventCommand(
+            room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: relation.applied(to: SendHarness.content("south")), target: relation.target, thread: relation.sendThread)
+        let intent = try await harness.submit(original)
+        let corrected: JSONObject = [
+            "msgtype": "m.text", "body": "north", "format": "org.matrix.custom.html", "formatted_body": "<strong>north</strong>",
+            "m.mentions": ["user_ids": ["@al:example.org"]],
+        ]
+        let edit = SendRoomEventCommand(
+            room: original.room, transaction: .generate(), eventType: original.eventType,
+            content: ["msgtype": "m.text", "body": "* north", "m.new_content": .object(corrected), "m.relates_to": ["rel_type": "m.replace"]],
+            kind: .edit, target: .pending(original.transaction))
+        try await harness.submit(edit)
+        let expected = relation.applied(to: corrected)
+        #expect(try await harness.content(original.transaction) == expected)
+        #expect(try await harness.outgoing(edit.transaction) == .noRow)
+        #expect(try await harness.settle(intent) == .succeeded)
+        #expect(harness.server.puts.map(\.transaction) == [original.transaction])
+        let sent = try #require(harness.server.puts.first)
+        #expect(try JSONDocument.parse(sent.body).root.value() == .object(expected))
+    }
+
+    @Test func aComposerCorrectionDuringTransmissionIsOneFormattedReplacement() async throws {
+        let harness = try await SendHarness.make()
+        let original = try SendHarness.text("south")
+        harness.server.hold()
+        let intent = try await harness.submit(original)
+        let run = try await harness.launch(watching: [intent])
+        try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
+        let edit = SendRoomEventCommand(
+            room: original.room, transaction: .generate(), eventType: original.eventType,
+            content: [
+                "msgtype": "m.text", "body": "* north", "format": "org.matrix.custom.html", "formatted_body": "* <strong>north</strong>",
+                "m.new_content": ["msgtype": "m.text", "body": "north", "format": "org.matrix.custom.html", "formatted_body": "<strong>north</strong>"],
+                "m.relates_to": ["rel_type": "m.replace"], "m.mentions": [:],
+            ], kind: .edit, target: .pending(original.transaction))
+        try await harness.submit(edit)
+        func latest() async throws -> LatestSelection {
+            try await harness.read { snapshot throws(StoreFailure) in
+                try LatestEvent.select(room: SendHarness.room, ownUser: SendHarness.me, plaintext: TestPlaintexts(), words: SummaryFixture.words, in: snapshot)
+            }
+        }
+        let queued = try await latest()
+        harness.server.release()
+        try await run.settle()
+        await run.stop()
+        let bodies = try harness.server.puts.map { try JSONDocument.parse($0.body).root.value() }
+        #expect(queued.latest == .outgoing(original.transaction))
+        #expect(queued.preview == .text(UserText("north")))
+        #expect(try await latest() == queued)
+        var expected = edit.content
+        expected["m.relates_to"] = ["rel_type": "m.replace", "event_id": .string("$\(original.transaction.rawValue)")]
+        #expect(harness.server.puts.map(\.transaction) == [original.transaction, edit.transaction])
+        #expect(bodies == [.object(original.content), .object(expected)])
+    }
+
     /// An edit of an item whose bytes are frozen (its `PUT` is in flight) leaves those bytes alone and queues an
     /// `m.replace` that waits for the original; the replacement names the original's event once it is known. Exactly two
     /// `PUT`s go out and no intent is left.
@@ -99,15 +160,23 @@ struct QueueControlTests {
         let refused = try SendHarness.text("refused")
         let behind = try SendHarness.text("behind")
         let refusedIntent = try await harness.submit(refused)
+        let blocked = try await harness.settle(refusedIntent)
+        // An edit already recorded by the composer may import after the refusal.
+        let edit = SendRoomEventCommand(
+            room: refused.room, transaction: .generate(), eventType: refused.eventType,
+            content: ["msgtype": "m.text", "body": "* correction", "m.new_content": .object(SendHarness.content("correction")),
+                "m.relates_to": ["rel_type": "m.replace"]], kind: .edit, target: .pending(refused.transaction))
+        try await harness.submit(edit)
         let behindIntent = try await harness.submit(behind)
-        let blocked = try await harness.settle([refusedIntent, behindIntent])
+        #expect(try await harness.settle(behindIntent) == nil)
         let putsWhileBlocked = harness.server.puts.map(\.transaction)
 
         try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: refused.transaction))
         let row = try await harness.outgoing(refused.transaction)
+        #expect(try await harness.outgoing(edit.transaction) == .noRow)
         let unblocked = try await harness.settle(behindIntent)
 
-        #expect(blocked == [.failed(.rejected(try ErrorCode("M_FORBIDDEN"))), nil])
+        #expect(blocked == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
         #expect(putsWhileBlocked == [refused.transaction])
         #expect(row == .noRow)
         #expect(unblocked == .succeeded)

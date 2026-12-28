@@ -216,7 +216,7 @@ struct EncryptedSendTests {
             try await owner.awaitJoin(room)
             let kept = try SendRoomEventCommand.text("typed while locked", in: room)
             let cancelled = try SendRoomEventCommand.text("cancelled while locked", in: room)
-            let edited = JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "edited while locked")])
+            let edit = try kept.correction("edited while locked", by: fixture.alice)
             setup.custody.lock()
 
             let locked = try await owner.running { _ in
@@ -224,8 +224,7 @@ struct EncryptedSendTests {
                 try await owner.submit(cancelled)
                 let gated = try await owner.waitForArrival(kept.transaction, "the send waits for the keychain", Self.atOrPastCustodyGate)
                 try #require(gated == .waiting(.custodyMirrorWritable))
-                try await owner.submit(
-                    EditOutgoingCommand(room: room, item: kept.transaction, content: edited, replacement: .generate()), lane: .serial(.room(room)))
+                try await owner.submit(edit)
                 try await owner.submit(CancelOutgoingCommand(room: room, item: cancelled.transaction), lane: .serial(.room(room)))
                 let stage = try await owner.payload(of: kept.transaction)?.stage
                 let content = try await owner.repository.items(in: room).map(\.content)
@@ -241,7 +240,8 @@ struct EncryptedSendTests {
 
             #expect(locked.stage != nil)
             #expect(locked.stage.map(Self.isFrozen) == false)
-            #expect(locked.contents == [edited])
+            #expect(locked.contents.count == 1)
+            #expect(locked.contents.first?.jsonValue() == edit.content["m.new_content"])
             #expect(history.filter { $0.type == "m.room.encrypted" }.count == 1)
             #expect(history.filter { $0.type == "m.room.redaction" }.isEmpty)
             #expect(try received.data.decode(Bool.self, at: "decrypted"))

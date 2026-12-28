@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestHarness
@@ -94,6 +95,13 @@ struct ServerEvent: Sendable, Equatable {
 
 /// Commands the send tests submit.
 extension SendRoomEventCommand {
+    /// The same correction that Save records before the server assigns the message an event ID.
+    func correction(_ text: String, by own: UserId) throws -> SendRoomEventCommand {
+        try ComposerContent.command(
+            room: room, own: own, document: RichDocument(blocks: [.paragraph([.text(text)])]), msgtype: .text,
+            mode: .edit(.pending(transaction), mentions: DocumentMentions(users: [], room: .absent)), fallback: .root, names: NoMentionNames())
+    }
+
     /// A text message into `room` with a fresh transaction ID.
     static func text(_ body: String, in room: RoomId) throws -> SendRoomEventCommand {
         SendRoomEventCommand(

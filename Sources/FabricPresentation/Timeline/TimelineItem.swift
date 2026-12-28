@@ -260,6 +260,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     package var body: UserText?
     /// The shown text's existing mentions, so a correction before sync never pings them a second time.
     package var editingMentions: DocumentMentions? = nil
+    /// A dependent edit must follow the original inbox write, even if the user types immediately.
+    package var recorded = false
     /// The send state. While the item uploads, `uploading(done:total:)` is the live figure: the bytes its row records plus
     /// what the process's transfer board counts of the files not recorded yet (`LiveUploadCounts`), which the media's
     /// progress bar [C42] and the composer's upload row [C56] draw (DESIGN 3.11.8, 3.12.1).

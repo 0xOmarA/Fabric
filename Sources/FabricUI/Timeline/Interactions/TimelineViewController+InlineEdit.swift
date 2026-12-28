@@ -112,6 +112,7 @@ extension TimelineViewController {
     }
 
     private func install(_ editor: InlineEditor, in row: TimelineItem) {
+        if case .outgoing(let echo) = row.content, echo.recorded { editor.recorded(echo.transaction) }
         editor.onEnd = { [weak self, weak editor] in
             guard let self, let editor, self.inlineEdit?.editor === editor else { return }
             editor.close()
@@ -264,7 +265,11 @@ extension TimelineViewController {
         if let event = editor.message.event, model?.hidesRemovedMessage(event) == true { return true }
         guard let item = displayed.first(where: { $0.id == inlineEdit.item }) else { return false }
         guard editor.message.identifies(item) else { return true }
-        if let event = item.editableEvent { editor.accepted(as: event) }
+        if let event = item.editableEvent {
+            editor.accepted(as: event)
+        } else if case .outgoing(let echo) = item.content, echo.recorded {
+            editor.recorded(echo.transaction)
+        }
         return false
     }
 

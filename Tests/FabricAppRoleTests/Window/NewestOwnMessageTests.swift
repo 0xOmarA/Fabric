@@ -67,6 +67,16 @@ struct NewestOwnMessageTests {
         let accepted = TimelineItem(id: pending.id, content: .outgoing(sent))
         let guest = AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.1"])))
 
+        var waiting = OutgoingEchoItem(
+            transaction: sent.transaction, kind: .message, body: text, phase: .queued, queue: .waiting, document: document)
+        waiting.editingMentions = mentions
+        let recorded = TimelineItem(id: pending.id, content: .outgoing(waiting))
+        #expect(TimelineRowAction.available(for: recorded, capabilities: .member, room: Self.plainRoom).contains(.edit))
+        #expect(!TimelineRowAction.available(for: recorded, capabilities: guest, room: Self.encryptedRoom).contains(.edit))
+        let waitingMessage = try #require(recorded.editableMessage)
+        #expect(waitingMessage.event == nil && waitingMessage.document == document && waitingMessage.mentions == mentions)
+        #expect(NewestOwnMessage.lookup(in: [first, recorded], capabilities: .member, room: Self.plainRoom, thread: .main) == .message(waitingMessage))
+
         #expect(NewestOwnMessage.lookup(in: [first, pending], capabilities: .member, room: Self.plainRoom, thread: .main) == .none)
         #expect(NewestOwnMessage.lookup(in: [first, accepted], capabilities: guest, room: Self.encryptedRoom, thread: .main) == .none)
         let chosen = NewestOwnMessage.lookup(in: [first, accepted], capabilities: .member, room: Self.plainRoom, thread: .main)

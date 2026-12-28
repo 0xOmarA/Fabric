@@ -68,9 +68,17 @@ enum OutgoingSummarySQL {
     /// (phase 8, `withdrawn`).
     static let latest: some StoreQuery<RoomNid, OutgoingLatestRow> = SyncModule.query(
         """
-        SELECT txn_id, kind, content, created_commit FROM outgoing
-        WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
-        ORDER BY created_commit DESC, lane_seq DESC LIMIT 1
+        WITH newest AS (
+            SELECT * FROM outgoing
+            WHERE room_nid = ? AND kind IN (1, 2, 6, 7, 10) AND thread_root_nid IS NULL AND phase <> 8
+            ORDER BY created_commit DESC, lane_seq DESC LIMIT 1
+        )
+        SELECT txn_id, kind, content, (
+            SELECT e.txn_id FROM outgoing AS e
+            WHERE newest.kind = 1 AND e.room_nid = newest.room_nid AND e.kind = 4
+              AND (e.target_txn = newest.txn_id OR e.target_event_nid = newest.event_nid)
+            ORDER BY e.created_commit DESC, e.lane_seq DESC LIMIT 1
+        ) FROM newest
         """
     )
 
@@ -97,10 +105,10 @@ struct OutgoingLatestRow: Sendable, SQLRowDecodable {
     let kind: OutgoingKind
     /// Its sealed plaintext content.
     let content: SealedBlob
-    /// The commit that recorded it.
-    let createdCommit: Int64
+    /// The most recent correction, both before and after the server assigns the original its ID.
+    let pendingEdit: TransactionId?
 
-    /// Decodes `txn_id, kind, content, created_commit`.
+    /// Decodes the item and the transaction of its latest edit.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let transaction = try RelationColumns.optionalTransaction(row, 0) else {
             throw row.failure(0, .missingColumn)
@@ -108,7 +116,7 @@ struct OutgoingLatestRow: Sendable, SQLRowDecodable {
         self.transaction = transaction
         kind = try row.code(OutgoingKind.self, 1)
         content = SealedBlob(bytes: try row.blob(2))
-        createdCommit = try row.int64(3)
+        pendingEdit = try RelationColumns.optionalTransaction(row, 3)
     }
 }
 

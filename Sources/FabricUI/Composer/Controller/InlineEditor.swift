@@ -52,7 +52,11 @@ package final class InlineEditor {
             guard let self else {
                 return
             }
-            if let event = self.message.event { self.onDeleteRequested(event) }
+            if let event = self.message.event {
+                self.onDeleteRequested(event)
+            } else {
+                self.composer.setNotice(.pendingEditEmpty)
+            }
         }
     }
 
@@ -66,12 +70,22 @@ package final class InlineEditor {
         isEditing && composer.textView.document != composer.loadedEdit
     }
 
-    /// Keep the original field, selection and undo stack when the target becomes editable on the server.
+    /// The local transaction is safe to edit as soon as its own command is durable.
+    func recorded(_ transaction: TransactionId) {
+        guard message.target == .outgoing(transaction), composer.model.mode.awaitsRecording else { return }
+        composer.model.setMode(.edit(.pending(transaction), mentions: message.mentions), original: message.original)
+        if composer.notice == .editWaitingForRecording { composer.setNotice(nil) }
+        view.refresh()
+    }
+
+    /// Keep the original field, selection and undo stack when the event ID arrives.
     func accepted(as event: EventId) {
-        guard message.event == nil, composer.model.mode.awaitsEvent else { return }
+        guard message.event == nil, isEditing else { return }
         message.accepted(as: event)
-        composer.model.setMode(.edit(event, mentions: message.mentions), original: message.original)
-        if composer.notice == .editWaitingForDelivery { composer.setNotice(nil) }
+        if !composer.holdsSave {
+            composer.model.setMode(.edit(event, mentions: message.mentions), original: message.original)
+        }
+        if composer.notice == .editWaitingForRecording || composer.notice == .pendingEditEmpty { composer.setNotice(nil) }
         view.refresh()
     }
 

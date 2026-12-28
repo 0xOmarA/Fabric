@@ -70,7 +70,12 @@ struct LatestEventReading {
         guard let row = try store.query(OutgoingSummarySQL.latest, room).first else {
             return nil
         }
-        let content = try outgoingContent(row.transaction, sealed: row.content, in: store)
+        let content: JSONView?
+        if let revision = try pendingRevision(row.pendingEdit, in: store) {
+            content = revision
+        } else {
+            content = try outgoingContent(row.transaction, sealed: row.content, in: store)
+        }
         let serverNotices = try ServerNoticeRoom.of(room, in: store)
         let preview: SummaryPreview =
             switch row.kind {
@@ -127,6 +132,13 @@ struct LatestEventReading {
         return .undecryptable
     }
 
+    private func pendingRevision<Store: SummaryReading & ~Copyable>(_ queued: TransactionId?, in store: borrowing Store)
+        throws(StoreFailure) -> JSONView?
+    {
+        guard let queued, let row = try store.query(OutgoingSummarySQL.contentByTransaction, queued.rawValue).first else { return nil }
+        return try outgoingContent(queued, sealed: row.content, in: store)?["m.new_content"]
+    }
+
     /// The `m.new_content` of the user's queued edit of `event`, else of its winning confirmed edit.
     private func effectiveContent<Store: SummaryReading & ~Copyable>(of event: EventNid, in store: borrowing Store)
         throws(StoreFailure) -> JSONView?
@@ -134,8 +146,8 @@ struct LatestEventReading {
         guard let effective = try store.query(RelationsSQL.effectiveEvent, event).first else {
             return nil
         }
-        if let queued = effective.pendingEdit, let row = try store.query(OutgoingSummarySQL.contentByTransaction, queued.rawValue).first {
-            return try outgoingContent(queued, sealed: row.content, in: store)?["m.new_content"]
+        if let revision = try pendingRevision(effective.pendingEdit, in: store) {
+            return revision
         }
         guard let edit = effective.edit, let stored = try store.query(RelationsSQL.event, edit).first,
             case .readable(_, let content) = try payload(of: stored, in: store)

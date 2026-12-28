@@ -2,6 +2,7 @@ internal import FabricPresentation
 package import AppKit
 package import FabricComponents
 internal import FabricStrings
+internal import FabricSync
 internal import FabricTextLayout
 
 /// The message being edited stays in its row. As in the draft below the list, the
@@ -214,8 +215,14 @@ package final class InlineEditorView: ComposerFlippedView {
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
+    private var feedbackText: String {
+        if let notice = composer.notice { return notice.text }
+        if case .edit(let target, _) = composer.model.mode, case .pending = target { return L10n.composerPendingEdit() }
+        return ""
+    }
+
     private func noticeHeight(width: CGFloat) -> CGFloat {
-        feedback.height(for: composer.notice?.text ?? "", width: width)
+        feedback.height(for: feedbackText, width: width)
     }
 
     /// The view's height, the box and a failed save's reason under it, for a card `cardHeight` tall, at the view's width.
@@ -281,8 +288,11 @@ package final class InlineEditorView: ComposerFlippedView {
             return
         }
         edge.focus = textFocused ? .editing : .resting
-        let reason = composer.notice?.text ?? ""
+        let reason = feedbackText
         if notice.stringValue != reason {
+            let info = composer.notice == nil
+            noticeGlyph.image = FabricSymbol.image(SymbolUse(info ? .infoCircle : .exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize))
+            noticeGlyph.contentTintColor = FabricColor.color(info ? .metaText : .warningGlyph)
             notice.stringValue = reason
             notice.setVoiceOverLabel(reason)
             if !reason.isEmpty {
@@ -293,7 +303,7 @@ package final class InlineEditorView: ComposerFlippedView {
             formattingRow.show(
                 active: composer.textView.formatsCoveringSelection(), focused: textFocused, paragraph: composer.textView.paragraphStyleCoveringSelection())
         }
-        saveButton.isEnabled = !composer.model.mode.awaitsEvent && !composer.textView.string.isEmpty
+        saveButton.isEnabled = !composer.model.mode.awaitsRecording && !composer.textView.string.isEmpty
         saveButton.needsDisplay = true
         needsLayout = true
         let height = height(cardHeight: cardHeight)

@@ -274,7 +274,7 @@ package final class ComposerModel: Observable {
         guard case .editing = storedPhase, let room else {
             return .busy
         }
-        guard !(sending ?? storedMode).awaitsEvent else { return .busy }
+        guard !(sending ?? storedMode).awaitsRecording else { return .busy }
         let action = Self.action(for: sending ?? storedMode)
         let account = capabilities.current
         guard account.availability(of: action, in: rules.current.encryption) != .needsFullAccount else {
@@ -435,8 +435,7 @@ nonisolated package enum ComposerContent {
             case .new: .placed(.main)
             case .thread(let root): .placed(.thread(root: root))
             case .reply(let target, let thread): .placed(.reply(to: target, thread))
-            case .edit(let target?, let mentions): .edit(target, mentions: mentions)
-            case .edit(nil, _): throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "edit without a server event")))
+            case .edit(let target, let mentions): .edit(target, mentions: mentions)
             }
         return try FabricSync.ComposerContent.command(
             room: room, own: own, document: document, msgtype: msgtype, mode: moved, fallback: fallback, names: names, editingBody: editingBody)

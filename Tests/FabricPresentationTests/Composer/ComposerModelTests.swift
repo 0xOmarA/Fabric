@@ -55,10 +55,12 @@ struct ComposerModelTests {
     /// The original mentions Alice and the edit mentions Alice and Bob: the edit sends the fallback body with `* `,
     /// `m.new_content` with both users, an outer `m.mentions` of Bob alone (only the newly mentioned user is pinged)
     /// and an `m.replace` relation, as an outgoing edit of the target.
-    @Test func editMentionsOnlyTheUsersItAddsAndKeepsTheFullSetInNewContent() async throws {
+    @Test(arguments: [false, true])
+    func editMentionsOnlyTheUsersItAddsAndKeepsTheFullSetInNewContent(pending: Bool) async throws {
+        let target: SendTarget = pending ? .pending(.generate()) : .event(Self.target)
         let sender = RecordingSender(failing: nil)
         let original = DocumentMentions(users: [Self.alice], room: .absent)
-        let composer = ComposerModel(room: Self.room, mode: .edit(Self.target, mentions: original), sender: sender)
+        let composer = ComposerModel(room: Self.room, mode: .edit(target, mentions: original), sender: sender)
         let draft = RichDocument(blocks: [
             .paragraph([.text("hi "), .mention(.user(Self.alice), [.text("Alice")]), .text(" and "), .mention(.user(Self.bob), [.text("Bob")])])
         ])
@@ -68,12 +70,16 @@ struct ComposerModelTests {
         let newContent = send.content["m.new_content"]
 
         #expect(send.kind == .edit)
-        #expect(send.target == .event(Self.target))
+        #expect(send.target == target)
         #expect(text(member("body", of: newContent)) != nil)
         #expect(text(send.content["body"]) == text(member("body", of: newContent)).map { "* " + $0 })
         #expect(send.content["m.mentions"] == ["user_ids": ["@bob:example.org"]])
         #expect(member("m.mentions", of: newContent) == ["user_ids": ["@alice:example.org", "@bob:example.org"]])
-        #expect(send.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$target"])
+        if !pending {
+            #expect(send.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$target"])
+        } else {
+            #expect(send.content["m.relates_to"] == ["rel_type": "m.replace"])
+        }
         #expect(composer.mode == .new)
     }
 

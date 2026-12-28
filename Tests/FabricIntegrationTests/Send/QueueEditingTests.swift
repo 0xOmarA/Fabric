@@ -31,7 +31,6 @@ struct QueueEditingTests {
             let lostResponses = try await fixture.net.proxy.addRule(ProxyMatch(method: .put, path: "/send/m\\.room\\.message/"), .dropAfterForward)
             let frozen = try SendRoomEventCommand.text("original", in: room)
             let offline = try SendRoomEventCommand.text("typed offline", in: room)
-            let lane = Lane.serial(.room(room))
 
             let dropped = try await first.running(sync: .off) { _ in
                 try await first.submit(frozen)
@@ -41,18 +40,16 @@ struct QueueEditingTests {
             let reachedServer = try await fixture.sent("m.room.message", in: room)
             await first.release()
             let second = try await SendOwner.acquire(fixture, setup: setup)
-            let replacement = TransactionId.generate()
-            try await second.submit(EditOutgoingCommand(room: room, item: frozen.transaction, content: Self.text("edited after freeze"), replacement: replacement), lane: lane)
+            let replacement = try await second.submit(frozen.correction("edited after freeze", by: fixture.alice))
             let originalAtEdit = try await Self.intentHeader(of: frozen.transaction, owner: second)
             try await fixture.net.proxy.removeRule(lostResponses)
             try await second.running { _ in
                 try await second.waitForSent(replacement, "the replacement is recorded")
             }
             setup.conditions.set(.unsatisfied)
-            let unchanged = TransactionId.generate()
             try await second.running(sync: .off) { _ in
                 try await second.submit(offline)
-                try await second.submit(EditOutgoingCommand(room: room, item: offline.transaction, content: Self.text("edited offline"), replacement: unchanged), lane: lane)
+                try await second.submit(offline.correction("edited offline", by: fixture.alice))
             }
             setup.conditions.set(.satisfied)
             try await second.running { _ in
@@ -148,10 +145,6 @@ struct QueueEditingTests {
             }
             return NioEdit(target: try relation.decode(String.self, at: "event_id"), newBody: try content["m.new_content"]?.decodeIfPresent(String.self, at: "body"))
         }
-    }
-
-    private static func text(_ body: String) -> JSONObject {
-        JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))])
     }
 
     /// The `rel_type` and `event_id` of an event's relation, empty when it has none.

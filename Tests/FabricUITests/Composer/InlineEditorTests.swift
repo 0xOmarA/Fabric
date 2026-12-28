@@ -44,7 +44,7 @@ struct InlineEditorTests {
             mentions: DocumentMentions(users: [], room: .absent))
     }
 
-    @Test func typingBeforeAcceptanceCanOnlySaveToTheAcceptedMessage() async throws {
+    @Test(arguments: [false, true]) func typingBeforeAcceptanceSavesOnlyToTheOriginalMessage(accepted: Bool) async throws {
         let fixture = ComposerControllerFixture()
         let original = try Self.message()
         let pending = EditableMessage(target: .outgoing(try TransactionId("local")), document: original.document,
@@ -57,16 +57,22 @@ struct InlineEditorTests {
         editor.save()
         await editor.composer.sendsSettled()
         #expect(fixture.sender.sent.isEmpty && !editor.view.saveButton.isEnabled)
-        #expect(editor.composer.notice == .editWaitingForDelivery)
+        #expect(editor.composer.notice == .editWaitingForRecording)
 
+        let transaction = try TransactionId("local")
+        editor.recorded(try TransactionId("other"))
+        #expect(!editor.view.saveButton.isEnabled)
+        editor.recorded(transaction)
         let event = try EventId("$accepted")
-        editor.accepted(as: event)
+        if accepted { editor.accepted(as: event) }
         #expect(editor.view.saveButton.isEnabled && editor.composer.notice == nil)
         #expect(text.string == "see you at nine sharp" && text.selectedRange() == selection)
         editor.save()
         await editor.composer.sendsSettled()
         #expect(fixture.sender.sent.count == 1)
-        #expect(fixture.sender.sent.first?.target == .event(event) && fixture.sender.sent.first?.kind == .edit)
+        let command = try #require(fixture.sender.sent.first)
+        #expect(command.target == (accepted ? .event(event) : .pending(transaction)))
+        #expect(command.kind == .edit)
     }
 
     /// An edit taken away while its save is still being recorded is kept (whether the save lands is not known yet); once

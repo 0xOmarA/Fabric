@@ -729,7 +729,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 return fixes.actions
             }
             let upload = uploadCancellable(echo)
-            return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
+            var actions: [TimelineRowAction] = echo.editTarget == nil ? [] : [.edit]
+            if echo.body != nil { actions.append(.copy) }
+            if upload { actions.append(.cancelUpload) }
+            else if waitingDeletable(echo) { actions.append(.deleteUnsent) }
+            return actions
         case .collapsedRun, .boundary, .daySeparator, .readMarker, .windowEdge:
             // A window edge's one action is its button, which assistive tools reach by its title.
             return []
