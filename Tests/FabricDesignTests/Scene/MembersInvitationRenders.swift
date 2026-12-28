@@ -56,7 +56,7 @@ struct MembersInvitationRenders {
     /// Mistake: the prompt loses its reason field or its Keep Invitation.
     @Test func cancelInvitationAsksForAnOptionalReason() throws {
         let question = MainWindowController.question(
-            .kick, name: UserText("Ivo Invited"), room: UserText("Design review"), invitation: true,
+            .kick, user: try UserId("@ivo:example.org"), name: UserText("Ivo Invited"), room: UserText("Design review"), invitation: true,
             reasonLine: MainWindowController.reasonLine(nil))
         let reason = L10n.moderationReasonPlaceholder()
         let sheet = SheetPrompts.textSheet(asking: question, placeholder: reason, label: reason).sheet
@@ -79,6 +79,7 @@ struct MembersInvitationRenders {
             let texts = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(L10n.moderationCancelInvitationConfirm(), in: texts))
             #expect(RenderedText.contains(L10n.moderationKeepInvitation(), in: texts))
+            #expect(RenderedText.contains("@ivo:example.org", in: texts))
             #expect(RenderedText.contains(MainWindowController.reasonLine(nil), in: texts))
         }
     }
