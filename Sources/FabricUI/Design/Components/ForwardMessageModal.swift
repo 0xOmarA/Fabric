@@ -101,9 +101,10 @@ package final class ForwardMessageModal {
         let bounds = scrim.bounds
         let width = scrim.fittedWidth(ForwardModalLayout.width)
         let margin = ForwardModalLayout.windowMargin
-        let available = bounds.height - margin - (keepingTop ? card.frame.minY : margin)
+        // Keep the title bar clear. A short window can give the preview half the usual bottom margin.
+        let available = bounds.height - margin / 2 - (keepingTop ? card.frame.minY : margin)
         let height = card.fittedHeight(within: available, width: width)
-        let top = keepingTop ? card.frame.minY : ((bounds.height - height) / 2).rounded()
+        let top = keepingTop ? card.frame.minY : max(margin, ((bounds.height - height) / 2).rounded())
         card.frame = NSRect(
             x: ((bounds.width - width) / 2).rounded(), y: top, width: width, height: height)
         card.layoutSubtreeIfNeeded()
@@ -377,14 +378,16 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         let header = headerHeight(for: width)
         let top = ForwardModalLayout.noticeTop
         notice.frame = NSRect(x: inset, y: top, width: width, height: header - top - 8)
-        let documentTop = header + ForwardModalLayout.recipientHeight
-        // Use the spare space around the buttons and above the comment tools
-        // before making the message scroll under the footer.
+        // Prioritize the text being sent. Reduce the button padding, then the space in the comment
+        // box, then the gaps around the fields before scrolling the preview under the footer.
         let previewHeight = preview.isHidden ? 0 : preview.height(for: width)
-        let room = bounds.height - documentTop - ForwardModalLayout.footer
+        let room = bounds.height - header - ForwardModalLayout.recipientHeight - ForwardModalLayout.footer
         let wanted = 2 * ForwardModalLayout.documentInset + commentSpace + min(previewHeight, ForwardPreviewCard.twoLines)
         let shortage = max(0, wanted - room)
         let trim = min(shortage, ForwardModalLayout.footerTop)
+        let reduce = min(shortage - trim, comment?.spareHeight ?? 0)
+        let tighten = min((shortage - trim - reduce) / 2, ForwardModalLayout.fieldTop)
+        let documentTop = header + ForwardModalLayout.recipientHeight - tighten
         let footerTop = bounds.height - ForwardModalLayout.footer + trim
         scroll.frame = NSRect(x: 0, y: documentTop, width: bounds.width, height: max(footerTop - documentTop, 0))
         rule.frame = NSRect(x: 0, y: footerTop, width: bounds.width, height: 1)
@@ -395,12 +398,11 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         let send = forwardButton.intrinsicContentSize
         forwardButton.frame = NSRect(x: inset + width - send.width, y: buttons, width: send.width, height: send.height)
         let halo = ComposerFieldMetrics.halo
-        let face = NSRect(x: inset, y: header + ForwardModalLayout.fieldTop, width: width, height: ForwardModalLayout.fieldHeight)
+        let face = NSRect(x: inset, y: header + ForwardModalLayout.fieldTop - tighten, width: width, height: ForwardModalLayout.fieldHeight)
         box.frame = face.insetBy(dx: -halo, dy: -halo)
         let commentTop = ForwardModalLayout.documentInset
-        let reduce = min(shortage - trim, comment?.spareHeight ?? 0)
         comment?.frame = NSRect(x: inset, y: commentTop, width: width, height: (comment?.height ?? 0) - reduce)
-        let previewTop = commentTop + commentSpace - reduce
+        let previewTop = commentTop + commentSpace - reduce - (comment == nil ? 0 : tighten)
         preview.frame = NSRect(x: inset, y: previewTop, width: width, height: previewHeight)
         content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: preview.frame.maxY + ForwardModalLayout.documentInset)
         list.frame = list.frame(under: face, endingBy: footerTop - 4)
@@ -1060,9 +1062,9 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
         refresh()
     }
 
-    /// The text's top: under the bar while it shows.
-    private var textTop: CGFloat {
-        formatting.shown ? ComposerLayout.formattingBarHeight + ComposerLayout.textUnderBand : ComposerLayout.textTop
+    /// In short windows the formatting cells can share the existing bottom toolbar.
+    private var minimumHeight: CGFloat {
+        ComposerLayout.textTop + 2 * composer.textView.typography.lineHeight(of: nil) + Self.toolRowHeight + ComposerFieldMetrics.edge
     }
 
     /// The box's height: the bar while it shows, the text area and the tools.
@@ -1072,8 +1074,7 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
 
     /// Preserve two complete lines of comment text, including at larger type sizes.
     fileprivate var spareHeight: CGFloat {
-        let twoLines = 2 * composer.textView.typography.lineHeight(of: nil)
-        return max(0, height - textTop - twoLines - ComposerLayout.textAboveToolRow - Self.toolRowHeight - ComposerFieldMetrics.edge)
+        max(0, height - minimumHeight)
     }
 
     /// Places the bar, the comment and the tools.
@@ -1081,8 +1082,9 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
         super.layout()
         let width = bounds.width
         formattingRow.isHidden = !formatting.shown
-        formattingRow.frame = NSRect(x: 0, y: ComposerFieldMetrics.edge, width: width, height: ComposerLayout.formattingBarHeight)
         let toolRow = bounds.height - ComposerFieldMetrics.edge - Self.toolRowHeight
+        let shared = formatting.shown && bounds.height < minimumHeight + ComposerLayout.formattingBarHeight
+        let textTop = formatting.shown && !shared ? ComposerLayout.formattingBarHeight + ComposerLayout.textUnderBand : ComposerLayout.textTop
         let inset = ComposerLayout.textInset
         let textFrame = NSRect(x: inset, y: textTop, width: max(width - 2 * inset, 0), height: max(toolRow - textTop, 0))
         let fieldWidth = max(1, textFrame.width + 2 * ComposerNativeEditor.caretInset)
@@ -1091,10 +1093,14 @@ package final class ForwardCommentBox: FlippedProgrammaticView {
         placeholder.place(over: textFrame, lineHeight: composer.textView.typography.lineHeight(of: nil))
         let cell = ComposerLayout.cell
         var x = ComposerToolbarMetrics.leading
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
         for button in [formattingButton, emojiButton, mentionButton] {
-            button.frame = NSRect(x: x, y: toolRow + Self.toolTop, width: cell, height: cell)
+            button.frame = NSRect(x: rtl ? width - x - cell : x, y: toolRow + Self.toolTop, width: cell, height: cell)
             x += cell + ComposerLayout.cellGap
         }
+        formattingRow.frame = shared
+            ? NSRect(x: rtl ? 0 : x, y: toolRow + Self.toolTop, width: max(width - x, 0), height: cell)
+            : NSRect(x: 0, y: ComposerFieldMetrics.edge, width: width, height: ComposerLayout.formattingBarHeight)
     }
 
     /// Redraws the edge, the bar, Aa and the placeholder for the focus, the selection and the text.

@@ -108,16 +108,27 @@ struct ForwardCommentTests {
         #expect(card.frame.width == fullWidth)
     }
 
-    @Test func aShortWindowStillShowsTheMessageBeingForwarded() throws {
+    @Test(arguments: [NSSize(width: 470, height: 480), NSSize(width: 481, height: 501), NSSize(width: 687, height: 539)])
+    func aShortWindowStillShowsTheMessageBeingForwarded(_ size: NSSize) throws {
         let (modal, comment, window) = try Self.modal { _ in }
         defer { modal.close(.cancelled) }
-        window.setContentSize(NSSize(width: 687, height: 539))
-        window.layoutIfNeeded()
         let card = modal.card
+        let box = try #require(card.comment)
+        box.formatting.shown = true
+        window.makeFirstResponder(comment.textView)
+        Self.type("Use the blue cover", into: comment)
+        let selected = NSRange(location: 8, length: 4)
+        comment.textView.setSelectedRange(selected)
+        window.setContentSize(size)
+        window.layoutIfNeeded()
         let visible = card.preview.visibleRect
         #expect(visible.height >= card.preview.bounds.height - 1)
         let viewport = try #require(comment.textView.enclosingScrollView)
         #expect(viewport.contentSize.height >= 2 * ComposerLayout.lineHeight)
+        #expect(!box.formattingRow.frame.intersects(box.mentionButton.frame))
+        #expect(box.bounds.contains(box.formattingRow.frame))
+        #expect(card.bounds.contains(card.forwardButton.frame))
+        #expect(window.firstResponder === comment.textView && comment.textView.selectedRange() == selected)
         let top = card.frame.minY
         card.refreshMessage(nil)
         #expect(card.frame.minY == top)
