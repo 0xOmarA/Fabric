@@ -149,8 +149,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
             guard rooms.contains(item.id) else { return nil }
             return (item.id, item.addresses.first?.rawValue)
         })
-        var names: [(index: Int, full: String, text: String)] = []
-        for (index, item) in items.enumerated() {
+        var addresses: [RoomId: String] = [:]
+        for item in items {
             let address: String
             if let peer = item.directPeer, peer != own, people.contains(peer) {
                 address = peer.rawValue
@@ -160,24 +160,40 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
                 continue
             }
             guard item.title != .plain(UserText(address)) else { continue }
-            let local = address.hasSuffix(":" + own.server.rawValue) ? String(address.prefix { $0 != ":" }) : address
-            names.append((index, address, DisplayNames.visible(local)))
+            addresses[item.id] = address
         }
-        names.sort { $0.text < $1.text }
-        for (index, (item, full, text)) in names.enumerated() {
+        let labels = addressLabels(addresses, own: own)
+        for index in items.indices { items[index].addressLabel = labels[items[index].id] }
+    }
+
+    /// Full addresses identify the destination to assistive tools. The shorter
+    /// forms must still differ in a narrow sidebar or a draft's title line.
+    package static func addressLabels(_ addresses: [RoomId: String], own: UserId) -> [RoomId: AddressLabel] {
+        let names = addresses.map { room, address in
+            let local = address.hasSuffix(":" + own.server.rawValue) ? String(address.prefix { $0 != ":" }) : address
+            return (room: room, full: address, text: DisplayNames.visible(local))
+        }.sorted { $0.text < $1.text }
+        var labels: [RoomId: AddressLabel] = [:]
+        for (index, (room, full, text)) in names.enumerated() {
             // Preserve the first difference, even if both ends truncate the same way.
             let before = index > 0 ? text.commonPrefix(with: names[index - 1].text) : ""
             let after = index + 1 < names.count ? text.commonPrefix(with: names[index + 1].text) : ""
             let prefix = before.count > after.count ? before : after
             let compact: String
-            if text.count > 12, prefix.count >= 8, prefix.count < text.count {
+            if text.first == "!", text.count > 7 {
+                // An opaque room ID is a last resort. It must not displace the room name.
+                let start = prefix.count < 6 ? 1 : prefix.count - 2
+                let rest = text.dropFirst(start)
+                compact = (start == 1 ? "!" : "!…") + rest.prefix(5) + (rest.count > 5 ? "…" : "")
+            } else if text.count > 12, prefix.count >= 8, prefix.count < text.count {
                 let partial = prefix.reversed().prefix(3).prefix { !".-_/".contains($0) }
                 compact = String(text.prefix(1)) + "…" + text.dropFirst(prefix.count - partial.count)
             } else {
                 compact = text
             }
-            items[item].addressLabel = AddressLabel(full: full, text: text, compact: compact)
+            labels[room] = AddressLabel(full: full, text: text.first == "!" ? compact : text, compact: compact)
         }
+        return labels
     }
 
     /// An alias is a label, never a navigation target. When two rooms claim the

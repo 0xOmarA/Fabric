@@ -1104,7 +1104,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let naturalName = ceil((roomTitle as NSString).size(withAttributes: attributes).width) + padding
         // At the narrowest widths, two ellipses can leave both contacts
         // looking identical. Give the handle the whole line in that case.
-        if let handle = item?.addressLabel, invitation == nil, naturalName + suffixWidth > available {
+        if let handle = item?.addressLabel, handle.full.first != "!", invitation == nil, naturalName + suffixWidth > available {
             let full = ceil((handle.text as NSString).size(withAttributes: attributes).width) + padding
             name.stringValue = full <= available ? handle.text : handle.compact
             name.lineBreakMode = .byTruncatingTail

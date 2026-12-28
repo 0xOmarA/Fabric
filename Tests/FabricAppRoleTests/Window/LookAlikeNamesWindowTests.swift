@@ -171,6 +171,17 @@ struct LookAlikeNamesWindowTests {
         await open.close()
     }
 
+    @Test func opaqueRoomLabelsKeepTheDifferenceWhenTheirEndsMatch() throws {
+        let first = try RoomId("!long-opaque-prefix-first-same-tail")
+        let second = try RoomId("!long-opaque-prefix-second-same-tail")
+        let labels = RoomListItem.addressLabels([first: first.rawValue, second: second.rawValue], own: AppScene.me)
+        let left = try #require(labels[first])
+        let right = try #require(labels[second])
+        #expect(left.full == first.rawValue && right.full == second.rawValue)
+        #expect(left.text != right.text)
+        #expect(left.text.count < 10 && right.text.count < 10)
+    }
+
     @Test func twoDirectContactsWithOneNameKeepTheirIdentityThroughSelection() async throws {
         let first = try RoomId("!alex-pricing:fabric.test")
         let second = try RoomId("!alex-sales:fabric.test")

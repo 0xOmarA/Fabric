@@ -10,6 +10,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The conversation's name, as the list shows it.
     private let baseName: String
     package var name: String { addressLabel.map { baseName + " · " + $0.text } ?? baseName }
+    fileprivate var spokenName: String { addressLabel.map { baseName + " · " + $0.full } ?? baseName }
     fileprivate var shortName: String { addressLabel.map { baseName + " · " + $0.compact } ?? baseName }
     /// For two destinations with the same name, keep the distinguishing address
     /// visible when a narrow title cannot fit both pieces.
@@ -804,7 +805,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         name.lineBreakMode = content.listsPeople || content.addressLabel != nil ? .byTruncatingMiddle : .byTruncatingTail
         name.font = FabricFont.font(.headerTitle)
         name.stringValue = content.name
-        setAccessibilityValue(content.name)
+        setAccessibilityValue(content.spokenName)
         let kind: String
         switch content.kind {
         case .publicRoom: kind = L10n.headerPublicRoom()
@@ -812,7 +813,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         case .person: kind = L10n.searchIsDirect()
         }
         audience.stringValue = content.audience ?? ""
-        var spoken = [content.name, kind]
+        var spoken = [content.spokenName, kind]
         if content.notEncrypted {
             spoken.append(L10n.detailsNotEncrypted())
         } else if content.encrypted {
@@ -820,11 +821,11 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         let encryption = content.notEncrypted ? L10n.headerMessagesNotEncrypted() : (content.encrypted ? L10n.headerMessagesEncrypted() : nil)
         let privacy = [kind, encryption].compactMap { $0 }.joined(separator: " · ")
-        titleButton.toolTip = privacy
+        titleButton.toolTip = content.addressLabel.map { $0.full + "\n" + privacy } ?? privacy
         kindGlyph.toolTip = privacy
         titleButton.setVoiceOverLabel(spoken.joined(separator: ", "))
         titleButton.setVoiceOverHelp(content.details == .offered ? L10n.detailsSheetLabel() : nil)
-        nameHeading.setAccessibilityLabel(content.name)
+        nameHeading.setAccessibilityLabel(content.spokenName)
         readTitle(asHeading: content.details != .offered)
         seal.isHidden = content.verifiedPerson == nil
         seal.toolTip = content.verifiedPerson.map { L10n.trustPersonVerified(name: UserText($0)) }
