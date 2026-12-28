@@ -21,6 +21,38 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarListControllerTests {
+    @Test func compactRowsKeepTheDistinctPartOfLongRoomNames() async throws {
+        let store = try await ListsStore.make()
+        let titles = [
+            "Seasonal campaigns 007", "Seasonal campaigns 017",
+            "Seasonal calendar 007", "Seasonal calendar 017",
+            "Publishing calendar French edition", "Publishing calendar Arabic edition",
+            "Editorial team for the exhibition",
+        ]
+        let rooms = titles.indices.map { Self.id("project\($0)") }
+        try await store.joinAll(zip(rooms, titles).map { ListsRoom(room: $0, name: $1) })
+        let window = RoomListWindow(store: store)
+        await window.run { window.list.displayed.count == titles.count }
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 206, height: 28))
+        let images = RecordingRoomAvatars()
+        let differences = ["campaigns 007", "campaigns 017", "calendar 007", "calendar 017", "French", "Arabic", "Editorial"]
+        for (index, difference) in differences.enumerated() {
+            let item = try #require(window.list.displayed.first { $0.id == rooms[index] })
+            row.frame.size.width = 206
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US"), avatars: images)
+            row.layoutSubtreeIfNeeded()
+            #expect(row.nameLines.first?.contains(difference) == true)
+            #expect(row.toolTip == titles[index])
+            if difference == "Arabic" || difference == "French" { #expect(row.nameLines.first?.hasPrefix("Pub") == true) }
+            if index == titles.count - 1 { #expect(row.nameLines.first == titles[index]) }
+            row.frame.size.width = 460
+            row.layoutSubtreeIfNeeded()
+            #expect(row.nameLines.first == titles[index])
+        }
+        window.close()
+        await store.release()
+    }
+
     /// A slot at the start of Home is a different conversation in DMs. The height,
     /// target of a VoiceOver press and displayed identity must change in the same turn.
     @Test func changingScopeMovesThePressTargetWithTheConversation() async throws {

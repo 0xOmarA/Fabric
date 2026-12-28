@@ -1119,11 +1119,18 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         // Slack cuts the self-DM's name and "(you)" as one label when both don't fit.
         let dropsYou = widths == nil && item?.ownConversation == true && naturalName + suffixWidth > available
-        let shownName = dropsYou ? roomTitle + " " + suffix.stringValue : roomTitle
+        let nameWidth = widths?.nameWidth ?? (dropsYou ? available : min(naturalName, max(available - suffixWidth, 0)))
+        var shownName = dropsYou ? roomTitle + " " + suffix.stringValue : roomTitle
+        if nameWidth < naturalName, invitation == nil, let tail = item?.titleTail {
+            let lead = String(roomTitle.prefix { !$0.isWhitespace })
+            shownName = [lead + "… " + tail, String(lead.prefix(3)) + "… " + tail, "…" + tail].first {
+                ceil(($0 as NSString).size(withAttributes: attributes).width) + padding <= nameWidth
+            } ?? tail
+            name.lineBreakMode = .byTruncatingMiddle
+        }
         if name.stringValue != shownName {
             name.stringValue = shownName
         }
-        let nameWidth = widths?.nameWidth ?? (dropsYou ? available : min(naturalName, max(available - suffixWidth, 0)))
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
         suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0 || dropsYou
         let truncated = widths?.isTruncated ?? (dropsYou || nameWidth < naturalName)

@@ -76,6 +76,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let addresses: [RoomAlias]
     /// Shown only when two different people or rooms have the same name.
     package private(set) var addressLabel: AddressLabel?
+    /// The words after a long opening shared by several different room names.
+    package private(set) var titleTail: String?
 
     nonisolated package struct AddressLabel: Hashable, Sendable {
         package let full: String
@@ -146,10 +148,28 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
             guard let peer = item.directPeer, case .plain(let title) = item.title else { return nil }
             return (peer, title.revealForDisplay())
         })
-        let rooms = DisplayNames.ambiguousIDs(items.compactMap { item -> (RoomId, String)? in
-            guard case .room = item.face, case .plain(let title) = item.title else { return nil }
-            return (item.id, title.revealForDisplay())
-        })
+        let namedRooms = items.indices.compactMap { index -> (index: Int, text: String)? in
+            guard case .room = items[index].face, case .plain(let title) = items[index].title else { return nil }
+            return (index, title.revealForDisplay())
+        }
+        let rooms = DisplayNames.ambiguousIDs(namedRooms.map { (items[$0.index].id, $0.text) })
+        // Omit only the prefix shared by the entire series. Pairwise abbreviation can
+        // turn both “Seasonal calendar 007” and “Seasonal campaigns 007” into “Seasonal… 007”.
+        let long = namedRooms.filter { $0.text.utf8.count > 12 && !rooms.contains(items[$0.index].id) }
+        for group in Dictionary(grouping: long, by: { $0.text.prefix(8) }).values where group.count > 1 {
+            let prefix = group.dropFirst().reduce(group[0].text) { $0.commonPrefix(with: $1.text) }
+            let word = prefix.reversed().prefix(6).prefix { $0.isLetter || $0.isNumber }
+            let start = prefix.count - word.count
+            guard start >= 8 else { continue }
+            // A single word can carry the distinction between “Arabic edition” and
+            // “French edition”. Keep the rest when that word is itself shared.
+            let tails = group.map { (index: $0.index, text: $0.text.dropFirst(start)) }
+            for (word, matches) in Dictionary(grouping: tails, by: { $0.text.prefix { !$0.isWhitespace } }) {
+                for match in matches where !match.text.isEmpty {
+                    items[match.index].titleTail = String(matches.count == 1 && !word.isEmpty ? word : match.text)
+                }
+            }
+        }
         guard !people.isEmpty || !rooms.isEmpty else { return }
         let aliases = distinguishingAddresses(items.compactMap { item -> (RoomId, String?)? in
             guard rooms.contains(item.id) else { return nil }
