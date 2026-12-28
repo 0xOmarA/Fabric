@@ -1037,8 +1037,7 @@ package struct StatusFieldRow: View {
     let settings: SettingsModel?
     /// Writes a saved message.
     let commit: (String) -> Void
-    /// The text between saves.
-    @State private var draft: PrefsFieldDraft
+    private let initialDraft: String?
     /// Whether the field has focus, as the field says; set, it asks the field to take the keyboard.
     @State private var focused = false
 
@@ -1048,46 +1047,17 @@ package struct StatusFieldRow: View {
         self.enabled = enabled
         self.settings = settings
         self.commit = commit
-        var start = PrefsFieldDraft(stored: value)
-        if let draft {
-            start.text = draft
-        }
-        _draft = State(initialValue: start)
+        initialDraft = draft
     }
 
     package var body: some View {
-        LabeledFormRow(
-            style: .field, label: PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText)),
-            help: enabled ? nil : PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText))
-        ) {
-            HStack(spacing: PrefsButtonRow.spacing) {
-                PrefsTextField(
-                    label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
-                    exit: { draft.revert() }
-                )
-                .prefsField(focused: focused)
-                .frame(maxWidth: .infinity)
-                    .onChange(of: value) { _, newValue in
-                        if newValue != draft.stored {
-                            draft.storedChanged(to: newValue)
-                        }
-                    }
-                if draft.isEdited && enabled {
-                    PrefsDraftButtons(save: save) { draft.revert() }
-                }
-            }
-            .frame(width: PreferencesRows.measure, alignment: .leading)
-            .disabled(!enabled)
-        }
+        PrefsFieldRow(
+            AccountFormCopy.status, value: Binding(get: { value }, set: { commit($0) }),
+            notes: PrefsFieldNotes(help: enabled ? nil : AccountFormCopy.statusNeedsOnline),
+            placeholder: AccountFormCopy.statusPlaceholder, draft: initialDraft, focused: $focused)
+        .disabled(!enabled)
         .onAppear(perform: takeFocus)
         .onChange(of: settings?.focus) { _, _ in takeFocus() }
-    }
-
-    /// Return or Save: writes the typed text when it changed; an empty one clears the status.
-    private func save() {
-        if case .save = draft.saving(asksWhenEmpty: false), let committed = draft.commit() {
-            commit(committed)
-        }
     }
 
     /// Takes the focus a destination asked for (the profile menu's Status…); a disabled field ends the request instead.

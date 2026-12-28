@@ -212,8 +212,10 @@ package struct PrefsFieldRow: View {
     @State private var draft: PrefsFieldDraft
     /// Whether the question before saving an empty text shows.
     @State private var asking = false
-    /// Whether the field has focus, as the field says.
-    @State private var focused = false
+    /// A destination may ask for keyboard focus when it opens this field.
+    private let requestedFocus: Binding<Bool>?
+    @State private var localFocus = false
+    @Environment(\.isEnabled) private var enabled
     /// The display options' contrast, for the error's glyph.
     @Environment(\.fabricContrast) private var contrast
 
@@ -221,13 +223,14 @@ package struct PrefsFieldRow: View {
     /// text is saved; `draft` starts it with typed text (renders and window tests).
     package init(
         _ label: String, value: Binding<String>, width: CGFloat = PreferencesRows.measure, notes: PrefsFieldNotes = PrefsFieldNotes(),
-        emptyQuestion: PrefsEmptyQuestion? = nil, placeholder: String? = nil, draft: String? = nil
+        emptyQuestion: PrefsEmptyQuestion? = nil, placeholder: String? = nil, draft: String? = nil, focused: Binding<Bool>? = nil
     ) {
         self.label = label
         self.placeholder = placeholder
         self.width = min(width, PreferencesRows.measure)
         self.notes = notes
         self.emptyQuestion = emptyQuestion
+        requestedFocus = focused
         _value = value
         var start = PrefsFieldDraft(stored: value.wrappedValue)
         if let draft {
@@ -237,6 +240,7 @@ package struct PrefsFieldRow: View {
     }
 
     package var body: some View {
+        let focus = requestedFocus ?? $localFocus
         LabeledFormRow(
             style: .field, label: PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)),
             confirmation: asking ? emptyQuestion.map { PrefsEmptyQuestionLine(question: $0, confirm: write, cancel: { asking = false }) } : nil,
@@ -244,8 +248,8 @@ package struct PrefsFieldRow: View {
             help: notes.help.map { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
         ) {
             HStack(spacing: PrefsButtonRow.spacing) {
-                PrefsTextField(label: label, placeholder: placeholder ?? label, text: $draft.text, focused: $focused, submit: save, exit: cancel)
-                    .prefsField(focused: focused)
+                PrefsTextField(label: label, placeholder: placeholder ?? label, text: $draft.text, focused: focus, submit: save, exit: cancel)
+                    .prefsField(focused: focus.wrappedValue)
                     .frame(maxWidth: .infinity)
                     .onChange(of: value) { _, newValue in
                         if newValue != draft.stored {
@@ -254,7 +258,7 @@ package struct PrefsFieldRow: View {
                         }
                     }
                     .onChange(of: draft.text) { _, _ in asking = false }
-                if draft.isEdited && !asking {
+                if draft.isEdited && !asking && enabled {
                     PrefsDraftButtons(save: save, cancel: cancel)
                 }
             }
@@ -271,6 +275,7 @@ package struct PrefsFieldRow: View {
 
     /// Return or Save: writes the typed text, or asks first when it is empty and the row asks.
     private func save() {
+        guard enabled else { return }
         switch draft.saving(asksWhenEmpty: emptyQuestion != nil) {
         case .nothing: return
         case .ask: asking = true
