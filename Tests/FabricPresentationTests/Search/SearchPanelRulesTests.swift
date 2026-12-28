@@ -74,8 +74,8 @@ struct SearchPanelRulesTests {
         #expect(closed.sections.isEmpty)
     }
 
-    /// Typing lists the query, matching conversations, people and recent searches in stable order; for ⌘K the best
-    /// conversation whose name starts with the text comes first.
+    /// Typing lists the query, matching conversations, people and recent searches in stable order.
+    /// In Jump to Conversation, Down steps through every visible room before reaching a search.
     @Test func typingListsRowsInStableOrder() {
         var inputs = SearchPanelInputs(open: Self.open)
         inputs.conversations = (1...7).map { SearchPanelConversation(Self.conversation("glass \($0)"), alias: nil) }
@@ -92,9 +92,8 @@ struct SearchPanelRulesTests {
         #expect(typed.sections.map(\.header) == [nil, .conversations, .people, .recentSearches])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
         #expect(typed.sections.map(\.rows.count) == [2, 5, 3, 1])
-        #expect(jumping.sections.map(\.header) == [nil, nil, .conversations, .people, .recentSearches])
-        #expect(jumping.sections[0].rows == [.conversation(Self.conversation("glass 1"), query: "glass")])
-        #expect(jumping.sections.map(\.rows.count) == [1, 2, 4, 3, 1])
+        #expect(jumping.sections.map(\.header) == [nil, .people, .recentSearches])
+        #expect(jumping.sections[0].rows == typed.sections[1].rows + typed.sections[0].rows)
         #expect(scoped.rows == [.query("in:#glass:example.org glass")])
         let find = Self.open.clause + " glass"
         let action = Self.content(find, inputs)
@@ -111,17 +110,15 @@ struct SearchPanelRulesTests {
         #expect(address.rows.first == .address(.openRoom(try! RoomAlias("#glass:example.org"))))
     }
 
-    /// For ⌘K a conversation leads only when its name itself starts with the text, as Slack's flyout completes it in
-    /// the field: one that matches by a later word stays under Conversations, after the query.
-    @Test func onlyAConversationNamedFromTheTextLeads() {
+    @Test func aLaterWordStillFindsTheRoomFirstWithoutDisplacingAnExplicitAddress() {
         var inputs = SearchPanelInputs(open: Self.open)
         inputs.leadsWithConversation = true
         inputs.conversations = [SearchPanelConversation(Self.conversation("team design"), alias: nil)]
 
         let typed = Self.content("design", inputs)
 
-        #expect(typed.sections.map(\.header) == [nil, .conversations])
-        #expect(typed.sections[0].rows.first == .query("design"))
+        #expect(typed.rows.first == .conversation(Self.conversation("team design"), query: "design"))
+        #expect(Self.content("#design:example.org", inputs).rows.first == .address(.openRoom(try! RoomAlias("#design:example.org"))))
     }
 
     /// S5: after a modifier's colon only its values show, filtered by what follows; choosing one writes the clause and a

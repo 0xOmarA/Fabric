@@ -46,7 +46,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
     /// Called after the keyboard's row moved or the rows changed under it.
     package var selectionChanged: () -> Void = {}
     /// Whether the pointer made the current selection.
-    private var selectedByPointer = false
+    private(set) var selectedByPointer = false
     /// Called when a selectable row is clicked, with its index.
     package var rowClicked: (Int) -> Void = { _ in }
     /// Called when a chip is clicked.

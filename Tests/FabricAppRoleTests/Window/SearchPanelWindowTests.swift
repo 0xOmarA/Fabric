@@ -555,8 +555,12 @@ struct SearchPanelWindowTests {
         #expect(jumped && stillJumping)
         #expect(firstConversation == 0 && jumpSelection == .row(0), "\(String(describing: jumpRow))")
         #expect(target != nil, "⌘K selected \(String(describing: jumpRow)), not a conversation")
-        #expect(completion.hasSuffix(" — Open") && completionBelow == " — Search", "\(completion) then \(completionBelow)")
-        #expect(downRow == .query("Room"), "\(String(describing: downRow))")
+        #expect(completion.hasSuffix(" — Open") && completionBelow.hasSuffix(" — Open"))
+        if case .conversation(let next, _) = downRow {
+            #expect(next.room != target)
+        } else {
+            Issue.record("Down left the room matches")
+        }
         #expect(shown == target)
         #expect(!searched)
         #expect(findRow == .query("Room"))

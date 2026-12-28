@@ -99,6 +99,8 @@ package final class SearchPanelDriver {
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
     private var confirmJumpOnAnswer: UInt64?
+    /// Arrow presses on an incomplete jump list precede the same Return as the lookup.
+    private var jumpOffset = 0
     /// The highlighted room in the last complete answer. A visible match that survives
     /// another letter should respond to Return even while that letter's read is in flight.
     private var confirmedConversation: RoomId?
@@ -112,6 +114,7 @@ package final class SearchPanelDriver {
 
     func toggleQuickFilters() {
         confirmJumpOnAnswer = nil
+        jumpOffset = 0
         showsQuickFilters.toggle()
         showsShortcutFilters = false
         show(selection: firstSelection)
@@ -248,6 +251,7 @@ package final class SearchPanelDriver {
         if confirmJumpOnAnswer == askNumber, jumpsToConversations, !field.editor.hasMarkedText(),
             read.text.hasPrefix(reading.text), read.caret >= reading.text.utf16.count { return }
         confirmJumpOnAnswer = nil
+        jumpOffset = 0
         showsShortcutFilters = false
         closedByEscape = false
         let text = read.text
@@ -430,6 +434,11 @@ package final class SearchPanelDriver {
         inputs.valuePeople = answer.valuePeople
         inputs.valueConversations = answer.valueConversations
         show()
+        if jumpOffset > 0, jumpsToConversations, automaticSelection == panel.selection, case .row(let first) = panel.selection {
+            panel.select(.row(min(first + jumpOffset, panel.rowViews.count - 1)))
+            automaticSelection = nil
+        }
+        jumpOffset = 0
         confirmedConversation = jumpsToConversations ? selectedCompletion?.room : nil
         if confirmJumpOnAnswer == answeredNumber {
             confirmJumpOnAnswer = nil
@@ -519,6 +528,7 @@ package final class SearchPanelDriver {
         endJump()
         confirmedConversation = nil
         confirmJumpOnAnswer = nil
+        jumpOffset = 0
         automaticSelection = nil
         askNumber &+= 1
         guard !panel.isHidden else {
@@ -642,6 +652,14 @@ package final class SearchPanelDriver {
     package func move(by step: Int) {
         confirmJumpOnAnswer = nil
         panel.hover.pauseUntilPointerMoves()
+        // A search action sits just below the provisional rooms. More rooms can
+        // still arrive above that action. Keep arrows on visible rooms immediate.
+        if awaitingJumpMatches, case .row(let index) = panel.selection,
+            reading.trimmed == reading.terms.joined(separator: " "),
+            jumpOffset > 0 || (step > 0 && index + step >= inputs.conversations.count) {
+            jumpOffset = max(0, jumpOffset + step)
+            return
+        }
         let before = panel.selection
         defer {
             // A key pressed before any row arrived leaves the first row to take the selection when it does.
@@ -670,6 +688,13 @@ package final class SearchPanelDriver {
         }
     }
 
+    private var awaitingJumpMatches: Bool {
+        if case .address = selectedShortcutRow { return false }
+        return jumpsToConversations && reading.isTypingTerms && !reading.terms.isEmpty && answeredNumber != askNumber
+            && !showsShortcutFilters && !showsQuickFilters && automaticSelection == panel.selection
+            && (confirmedConversation == nil || selectedCompletion?.room != confirmedConversation)
+    }
+
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
         if queryInField().text != reading.text {
@@ -679,10 +704,7 @@ package final class SearchPanelDriver {
         }
         // Until the local matches arrive, the provisional first row may just say “Search”.
         // Explicit choices and regular message search still act immediately.
-        if jumpsToConversations, reading.isTypingTerms, !reading.terms.isEmpty, answeredNumber != askNumber,
-            !showsShortcutFilters, !showsQuickFilters, automaticSelection == panel.selection,
-            confirmedConversation == nil || selectedCompletion?.room != confirmedConversation
-        {
+        if awaitingJumpMatches {
             confirmJumpOnAnswer = askNumber
             return
         }
@@ -949,6 +971,11 @@ package final class SearchPanelDriver {
     /// Slack's completion after the caret while it ends the text: the rest of the selected conversation's name and
     /// "— Open" when the text begins that name, "— Search" on the query's row; nothing otherwise.
     private func showCompletion() {
+        if panel.selectedByPointer {
+            automaticSelection = nil
+            confirmJumpOnAnswer = nil
+            jumpOffset = 0
+        }
         field.completion = completion() ?? ""
         field.editorShowsPrefix = panel.isHidden
         guard jumpsToConversations else { return }

@@ -247,6 +247,36 @@ struct SearchSurfaceTests {
         #expect(nextRecents.rows == [.recentConversation(general)])
     }
 
+    enum JumpContinuation: CaseIterable { case wait, escape, pointAtSearch }
+
+    @Test(arguments: JumpContinuation.allCases)
+    func downThenReturnUsesTheSecondRoomUnlessThePersonChangesCourse(then: JumpContinuation) async throws {
+        let (controller, window) = Self.field()
+        let gate = GatedDescriber()
+        controller.driver.feeds.directory = gate
+        controller.driver.beginJump()
+        let first = SearchConversation(room: Self.room, name: "Proof A", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: true)
+        let second = SearchConversation(room: try RoomId("!proof:fabric.test"), name: "Proof B", mark: .privateRoom, line: .members(3), membership: .joined, encrypted: true)
+        var opened: [RoomId] = []
+        var searches: [String] = []
+        controller.onOpenConversation = { item, _ in opened.append(item.room) }
+        controller.onSubmit = { searches.append($0) }
+        Self.type("Proof", into: controller)
+        await gate.waitForAsked(1)
+        controller.driver.move(by: 1)
+        controller.driver.confirm()
+        switch then {
+        case .wait: break
+        case .escape: _ = controller.driver.escape()
+        case .pointAtSearch: controller.driver.panel.select(.row(0), byPointer: true)
+        }
+        await gate.answer("Proof", with: [first, second])
+        await controller.settled()
+        window.close()
+        #expect(searches.isEmpty)
+        #expect(opened == (then == .wait ? [second.room] : []))
+    }
+
     /// Type through the local read. The same words after Escape must never land in a conversation.
     @Test(arguments: [false, true])
     func wordsAfterJumpReturnAreSeparateFromTheQuery(cancel: Bool) async {
