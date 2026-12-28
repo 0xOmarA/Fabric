@@ -17,6 +17,33 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UnreadsViewCompositionTests {
+    @Test func discloseAnUnreadConversationThenReturnTheKeyboardToHome() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window)
+        controller.openAllUnreads()
+        let list = try #require(controller.unreadsList)
+        await open.scene.settle { list.firstUnread != nil }
+        let first = try #require(list.firstUnread)
+        let count = list.entries.count
+        list.table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
+        let room = try #require(list.selectedGroup)
+        let left = try ComposerFocusRealWindowTests.key("\u{F702}", window, modifiers: .function, code: 123)
+        let right = try ComposerFocusRealWindowTests.key("\u{F703}", window, modifiers: .function, code: 124)
+        list.table.keyDown(with: left)
+        await open.scene.settle { list.entries.count < count }
+        #expect(list.table.selectedRow == first - 1 && list.selectedGroup == room)
+        list.table.keyDown(with: left)
+        #expect(list.model?.collapsed.contains(room) == true)
+        list.table.keyDown(with: right)
+        await open.scene.settle { list.entries.count == count }
+        list.table.keyDown(with: right)
+        #expect(list.table.selectedRow == first && open.session.shownRoom == nil)
+        list.showRooms()
+        #expect(window.firstResponder === open.session.list.table)
+        await open.close()
+    }
+
     @Test func narrowUnreadsLetsTheReaderChooseWithoutMovingTheirWindow() async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 2, unreadIn: [1, 2])
         let window = open.window

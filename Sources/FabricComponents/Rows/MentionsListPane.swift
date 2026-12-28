@@ -96,6 +96,8 @@ extension MentionsListPane: ListSurfacePainting {}
 package final class MentionsTable: NSTableView {
     /// Uses the same open action as a row click.
     package var onReturn: (Int) -> Void = { _ in }
+    /// A grouped list can disclose the selected conversation like a native outline.
+    package var onDisclosure: ((_ expand: Bool) -> Void)?
 
     /// A plain list whose cards supply their own surfaces and pitch.
     package init() {
@@ -113,8 +115,13 @@ package final class MentionsTable: NSTableView {
     /// The activity pane creates the table from code.
     package required init?(coder: NSCoder) { nil }
 
-    /// Return or Enter opens the selected row while AppKit handles movement and other keys.
+    /// Only plain horizontal arrows belong to a disclosure. Leave modified navigation to AppKit.
     package override func keyDown(with event: NSEvent) {
+        if let onDisclosure, selectedRow >= 0, event.keyCode == 123 || event.keyCode == 124,
+            event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
+            onDisclosure(event.keyCode == 124)
+            return
+        }
         if event.keyCode == 36 || event.keyCode == 76, selectedRow >= 0 {
             onReturn(selectedRow)
             return

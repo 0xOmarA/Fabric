@@ -1436,6 +1436,7 @@ extension MainWindowController: MenuBarFacts {
             } else {
                 if unreadsList != nil {
                     session.sidebar.showReplacement(nil)
+                    if let window { focus.register(session.list.table, as: .roomList, in: window) }
                     session.updateFirstConversationCard()
                 }
                 showActivityFeed(false)

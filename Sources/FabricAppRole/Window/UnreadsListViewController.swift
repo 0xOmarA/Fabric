@@ -12,8 +12,8 @@ internal import FabricUI
 /// unread messages in the sidebar's order, each a group headed by its name, its count and Mark as read, with its unread
 /// messages oldest first, applied once per frame from `UnreadGroupsModel`. A click, or Return on a message, opens the
 /// conversation at it, and Unreads stays the view; the caret opens or collapses a group, and Mark as read reads the whole
-/// conversation, which then leaves the view. The keys (↑ ↓ between messages, ← → on a group, Escape for Mark as read)
-/// come from the shortcut registry through `toggleSelectedGroup` and `markSelectedGroupRead`, never from bindings here.
+/// conversation, which then leaves the view. Up and Down move between rows. Left collapses a conversation
+/// and Right expands it, with the keyboard staying on the same conversation.
 ///
 /// ```swift
 /// let unreads = UnreadsListViewController(scheduler: scheduler, locale: locale, open: window.open, markRead: window.markRead)
@@ -102,6 +102,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         table.onReturn = { [weak self] row in
             self?.activate(row: row)
         }
+        table.onDisclosure = { [weak self] expand in self?.discloseSelection(expand) }
         table.setAccessibilityLabel(L10n.unreadsListLabel())
         let pane = MentionsListPane(
             heading: L10n.unreadsHeader(), font: FabricFont.font(.headerTitle),
@@ -254,15 +255,24 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         }
     }
 
-    /// Opens or collapses the group of the selected line (Slack's ← and →, bound by the shortcut registry).
-    package func toggleSelectedGroup() {
-        guard let room = selectedGroup, let model else {
-            return
+    /// Select the header before hiding its messages. Right on an already open header enters the group.
+    private func discloseSelection(_ expand: Bool) {
+        guard let room = selectedGroup, let model, let header = entries.firstIndex(where: {
+            if case .header(let group, _) = $0 { group.id == room } else { false }
+        }) else { return }
+        let collapsed = model.collapsed.contains(room)
+        if !expand {
+            table.selectRowIndexes(IndexSet(integer: header), byExtendingSelection: false)
+            table.scrollRowToVisible(header)
+        } else if !collapsed, table.selectedRow == header, entries.indices.contains(header + 1),
+            case .message(let next) = entries[header + 1], next.room == room {
+            table.selectRowIndexes(IndexSet(integer: header + 1), byExtendingSelection: false)
+            table.scrollRowToVisible(header + 1)
         }
-        model.setCollapsed(!model.collapsed.contains(room), room)
+        if expand == collapsed { model.setCollapsed(!expand, room) }
     }
 
-    /// Marks the conversation of the selected line read (Slack's Escape on a group, bound by the shortcut registry).
+    /// Marks the conversation of the selected line read.
     package func markSelectedGroupRead() {
         guard let room = selectedGroup else {
             return
