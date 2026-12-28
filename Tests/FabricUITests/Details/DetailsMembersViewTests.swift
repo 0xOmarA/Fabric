@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricPresentation
 import FabricTestScratchTesting
 import Testing
 
@@ -70,6 +71,50 @@ struct DetailsMembersViewTests {
         #expect(field.minY - list.maxY == 8, "\(list) under \(field)")
         #expect(view.findField.placeholderString == "Find people")
         #expect(asked == ["ali"])
+    }
+
+    @Test func immediateMemberKeysWaitForTheRightPeopleAndCancelOnEdit() throws {
+        var opened: [UserId] = []
+        let view = DetailsMembersView { if case .member(let id) = $0 { opened.append(id) } }
+        let window = Self.shown(view, height: 400)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let people = try Self.content(members: 3).groups[0].members
+        func show(_ query: String, _ matches: [DetailsMember]) {
+            view.show(DetailsMembersContent(addPeople: false, partial: false, groups: [.init(kind: .joined, members: matches)], filter: MemberFilter(query)))
+        }
+        func type(_ query: String) throws -> NSTextView {
+            window.makeFirstResponder(view.findField)
+            let editor = try #require(view.findField.currentEditor() as? NSTextView)
+            editor.string = query
+            view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
+            return editor
+        }
+        show("", people)
+        let down = #selector(NSResponder.moveDown(_:))
+        let enter = #selector(NSResponder.insertNewline(_:))
+        var field = try type("member 1")
+        #expect(view.control(view.findField, textView: field, doCommandBy: enter))
+        field = try type("member 2")
+        show("member 1", [people[1]])
+        #expect(view.control(view.findField, textView: field, doCommandBy: enter))
+        #expect(opened.isEmpty)
+        show("member 2", [people[2]])
+        #expect(opened == [people[2].id])
+        field = try type("mem")
+        #expect(view.control(view.findField, textView: field, doCommandBy: down))
+        #expect(view.control(view.findField, textView: field, doCommandBy: down))
+        #expect(view.control(view.findField, textView: field, doCommandBy: enter))
+        show("mem", people)
+        #expect(opened == [people[2].id, people[1].id])
+        #expect(window.firstResponder === view.table && view.table.selectedRow == 1)
+
+        field = try type("member")
+        view.show(DetailsMembersContent(
+            addPeople: false, partial: true, groups: [.init(kind: .joined, members: [people[0]])], filter: MemberFilter("member")))
+        #expect(view.control(view.findField, textView: field, doCommandBy: enter))
+        #expect(window.firstResponder === view.table)
+        #expect(opened == [people[2].id, people[1].id])
     }
 
     /// The tab in a window `height` tall, laid out.

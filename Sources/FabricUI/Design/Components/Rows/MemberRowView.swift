@@ -125,7 +125,7 @@ final class MemberRowView: NSTableRowView {
 
     /// Whether the Details keyboard cursor is on this row.
     private var isFocused: Bool {
-        isSelected && isEmphasized
+        isSelected && listFocused
     }
 
     /// Redraws and updates any Details action when selection moves.
@@ -134,8 +134,8 @@ final class MemberRowView: NSTableRowView {
     }
 
     /// Redraws and updates any Details action when the table gains or loses focus.
-    override var isEmphasized: Bool {
-        didSet { focusChanged() }
+    var listFocused = false {
+        didSet { if listFocused != oldValue, isSelected { focusChanged() } }
     }
 
     /// Applies the same focus state to the row fill and the cell's menu button.
@@ -156,6 +156,12 @@ final class MemberRowView: NSTableRowView {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         FabricColor.resolved(isPressed ? .rowPressed : .detailsRowHover, in: appearance).color.setFill()
         bounds.fill()
+        if isFocused {
+            FabricColor.resolved(.link, in: appearance).color.setStroke()
+            let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 2), xRadius: 6, yRadius: 6)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
     }
 
     /// The summary table keeps AppKit selection. The Details roster expresses selection through its focus plate.

@@ -26,6 +26,9 @@ package final class DetailsMembersView: DetailsMembersSurface {
     package static let pagingMargin = 20
     /// Slack's Find members field (`channel-header/041`), above the list.
     package let findField = DetailsFindField()
+    private var shownFilter: MemberFilter?
+    /// An explicit arrow choice may arrive before the matching rows, followed immediately by Return.
+    private var findChoice: (index: Int?, open: Bool)?
     /// Asks for the members the find field's text finds; empty text lists every member.
     package var onFind: (@MainActor (String) -> Void)?
     /// The filter line's click while the tab lists only the people with devices that are not verified: list everyone.
@@ -127,6 +130,17 @@ package final class DetailsMembersView: DetailsMembersSurface {
             self.hover(at: self.convert(point, from: nil))
         }
         table.openMember = { [weak self] in self?.activate(row: $0) }
+        table.focusChanged = { [weak table] focused in
+            table?.enumerateAvailableRowViews { view, _ in
+                (view as? MemberRowView)?.listFocused = focused
+            }
+        }
+        table.moveToSearch = { [weak self] row in
+            guard let self, row >= 0, !self.rows.indices.prefix(row).contains(where: { self.tableView(self.table, shouldSelectRow: $0) }),
+                let window = FormKit.window(of: self)
+            else { return false }
+            return window.makeFirstResponder(self.findField)
+        }
         table.setAccessibilityLabel(L10n.memberListLabel())
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: MemberLookupFieldMetrics.gap, left: 0, bottom: DetailsMetrics.bodyFoot, right: 0)
@@ -148,6 +162,9 @@ package final class DetailsMembersView: DetailsMembersSurface {
     /// reloaded, so every other row, the hover under a still pointer and its ⋯ button stay. When people joined, left or
     /// moved the table is reloaded and the hover goes to the row now under the pointer.
     package func show(_ content: DetailsMembersContent) {
+        shownFilter = content.filter
+        if case .failed = content.feedback { findChoice = nil }
+        defer { followFindChoice() }
         applyFeedback(content.feedback)
         let next = content.rows
         let moreChanged = content.more != more
@@ -478,6 +495,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
 
     /// Clears the typed filter, asks for the full list and puts focus back on Find members.
     private func clearMemberSearch() {
+        findChoice = nil
         findField.stringValue = ""
         findField.currentEditor()?.string = ""
         applyFeedback(.none)
@@ -576,10 +594,50 @@ extension DetailsMembersView: NSSearchFieldDelegate {
         guard notification.object as? NSSearchField === findField else {
             return
         }
+        findChoice = nil
         if feedback == .noMatches {
             applyFeedback(.none)
         }
         onFind?(findField.stringValue)
+    }
+
+    package func controlTextDidEndEditing(_ notification: Notification) {
+        findChoice = nil
+    }
+
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === findField, !textView.hasMarkedText() else { return false }
+        if case .failed = feedback { return false }
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertTab(_:)):
+            if selector == #selector(NSResponder.insertTab(_:)), !rows.contains(where: { if case .member = $0 { true } else { false } }) {
+                return false
+            }
+            findChoice = ((findChoice?.index ?? -1) + 1, false)
+        case #selector(NSResponder.insertNewline(_:)):
+            guard !MemberFilter(findField.stringValue).isEmpty else { return false }
+            findChoice = (findChoice?.index, true)
+        default: return false
+        }
+        followFindChoice()
+        return true
+    }
+
+    /// A lone match can open directly. For two people with the same name, show the choice first.
+    private func followFindChoice() {
+        guard let choice = findChoice, shownFilter == MemberFilter(findField.stringValue) else { return }
+        findChoice = nil
+        guard !isHiddenOrHasHiddenAncestor, let window = FormKit.window(of: self),
+            let editor = findField.currentEditor() as? NSTextView, window.firstResponder === editor, !editor.hasMarkedText()
+        else { return }
+        let results = rows.indices.filter { if case .member = rows[$0] { true } else { false } }
+        guard !results.isEmpty, window.makeFirstResponder(table) else { return }
+        let row = results[min(choice.index ?? 0, results.count - 1)]
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+        if choice.open, choice.index != nil || (results.count == 1 && !more && !rows.contains(.loadingAll)) {
+            activate(row: row)
+        }
     }
 }
 
@@ -620,6 +678,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let identifier = MemberRowView.Variant.details.reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? MemberRowView ?? MemberRowView(.details)
+        view.listFocused = FormKit.window(of: tableView)?.firstResponder === tableView
         view.isHovered = row == hoveredRow
         view.isPressed = row == pressedRow
         return view

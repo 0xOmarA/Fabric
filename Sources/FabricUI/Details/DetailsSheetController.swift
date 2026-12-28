@@ -230,6 +230,15 @@ package final class DetailsSheetController: ProgrammaticViewController, NSMenuIt
             header.apply(.tabs(content, selected: selectedTab))
         }
         showTab()
+        if pages.isEmpty, selectedTab == .members {
+            let table = members.table
+            if table.selectedRow >= 0, let window = FormKit.window(of: members) {
+                window.makeFirstResponder(table)
+                table.scrollRowToVisible(table.selectedRow)
+            } else {
+                focusFind()
+            }
+        }
     }
 
     /// Handles a command of the sheet's controls: back here, the rest by the window.

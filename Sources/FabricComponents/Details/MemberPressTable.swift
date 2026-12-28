@@ -10,10 +10,32 @@ package final class MemberPressTable: NSTableView {
     package var pointerDragged: (CGPoint) -> Void = { _ in }
     /// Invokes the existing member action only on release.
     package var openMember: (Int) -> Void = { _ in }
+    /// Up above the first selectable row returns to the filter.
+    package var moveToSearch: (Int) -> Bool = { _ in false }
+    /// A hidden tab, the filter and the table can take turns owning the keyboard in one sheet.
+    package var focusChanged: (Bool) -> Void = { _ in }
     /// The active press. A drag outside permanently cancels it.
     private var hold: (index: Int, member: AnyHashable)?
     /// Whether this sequence belongs to the table's member tracking.
     private var trackingPress = false
+
+    override package func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        focusChanged(true)
+        return true
+    }
+
+    override package func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        focusChanged(false)
+        return true
+    }
+
+    override package func keyDown(with event: NSEvent) {
+        if event.specialKey == .upArrow, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
+            moveToSearch(selectedRow) { return }
+        super.keyDown(with: event)
+    }
 
     /// Begins a press while leaving navigation and contextual commands to the host.
     private func beginMemberPress(at index: Int) -> Bool {

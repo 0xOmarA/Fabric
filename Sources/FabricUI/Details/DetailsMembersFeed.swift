@@ -302,7 +302,7 @@ package final class DetailsMembersFeed: FrameClient {
                 DetailsMemberGroup(kind: .joined, members: ranked, total: filtered ? ranked.count : joinedTotal),
                 DetailsMemberGroup(kind: .invited, members: invited, total: filtered ? invited.count : output.invited),
             ], more: more && !filtered, pendingInvites: filtered || searching ? [] : pending, filtered: filtered, feedback: noMatches ? .noMatches : feedback,
-            joinedInRoom: filtered || searching ? facts.roomJoined : nil)
+            joinedInRoom: filtered || searching ? facts.roomJoined : nil, filter: output.filter)
     }
 
     /// A member row of `item`, with the presence and status message `presence` gives a joined member (a request or an

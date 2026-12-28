@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricPresentation
 package import Foundation
 internal import FabricStrings
 
@@ -25,6 +26,8 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
 
     /// The inline feedback that accompanies the list.
     package let feedback: Feedback
+    /// The Find people query these rows answer. A pending read can leave the previous rows in view.
+    package let filter: MemberFilter?
     /// Whether the Add People row shows (the user's power reaches the room's `invite` level).
     package let addPeople: Bool
     /// Whether the member list is partial: "Loading all members…" sits under Add People.
@@ -51,9 +54,10 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     /// members for the tab while the groups count only what a search or filter keeps.
     package init(
         addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false, pendingInvites: [DetailsPendingInvite] = [],
-        filtered: Bool = false, feedback: Feedback = .none, joinedInRoom: Int? = nil
+        filtered: Bool = false, feedback: Feedback = .none, joinedInRoom: Int? = nil, filter: MemberFilter? = nil
     ) {
         self.feedback = feedback
+        self.filter = filter
         self.pendingInvites = pendingInvites
         self.filtered = filtered
         self.addPeople = addPeople

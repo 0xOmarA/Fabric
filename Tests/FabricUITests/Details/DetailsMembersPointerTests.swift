@@ -370,16 +370,14 @@ struct DetailsMembersPointerTests {
     }
 
     /// With the list focused, the row the keyboard selected draws the plate and shows its ⋯, as a hovered row does
-    /// (3.13.18); the same row selected in a list without focus draws neither, and moving the selection moves both. AppKit
-    /// marks the rows emphasized while the table is the key window's first responder; this window is never key, so the
-    /// test marks them as AppKit would.
+    /// (3.13.18); the same row selected in a list without focus draws neither, and moving the selection moves both.
     @Test func theKeyboardSelectedRowDrawsThePlateAndItsMore() throws {
         let shown = try Self.shown(members: 6)
         let view = shown.view
         view.table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
         let unfocused = (lit: try Self.litRows(view), more: Self.cell(2, in: view)?.more.isHidden)
 
-        view.table.enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = true }
+        #expect(shown.window.makeFirstResponder(view.table))
         view.table.layoutSubtreeIfNeeded()
         let focused = (lit: try Self.litRows(view), more: (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false })
         view.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
@@ -543,7 +541,7 @@ struct DetailsMembersPointerTests {
         view.present = { menu, _, under in presented.append((menu, under)) }
 
         view.table.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
-        view.table.enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = true }
+        #expect(shown.window.makeFirstResponder(view.table))
         view.table.keyDown(with: try Self.key("\r", code: 36, modifiers: [.control], in: shown.window))
         let more = Self.cell(3, in: view)?.more
         view.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
