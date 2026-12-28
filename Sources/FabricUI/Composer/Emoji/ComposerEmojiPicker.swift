@@ -553,7 +553,12 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     /// Shows `entry` in the footer, or nothing.
     private func preview(_ entry: EmojiEntry?) {
         previewGlyph.stringValue = entry.map { $0.drawn(in: grid.tone) } ?? ""
-        previewName.stringValue = entry?.shortNames.first?.replacingOccurrences(of: "_", with: " ") ?? ""
+        let name = entry?.pickerName(in: grid.tone) ?? ""
+        // Skin Tone sits beside the preview. Leave room for the specific tone and keep the full CLDR
+        // name for assistive technology and for anyone hovering a shortened label.
+        previewName.stringValue = name.replacingOccurrences(of: " skin tone", with: "")
+        previewName.setAccessibilityLabel(name)
+        previewName.toolTip = previewName.stringValue != name || previewName.intrinsicContentSize.width > previewName.frame.width ? name : nil
         previewShortcode.stringValue = entry?.shortcode ?? ""
     }
 
@@ -815,7 +820,15 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     package private(set) var layout = EmojiGridLayout([])
     /// The tone emoji are drawn in.
     package var tone: EmojiSkinTone {
-        didSet { needsDisplay = true }
+        didSet {
+            guard tone != oldValue else { return }
+            if let cellElements {
+                for (cell, item) in zip(cellElements, layout.items) where !item.entry.tones.isEmpty {
+                    cell.setAccessibilityLabel(item.entry.pickerName(in: tone))
+                }
+            }
+            needsDisplay = true
+        }
     }
     package private(set) var hovered: Int?
     /// The keyboard-chosen cell.
@@ -1041,7 +1054,7 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         if let cellElements { return cellElements }
         let buttons = layout.items.indices.map { index in
             let item = layout.items[index]
-            return PressableElement(label: item.entry.name, frame: item.frame, in: self) { [weak self, revision] in
+            return PressableElement(label: item.entry.pickerName(in: tone), frame: item.frame, in: self) { [weak self, revision] in
                 guard let self, self.revision == revision else { return }
                 self.click(index: index)
             }

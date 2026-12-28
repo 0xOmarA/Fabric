@@ -119,7 +119,7 @@ struct EmojiPickerTests {
         let first = try #require(grid.layout.items.first)
         grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
         #expect(view.previewGlyph.stringValue == first.entry.emoji)
-        #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")
+        #expect(view.previewName.stringValue == "grinning face" && view.previewShortcode.stringValue == ":grinning:")
 
         view.scrollTo(.flags)
         view.layoutSubtreeIfNeeded()
@@ -289,6 +289,39 @@ struct EmojiPickerTests {
         }
 
         #expect(EmojiTable.pickerResults(for: "::").isEmpty)
+    }
+
+    @Test func reactionNamesAndExplicitShortcodesChooseTheirOwnGlyphs() {
+        for (term, glyph) in [
+            ("train", "🚆"), (":train:", "🚋"), ("Pencil", "✏️"), ("：pencil：", "📝"),
+            ("sunglasses", "🕶️"), (":sunglasses:", "😎"), ("flag: Qatar", "🇶🇦"),
+            ("Thumbs Up: Medium Skin Tone", "👍🏽"),
+        ] {
+            let matches = EmojiTable.pickerResults(for: term)
+            #expect(matches.first?.emoji == glyph, "\(term)")
+            #expect(matches.filter { $0.emoji == glyph }.count == 1)
+        }
+        #expect(EmojiTable.suggestions(for: "pencil", limit: 1).first?.entry.emoji == "📝")
+    }
+
+    @Test func thePreviewAndItsAccessibleButtonFollowTheActualTone() throws {
+        let fixture = ComposerControllerFixture()
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        let picker = try #require(fixture.controller.emojiPicker)
+        let view = picker.pickerView
+        view.filter("thumbs up")
+        let button = try #require(view.grid.accessibilityChildren()?.first as? PressableElement)
+        #expect(button.accessibilityLabel() == "thumbs up")
+        view.pick(.dark)
+        #expect(button.accessibilityLabel() == "thumbs up: dark skin tone")
+        #expect(view.previewName.accessibilityLabel() == button.accessibilityLabel())
+        view.filter("thumbs up: medium skin tone")
+        #expect(view.previewGlyph.stringValue == "👍🏽")
+        #expect(view.previewName.stringValue == "thumbs up: medium")
+        #expect(view.previewName.accessibilityLabel() == "thumbs up: medium skin tone")
+        #expect(picker.handle(#selector(NSResponder.insertNewline(_:))))
+        #expect(fixture.controller.textView.string == "👍🏽")
+        #expect(view.grid.tone == .dark)
     }
 
     @Test func leavingAHoverPreviewRestoresTheKeyboardChoiceAndReturnInsertsIt() throws {

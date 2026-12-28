@@ -16,26 +16,36 @@ nonisolated package enum EmojiTable {
     /// The picker accepts the names it prints, the words used in reaction tooltips, or the emoji itself.
     /// Keep this work out of the inline completion path, where the colon already opened the list.
     package static func pickerResults(for query: String) -> [EmojiEntry] {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ":：")))
-        if text.count == 1, text.first?.isASCII == false, let entry = entry(for: text) {
+        let input = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ":：")))
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "_")
+        let literal = text.contains(":") ? tonedNames[words.lowercased()] : text
+        if let literal, literal.count == 1, literal.first?.isASCII == false, let entry = entry(for: literal) {
             // A literal skin tone is part of what was requested. It does not change the account default.
-            if let tone = entry.tones.first(where: { $0 == text }) {
+            if let tone = entry.tones.first(where: { bare($0) == bare(literal) }) {
                 return [EmojiEntry(emoji: tone, shortNames: entry.shortNames, section: entry.section,
                                    name: EmojiNames.shortName(of: tone) ?? entry.name, tones: [])]
             }
             return [entry]
         }
-        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "_")
-        return search(words, limit: entries.count)
+        let matches = search(words, limit: entries.count)
+        // “pencil” is the name of ✏️, but :pencil: is also a long-standing alias for 📝.
+        if input != text, let named = entry(named: words.lowercased()), matches.first != named {
+            return [named] + matches.filter { $0 != named }
+        }
+        return matches
     }
+
+    /// A reaction label can include its skin tone. Those variants aren't separate rows in the picker.
+    private static let tonedNames = Dictionary(entries.flatMap(\.tones).compactMap { glyph in
+        EmojiNames.shortName(of: glyph).map { ($0.lowercased().replacingOccurrences(of: " ", with: "_"), glyph) }
+    }, uniquingKeysWith: { first, _ in first })
 
     /// The same short names used on reaction pills, once per table rather than on every keystroke.
     private static let reactionNames = entries.map { EmojiNames.shortName(of: $0.emoji)?.lowercased() ?? $0.name }
 
-    /// The emoji whose short names hold `text`, at most `limit`: a short name equal to it first, then those starting with
-    /// it, then those holding it elsewhere, the shortest matching name first within each, as Slack's `:` list orders them
-    /// (`:wa` gives `:wave:`, `:watch:`, `:waffle:`); then, `byName`, those whose Unicode name holds it, in the table's
-    /// order. Letters are compared without case; an empty text matches nothing.
+    /// Match an exact reaction name when searching by name. Shortcodes follow in exact, prefix and
+    /// substring order, shortest first, then partial Unicode names in catalogue order.
     package static func search(_ text: String, limit: Int, byName: Bool = true) -> [EmojiEntry] {
         ranked(text, limit: limit, byName: byName, scattered: false, recent: []).map(\.entry)
     }
@@ -103,10 +113,10 @@ nonisolated package enum EmojiTable {
         }
         var groups: [[(match: EmojiMatch, rank: Int)]] = [[], [], [], [], []]
         for (index, entry) in entries.enumerated() {
-            if entry.shortNames.contains(wanted) {
-                groups[0].append((EmojiMatch(entry: entry, name: wanted), 0))
-            } else if byName, reactionNames[index] == words {
-                groups[0].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 1))
+            if byName, reactionNames[index] == words {
+                groups[0].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
+            } else if entry.shortNames.contains(wanted) {
+                groups[0].append((EmojiMatch(entry: entry, name: wanted), 1))
             } else if let found = best(entry, { $0.hasPrefix(wanted) ? $0.count : nil }) {
                 groups[1].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             } else if let found = best(entry, { shortcode.occurs(in: $0) ? $0.count : nil }) {
@@ -227,7 +237,7 @@ nonisolated package struct EmojiEntry: Sendable, Hashable {
     package let shortNames: [String]
     /// The picker section it is shown in.
     package let section: EmojiSection
-    /// Its Unicode name in lower case, which VoiceOver reads and a search also matches.
+    /// Its Unicode name in lower case, an additional search term and fallback for the reaction label.
     package let name: String
     /// Its five toned forms, lightest first, for an emoji that takes a skin tone; empty otherwise.
     package let tones: [String]
@@ -264,6 +274,11 @@ nonisolated package struct EmojiEntry: Sendable, Hashable {
             return emoji
         }
         return tones[index]
+    }
+
+    /// Use the words a reaction with this glyph will have in the transcript.
+    func pickerName(in tone: EmojiSkinTone) -> String {
+        EmojiNames.shortName(of: drawn(in: tone)) ?? name
     }
 }
 
