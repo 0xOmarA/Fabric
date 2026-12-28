@@ -86,6 +86,9 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     private let peekRule = CALayer()
     /// The words to find, as `SidebarFind.query` trims the field's text; empty while the list shows everything.
     package private(set) var findText = ""
+    /// Return arrived before the list reached a match. Editing the query,
+    /// changing scope or leaving the field cancels the request.
+    private var awaitingFindMatch = false
     /// Searches the account's messages for the words typed when the find matched no conversation's name, as Slack's
     /// "Search <workspace>" under its empty find; nil leaves the button out.
     package var searchAccount: ((String) -> Void)?
@@ -479,21 +482,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             return true
         }
         findField.leftField = { [weak self] in
+            self?.awaitingFindMatch = false
             if self?.directMatches != nil { self?.clearFind() }
         }
-        findField.openMatch = { [weak self] in
-            guard let self, !self.findText.isEmpty else { return false }
-            if let current = self.directMatches?.current {
-                self.chooseDirectMatch(current)
-            } else if self.directMatches == nil, let first = self.rows.lazy.compactMap(\.item).first {
-                self.environment.open(first.id, .keyboard)
-            } else if self.searchAccount != nil {
-                self.searchForFind(nil)
-            } else {
-                return self.directMatches != nil
-            }
-            return true
-        }
+        findField.openMatch = { [weak self] in self?.openFindMatch() ?? false }
         showFindScope()
         header.scopeButton.scopeMenu = { [weak self] in
             guard let self else {
@@ -738,6 +730,12 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             updateEmptyList()
             updateLoadingRows(model)
             updateScopedRetry(model.failedSpace)
+            if awaitingFindMatch {
+                awaitingFindMatch = false
+                if findField.currentEditor() != nil, !findField.isHiddenOrHasHiddenAncestor, scope.matches(model.filter) {
+                    _ = openFindMatch()
+                }
+            }
         }
         let (target, scope, sections) = observedItems(of: model)
         // A cached page for a scope the user already left can still be in the model until the next read lands.
@@ -850,7 +848,9 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// The field's text changed: the list shows the conversations whose names match, from its top.
     private func findChanged(_ typed: String) {
         let query = SidebarFind.query(typed)
+        // AppKit can send the same field action again on Return.
         guard query != findText else { return }
+        awaitingFindMatch = false
         findText = query
         if scope == .directMessages {
             if query.isEmpty {
@@ -871,9 +871,37 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// Another view's rows are coming: the field and the list forget the words typed for this one.
     private func clearFind() {
+        awaitingFindMatch = false
         closeDirectMatches()
         findField.stringValue = ""
         findText = ""
+    }
+
+    /// Search messages only after a complete read actually found no conversations.
+    private func openFindMatch() -> Bool {
+        guard !findText.isEmpty else { return false }
+        if let current = directMatches?.current {
+            chooseDirectMatch(current)
+        } else if directMatches == nil, let first = rows.lazy.compactMap(\.item).first {
+            environment.open(first.id, .keyboard)
+        } else if let model {
+            switch model.content {
+            case .loading:
+                awaitingFindMatch = true
+            case .loaded(let page) where page.value.more == .available:
+                awaitingFindMatch = true
+                loadMoreIfNeeded()
+            case .loaded:
+                guard searchAccount != nil else { return directMatches != nil }
+                searchForFind(nil)
+            case .failed, .failedKeeping: break
+            }
+        } else if searchAccount != nil {
+            searchForFind(nil)
+        } else {
+            return directMatches != nil
+        }
+        return true
     }
 
     /// The DMs field has a compact picker. The real list keeps receiving live updates underneath.
@@ -2111,7 +2139,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         guard filter.isOn || !findText.isEmpty || table.bounds.height - visible.maxY < visible.height else {
             return
         }
-        model.loadMore()
+        model.loadMore(filtering: filter.isOn || !findText.isEmpty)
     }
 
     /// Shows standard or compact rows (the app keeps compact; tests ask for standard rows to draw every room's avatar):

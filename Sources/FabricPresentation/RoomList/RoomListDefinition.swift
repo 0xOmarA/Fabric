@@ -51,8 +51,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The filtered page and each row's summary, in one snapshot.
     package func read(_ parameters: RoomListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomListPage {
-        let limit = try parameters.rows.limit()
-        let probe = limit.probe
+        let limit = parameters.rowCount
+        let probe = Int64(limit) + 1
         let rows: [RoomListRow]
         var dates: [RoomId: DirectMessageDate] = [:]
         var unreadDirect: [RoomListRow] = []
@@ -66,8 +66,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             for entry in dated {
                 dates[entry.row.room] = entry.date
             }
-            if dated.count > limit.value, parameters.unreadRows {
-                let unread = try directMessages(limit: Int64(limit.value), unreadOnly: true, in: snapshot)
+            if dated.count > limit, parameters.unreadRows {
+                let unread = try directMessages(limit: Int64(limit), unreadOnly: true, in: snapshot)
                 for entry in unread {
                     dates[entry.row.room] = entry.date
                 }
@@ -81,7 +81,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
-        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, tags: tags, snapshot: snapshot)
+        return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, tags: tags, snapshot: snapshot)
     }
 
     /// Filters candidates before counting them toward the page, including its continuation probe.
@@ -137,10 +137,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// Reads the summaries and row details for the page in the same snapshot as its dates.
     private func read(
         rows: [RoomListRow], extra: [RoomListRow], dates: [RoomId: DirectMessageDate],
-        parameters: RoomListParameters, limit: PageLimit, tags: [UserTag], snapshot: borrowing ReadTransaction
+        parameters: RoomListParameters, tags: [UserTag], snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> RoomListPage {
-        let page = RoomListSlice(rows, limit: limit)
-        let sidebar = try Self.sidebarRows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
+        let sidebar = try Self.sidebarRows(of: rows, parameters: parameters, tags: tags, in: snapshot)
         var listed = sidebar.rows
         if !extra.isEmpty {
             let known = Set(listed.map(\.room))
@@ -201,7 +200,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     unreadBeyondPage: sidebar.unreadOnly.contains(row.room),
                     pagedTags: sidebar.tags.map { $0[row.room] ?? [:] }, tagPageOnly: sidebar.tagOnly.contains(row.room)))
         }
-        return RoomListPage(entries: entries, more: page.next == nil ? .complete : .available,
+        return RoomListPage(entries: entries, more: rows.count <= parameters.rowCount ? .complete : .available,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
     }
 
@@ -259,30 +258,31 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// Reads supplementary sections in their own order. A row fetched just for a tag or for unread counts
     /// does not leak into an expanded section ahead of that section's page.
     private static func sidebarRows(
-        of page: RoomListSlice, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
+        of rows: [RoomListRow], parameters: RoomListParameters, tags: [UserTag],
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SidebarReadRows {
+        let limit = parameters.rowCount
+        var ordinary = Array(rows.prefix(limit))
         let space: RoomNid?
         switch parameters.filter {
         case .all: space = nil
         case .space(let id):
-            guard case .interned(let nid) = try snapshot.lookup(id) else { return SidebarReadRows(rows: page.items) }
+            guard case .interned(let nid) = try snapshot.lookup(id) else { return SidebarReadRows(rows: ordinary) }
             space = nid
         case .unread, .section, .people:
-            return SidebarReadRows(rows: page.items)
+            return SidebarReadRows(rows: ordinary)
         }
-        let count = Int64(limit.value)
-        var ordinary = page.items
+        let count = Int64(limit)
         var known = Set(ordinary.map(\.room))
         var unreadOnly: Set<RoomId> = []
         if space != nil {
             let invitations = try snapshot.query(RoomListPageQuery.invitations, count)
             ordinary += invitations.filter { known.insert($0.room).inserted }
         }
-        if page.next != nil {
+        if rows.count > limit {
             if space == nil {
                 let lowPriority = try snapshot.query(RoomListPageQuery.lowPriority, count)
-                let notices = try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
+                let notices = try snapshot.query(RoomListPageQuery.serverNotices, count + 1)
                 ordinary += (lowPriority + notices).filter { known.insert($0.room).inserted }
             }
             if parameters.unreadRows {
@@ -318,13 +318,13 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             let ranked = group.count == 1 ? candidates : candidates.sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) }
             var seen: Set<RoomId> = []
-            for row in ranked.filter({ seen.insert($0.room).inserted }).prefix(limit.value) {
+            for row in ranked.filter({ seen.insert($0.room).inserted }).prefix(limit) {
                 tagPages[row.room, default: [:]][name] = row.sortKey
                 if known.insert(row.room).inserted { tagOnly.append(row) }
             }
         }
-        let rows = (ordinary + tagOnly).sorted { $0.sidebarOrder.lexicographicallyPrecedes($1.sidebarOrder) }
-        return SidebarReadRows(rows: rows, unreadOnly: unreadOnly, tags: tagPages, tagOnly: Set(tagOnly.map(\.room)))
+        let arranged = (ordinary + tagOnly).sorted { $0.sidebarOrder.lexicographicallyPrecedes($1.sidebarOrder) }
+        return SidebarReadRows(rows: arranged, unreadOnly: unreadOnly, tags: tagPages, tagOnly: Set(tagOnly.map(\.room)))
     }
 
     /// What the list header names for `filter` (DESIGN.md 3.4.2): the whole account, or a space with its name, the
@@ -493,21 +493,22 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 /// What the room list shows: a filter and how many rows.
 nonisolated package struct RoomListParameters: Sendable, Hashable {
     package let filter: RoomListFilter
-    /// How many rows to read: the first page of 60 at launch (DC 2.7), growing as the user scrolls.
-    package let rows: PageRows
+    /// The total number of rows revealed across pages. The store's limit for
+    /// one page does not limit how many rooms the account can have.
+    var rowCount: Int
     /// The locale titles are formatted in.
     package let locale: Locale
     /// Whether the sidebar needs the unread rooms its page has not reached: its Unread filter is on (DESIGN.md 3.5.7) or
     /// a section is collapsed, which still lists its unread rows (3.4.3). The read of the whole account, a space or the
     /// DMs view then adds them.
-    package let unreadRows: Bool
+    package var unreadRows: Bool
     /// The joined room kept in its section while selected, even past the loaded page.
-    package let revealedRoom: RoomId?
+    package var revealedRoom: RoomId?
 
     /// Parameters from their parts.
     package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false, revealedRoom: RoomId? = nil) {
         self.filter = filter
-        self.rows = rows
+        self.rowCount = rows.value
         self.locale = locale
         self.unreadRows = unreadRows
         self.revealedRoom = revealedRoom

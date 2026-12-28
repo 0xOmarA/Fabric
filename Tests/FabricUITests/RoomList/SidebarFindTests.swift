@@ -36,6 +36,48 @@ struct SidebarFindTests {
         list.view.subviews.compactMap { $0 as? ContentStateView }.first { $0.accessibilityLabel() == L10n.listFindNothing() }
     }
 
+    @Test func returnFindsAConversationBeyondTheFirstFiveHundredRooms() async throws {
+        let store = try await ListsStore.make()
+        let last = Self.id("zurich")
+        var rooms = (0..<570).map { ListsRoom(room: Self.id("desk\($0)"), name: "Desk \($0)") }
+        rooms.append(ListsRoom(room: last, name: "Weekends in Zürich"))
+        try await store.joinAll(rooms)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        var searches: [String] = []
+        list.searchAccount = { searches.append($0) }
+        await window.run { !list.displayed.isEmpty && window.scheduler.state == .paused }
+        #expect(!window.shownRooms.contains(last))
+        window.window.makeFirstResponder(list.findField)
+        let editor = try #require(list.findField.currentEditor() as? NSTextView)
+        editor.insertText("zurich", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await window.run { window.shownRooms.contains(last) && window.scheduler.state == .paused }
+        #expect(Self.drawn(list) == [last])
+        #expect(window.opened == [OpenedRoom(room: last, origin: .keyboard)])
+        #expect(searches.isEmpty)
+        window.close()
+        await store.release()
+    }
+
+    @Test func changingFindTextCancelsAnEarlyReturn() async throws {
+        let store = try await ListsStore.make()
+        try await store.joinAll((0..<80).map { ListsRoom(room: Self.id("desk\($0)"), name: "Desk \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        var searches: [String] = []
+        list.searchAccount = { searches.append($0) }
+        await window.run { !list.displayed.isEmpty && window.scheduler.state == .paused }
+        window.window.makeFirstResponder(list.findField)
+        Self.find("missing", in: list)
+        #expect(list.findField.openMatch())
+        Self.find("Desk 7", in: list)
+        await window.run { list.displayed.count == 80 && window.scheduler.state == .paused }
+        #expect(searches.isEmpty && window.opened.isEmpty)
+        window.close()
+        await store.release()
+    }
+
     /// A name holds the words when they start one of its words: after its start or a character that is no letter of
     /// a cased script and no digit, so in a script written without spaces they may start anywhere.
     @Test(arguments: [

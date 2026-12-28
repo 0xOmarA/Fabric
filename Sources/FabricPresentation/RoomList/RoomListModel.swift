@@ -178,8 +178,9 @@ package final class RoomListModel: Observable {
     private func destination(_ filter: RoomListFilter) -> (RoomListParameters, LoadedRoomList?) {
         let current = query.parameters
         let cached = recentPages.touch(filter)
-        let next = RoomListParameters(filter: filter, rows: cached?.parameters.rows ?? .roomListFirstPage,
-                                      locale: current.locale, unreadRows: current.unreadRows, revealedRoom: current.revealedRoom)
+        var next = cached?.parameters ?? RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale)
+        next.unreadRows = current.unreadRows
+        next.revealedRoom = current.revealedRoom
         return (next, cached?.parameters == next ? cached?.page : nil)
     }
 
@@ -236,31 +237,29 @@ package final class RoomListModel: Observable {
     /// Whether the sidebar's Unread filter is on or a section is collapsed, so the read adds the unread rooms past its
     /// page (DESIGN.md 3.4.3, 3.5.7).
     package func setUnreadRows(_ on: Bool) {
-        let current = query.parameters
-        guard current.unreadRows != on else {
-            return
-        }
-        query.update(RoomListParameters(filter: current.filter, rows: current.rows, locale: current.locale, unreadRows: on,
-                                        revealedRoom: current.revealedRoom))
+        var next = query.parameters
+        guard next.unreadRows != on else { return }
+        next.unreadRows = on
+        query.update(next)
     }
 
     /// Keeps a newly created or joined room in the sidebar while it is the selected conversation.
     package func revealRoom(_ room: RoomId) {
-        let current = query.parameters
-        guard current.revealedRoom != room else { return }
-        query.update(RoomListParameters(filter: current.filter, rows: current.rows, locale: current.locale, unreadRows: current.unreadRows,
-                                        revealedRoom: room))
+        var next = query.parameters
+        guard next.revealedRoom != room else { return }
+        next.revealedRoom = room
+        query.update(next)
     }
 
-    /// Grows the page by `pageRows` when more rows exist.
-    package func loadMore() {
-        let current = query.parameters
-        guard loadedParameters == current, case .loaded(let loaded) = storedContent, case .available = loaded.value.more else {
+    /// Searching or filtering walks the entire scope. Ask for a full page
+    /// instead of rebuilding each intermediate 60-row prefix on the way.
+    package func loadMore(filtering: Bool = false) {
+        var next = query.parameters
+        guard loadedParameters == next, case .loaded(let loaded) = storedContent, case .available = loaded.value.more else {
             return
         }
-        query.update(
-            RoomListParameters(filter: current.filter, rows: current.rows.growing(by: Self.pageRows), locale: current.locale, unreadRows: current.unreadRows,
-                               revealedRoom: current.revealedRoom))
+        next.rowCount += filtering ? PageLimit.maximum : Self.pageRows
+        query.update(next)
     }
 
     /// Reads again at the next frame (after a failure).
