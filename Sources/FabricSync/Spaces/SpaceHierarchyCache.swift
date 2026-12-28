@@ -8,6 +8,8 @@ package import FabricStore
 /// show subspaces the user has not joined, and the rooms below them, without asking the server every time.
 ///
 /// Rules:
+/// - A more recent child link anywhere in the local subtree restarts the page chain. A response
+///   that raced a link change cannot overwrite the newer state.
 /// - Opening a space (`open`) serves its cached pages and refetches each page that is stale (stored more than
 ///   10,000 commits ago, `SpaceHierarchyStaleness`) or unreadable, in page order: page `n` is fetched with page
 ///   `n - 1`'s `next_batch` as `from`. A space with no cached first page fetches it.
@@ -72,14 +74,14 @@ package struct SpaceHierarchyCache: Sendable {
             case .fresh(let page):
                 kept.append(page)
             case .stale:
-                switch try await fetch(space, page: cached.number, at: position, trace: trace) {
+                switch try await fetch(space, page: cached.number, at: position, since: stored.current, trace: trace) {
                 case .stored(let page): kept.append(page)
-                case .tokenRejected: return try await restart(space, trace: trace)
+                case .tokenRejected: return try await restart(space, since: stored.current, trace: trace)
                 }
             }
         }
         guard let last = kept.last else {
-            return try await restart(space, trace: trace)
+            return try await restart(space, since: stored.current, trace: trace)
         }
         if kept.count < stored.rowCount {
             try await discard(space, after: last.number, trace: trace)
@@ -90,33 +92,34 @@ package struct SpaceHierarchyCache: Sendable {
     /// The pages of `space` with the next page appended, fetched with the last cached page's `next_batch`;
     /// unchanged when the last page has none, and the first page alone after a restart.
     package func loadMore(_ space: RoomId, trace: TraceID) async throws(SpaceHierarchyFailure) -> SpaceHierarchyPages {
-        let readable = try await storedPages(of: space).pages.map(\.page).prefix { $0 != nil }.compactMap(\.self)
+        let stored = try await storedPages(of: space)
+        let readable = stored.pages.map(\.page).prefix { $0 != nil }.compactMap(\.self)
         guard let last = readable.last else {
-            return try await restart(space, trace: trace)
+            return try await restart(space, since: stored.current, trace: trace)
         }
         guard case .more(let token) = last.continuation else {
             return SpaceHierarchyPages(space: space, pages: readable)
         }
-        switch try await fetch(space, page: Int64(readable.count), at: .after(token), trace: trace) {
+        switch try await fetch(space, page: Int64(readable.count), at: .after(token), since: stored.current, trace: trace) {
         case .stored(let page): return SpaceHierarchyPages(space: space, pages: readable + [page])
-        case .tokenRejected: return try await restart(space, trace: trace)
+        case .tokenRejected: return try await restart(space, since: stored.current, trace: trace)
         }
     }
 
     /// Fetches the first page, stores it as page 0 and discards every later page in the same transaction.
-    private func restart(_ space: RoomId, trace: TraceID) async throws(SpaceHierarchyFailure) -> SpaceHierarchyPages {
+    private func restart(_ space: RoomId, since: CommitSeq, trace: TraceID) async throws(SpaceHierarchyFailure) -> SpaceHierarchyPages {
         let received: Received<SpaceHierarchyResponseBytes>
         do {
             received = try await request(space, from: nil, trace: trace)
         } catch {
             throw .network(error)
         }
-        return SpaceHierarchyPages(space: space, pages: [try await store(received, of: space, as: 0, tail: .discarded, trace: trace)])
+        return SpaceHierarchyPages(space: space, pages: [try await store(received, of: space, as: 0, tail: .discarded, since: since, trace: trace)])
     }
 
     /// Fetches the page at `position` and stores it as page `number`, keeping the pages after it unless it is
     /// the last page. A refused `from` token is reported, not thrown, so the caller restarts.
-    private func fetch(_ space: RoomId, page number: Int64, at position: HierarchyPosition, trace: TraceID)
+    private func fetch(_ space: RoomId, page number: Int64, at position: HierarchyPosition, since: CommitSeq, trace: TraceID)
         async throws(SpaceHierarchyFailure) -> HierarchyFetch
     {
         let received: Received<SpaceHierarchyResponseBytes>
@@ -133,7 +136,7 @@ package struct SpaceHierarchyCache: Sendable {
             case .more: .kept
             case .complete: .discarded
             }
-        return .stored(try await store(received, of: space, as: number, tail: tail, trace: trace))
+        return .stored(try await store(received, of: space, as: number, tail: tail, since: since, trace: trace))
     }
 
     /// One page request through the coordinator.
@@ -148,12 +151,14 @@ package struct SpaceHierarchyCache: Sendable {
     /// Stores a received page as page `number` in one fenced transaction, with the pages after it deleted
     /// when `tail` says so; the page's `fetched` is the commit that stored it.
     private func store(
-        _ received: Received<SpaceHierarchyResponseBytes>, of space: RoomId, as number: Int64, tail: HierarchyTail, trace: TraceID
+        _ received: Received<SpaceHierarchyResponseBytes>, of space: RoomId, as number: Int64, tail: HierarchyTail, since: CommitSeq, trace: TraceID
     ) async throws(SpaceHierarchyFailure) -> SpaceHierarchyPage {
         let context = pageContext(receivedAt: received.receivedAt)
         let bytes = received.value.bytes
         do {
             let committed = try await writer.write(.job(Self.job, trace), context: context) { txn throws(StoreFailure) in
+                // A sync during the request must not stamp a pre-change response as newer than the link.
+                guard try txn.query(SpaceHierarchySQL.newerLink, Parameters(space, since.value)).isEmpty else { return }
                 try txn.execute(SpaceHierarchySQL.upsertPage, Parameters(space, number, bytes), effect: .bookkeeping)
                 switch tail {
                 case .kept: break
@@ -195,7 +200,13 @@ package struct SpaceHierarchyCache: Sendable {
     /// snapshot's commit.
     private func storedPages(of space: RoomId) async throws(SpaceHierarchyFailure) -> StoredHierarchy {
         do {
-            let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SpaceHierarchySQL.page, space) }
+            let read = try await readers.read { snapshot throws(StoreFailure) -> [HierarchyPageRow] in
+                let pages = try snapshot.query(SpaceHierarchySQL.page, space)
+                if let first = pages.first, try !snapshot.query(SpaceHierarchySQL.newerLink, Parameters(space, first.fetched.value)).isEmpty {
+                    return []
+                }
+                return pages
+            }
             return StoredHierarchy(rows: read.value, current: read.version.commitSeq)
         } catch {
             throw .store(error)

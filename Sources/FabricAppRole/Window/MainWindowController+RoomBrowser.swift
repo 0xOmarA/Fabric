@@ -127,6 +127,8 @@ struct RoomBrowserPresence {
     let returnToDirectory: Bool
     /// The only browser controller mounted in the card.
     let page: Page
+    /// Only the mounted space follows live changes. The account keeps its model for the next visit.
+    var spaceUpdates: ModelTasks?
 
     /// The types of page the conversation card can show while browsing rooms.
     enum Page {
@@ -358,6 +360,24 @@ extension MainWindowController {
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         case .space(let page):
+            let feed = session.surface.feed
+            let changes = feed.subscribe([.spaceGraph])
+            let watch = ModelTasks(taskActivity: feed.taskActivity)
+            let clock = OpenedClock.continuous(of: parts.time)
+            roomBrowser?.spaceUpdates = watch
+            watch.spawn { [weak page] in
+                for await _ in changes.wakeups {
+                    guard !Task.isCancelled, let page else { return }
+                    let space = page.model.space
+                    guard changes.drain().contains(where: {
+                        $0.changes.touches([.spaceGraph], in: space) || $0.changes.scopes(of: .spaceGraph).contains(.account)
+                    }) else { continue }
+                    page.linksChanged()
+                    // Respond immediately to the first edit. Bulk additions arrive one child per
+                    // event, so let the next wakeup drain a batch before asking the server again.
+                    try? await clock.sleep(for: .milliseconds(160))
+                }
+            }
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         case .threads(let page):

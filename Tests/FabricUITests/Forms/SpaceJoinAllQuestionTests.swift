@@ -210,7 +210,12 @@ struct SpaceJoinAllQuestionTests {
         Self.press(Self.button(FormsCopy.joinAll, in: page.view))
         Self.apply(page)
         let asked = page.question != nil
+        page.linksChanged()
+        #expect(page.question != nil)
+        #expect(gateways.asked == ["children after -"])
         page.cancelOperation(nil)
+        Self.apply(page)
+        await model.settled()
         Self.apply(page)
         let afterEscape = page.question
         Self.press(Self.button(FormsCopy.joinAll, in: page.view))
@@ -224,7 +229,7 @@ struct SpaceJoinAllQuestionTests {
         #expect(afterEscape == nil)
         #expect(closed == 0)
         #expect(page.question == nil)
-        #expect(gateways.asked == ["children after -"])
+        #expect(gateways.asked == ["children after -", "children after -"])
         #expect(model.state.joined.isEmpty)
     }
 

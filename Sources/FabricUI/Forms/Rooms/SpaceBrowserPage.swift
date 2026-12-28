@@ -14,6 +14,18 @@ internal import FabricTextLayout
 /// rooms' names in a scrolling list, the rooms that take a request named apart, and Cancel and Join.
 package final class SpaceBrowserPageController: ProgrammaticViewController {
     package let model: SpaceExplorerModel
+    private var refreshPending = false
+
+    /// A join or the list being confirmed by Join All owns its rows until the operation ends.
+    package func linksChanged() {
+        guard model.state.activity == .idle else {
+            refreshPending = true
+            return
+        }
+        refreshPending = false
+        model.load()
+    }
+
     package let spaceName: String
     /// The space's topic or main address, when it has one.
     package let topic: String?
@@ -217,6 +229,10 @@ package final class SpaceBrowserPageController: ProgrammaticViewController {
 
     /// Draws `state`: the group of rows, skeletons, the empty state or a notice, and the footer.
     private func draw(_ state: SpaceExplorerState) {
+        if refreshPending, state.activity == .idle, state.notice == nil {
+            linksChanged()
+            return
+        }
         subtitle.stringValue = Self.secondRow(topic: topic, address: model.spaceAddress)
         guard state != drawn else {
             return

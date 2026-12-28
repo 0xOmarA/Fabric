@@ -12,6 +12,21 @@ enum SpaceHierarchySQL {
         "SELECT page, body, fetched_commit FROM space_hierarchy_cache WHERE space_room_id = ? ORDER BY page"
     )
 
+    /// A child link newer than the first page invalidates the ordering and continuation of the whole walk.
+    /// Include the root even when its previous hierarchy was empty.
+    static let newerLink: some StoreQuery<Parameters<RoomId, Int64>, RoomNid> = SyncModule.query(
+        """
+        SELECT room_nid FROM room_state
+        WHERE type = 'm.space.child' AND written_commit > ?2
+          AND room_nid IN (
+            SELECT room_nid FROM room_ref WHERE room_id = ?1
+            UNION ALL
+            SELECT room_nid FROM space_closure WHERE space_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
+          )
+        LIMIT 1
+        """
+    )
+
     /// Writes or replaces one page, stamped with the commit of the running transaction.
     /// Space, page, body.
     /// The writer advances `commit_seq` by one when this transaction commits, so `commit_seq + 1` is

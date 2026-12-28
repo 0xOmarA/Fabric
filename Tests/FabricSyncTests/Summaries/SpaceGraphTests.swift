@@ -1,8 +1,10 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -15,6 +17,29 @@ import Testing
 /// number asserted. No test here depends on time.
 @Suite(.scratchDirectory)
 struct SpaceGraphClosureTests {
+    @Test func aSubspaceLinkRefreshesOnlyTheHierarchyItChanges() async throws {
+        let fixture = try await SpaceTestRooms.make()
+        let (root, branch, room) = (fixture.rooms.a, fixture.rooms.b, fixture.rooms.c)
+        try await fixture.joinSpace(root, children: [branch])
+        try await fixture.joinSpace(branch, children: [])
+        let server = ScriptedSendServer()
+        let path = "GET /_matrix/client/v1/rooms/\(root.rawValue)/hierarchy?limit=10"
+        let linked = #"{"room_id":"\#(room.rawValue)","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]}"#
+        server.script(path, first: [.json(#"{"rooms":[]}"#), .json(#"{"rooms":[\#(linked)]}"#)])
+        let cache = SpaceHierarchyCache(
+            sender: server, account: fixture.store.schema.store.account, writer: fixture.store.writer, readers: fixture.store.readers,
+            time: ManualTimeSource().timeSource, pageSize: try SpaceHierarchyPageSize(10))
+        let first = try await cache.open(root, trace: .random())
+        try await fixture.joinSpace(RoomID.make("other"), children: [room])
+        let reused = try await cache.open(root, trace: .random())
+        #expect(reused == first && server.requests.count == 1)
+        try await fixture.joinSpace(branch, children: [room])
+        let refreshed = try await cache.open(root, trace: .random())
+        let again = try await cache.open(root, trace: .random())
+        #expect(refreshed.rooms.map(\.roomId) == [room])
+        #expect(again == refreshed && server.requests.count == 2)
+    }
+
     /// Two joined spaces that list each other as children (A child of B, B child of A) plus a room C under A:
     /// walking below A reads the edges of A, B and C exactly once each and gives B and C at depth 1; walking below
     /// B reads each once too and gives A at depth 1 and C at depth 2. The stored closures hold the same rooms,
