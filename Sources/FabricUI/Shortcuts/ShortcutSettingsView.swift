@@ -28,7 +28,7 @@ package struct ShortcutSettingsView: View {
                 FocusedTextInput { focus in
                     HStack(spacing: 8) {
                         glyph(.search).accessibilityHidden(true)
-                        PrefsTextField(label: L10n.shortcutsSearch(), placeholder: L10n.shortcutsSearch(), text: $query,
+                        PrefsTextField(label: L10n.shortcutsSearch(), placeholder: L10n.shortcutsSearchHint(), text: $query,
                                        focused: focus, clearsSearchOnEscape: true)
                         if let exit {
                             clearButton(L10n.shortcutClearSearch(), action: exit)

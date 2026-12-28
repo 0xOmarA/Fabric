@@ -6880,7 +6880,7 @@
 "detailsKeysWidening" = "If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days.";
 
 /* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
-"privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
+"privacyKeysEveryone" = "All Devices of All Participants";
 
 /* Caption of Shared Conversations while the list holds only what this Mac knows. */
 "detailsSharedOnThisMac" = "Showing conversations on this Mac.";
@@ -8267,6 +8267,9 @@
 
 /* Keyboard shortcut settings and help. */
 "shortcutsSearch" = "Search commands or keys";
+
+/* Placeholder next to the magnifying glass in Keyboard Shortcuts. */
+"shortcutsSearchHint" = "Command or keys";
 
 /* Preferences keyboard shortcuts search returned no commands. */
 "shortcutsNoMatches" = "No matching keyboard shortcuts";

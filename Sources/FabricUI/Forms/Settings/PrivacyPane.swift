@@ -1095,8 +1095,6 @@ package struct EncryptionCard: View {
                 }
             }
             if let policy = model.facts.sharingPolicy {
-                // The title over the pop-up, as the other groups put their title over their controls: the widest
-                // choice, every device, needs about 378 pt, which leaves the title no room beside it in the measure.
                 LabeledFormGroup {
                     PrefsText(PrivacyCopy.sendKeysTo, role: .prefsLabel, colour: .fixed(.bodyText))
                 } content: {
@@ -1106,7 +1104,7 @@ package struct EncryptionCard: View {
                             get: { PrivacyCopy.sharingPolicies.firstIndex { $0.policy == policy } ?? 0 },
                             set: { model.perform(.sharingPolicy(PrivacyCopy.sharingPolicies[$0].policy)) })
                     )
-                    .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
+                    .accessibilityLabel(PrivacyCopy.sendKeysTo)
                     PrefsText(
                         (policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp) + " " + PrivacyCopy.sendKeysWidening,
                         role: .prefsHelp, colour: .fixed(.metaText))

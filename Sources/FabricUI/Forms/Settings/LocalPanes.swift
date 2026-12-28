@@ -44,7 +44,7 @@ nonisolated package enum LocalPaneCopy {
     package static let permissions = "Permissions"
     /// The screen share line.
     package static let screenShare = "macOS asks before your first screen share."
-    /// Explain an unavailable preview alongside any microphone warning, before the device controls.
+    /// Explain missing permissions before the device controls.
     package static func callWarning(camera: CapturePermissionState, microphone: CapturePermissionState) -> String? {
         switch (camera, microphone) {
         case (.notAllowed, .notAllowed): "Fabric can't use your camera or microphone. Check Permissions below to enable video and audio."
@@ -332,8 +332,6 @@ struct MessagesAndMediaPane: View {
 struct CallsPane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
 
     var body: some View {
         let facts = model.facts
@@ -343,14 +341,6 @@ struct CallsPane: View {
             }
             PrefsSectionStack {
                 PrefsSection(LocalPaneCopy.camera) {
-                    if facts.camera == .notAllowed {
-                        // Slack's empty preview while the camera is blocked.
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(contrast.colour(.suggestionFill))
-                            .frame(width: 440, height: 260)
-                            .padding(.bottom, 6)
-                            .accessibilityHidden(true)
-                    }
                     PrefsPopUpRow(
                         label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
                         selection: Binding(

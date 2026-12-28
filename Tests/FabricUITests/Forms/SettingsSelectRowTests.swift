@@ -8,6 +8,17 @@ import Testing
 /// Geometry of the Settings rows that place the same select under different titles.
 @MainActor
 struct SettingsSelectRowTests {
+    @Test func aLongDeviceNameKeepsTheEntireSelectorInsideTheSettingsColumn() throws {
+        let name = "Conference room camera overlooking the entrance and the presentation screen"
+        let row = PrefsPopUpRow(label: "Camera", items: [name], selection: .constant(0), help: nil).deviceSelect()
+
+        for width: CGFloat in [358, PreferencesRows.measure] {
+            let shown = try Self.measure(row.frame(width: width), in: .light)
+            #expect(shown.selectSize.width == width)
+            #expect(shown.selected == name)
+        }
+    }
+
     /// The section supplies its own title. A missing field label, a repeated section title, or help that occupies
     /// no room fails the row-height checks. Both rows must continue to host the native select.
     @Test(arguments: DesignAppearance.allCases)
@@ -42,6 +53,6 @@ struct SettingsSelectRowTests {
         let buttons = TestViews.descendants(of: host.view).compactMap { $0 as? PrefsSelectButton }
         try #require(buttons.count == 1)
         let select = try #require(buttons.first)
-        return (host.view.bounds.height, select.itemTitles, select.titleOfSelectedItem, select.bounds.size)
+        return (host.view.bounds.height, select.itemTitles, select.titleOfSelectedItem, select.alignmentRect(forFrame: select.frame).size)
     }
 }

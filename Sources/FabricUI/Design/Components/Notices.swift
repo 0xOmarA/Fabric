@@ -133,6 +133,10 @@ package final class BannerCardView: NoticeCardView {
             placeEdge: { bounds, radius, ink in
                 edge.place(in: bounds, radius: radius, width: ink == nil ? 0 : 1, colour: ink?.cgColor)
             }, announce: announce)
+        if settings {
+            headingLabel.maximumNumberOfLines = 0
+            bodyLabel.maximumNumberOfLines = 0
+        }
     }
 
     /// The displayed title, used by hosts that address a specific account notice.

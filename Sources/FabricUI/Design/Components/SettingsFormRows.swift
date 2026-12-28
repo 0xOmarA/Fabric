@@ -188,8 +188,7 @@ package struct PrefsPopUpRow: View {
         ) {
             PopUpButton(items: items, selection: $selection, device: device)
                 .controlSize(showsLabel ? controlSize : .large)
-                .frame(minWidth: PrefsSelectButton.minimumWidth, maxWidth: PreferencesRows.measure, alignment: .leading)
-                .fixedSize().accessibilityLabel(label)
+                .accessibilityLabel(label)
         }
     }
 }

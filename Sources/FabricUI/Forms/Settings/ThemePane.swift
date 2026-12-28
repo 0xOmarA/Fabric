@@ -125,10 +125,10 @@ struct ThemeRows: View {
         let chosen = model.chosenListing
         let write = model.write
         PrefsSection(ThemePaneCopy.section, description: ThemePaneCopy.description) {
-            // Slack's theme cards, three to a row: Aubergine, then each theme the person brought in.
+            // Leave room for the swatch and Aubergine even when the dialog narrows to two cards per row.
             let chosenIndex = chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0
             let cards = [(ThemePaneCopy.builtIn, FabricTheme.aubergine)] + listings.map { ($0.theme.name, $0.applied.theme) }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AppearancePane.tileGap), count: 3), spacing: AppearancePane.tileGap) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: AppearancePane.tileGap, alignment: .top)], spacing: AppearancePane.tileGap) {
                 ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
                     PrefsChoiceTile(card.0, chosen: index == chosenIndex, layout: .leading) {
                         model.choose(index: index)

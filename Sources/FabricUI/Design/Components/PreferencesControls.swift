@@ -649,9 +649,9 @@ struct PrefsChoiceTile<Mark: View>: View {
                 mark
                 PrefsText(title, role: .prefsTileLabel, colour: .fixed(.bodyText))
             }
-            .padding(.leading, layout == .centred ? 0 : 9)
-            .frame(maxWidth: .infinity, alignment: layout == .centred ? .center : .leading)
-            .frame(height: layout == .centred ? 40 : 58)
+            .padding(layout == .centred ? 0 : 9)
+            .frame(maxWidth: .infinity, minHeight: layout == .centred ? 40 : 58, maxHeight: .infinity,
+                   alignment: layout == .centred ? .center : .leading)
         }
         .buttonStyle(PrefsChoiceTileStyle(chosen: chosen, radius: layout == .centred ? 8 : 4, ringWidth: layout == .centred ? 2 : 1))
         .accessibilityAddTraits(chosen ? .isSelected : [])

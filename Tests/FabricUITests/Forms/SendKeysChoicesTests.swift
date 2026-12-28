@@ -8,7 +8,7 @@ struct SendKeysChoicesTests {
     /// Each item's words name its policy, every policy is offered once, and the most open choice comes first.
     @Test func eachItemsWordsNameItsPolicy() {
         let expected: [String: SharingPolicy] = [
-            "Everyone in the Conversation, on All Their Devices": .allDevices, "Devices Their Owners Verified": .crossSignedOnly,
+            "All Devices of All Participants": .allDevices, "Devices Their Owners Verified": .crossSignedOnly,
             "Also People Who Don't Verify": .crossSignedOrIdentityless, "Only People I've Verified": .verifiedUsersOnly,
         ]
 

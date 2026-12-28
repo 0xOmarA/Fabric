@@ -2005,6 +2005,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerDismissSuggestions
     case shortcutsTitle
     case shortcutsSearch
+    case shortcutsSearchHint
     case shortcutsNoMatches
     case shortcutsPanelSearch
     case shortcutsToggleHint
@@ -4193,7 +4194,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .detailsKeysUnverifiedPeopleEffect: return .literal("People who haven't set up verification can read your new messages on any of their devices.")
         case .detailsKeysVerifiedPeopleEffect: return .literal("Only people you've verified can read your new messages here.")
         case .detailsKeysWidening: return .literal("If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days.")
-        case .privacyKeysEveryone: return .literal("Everyone in the Conversation, on All Their Devices")
+        case .privacyKeysEveryone: return .literal("All Devices of All Participants")
         case .detailsSharedOnThisMac: return .literal("Showing conversations on this Mac.")
         case .detailsSharedServerFailed: return .literal("Your server didn't list shared conversations; showing the ones on this Mac.")
         case .detailsProfileServerUnavailable: return .literal("Their server isn’t responding.")
@@ -4538,6 +4539,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerDismissSuggestions: return .literal("Dismiss Suggestions")
         case .shortcutsTitle: return .literal("Keyboard Shortcuts")
         case .shortcutsSearch: return .literal("Search commands or keys")
+        case .shortcutsSearchHint: return .literal("Command or keys")
         case .shortcutsNoMatches: return .literal("No matching keyboard shortcuts")
         case .shortcutsPanelSearch: return .literal("Search keyboard shortcuts")
         case .shortcutsToggleHint: return .literal("to toggle this panel")
