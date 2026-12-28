@@ -64,7 +64,7 @@ struct RingInvitationGalleryTests {
         #expect(bitmap.pixelsWide == Int(RingInvitationMetrics.size.width * 2))
         #expect(bitmap.pixelsHigh == Int(RingInvitationMetrics.size.height * 2))
         #expect(card.sentence.frame.minY > decline.frame.maxY)
-        let words = [name, account, "Voice call", status].compactMap { $0 }
+        let words = [name, account.map { "Voice call · " + $0 } ?? "Voice call", status].compactMap { $0 }
         #expect(card.sentence.stringValue == words.joined(separator: "\n"))
         #expect(card.accessibilityLabel() == ["Voice call from " + name, account, status].compactMap { $0 }.joined(separator: " · "))
         #expect(portrait.frame.size == CGSize(width: 20, height: 20))

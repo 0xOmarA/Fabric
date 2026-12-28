@@ -227,12 +227,13 @@ struct CallWindowLookTests {
         mirrors.forEach { $0.layoutSubtreeIfNeeded() }
 
         #expect(mirrors.map(\.sentence.stringValue) == [
-            "Alice\nVideo Call", "Alice\nScreen Sharing", "Alice\nWork\nVoice Call",
-            "Alice\nVideo Call\nYou don’t have permission to join.",
+            "Alice\n@alice:example.org\nVideo Call", "Alice\n@alice:example.org\nScreen Sharing", "Alice\n@alice:example.org\nVoice Call · Work",
+            "Alice\n@alice:example.org\nVideo Call\nYou don’t have permission to join.",
         ])
         #expect(mirrors.map(\.text) == [
-            "Video call from \u{2068}Alice\u{2069}", "Screen sharing from \u{2068}Alice\u{2069}", "Voice call from \u{2068}Alice\u{2069} · Work",
-            "Video call from \u{2068}Alice\u{2069} · You don’t have permission to join.",
+            "Video call from \u{2068}Alice\u{2069} · @alice:example.org", "Screen sharing from \u{2068}Alice\u{2069} · @alice:example.org",
+            "Voice call from \u{2068}Alice\u{2069} · @alice:example.org · Work",
+            "Video call from \u{2068}Alice\u{2069} · @alice:example.org · You don’t have permission to join.",
         ])
         #expect(mirrors[1].button(for: .camera) == nil && mirrors[2].button(for: .camera) == nil)
         #expect(mirrors[3].button(for: .camera) == nil)
@@ -265,14 +266,12 @@ struct CallWindowLookTests {
 
         for mirror in mirrors {
             let text = mirror.sentence.stringValue
-            #expect(text == [caller.revealForDisplay(), account.revealForDisplay(), "Voice Call"].joined(separator: "\n"))
+            #expect(text == [caller.revealForDisplay(), "@alice:example.org", "Voice Call · " + account.revealForDisplay()].joined(separator: "\n"))
             #expect(mirror.sentence.frame.minY > (mirror.button(for: .answer)?.frame.maxY ?? 0))
         }
     }
 
-    /// The ring mirror's sentence hangs past the inline avatar as Slack's invitation does (`huddles/049`, `huddles/050`):
-    /// "Ben Ortiz is inviting you to a voice call" wraps onto a second line in the 244 pt card, and both lines start 26 pt
-    /// in, past the 20 pt avatar and its 6 pt gap, so the second line never starts under the avatar.
+    /// The caller, address and call kind all start past the avatar.
     @Test func ringMirrorSentenceHangsPastTheAvatar() throws {
         let voice = CallFacts.test(.incoming, media: .voice, session: nil)
         let face = AvatarContent.person("@ben:example.org")
@@ -290,7 +289,7 @@ struct CallWindowLookTests {
         let lines = Dictionary(grouping: glyphs.filter { $0.width > 0 }, by: \.minY)
         let starts = lines.keys.sorted().compactMap { lines[$0]?.map(\.minX).min() }
 
-        #expect(starts.count == 2, "\(starts)")
+        #expect(starts.count == 3, "\(starts)")
         #expect(starts.allSatisfy { $0 == 26 }, "\(starts)")
     }
 

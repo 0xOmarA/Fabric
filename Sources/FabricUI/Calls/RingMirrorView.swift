@@ -68,7 +68,11 @@ package final class RingMirrorView: RingInvitationCard {
                 }
             }
         }
-        showInvitation(caller: name.revealForDisplay(), account: content.account?.revealForDisplay(),
-                       kind: content.kind.line, status: content.answerStatus, spoken: content.kind.announcement(name))
+        let caller = DisplayNames.visible(name.revealForDisplay())
+        let address: String? = if case .user(let user) = content.facts.counterpart, caller != user.rawValue {
+            DisplayNames.visible(user.rawValue)
+        } else { nil }
+        showInvitation(caller: caller, address: address, account: content.account.map { DisplayNames.visible($0.revealForDisplay()) },
+                       kind: content.kind.line, status: content.answerStatus, spoken: content.kind.announcement(UserText(caller)))
     }
 }

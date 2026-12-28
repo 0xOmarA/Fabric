@@ -64,19 +64,20 @@ open class RingInvitationCard: ProgrammaticView {
         setAccessibilityRole(.group)
     }
 
-    /// Caller, account and response state keep separate lines within the card.
-    package func showInvitation(caller: String, account: String?, kind: String, status: String? = nil, spoken: String) {
+    /// Reserve a separate line for the caller's address, even while Join is unavailable.
+    package func showInvitation(caller: String, address: String? = nil, account: String?, kind: String, status: String? = nil, spoken: String) {
         let ink = resolvedColours.ink
         let paragraph = NSMutableParagraphStyle()
         paragraph.firstLineHeadIndent = RingInvitationMetrics.avatarSide + RingInvitationMetrics.avatarGap
         paragraph.headIndent = paragraph.firstLineHeadIndent
         paragraph.lineBreakMode = .byTruncatingMiddle
-        let words = [caller, account, kind, status].compactMap { $0 }.joined(separator: "\n")
+        let context = [kind, account].compactMap { $0 }.joined(separator: " · ")
+        let words = [caller, address, context, status].compactMap { $0 }.joined(separator: "\n")
         let text = NSMutableAttributedString(string: words, attributes: [.font: fonts.body, .foregroundColor: ink, .paragraphStyle: paragraph])
         text.addAttribute(.font, value: fonts.caller, range: NSRange(location: 0, length: caller.utf16.count))
         sentence.attributedStringValue = text
         sentence.toolTip = words
-        setAccessibilityLabel([spoken, account, status].compactMap { $0 }.joined(separator: " · "))
+        setAccessibilityLabel([spoken, address, account, status].compactMap { $0 }.joined(separator: " · "))
         paint()
         needsLayout = true
     }
@@ -86,7 +87,7 @@ open class RingInvitationCard: ProgrammaticView {
         colours(effectiveAppearance)
     }
 
-    /// Height of the same two lines the label can draw.
+    /// Leave room for the caller, address, invitation and response status.
     private var textHeight: CGFloat {
         let layout = NSLayoutManager()
         let height = max(layout.defaultLineHeight(for: fonts.body), layout.defaultLineHeight(for: fonts.caller))

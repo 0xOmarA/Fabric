@@ -86,7 +86,7 @@ import Testing
         let withdrawn = ended?.content.endedActions.map(\.control)
 
         #expect(beforeFacts.isEmpty)
-        #expect(refused.sentence == "Ava Chen\nNoor Haddad\nVoice Call\nYou don’t have permission to join.")
+        #expect(refused.sentence == "Ava Chen\n@alice:example.org\nVoice Call · Noor Haddad\nYou don’t have permission to join.")
         #expect(refused.accept == nil)
         #expect(samePanel)
         #expect(allowed != nil)

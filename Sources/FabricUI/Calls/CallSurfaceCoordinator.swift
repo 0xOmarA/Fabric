@@ -554,18 +554,14 @@ package final class CallSurfaceCoordinator {
             rings[room]?.dismiss()
             rings[room] = nil
         }
-        var arrived: [(RingMirrorContent, UserText, RingMirrorPanel)] = []
+        var arrived: [RingMirrorPanel] = []
         for room in shownRings {
             guard let ringing = facts[room], isReady(room) else { continue }
             let content = RingMirrorContent(ringing, account: roomFacts[room]?.account, response: response(for: room))
-            if let (panel, name) = ring(content) {
-                arrived.append((content, name, panel))
-            }
+            if let panel = ring(content) { arrived.append(panel) }
         }
         if !placeRingsInScene() { placeRings() }
-        for (content, name, panel) in arrived {
-            announce(content, name: name, from: panel)
-        }
+        for panel in arrived { announce(panel) }
         changed()
     }
 
@@ -609,7 +605,7 @@ package final class CallSurfaceCoordinator {
     }
 
     /// Opens the ring panel of a call, or shows its new content in the panel already open.
-    private func ring(_ content: RingMirrorContent) -> (RingMirrorPanel, UserText)? {
+    private func ring(_ content: RingMirrorContent) -> RingMirrorPanel? {
         let room = content.facts.room
         let labels = labels(in: room)
         let name = labels.name(of: content.facts.counterpart, in: room)
@@ -630,19 +626,19 @@ package final class CallSurfaceCoordinator {
             }
         }
         rings[room] = panel
-        return (panel, name)
+        return panel
     }
 
     /// Tells VoiceOver once that a call rings, who calls and how ("Voice call from Ava Chen", 3.25.3), at high priority
     /// so a person typing elsewhere hears it at once: the mirror is a panel VoiceOver does not move to by itself.
-    private func announce(_ content: RingMirrorContent, name: UserText, from panel: RingMirrorPanel) {
-        let room = content.facts.room
-        let call = content.facts.call
+    private func announce(_ panel: RingMirrorPanel) {
+        let room = panel.row.content.facts.room
+        let call = panel.row.content.facts.call
         guard announced[room] != call, let element = panel.panel.contentView else {
             return
         }
         announced[room] = call
-        dependencies.poster.announce(content.kind.announcement(name), priority: .high, from: element)
+        dependencies.poster.announce(panel.row.text, priority: .high, from: element)
     }
 
     /// Places this account's cards in room order, with the preferred room first, and returns the next unoccupied slot.
