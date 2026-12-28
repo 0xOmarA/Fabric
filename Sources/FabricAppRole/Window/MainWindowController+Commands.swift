@@ -506,14 +506,19 @@ extension MainWindowController: MenuCommandHandling {
         }
         let actions = session.actions
         let ui = session.ui
-        let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
+        let owner = [messageTimeline, self.timeline, threadCard.timeline].first { card in
+            card.isViewLoaded && card.model?.key == timeline && !card.view.isHiddenOrHasHiddenAncestor
+                && (anchor?.isDescendant(of: card.view) ?? true)
+        }
+        let row = owner?.displayedItem(of: event)?.id
+        let from = anchor ?? row.flatMap { owner?.shownRowView(of: $0) }
         // Let the picker take focus synchronously, even if the reader pool is busy.
         let opening = TrackedStream<ReactionTarget>.makeStream()
         tasks.spawn {
             opening.continuation.yield(await actions.reactionTarget(event))
             opening.continuation.finish()
         }
-        session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
+        let picker = session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
                 return
             }
@@ -546,6 +551,9 @@ extension MainWindowController: MenuCommandHandling {
                     await MainWindowController.sayRefusal(of: removal, removed: .reaction, actions: actions) { ui.inform($0, detail: $1, on: self?.window) }
                 }
             }
+        }
+        if let picker, picker.isShown, let owner, let row {
+            picker.whenGone(owner.holdForReaction(on: row))
         }
     }
 

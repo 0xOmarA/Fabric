@@ -56,6 +56,38 @@ struct ThreadCardWorkTests {
         }
     }
 
+    @Test func aPickerHoldsTheReplyThenReturnsToTheNewestPage() async throws {
+        let room = try RoomId("!pick:example.org")
+        let root = try EventId(Self.root(of: room))
+        let store = try await ListsStore.make()
+        try await Self.seedThread(in: room, replies: 39, store: store)
+        let window = TimelineWindow(store: store)
+        let timeline = window.timeline
+        let model = window.model(of: room, thread: .thread(root: root))
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let row = try #require(timeline.displayed.last?.id)
+        let before = try #require(timeline.topOffset(of: row))
+        #expect(timeline.jumpPillCount == nil)
+        let close = timeline.holdForReaction(on: row)
+        let arrivals = Self.replies(1, to: root.rawValue, in: room, from: 39)
+        try await store.sync(arrivals)
+        let event = try EventId(#require(arrivals.first).id)
+        let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s2"), liveGapSequence: 0)
+        _ = try await store.writer.write(.commandImport(TraceID.random()), context: store.context) { txn throws(StoreFailure) in
+            try ThreadOrder.appendLive([ThreadLiveReply(event: event, root: root)], batch: batch, in: &txn)
+        }
+        await window.run { timeline.displayedItem(of: event) != nil }
+        let held = try #require(timeline.topOffset(of: row))
+        #expect(abs(held - before) < 0.5)
+        #expect(timeline.jumpPillCount == 1)
+        close()
+        #expect(timeline.isPinnedToLiveEdge)
+        #expect(timeline.jumpPillCount == nil)
+        window.close()
+        await store.release()
+    }
+
     /// ES-B20 cold: a thread whose caches are empty is opened through the card with the conversation's root item, the
     /// window read held until the root shows alone (a read slower than the root's layout, as a thread of 1,200 replies
     /// is). From the root shown alone to the refresh that shows the replies, the open makes the same reads and the same

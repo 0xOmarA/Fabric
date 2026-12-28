@@ -86,9 +86,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     var abovePills = AbovePills.none
     /// How many messages arrived below while the list was away from the live end.
     var unseenBelow = 0
-    /// Whether the rows shown reach the live end, so rows appended after them are messages that arrived, not a page of
-    /// history loaded forward.
-    var shownReachLiveEnd = false
+    /// Only additions to a loaded newest page count as arrivals. A thread's latest page has its own
+    /// sequence and never reaches the main room's live edge.
+    var shownNewestPageLoaded = false
     /// Whether the rows shown hold the timeline's newest rows (the live end, or a thread's newest reply), which a viewport
     /// at the last row follows.
     var shownHoldsNewest = false
@@ -182,6 +182,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// Only while someone is aiming at a message control, with new messages arriving below.
     /// A scroll, send, or navigation takes precedence over resuming at the bottom.
     var liveActionAnchor: (row: TimelineRowID, origin: CGFloat)?
+    /// The picker is above the transcript, so a pointer inside it no longer identifies the message.
+    var reactionPickerItem: TimelineRowID?
     /// Pending removal after the pointer leaves the row and action strip.
     var hoverExit: ModelTask?
     /// Briefly keep the action strip when a diagonal approach crosses the row boundary first.
@@ -834,7 +836,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             drawnReads = nil
             pressedEdge = nil
             countedBeyond = nil
-            shownReachLiveEnd = false
+            shownNewestPageLoaded = false
             shownHoldsNewest = false
             hideJumpPill(animated: false)
             jumpTracker = JumpPillTracker()
@@ -1289,7 +1291,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         // The loading frame of a jump has no snapshot yet. Taking that empty frame as
         // the baseline would announce the entire tail of stored history on first load.
         guard case .loaded = model.content else { return }
-        guard !model.reachesLiveEnd else {
+        guard !model.holdsNewestRows else {
             countedBeyond = nil
             return
         }

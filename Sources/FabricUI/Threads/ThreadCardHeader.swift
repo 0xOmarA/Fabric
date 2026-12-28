@@ -23,6 +23,9 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package var onClose: () -> Void = {}
     /// Where ⋮ goes, with the button.
     package var onMore: (NSView) -> Void = { _ in }
+    var onLatest: () -> Void = {}
+    let latest = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
+    private var offeredCount: Int?
     /// "Thread".
     package let title: NSTextField
     /// The thread actions menu.
@@ -86,7 +89,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         title.setVoiceOverHeading()
         room.lineBreakMode = .byTruncatingTail
         room.hideFromVoiceOver()
-        for view in [back, room, privacy, subject] as [NSView] {
+        for view in [back, room, privacy, subject, latest] as [NSView] {
             view.isHidden = true
             addSubview(view)
         }
@@ -96,6 +99,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
             button.target = self
         }
         more.action = #selector(morePressed(_:))
+        latest.target = self
+        latest.action = #selector(latestPressed)
         close.action = #selector(closePressed(_:))
         back.action = #selector(closePressed(_:))
         refreshColours()
@@ -114,6 +119,23 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         guard subject.stringValue != text else { return }
         subject.stringValue = text
         needsLayout = true
+    }
+
+    /// A floating count can cover a whole line in the compact thread pane.
+    func offerLatest(onEarlierPage earlier: Bool, newReplies count: Int) {
+        let next = earlier || count > 0 ? count : nil
+        guard next != offeredCount else { return }
+        offeredCount = next
+        latest.isHidden = next == nil
+        if let next {
+            let label = next > 0 ? L10n.actionsNewReplies(count: next) : L10n.menuJumpToLatest()
+            ConversationHeaderView.configureLatestJump(latest, count: next, label: label)
+        }
+        needsLayout = true
+    }
+
+    @objc private func latestPressed() {
+        if offeredCount != nil { onLatest() }
     }
 
     /// Keeps Close visible while there is no root to act on.
@@ -136,12 +158,19 @@ package final class ThreadCardHeader: ThreadPanelHeader {
             back.frame = CGRect(x: Self.backLeading, y: ((Self.titleRow - side) / 2).rounded(), width: side, height: side)
             title.frame.origin.x = back.frame.maxX + Self.stackedGap
         }
-        let end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
+        var end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
         subject.isHidden = subject.stringValue.isEmpty || title.isHidden
         if !subject.isHidden {
             let line = subject.fittingSize.height
             title.frame.origin.y = ((Self.titleRow - title.frame.height - line) / 2).rounded(.down)
             subject.frame = CGRect(x: title.frame.minX, y: title.frame.maxY, width: max(0, end - title.frame.minX), height: line)
+        }
+        if !latest.isHidden {
+            let width = max(Self.buttonSide, latest.intrinsicContentSize.width + 4)
+            let y = max(0, (title.frame.midY - Self.buttonSide / 2).rounded())
+            let height = subject.isHidden ? Self.buttonSide : min(Self.buttonSide, subject.frame.minY - y)
+            latest.frame = CGRect(x: end - width, y: y, width: width, height: height)
+            end = latest.frame.minX - Self.roomGap
         }
         guard stacked || !privacy.isHidden else { return }
         let size = room.isHidden ? CGSize.zero : room.fittingSize

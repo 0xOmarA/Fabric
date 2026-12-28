@@ -103,6 +103,36 @@ struct HoverBarFollowTests {
         await scene.close()
     }
 
+    @Test(arguments: [false, true])
+    func aReactionPickerKeepsItsMessageStillUntilDismissed(scrolling: Bool) async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        let origin = scene.lowerRowFrame().minY
+        let close = timeline.holdForReaction(on: scene.lower.id)
+        let room = try RoomId("!reach:example.org")
+        for i in 1...2 {
+            let event = try EventId("$after-picker-\(i)")
+            try await scene.window.store.sync([
+                ListsMessage(event.rawValue, in: room, from: ListsStore.bob, body: "Another message \(i)",
+                             at: 1_699_968_000_000 + Int64(i) * 1000)
+            ])
+            await scene.window.run { timeline.displayedItem(of: event) != nil }
+            scene.window.layout()
+            PointerPath(window: scene.window.window).move(to: CGPoint(x: 20, y: 42 + 10 * i))
+            #expect(abs(scene.lowerRowFrame().minY - origin) < 0.5)
+            #expect(timeline.jumpPillCount == i)
+        }
+
+        if scrolling { scene.scroll(by: 100) }
+        let position = timeline.scrollView.contentView.bounds.origin
+        close()
+        scene.window.layout()
+        if scrolling { #expect(timeline.scrollView.contentView.bounds.origin == position) }
+        #expect(timeline.isPinnedToLiveEdge == !scrolling)
+        #expect((timeline.jumpPillCount == nil) == !scrolling)
+        await scene.close()
+    }
+
     /// The pointer rests on the bar's Reply cell, which draws its hover fill; the bar then moves to another message
     /// without the pointer moving (as when ↑ selects the message above from the keyboard): the Reply cell, now away from
     /// the pointer, draws no fill.

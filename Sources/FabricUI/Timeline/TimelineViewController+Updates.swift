@@ -63,11 +63,11 @@ extension TimelineViewController {
         let landsAtUnread = model.needsOpeningUnreadPlacement && target.contains { $0.content == .readMarker }
         // A box send's row arriving takes the list to its end, as Slack's does, wherever the reader was.
         let sendArrives = showsBoxSend(in: target, model: model)
-        let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
+        let arrivals = shownNewestPageLoaded ? newArrivals(in: target) : []
         // Deleting or editing an earlier message can displace Reply just like a new arrival.
         // Respect the target in scrollback, without making the reader follow the live end.
         let canHold = !landsAtUnread && !sendArrives && !model.needsLatestPlacement && activityRunAnchor == nil
-        let action = canHold ? actionUnderPointer() : nil
+        let action = canHold ? reactionPickerItem ?? actionUnderPointer() : nil
         let wasFollowing = followsLiveEdge || liveActionAnchor != nil
         let held = activityRunAnchor ?? action.flatMap { id in target.contains { $0.id == id } ? id : nil }
         let rule = activityRunAnchor.map(AnchorRule.disclosure) ?? (held == nil ? .unchangedRow : .firstShown)
@@ -84,10 +84,10 @@ extension TimelineViewController {
             TimelineRowMetrics.kind(of: before).reuseIdentifier != TimelineRowMetrics.kind(of: after).reuseIdentifier
         }
         let notices = Self.newNotices(from: displayed, to: target)
-        shownReachLiveEnd = model.reachesLiveEnd
+        shownNewestPageLoaded = model.holdsNewestRows
         // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
         // follows its last row as a new window's does.
-        shownHoldsNewest = model.holdsNewestRows || model.rows.isEmpty
+        shownHoldsNewest = shownNewestPageLoaded || model.rows.isEmpty
         let previewChanges = reconcilePreviews(in: target, context: context)
         var nextMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
         nextMeasurements.reserveCapacity(target.count)
@@ -202,7 +202,7 @@ extension TimelineViewController {
         applyKeyboardLanding()
         refreshOpenReactions()
         scrolled()
-        if let action { checkActionAfterUpdate(action) }
+        if let action, reactionPickerItem == nil { checkActionAfterUpdate(action) }
         // A box send's composer clears in this update, the frame its row appears.
         model.echoesDrawn(target)
         onApplied()

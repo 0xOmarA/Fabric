@@ -16,6 +16,32 @@ import Testing
 /// reaches the screen or the real pointer.
 @MainActor
 struct ThreadHeaderAndPreviewReachTests {
+    @Test(arguments: [false, true])
+    func newRepliesStayInTheHeaderAndClearOfTheSubject(stacked: Bool) throws {
+        let header = ThreadCardHeader()
+        header.stacked = stacked
+        header.frame = CGRect(x: 0, y: 0, width: stacked ? 470 : 320, height: ThreadCardHeader.height)
+        header.show(ThreadCardContent(
+            room: try RoomId("!r:example.org"), root: try EventId("$root"), roomName: "Launch review and final checks",
+            kind: .channel, notEncrypted: true, repliesWords: "104 replies"))
+        header.showSubject("When is the guide due at the printer?")
+        var jumps = 0
+        header.onLatest = { jumps += 1 }
+        header.offerLatest(onEarlierPage: false, newReplies: 103)
+        header.layoutSubtreeIfNeeded()
+        let button = header.latest
+        #expect(!button.isHidden && button.title.hasSuffix("99+"))
+        #expect(button.frame.width >= button.intrinsicContentSize.width)
+        #expect(button.accessibilityLabel() == L10n.actionsNewReplies(count: 103))
+        #expect(header.bounds.contains(button.frame))
+        for view in header.subviews where !view.isHidden && view !== button {
+            #expect(!button.frame.intersects(view.frame))
+        }
+        button.performClick(nil)
+        header.offerLatest(onEarlierPage: false, newReplies: 0)
+        #expect(jumps == 1 && button.isHidden)
+    }
+
     /// ⋮ and close keep their names for VoiceOver, and the header gives the thread's room as its value, since it draws
     /// no room name.
     @Test func headerButtonsKeepTheirNamesAndTheHeaderNamesTheRoom() throws {

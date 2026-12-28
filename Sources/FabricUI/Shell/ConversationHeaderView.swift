@@ -469,13 +469,18 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         offersLatest = offered
         latest.title = title
         latest.setVoiceOverLabel(title)
-        latestIcon.title = count > 0 ? (count > 99 ? "99+" : String(count)) : ""
-        if let arrow = FabricSymbol.image(SymbolUse(.arrowDown, 12, .semibold)) {
-            latestIcon.leadingGlyph = (arrow, 12, count > 0 ? 3 : 0)
-        }
-        latestIcon.setVoiceOverLabel(title)
-        latestIcon.toolTip = L10n.menuJumpToLatest()
+        Self.configureLatestJump(latestIcon, count: count, label: title)
         needsLayout = true
+    }
+
+    /// The compact jump in both the channel and thread headers keeps the exact count in its spoken label.
+    static func configureLatestJump(_ button: FormButton, count: Int, label: String) {
+        button.title = count > 0 ? (count > 99 ? "99+" : String(count)) : ""
+        if let arrow = FabricSymbol.image(SymbolUse(.arrowDown, 12, .semibold)) {
+            button.leadingGlyph = (arrow, 12, count > 0 ? 3 : 0)
+        }
+        button.setVoiceOverLabel(label)
+        button.toolTip = L10n.menuJumpToLatest()
     }
 
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.

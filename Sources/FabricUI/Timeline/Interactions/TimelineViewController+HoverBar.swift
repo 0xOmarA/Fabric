@@ -138,6 +138,7 @@ extension TimelineViewController {
     func pausePointerHoverWhileScrolling() {
         cancelApproach()
         liveActionAnchor = nil
+        reactionPickerItem = nil
         guard menuItem == nil, table.rowsHeight > scrollView.contentView.bounds.height else { return }
         if scrollHoverRest == nil, table.selectedRow < 0 {
             pointerOver = .nothing
@@ -168,6 +169,7 @@ extension TimelineViewController {
     func resetScrollHover() {
         displacedActionPoint = nil
         liveActionAnchor = nil
+        reactionPickerItem = nil
         scrollHoverRest?.cancel()
         scrollHoverRest = nil
     }
@@ -251,10 +253,20 @@ extension TimelineViewController {
         return nil
     }
 
-    /// The rows were applied immediately and the new-messages pill counted them. Follow once
-    /// when the pointer leaves, unless the person has begun reading or acting on the message.
-    private func resumeAfterAction(at point: CGPoint) {
-        guard let held = liveActionAnchor, !applyingUpdate, menuItem == nil,
+    /// Keep the same message beside the picker until it closes. A deliberate scroll or a change of
+    /// conversation releases the hold first, so closing a stale picker cannot jump to the bottom.
+    package func holdForReaction(on row: TimelineRowID) -> @MainActor () -> Void {
+        reactionPickerItem = row
+        return { [weak self] in
+            guard let self, self.reactionPickerItem == row else { return }
+            self.reactionPickerItem = nil
+            self.resumeAfterAction()
+        }
+    }
+
+    /// New messages have already arrived below. Follow once the action ends unless the reader moved.
+    private func resumeAfterAction(at point: CGPoint? = nil) {
+        guard let held = liveActionAnchor, !applyingUpdate, menuItem == nil, reactionPickerItem == nil,
             actionUnderPointer(at: point) != held.row else { return }
         liveActionAnchor = nil
         guard abs(held.origin - scrollView.contentView.bounds.minY) < 0.5, shownHoldsNewest,

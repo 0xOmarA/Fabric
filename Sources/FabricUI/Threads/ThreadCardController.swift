@@ -60,6 +60,8 @@ package final class ThreadCardController: ProgrammaticViewController {
         super.init()
         timeline.actions = self
         timeline.typing = { [weak self] event in self?.forwardTyping(event) ?? .notHandled }
+        timeline.offerLatest = { [weak self] earlier, count in self?.header.offerLatest(onEarlierPage: earlier, newReplies: count) }
+        header.onLatest = { [weak timeline] in timeline?.jumpToLatestRows(nil) }
     }
 
     /// The header, the timeline and the composer area.
