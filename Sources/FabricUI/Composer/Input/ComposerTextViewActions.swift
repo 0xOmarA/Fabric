@@ -54,6 +54,19 @@ nonisolated package enum ComposerAttachment: Sendable, Hashable {
 
     package var needsFile: Bool { reminder != nil }
 
+    /// A replaced selection needs a new choice. Keep the other attachments in
+    /// order, without comparing pasted image bytes when every file is current.
+    package static func markingChanges(in items: [Self]) -> [Self]? {
+        var checked = items
+        var changed = false
+        for (index, item) in items.enumerated() {
+            guard case .selected(let file) = item, !file.isCurrent else { continue }
+            checked[index] = .changed(file.url.lastPathComponent)
+            changed = true
+        }
+        return changed ? checked : nil
+    }
+
     var reminder: String? {
         switch self {
         case .missing(let name), .changed(let name): name

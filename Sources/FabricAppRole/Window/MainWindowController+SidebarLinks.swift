@@ -261,12 +261,25 @@ extension MainWindowController {
         let document = draft.document
         guard let session, session.surface.key == key.account, let keeper = draftKeeper else { return }
         let surface = session.surface
+        let live = pane.composer.flatMap { $0.draftKey == key ? $0 : nil }
         if draft.attachments.contains(where: \.needsFile) {
             openDraftFromPage(key)
             return
         }
         if let files = draft.files {
             guard session.capabilities.offers(.sendAttachment) else {
+                openDraftFromPage(key)
+                return
+            }
+            // Check before even reading sizes. A file may have disappeared,
+            // and its reminder belongs in the editor with the rest of the draft.
+            if let live {
+                guard live.requireCurrentFiles() else {
+                    openDraftFromPage(key)
+                    return
+                }
+            } else if let checked = ComposerAttachment.markingChanges(in: files.items) {
+                keeper.keepFiles(checked, for: key)
                 openDraftFromPage(key)
                 return
             }
@@ -285,12 +298,13 @@ extension MainWindowController {
         }
         // This room's actual box is still mounted behind the page. Sending it through
         // a second model leaves the sent words and chips waiting for another Return.
-        if let live = pane.composer, live.draftKey == key, live.textView.document == document {
-            guard live.attachments == (draft.files?.items ?? []), live.model.mode == live.model.restingMode else {
+        if let live {
+            guard live.textView.document == document, live.attachments == draft.attachments, live.model.mode == live.model.restingMode else {
                 openDraftFromPage(key)
                 return
             }
             live.send()
+            if live.attachments.contains(where: \.needsFile) { openDraftFromPage(key) }
             return
         }
         let model = ComposerModel(

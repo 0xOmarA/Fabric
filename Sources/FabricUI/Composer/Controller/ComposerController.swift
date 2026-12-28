@@ -420,15 +420,8 @@ package final class ComposerController: NSObject {
 
     /// A file may have been replaced while the person was writing. Keep the
     /// entire draft and require a new choice before sending any of the batch.
-    func requireCurrentFiles() -> Bool {
-        var checked = attachments
-        var changed = false
-        for (index, item) in attachments.enumerated() {
-            guard case .selected(let file) = item, !file.isCurrent else { continue }
-            checked[index] = .changed(file.url.lastPathComponent)
-            changed = true
-        }
-        guard changed else { return true }
+    package func requireCurrentFiles() -> Bool {
+        guard let checked = ComposerAttachment.markingChanges(in: attachments) else { return true }
         replaceFiles(checked, pastes: [], recordingUndo: false)
         return false
     }

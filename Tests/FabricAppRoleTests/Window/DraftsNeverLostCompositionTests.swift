@@ -9,6 +9,7 @@ import FabricRichText
 import FabricRuntime
 import FabricSQLite
 import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricTestTime
@@ -225,6 +226,43 @@ struct DraftsNeverLostCompositionTests {
         #expect(!quits)
         #expect(sessionEnds)
         #expect(asked == ["A draft couldn't be saved on your Mac"])
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func sendingFromDraftsHoldsTheWholeMessageIfOneFileChanged(coveredEditor: Bool, removed: Bool) async throws {
+        let folder = try TestScratch.newFolder(named: "delivery")
+        let price = folder.appending(path: "price.txt")
+        let order = folder.appending(path: "order.txt")
+        try Data("15".utf8).write(to: price)
+        try Data("234".utf8).write(to: order)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = open.window
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let editor = try #require(window.pane.composer)
+        let key = try #require(editor.draftKey)
+        editor.textView.insertText("Use this price", replacementRange: NSRange(location: 0, length: 0))
+        editor.attach([.file(price), .file(order)])
+        if !coveredEditor { try await open.showRoomWithRows(open.rooms[1]) }
+        window.presentDraftsPage()
+        let page = try #require(window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+
+        if removed {
+            try FileManager.default.removeItem(at: price)
+        } else {
+            try Data("51".utf8).write(to: price, options: .atomic)
+        }
+        #expect(page.sendDraftNow(key))
+        _ = await open.scene.rest()
+        let current = window.pane.composer
+        #expect(window.draftsPage == nil)
+        #expect(current?.draftKey == key)
+        #expect(current?.textView.string == "Use this price")
+        #expect(current?.attachments == [.changed("price.txt"), .file(order)])
+        #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+        #expect(window.statistics.filesSent == 0)
+        await open.close()
     }
 
     /// Send on a draft's card sends the draft as it stands into its conversation and drops it from the drafts.
