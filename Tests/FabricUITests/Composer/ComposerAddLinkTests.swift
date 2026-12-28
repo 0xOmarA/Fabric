@@ -154,6 +154,117 @@ struct ComposerAddLinkTests {
         #expect(view.selectedRange() == NSRange(location: 0, length: 6))
     }
 
+    @Test(arguments: ["https://example.org/west", "west@example.org", "https://example.org/west/file", "https://west.example.org/page", "people@west.example.org"])
+    func correctingATypedAddressChangesTheDestination(_ original: String) throws {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        let address = original.replacingOccurrences(of: "west", with: "east")
+        let prefix = original.contains("@") ? "mailto:" : ""
+        keyboard.type("Use \(original) today")
+        let before = Self.html(of: view)
+        #expect(before.contains("href=\"\(prefix + original)\""))
+        let replaced = (view.string as NSString).range(of: "west")
+        keyboard.select(replaced)
+        keyboard.type("east")
+        let caret = NSRange(location: NSMaxRange(replaced), length: 0)
+        #expect(view.selectedRange() == caret)
+        let html = Self.html(of: view)
+        #expect(html == "Use <a href=\"\(prefix + address)\">\(address)</a> today")
+        #expect(keyboard.sent.body == "Use \(address) today")
+        view.undoManager?.undo()
+        #expect(Self.html(of: view) == before)
+        #expect(view.selectedRange() == caret)
+        view.undoManager?.redo()
+        #expect(Self.html(of: view) == html)
+        #expect(view.selectedRange() == caret)
+    }
+
+    @Test func aPastedCorrectionKeepsTheAddressTogetherAcrossStyles() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        keyboard.type("🚚 https://example.org/west today ")
+        keyboard.select((view.string as NSString).range(of: "example"))
+        view.applyFormat(.bold, sender: nil)
+        keyboard.select((view.string as NSString).range(of: "west"))
+        view.paste(.plain("east"), changeCount: 42)
+        let html = Self.html(of: view)
+        #expect(html.contains("<a href=\"https://example.org/east\">https://<strong>example</strong>.org/east</a>"))
+        #expect(!html.contains("west"))
+        view.undoManager?.undo()
+        #expect(Self.html(of: view).contains("href=\"https://example.org/west\""))
+    }
+
+    @Test func typingInANamedLinkLeavesItsDestinationAlone() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        view.paste(.plain("[Saturday guide](https://example.org/west)"), changeCount: 1)
+        keyboard.select(NSRange(location: 3, length: 0))
+        keyboard.type("x")
+        #expect(Self.html(of: view) == "<a href=\"https://example.org/west\">Satxurday guide</a>")
+    }
+
+    @Test func deletingInsideAnAddressTracksUndoAndRedo() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        keyboard.type("https://example.org/bookss ")
+        let before = Self.html(of: view)
+        keyboard.select(NSRange(location: view.string.utf16.count - 1, length: 0))
+        keyboard.press(.backspace)
+        let after = Self.html(of: view)
+        #expect(after.contains("href=\"https://example.org/books\""))
+        view.undoManager?.undo()
+        #expect(Self.html(of: view) == before)
+        view.undoManager?.redo()
+        #expect(Self.html(of: view) == after)
+    }
+
+    @Test func removingTheSchemeDoesNotLeaveAnInvisibleDestination() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        keyboard.type("See https://example.org/path tomorrow")
+        keyboard.select((view.string as NSString).range(of: "https://"))
+        keyboard.press(.backspace)
+        #expect(Self.html(of: view) == "See example.org/path tomorrow")
+        view.undoManager?.undo()
+        #expect(Self.html(of: view) == "See <a href=\"https://example.org/path\">https://example.org/path</a> tomorrow")
+    }
+
+    @Test func restoredEmailAndExplicitAddressFollowCorrections() throws {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        keyboard.type("Contact west@example.org for details")
+        view.setDocument(view.document)
+        keyboard.select((view.string as NSString).range(of: "west"))
+        keyboard.type("east")
+        #expect(Self.html(of: view) == "Contact <a href=\"mailto:east@example.org\">east@example.org</a> for details")
+
+        keyboard.caretToEnd()
+        keyboard.type(" ")
+        view.insertLink(try LinkURL("https://example.org/west"), text: "", replacing: view.selectedRange())
+        keyboard.select((view.string as NSString).range(of: "west"))
+        keyboard.type("east")
+        #expect(Self.html(of: view).hasSuffix("<a href=\"https://example.org/east\">https://example.org/east</a>"))
+    }
+
+    @Test func anInputMethodCanCommitInsideAnAddress() {
+        let harness = ComposerHarness()
+        harness.type("Use https://example.org/west/page tomorrow")
+        let commits = harness.actions.commits
+        harness.mark("ea", replacing: (harness.text as NSString).range(of: "west"))
+        harness.mark("eas")
+        #expect(harness.view.hasMarkedText())
+        #expect(harness.actions.commits == commits)
+        harness.commit("east")
+        #expect(harness.text == "Use https://example.org/east/page tomorrow")
+        #expect(Self.html(of: harness.view).contains("href=\"https://example.org/east/page\""))
+    }
+
     @Test func linkingMixedParagraphsKeepsTheirStructureAndRedoCaret() throws {
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }

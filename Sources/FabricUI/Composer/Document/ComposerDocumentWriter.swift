@@ -108,7 +108,7 @@ struct ComposerDocumentWriter {
             pieces.append(.linkChip(target.url))
         case .link(let target, let children):
             var inner = format
-            inner.link = target.url
+            inner.setLink(target.url, showing: VisibleText.of(children))
             children.forEach { flatten($0, format: inner, into: &pieces) }
         case .mention(let target, let children, _):
             pieces.append(.pill(target, VisibleText.of(children)))

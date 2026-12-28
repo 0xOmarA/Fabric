@@ -122,7 +122,10 @@ extension ComposerTextView {
             let hasSuffix = end < NSMaxRange(paragraphRange(at: end))
             insert(document, preservingFinalBreak: hasSuffix && text.last?.isNewline == true)
         } else {
-            let format = InlineFormat(styles: selectionFormatting.styles, link: nil)
+            var format = InlineFormat(styles: selectionFormatting.styles, link: nil)
+            if let storage, let address = link(containing: selection), selection != address.range {
+                format.followsAddress = ComposerRuns.runs(of: storage, in: address.range).first?.format.followsAddress == true
+            }
             let inserted = typography.text(text, format: format, in: replacementParagraph)
             asUserEdit {
                 replace(selection, with: inserted, restoring: selection)

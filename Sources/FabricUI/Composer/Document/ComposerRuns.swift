@@ -34,6 +34,20 @@ enum ComposerRuns {
         return runs
     }
 
+    private struct AddressScope: AttributeScope {
+        let address: ComposerAddressAttribute
+    }
+
+    /// Look through unrelated style changes without converting fonts, attachments or destinations.
+    static func typedAddresses(in text: NSAttributedString, range: NSRange) -> [NSRange] {
+        guard range.length > 0, let part = try? AttributedString(text.attributedSubstring(from: range), including: AddressScope.self) else { return [] }
+        return part.runs[ComposerAddressAttribute.self].compactMap { marked, span in
+            guard marked == true else { return nil }
+            let local = NSRange(span, in: part)
+            return NSRange(location: range.location + local.location, length: local.length)
+        }
+    }
+
     /// The paragraph block of the character at `location`, if `text` has one there.
     static func paragraph(of text: NSAttributedString, at location: Int) -> ComposerParagraph? {
         guard location >= 0, location < text.length else {
@@ -57,7 +71,9 @@ enum ComposerRuns {
             if shift > 0 { styles.insert(.superscript) }
             if shift < 0 { styles.insert(.subscript) }
         }
-        return InlineFormat(styles: styles, link: run.composerLink.flatMap { try? LinkURL($0) })
+        var format = InlineFormat(styles: styles, link: run.composerLink.flatMap { try? LinkURL($0) })
+        format.followsAddress = run.composerAddress == true
+        return format
     }
 }
 
@@ -121,6 +137,7 @@ extension AttributeScopes {
         let composerAttachment: ComposerAttachmentAttribute
         /// `NSLink`, as its text.
         let composerLink: ComposerLinkAttribute
+        let composerAddress: ComposerAddressAttribute
         /// The paragraph's block and depth.
         let composerBlock: ComposerBlockAttribute
         /// The inline-code mark.
@@ -331,4 +348,12 @@ nonisolated enum ComposerBeforeCodeAttribute: ObjectiveCConvertibleAttributedStr
     static func value(for object: ComposerBeforeCode) throws -> InlineFormat {
         object.format
     }
+}
+
+nonisolated enum ComposerAddressAttribute: ObjectiveCConvertibleAttributedStringKey {
+    typealias Value = Bool
+    typealias ObjectiveCValue = NSNumber
+    static let name = NSAttributedString.Key.composerAddress.rawValue
+    static func objectiveCValue(for value: Bool) throws -> NSNumber { NSNumber(value: value) }
+    static func value(for object: NSNumber) throws -> Bool { object.boolValue }
 }

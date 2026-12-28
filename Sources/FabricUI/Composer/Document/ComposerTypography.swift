@@ -80,6 +80,7 @@ package struct ComposerTypography {
         if format.styles.contains(.code) { attributes[.composerInlineCode] = true }
         if format.styles.contains(.superscript) { attributes[.superscript] = 1 }
         if format.styles.contains(.subscript) { attributes[.superscript] = -1 }
+        if format.followsAddress { attributes[.composerAddress] = true }
         if let link = format.link, let url = URL(string: link.rawValue) {
             attributes[.link] = url
         }

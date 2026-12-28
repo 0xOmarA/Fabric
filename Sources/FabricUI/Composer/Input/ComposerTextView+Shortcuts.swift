@@ -100,6 +100,28 @@ extension ComposerTextView {
         }
     }
 
+    /// A link inferred from a typed word always points to its current spelling. AppKit edits the
+    /// characters on Undo and Redo too. Adjusting attributes here keeps that one native edit intact.
+    func refreshTypedAddresses(after edit: NSRange) {
+        guard let storage, edit.location <= storage.length, edit.length <= storage.length - edit.location else { return }
+        let start = max(edit.location - 1, 0)
+        let end = min(NSMaxRange(edit) + 1, storage.length)
+        let affected = NSRange(location: start, length: end - start)
+        guard !ComposerRuns.typedAddresses(in: storage, range: affected).isEmpty else { return }
+        let line = (storage.string as NSString).paragraphRange(for: affected)
+        for range in ComposerRuns.typedAddresses(in: storage, range: line) where NSIntersectionRange(affected, range).length > 0 {
+            let text = (storage.string as NSString).substring(with: range)
+            storage.beginEditing()
+            storage.removeAttribute(.link, range: range)
+            for word in text.split(whereSeparator: \.isWhitespace) {
+                guard let (span, link) = ComposerTypingRules.typedAddress(endingIn: String(word)), let url = URL(string: link.rawValue) else { continue }
+                let start = range.location + word.startIndex.utf16Offset(in: text) + span.lowerBound
+                storage.addAttribute(.link, value: url, range: NSRange(location: start, length: span.count))
+            }
+            storage.endEditing()
+        }
+    }
+
     /// A web or mail address just ended by a typed space becomes a link, as Slack's box links it; the space stays plain.
     private func linkTypedAddress() {
         let caret = selectedRange().location
@@ -131,6 +153,7 @@ extension ComposerTextView {
             reformat(linked, block: block) { format in
                 var formatted = format
                 formatted.link = url
+                formatted.followsAddress = true
                 return formatted
             }
             setSelectedRange(NSRange(location: caret, length: 0))

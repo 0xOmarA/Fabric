@@ -7,6 +7,15 @@ import Testing
 
 /// Outgoing `body`, formatted body and `m.mentions` (ES 1.7.6, C98).
 struct OutgoingTextTests {
+    @Test func mailAddressesOnlyOmitAnIdenticalDestination() throws {
+        let address = try LinkURL("mailto:east@example.org")
+        let draft = RichDocument(blocks: [.paragraph([
+            .link(address, [.text("east@example.org")]), .text(" or "), .link(address, [.text("the east office")]),
+        ])])
+        let sent = OutgoingText(draft: draft, names: NoMentionNames())
+        #expect(sent.body == "east@example.org or the east office (mailto:east@example.org)")
+    }
+
     /// Plain Markdown from another client is reused only when it reconstructs the entire edited message.
     @Test func preservingMarkdownRequiresTheSameRichContent() {
         let source = "**Route old** with [details](https://example.org/a)"

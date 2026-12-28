@@ -288,11 +288,13 @@ extension ComposerTextView {
             if let url, words == url.rawValue {
                 text = typography.attachmentText(LinkChipAttachment(url: url), in: block)
             } else {
-                text = typography.text(words, format: InlineFormat(styles: [], link: url), in: block)
+                var format = InlineFormat.plain
+                format.setLink(url, showing: words)
+                text = typography.text(words, format: format, in: block)
             }
         } else if range.length == 0 || plainText(in: range) != words {
             var format = runs.first?.format ?? InlineFormat(attributes: typingAttributes)
-            format.link = url
+            format.setLink(url, showing: words)
             text = typography.text(words, format: format, in: block)
         } else {
             let formatted = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
@@ -300,7 +302,7 @@ extension ComposerTextView {
                 guard case .none = run.attachment, !run.text.allSatisfy(\.isNewline) else { continue }
                 if case .codeBlock = run.paragraph?.block { continue }
                 var linked = run.beforeCode ?? run.format
-                linked.link = url
+                linked.setLink(url, showing: words)
                 let local = NSRange(location: run.range.location - range.location, length: run.range.length)
                 formatted.setAttributes(typography.attributes(for: linked, in: run.paragraph), range: local)
             }

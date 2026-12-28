@@ -5,14 +5,24 @@ package import FabricRichText
 ///
 /// The composer's text storage is the document (DESKTOP-06), so formatting lives in the standard attributes the
 /// text system itself edits: font traits for bold and italic (the Format menu's ⌘B and ⌘I are the text system's
-/// own `addFontTrait:`), `underlineStyle`, `strikethroughStyle`, `superscript`, `link`, plus one attribute of the
-/// composer's own for inline code. This value is what the serializer reads from a run and writes back, so a run
+/// own `addFontTrait:`), `underlineStyle`, `strikethroughStyle`, `superscript`, `link`, plus marks for inline code
+/// and addresses that follow the typed text. This value is what the serializer reads from a run and writes back, so a run
 /// formatted by a Markdown shortcut, by the Format menu or by a paste serialises the same way.
 nonisolated package struct InlineFormat: Sendable, Hashable {
     /// The character styles.
     package var styles: Set<InlineStyle>
     /// The link the run belongs to, when it is part of one.
-    package var link: LinkURL?
+    package var link: LinkURL? {
+        didSet { followsAddress = false }
+    }
+    /// A bare address is derived from the characters, including while a correction temporarily makes it invalid.
+    var followsAddress = false
+
+    mutating func setLink(_ url: LinkURL?, showing words: String) {
+        link = url
+        guard let url, words == url.rawValue || url.scheme == .mailto && "mailto:" + words == url.rawValue else { return }
+        followsAddress = ComposerTypingRules.typedAddress(endingIn: words)?.url == url
+    }
 
     /// Unformatted text.
     package static let plain = InlineFormat(styles: [], link: nil)
@@ -36,6 +46,8 @@ extension NSAttributedString.Key {
     nonisolated static let composerBlock = NSAttributedString.Key("app.fabric.composer.block")
     /// Inline styles temporarily hidden by code, for toggling it back off.
     nonisolated static let composerBeforeCode = NSAttributedString.Key("app.fabric.composer.beforeCode")
+    /// Keeps the distinction between a named link and an address through native editing and undo.
+    nonisolated static let composerAddress = NSAttributedString.Key("app.fabric.composer.address")
     /// Marks inline code with `true`; the run is also drawn in the monospaced font.
     nonisolated static let composerInlineCode = NSAttributedString.Key("app.fabric.composer.inlineCode")
 }
@@ -160,6 +172,7 @@ extension InlineFormat {
             if shift.intValue < 0 { styles.insert(.subscript) }
         }
         self.init(styles: styles, link: Self.link(attributes[.link]))
+        followsAddress = attributes[.composerAddress] as? Bool == true
     }
 
     /// Whether a numeric line-style attribute is present and not `none`.

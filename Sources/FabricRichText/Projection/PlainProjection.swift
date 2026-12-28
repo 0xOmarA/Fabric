@@ -202,6 +202,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return text(of: children)
         case .link(let target, let children):
             let visible = text(of: children)
+            if purpose.isOutgoingBody, target.url.scheme == .mailto, target.url.rawValue == "mailto:" + visible { return visible }
             guard purpose.writesStructure, target.disclosure.differs || LinkScanner.wholeTextLink(visible) == nil
             else {
                 return visible
