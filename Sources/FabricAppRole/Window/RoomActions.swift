@@ -377,11 +377,40 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await sends.submit(send, origin: .ui)
     }
 
-    /// A vote in the poll `poll` of `room`: the response with `selections`, the whole vote as it stands (empty takes it
-    /// back), on the room's lane like any message (MSC3381; `SendRoomEventCommand.pollResponse`). The poll shows it at
-    /// once as the account's vote, marked as being sent until the server has it, and says so if its send fails.
-    package func vote(in poll: EventId, of room: RoomId, selections: [String]) async throws(CommandSubmitFailure) {
-        _ = try await sends.submit(try SendRoomEventCommand.pollResponse(room: room, poll: poll, selections: selections), origin: .ui)
+    typealias PollPress = (answer: String, selected: Bool?)
+
+    /// Each response replaces the entire vote. Apply the presses to the account's newest ballot, including
+    /// a response still in the inbox, and check the limit after each change instead of against the drawn row.
+    func changeVote(on event: EventId, in room: RoomId, poll: PollItem, presses: [PollPress]) async throws(CommandSubmitFailure) {
+        let original: [String]
+        do throws(StoreFailure) {
+            let pending = try await echoes.echoes(in: room).last { $0.kind == .pollResponse && $0.target == .event(event) }
+            let read = try await readers.read { snapshot throws(StoreFailure) in
+                let power = try RoomFacts(account: user).capabilities(of: room, in: snapshot).powerReading
+                return try PollFold(ownUser: user, plaintext: DecryptedPayloadReader()).tally(of: event, in: snapshot, power: power)
+            }.value
+            guard case .tally(let tally) = read, case .open = tally.state else { return }
+            if let pending, pending.source != .store {
+                guard let json = try? JSONDocument.parse(JSONValue.object(pending.content).encoded()),
+                      let response = try? PollResponseContent(json: json.root) else {
+                    throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "unreadable pending poll response"))
+                }
+                original = PollTally.counted(
+                    response.selections, answerIDs: tally.answers.map(\.answerID), maxSelections: Int64(poll.maxSelections))
+            } else {
+                original = tally.ownVote.chosen
+            }
+        } catch {
+            throw .storage(error)
+        }
+        var selections = original
+        for (answer, selected) in presses {
+            guard selected != selections.contains(answer), poll.answers.contains(where: { $0.id == answer }) else { continue }
+            if let next = poll.selections(afterChoosing: answer, from: selections) { selections = next }
+        }
+        // A double toggle can move an answer to the end without changing the vote.
+        guard !Task.isCancelled, Set(selections) != Set(original) else { return }
+        _ = try await sends.submit(try SendRoomEventCommand.pollResponse(room: room, poll: event, selections: selections), origin: .ui)
     }
 
     /// Ends the poll `poll` of `room` for everyone (`SendRoomEventCommand.pollEnd`), with `fallback` for apps that do

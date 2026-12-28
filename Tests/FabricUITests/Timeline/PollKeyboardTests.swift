@@ -124,7 +124,7 @@ struct PollKeyboardTests {
         #expect(backward == ["end", "thu", "wed", "tue", "message"])
         #expect(afterEscape == "message")
         #expect(transcript.table.selectedRow == 0, "the message stays chosen")
-        #expect(transcript.handler.interactions == [.vote(["tue"])], "moving voted: only the click votes")
+        #expect(transcript.handler.interactions == [.vote("tue")], "moving voted: only the click votes")
         #expect(transcript.handler.performed.isEmpty, "moving ended the poll")
     }
 
@@ -143,7 +143,7 @@ struct PollKeyboardTests {
         try transcript.space()
         transcript.window.close()
 
-        #expect(transcript.handler.interactions == [.vote(["tue"]), .vote([])])
+        #expect(transcript.handler.interactions == [.vote("tue"), .vote("wed")])
         #expect(transcript.handler.performed == [.endPoll])
     }
 

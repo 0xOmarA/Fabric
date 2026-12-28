@@ -921,8 +921,8 @@ nonisolated package struct PollItem: Sendable, Equatable {
     /// The selections a click on `answer` sends: with one choice, that answer, or nothing when it is the one chosen
     /// (a second click removes the vote, C44); with several, the chosen set with `answer` toggled, its newest choice
     /// last; nil when `answer` would go past `maxSelections`, which the click then leaves as it is.
-    package func selections(afterChoosing answer: String) -> [String]? {
-        let chosen = tally?.ownVote.chosen ?? []
+    package func selections(afterChoosing answer: String, from current: [String]? = nil) -> [String]? {
+        let chosen = current ?? tally?.ownVote.chosen ?? []
         if chosen.contains(answer) {
             return chosen.filter { $0 != answer }
         }

@@ -120,16 +120,9 @@ extension MainWindowController {
             showOriginal(original, of: item, in: timeline)
         case (.openLinkPicture(let picture), .some):
             openLinkPicture(picture, in: timeline, drawn: (anchor as? LinkPreviewCardView)?.card?.image?.image)
-        case (.vote(let selections), let event?):
-            let actions = session.actions
-            session.ui.spawn { [weak self] ui in
-                do {
-                    try await actions.vote(in: event, of: timeline.room, selections: selections)
-                } catch {
-                    Log.ui.error("a vote could not be recorded: \(cases: error)")
-                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
-                }
-            }
+        case (.vote(let answer, let selected), let event?):
+            guard case .poll(let poll) = item.content, !poll.hasEnded else { return }
+            changeVote((answer, selected), on: event, poll: poll, in: timeline.room, session: session)
         case (.pollDetails, let event?):
             showPollDetails(of: item, event: event, in: timeline, anchor: anchor)
         case (_, nil):

@@ -277,7 +277,7 @@ struct PollCardTests {
         multipleRow.pollOptionButtons[2].performClick(nil)
 
         #expect(before.isEmpty)
-        #expect(handler.interactions == [.vote(["wed"]), .vote([]), .vote(["wed"])])
+        #expect(handler.interactions == [.vote("wed"), .vote("tue"), .vote("tue"), .vote("thu")])
         #expect(singleRow.pollOptionButtons.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
         #expect(singleRow.pollOptionButtons.allSatisfy { $0.cell?.accessibilityRole() == .radioButton })
     }
@@ -299,7 +299,7 @@ struct PollCardTests {
                 == "Bob, 16:30, Poll, \u{2068}Which day?\u{2069}, 3 options, \u{2068}Tuesday\u{2069}, 1 vote, \u{2068}Wednesday\u{2069}, 2 votes, "
                 + "\u{2068}Thursday\u{2069}, 0 votes, you voted \u{2068}Wednesday\u{2069}, 3 votes")
         #expect(actions.map(\.name) == ["Vote for \u{2068}Tuesday\u{2069}", "Remove Vote for \u{2068}Wednesday\u{2069}", "Vote for \u{2068}Thursday\u{2069}"])
-        #expect(handler.interactions == [.vote(["tue"]), .vote([])])
+        #expect(handler.interactions == [.vote("tue", selected: true), .vote("wed", selected: false)])
     }
 
     /// A vote on its way is marked as not sent yet (its mark `metaText`, the footer says so); one whose send failed leaves

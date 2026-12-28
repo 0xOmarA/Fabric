@@ -22,17 +22,19 @@ import Testing
 struct PollCapabilityTests {
     static let answers = ["tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday"]
 
-    /// The unstable start Alice's account sends (Fabric cannot create one yet): disclosed, one choice.
-    static let start: JSONValue = [
-        "org.matrix.msc1767.text": "Which day?\n1. Tuesday\n2. Wednesday\n3. Thursday",
-        "org.matrix.msc3381.poll.start": [
-            "kind": "org.matrix.msc3381.poll.disclosed", "max_selections": 1, "question": ["org.matrix.msc1767.text": "Which day?"],
-            "answers": [
-                ["id": "tue", "org.matrix.msc1767.text": "Tuesday"], ["id": "wed", "org.matrix.msc1767.text": "Wednesday"],
-                ["id": "thu", "org.matrix.msc1767.text": "Thursday"],
+    static func start(limit: Int64 = 1) -> JSONValue {
+        [
+            "org.matrix.msc1767.text": "Which day?\n1. Tuesday\n2. Wednesday\n3. Thursday",
+            "org.matrix.msc3381.poll.start": [
+                "kind": "org.matrix.msc3381.poll.disclosed", "max_selections": JSONValue(integerLiteral: limit),
+                "question": ["org.matrix.msc1767.text": "Which day?"],
+                "answers": [
+                    ["id": "tue", "org.matrix.msc1767.text": "Tuesday"], ["id": "wed", "org.matrix.msc1767.text": "Wednesday"],
+                    ["id": "thu", "org.matrix.msc1767.text": "Thursday"],
+                ],
             ],
-        ],
-    ]
+        ]
+    }
 
     /// An unstable response to `poll` choosing `answers`.
     static func response(to poll: EventId, _ answers: [String]) -> JSONValue {
@@ -57,7 +59,7 @@ struct PollCapabilityTests {
             let carolApp = try await scenario.launchApp()
             _ = try await carolApp.signIn(carol)
             try await carolApp.open(room)
-            let poll = try await scenario.server.sendEvent(type: "org.matrix.msc3381.poll.start", content: Self.start, to: room, as: alice)
+            let poll = try await scenario.server.sendEvent(type: "org.matrix.msc3381.poll.start", content: Self.start(), to: room, as: alice)
             for app in [aliceApp, carolApp] {
                 try await app.settle("the card shows the answers") { app.pollAnswers(poll).count == 3 }
             }
@@ -117,7 +119,7 @@ struct PollCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.settleKeys(of: alice, knownTo: bob)
             try await app.open(room)
-            let poll = try await bob.sendRoomEvent(type: "org.matrix.msc3381.poll.start", content: Self.start, to: room)
+            let poll = try await bob.sendRoomEvent(type: "org.matrix.msc3381.poll.start", content: Self.start(), to: room)
             try await app.settle("the card shows the answers") { app.pollAnswers(poll).count == 3 }
 
             try await app.vote("wed", in: poll)
@@ -180,6 +182,45 @@ struct PollCapabilityTests {
             #expect(sealed.allSatisfy { $0.content["algorithm"] == "m.megolm.v1.aes-sha2" })
             #expect(atNio.map(\.decrypted) == [true, true])
             #expect(atNio.map { $0.content["org.matrix.msc3381.poll.start.question.org.matrix.msc1767.text"] } == ["Which place?", "Which time?"])
+        }
+    }
+
+    /// Both clicks reach the same drawn row before the first response can appear.
+    @Test func consecutivePressesCanFillAndThenChangeALimitedBallot() async throws {
+        try await CapabilityScenario.run { scenario in
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let carol = try await scenario.server.registerUser(prefix: "carol")
+            let room = try await bob.createRoom(named: "Schedule", members: [alice, carol])
+            let viewer = try await scenario.launchApp()
+            _ = try await viewer.signIn(alice)
+            try await viewer.open(room)
+            let voter = try await scenario.launchApp()
+            _ = try await voter.signIn(carol)
+            try await voter.open(room)
+            let event = try await bob.sendRoomEvent(type: "org.matrix.msc3381.poll.start", content: Self.start(limit: 2), to: room)
+            try await voter.settle("the three choices appear") { voter.pollAnswers(event).count == 3 }
+            for (first, second, expected) in [("tue", "wed", [1, 1, 0]), ("tue", "thu", [0, 1, 1]), ("wed", "thu", [0, 0, 0])] {
+                let row = try voter.rowView(of: event, in: .conversation)
+                let a = try #require(row.pollOptionButtons.first { $0.answer == first })
+                let b = try #require(row.pollOptionButtons.first { $0.answer == second })
+                await voter.act {
+                    a.performClick(nil)
+                    b.performClick(nil)
+                }
+                try await viewer.settle("the other account sees \(expected)") { viewer.pollVotes(event) == expected }
+                if first == "tue" && second == "wed" {
+                    // Toggling the first choice twice only changes the order of the selected IDs.
+                    await voter.act {
+                        a.performClick(nil)
+                        a.performClick(nil)
+                    }
+                }
+            }
+            let responses = try await scenario.server.contentHistory(of: room, as: bob.account).filter {
+                $0.sender == carol.userID && $0.type == "org.matrix.msc3381.poll.response"
+            }
+            #expect(responses.count == 3)
         }
     }
 

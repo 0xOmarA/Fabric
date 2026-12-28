@@ -400,7 +400,7 @@ struct FirstClickReachesOthersTests {
         #expect(first.refused, "\(first)")
         #expect(afterFirst.isEmpty)
         #expect(second.acted, "\(second)")
-        #expect(handler.interactions == [.vote(["wed"])])
+        #expect(handler.interactions == [.vote("wed")])
     }
 
     // MARK: Details rows

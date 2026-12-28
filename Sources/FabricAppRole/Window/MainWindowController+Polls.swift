@@ -9,6 +9,28 @@ internal import os
 
 /// Polls from the composer's poll editor (DESIGN.md C44, C57 Add menu › Poll), and their Poll Details.
 extension MainWindowController {
+    /// Preserve input order even when two controls are pressed in one turn, or while the first vote is
+    /// being recorded. Only the account receiving the presses can submit them.
+    func changeVote(_ press: RoomActions.PollPress, on event: EventId, poll: PollItem, in room: RoomId, session: AccountSession) {
+        let start = session.pollPresses[event] == nil
+        session.pollPresses[event, default: []].append(press)
+        guard start else { return }
+        session.ui.spawn { [weak self, weak session] ui in
+            guard let session else { return }
+            defer { session.pollPresses[event] = nil }
+            while ui.isLive, let changes = session.pollPresses[event], !changes.isEmpty {
+                session.pollPresses[event] = []
+                do {
+                    try await session.actions.changeVote(on: event, in: room, poll: poll, presses: changes)
+                } catch {
+                    Log.ui.error("a vote could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
+                    return
+                }
+            }
+        }
+    }
+
     /// Opens Poll Details at the selected result before reading its current voters from the store.
     func showPollDetails(of item: TimelineItem, event: EventId, in timeline: TimelineKey, anchor: NSView?) {
         guard let session, session.surface.key == timeline.account, case .poll(let poll) = item.content, poll.showsResults, let anchor else {

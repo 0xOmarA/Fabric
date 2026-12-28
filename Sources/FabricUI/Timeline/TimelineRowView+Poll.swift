@@ -185,15 +185,10 @@ extension TimelineRowView {
         }
     }
 
-    /// An answer was pressed: the vote as it then stands goes to the handler; an answer past the poll's limit changes
-    /// nothing.
+    /// The visible tally may predate a previous key or click. Send the pressed answer to the account.
     @objc private func choosePollOption(_ sender: PollOptionButton) {
-        guard let answer = sender.answer, case .poll(let poll)? = configuration?.item.content,
-            let selections = poll.selections(afterChoosing: answer)
-        else {
-            return
-        }
-        interact(.vote(selections), anchor: sender)
+        guard let answer = sender.answer, sender.isEnabled, case .poll? = configuration?.item.content else { return }
+        interact(.vote(answer), anchor: sender)
     }
 
     /// End Poll… was pressed: the handler asks "End this poll?" first, as the message menu's item does.
@@ -207,9 +202,11 @@ extension TimelineRowView {
             return []
         }
         let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: configuration.context), locale: configuration.context.locale)
+        let row = configuration.item.id
         return card.voteActions.map { vote in
             NSAccessibilityCustomAction(name: vote.title) { [weak self] in
-                self?.interact(.vote(vote.selections), anchor: nil)
+                guard let self, self.configuration?.item.id == row else { return false }
+                self.interact(.vote(vote.answer, selected: vote.selected), anchor: nil)
                 return true
             }
         }

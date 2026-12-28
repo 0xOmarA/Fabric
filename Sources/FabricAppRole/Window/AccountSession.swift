@@ -94,6 +94,8 @@ package final class AccountSession {
     package let sidebar: SessionSidebarController
     /// The Room menu's commands on the account.
     package let actions: RoomActions
+    /// Only presses not yet handed to the room's send queue. An empty list means its writer is busy.
+    var pollPresses: [EventId: [RoomActions.PollPress]] = [:]
     package let calls: AccountCalls
     /// A late call result to tell the user when they return to the conversation that asked for it.
     var pendingCallMessages: [RoomId: String] = [:]

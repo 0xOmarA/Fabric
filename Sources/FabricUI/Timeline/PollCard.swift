@@ -313,18 +313,17 @@ nonisolated package struct PollCard: Equatable {
     }
 
     /// The vote actions VoiceOver offers while voting is offered: per answer, Vote for it, or Remove Vote from a chosen
-    /// one, with the selections each sends; none otherwise.
+    /// one. Each action retains the intent its name describes.
     package var voteActions: [PollVoteAction] {
         guard voting == .offered else {
             return []
         }
         let chosen = item.tally?.ownVote.chosen ?? []
         return item.answers.compactMap { answer in
-            guard let selections = item.selections(afterChoosing: answer.id) else {
-                return nil
-            }
-            let title = chosen.contains(answer.id) ? L10n.actionRemoveVote(answer: answer.text) : L10n.actionVoteFor(answer: answer.text)
-            return PollVoteAction(title: title, selections: selections)
+            guard item.selections(afterChoosing: answer.id) != nil else { return nil }
+            let selecting = !chosen.contains(answer.id)
+            let title = selecting ? L10n.actionVoteFor(answer: answer.text) : L10n.actionRemoveVote(answer: answer.text)
+            return PollVoteAction(title: title, answer: answer.id, selected: selecting)
         }
     }
 }
@@ -351,6 +350,6 @@ nonisolated package enum PollEnding: Sendable, Equatable {
 nonisolated package struct PollVoteAction: Equatable {
     /// Its name: Vote for Wednesday, Remove Vote for Wednesday.
     package let title: String
-    /// The selections it sends.
-    package let selections: [String]
+    package let answer: String
+    package let selected: Bool
 }

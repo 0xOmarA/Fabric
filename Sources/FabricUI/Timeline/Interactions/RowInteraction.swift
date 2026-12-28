@@ -19,10 +19,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case openThread
     /// Scroll to the original of the row's rich reply and flash it, or open the thread card at it.
     case showOriginal(EventId)
-    /// Vote in the row's poll with these selections, the whole vote as it then stands (empty takes the vote back,
-    /// MSC3381): a click on an answer or a VoiceOver vote action, never hover, selection or a click that only brings
-    /// Fabric forward (DESIGN C44).
-    case vote([String])
+    /// Toggle one answer. An explicitly named accessibility action requests a particular state.
+    case vote(String, selected: Bool? = nil)
     /// Open a link preview's picture in the media viewer (DESIGN.md C71): a click on the card's image.
     case openLinkPicture(MediaItem)
     /// Open Poll Details for the row's poll (DESIGN C44): its message menu's item, or a click on an answer's voters.
