@@ -2166,8 +2166,7 @@ package final class ComposerDraftPreview {
         view = ComposerTextView(typography: typography)
         view.drawsBackground = false
         view.setAccessibilityIdentifier("thread-draft-preview")
-        view.storage?.setAttributedString(ComposerSerializer.attributedString(from: draft.document, typography: view.typography))
-        if let position = draft.position { view.restoreEditingPosition(position) }
+        view.setDocument(draft.document, position: draft.position)
         view.isEditable = false
         view.isSelectable = false
         view.setAccessibilityElement(false)

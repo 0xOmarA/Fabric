@@ -13,6 +13,9 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     var trailing = 0
     var lastParagraph: ComposerParagraph?
 
+    /// Start offsets in the saved body where an address occupied editable text instead of a single chip.
+    var typedAddresses: Set<Int> = []
+
     /// Only the base names live in the account-sealed draft. A name grants no access to
     /// a file, and is never part of an outgoing message.
     var fileNames: [String] = []
@@ -54,11 +57,18 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
 
     private static let prefix = "<!--fabric-draft-position "
     private static let filesPrefix = "<!--fabric-draft-files "
+    private static let addressesPrefix = "<!--fabric-draft-addresses "
     var header: String {
-        guard !fileNames.isEmpty else { return editingHeader }
-        // A separate comment keeps the existing selection header and HTML readable on older builds.
-        let names = Data(fileNames.joined(separator: "\0").utf8).base64EncodedString()
-        return editingHeader + Self.filesPrefix + names + "-->"
+        // Separate comments keep the existing selection header and HTML readable on older builds.
+        var result = editingHeader
+        if !fileNames.isEmpty {
+            let names = Data(fileNames.joined(separator: "\0").utf8).base64EncodedString()
+            result += Self.filesPrefix + names + "-->"
+        }
+        if !typedAddresses.isEmpty {
+            result += Self.addressesPrefix + typedAddresses.sorted().map(String.init).joined(separator: ",") + "-->"
+        }
+        return result
     }
 
     private var editingHeader: String {
@@ -70,7 +80,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     static func unpack(_ value: String) -> (String, Self?) {
         guard value.hasPrefix(prefix), let boundary = value.prefix(180).range(of: "-->") else { return (value, nil) }
         let values = value[value.index(value.startIndex, offsetBy: prefix.count)..<boundary.lowerBound].split(separator: " ")
-        let html = String(value[boundary.upperBound...])
+        var html = String(value[boundary.upperBound...])
         guard values.count == 4 || values.count == 9, let location = Int(values[0]), let length = Int(values[1]), let first = Int(values[2]),
               let offset = Double(values[3]), location >= 0, length >= 0, first >= 0, offset.isFinite else { return (html, nil) }
         var result = Self(selection: NSRange(location: location, length: length), firstCharacter: first, lineOffset: offset)
@@ -87,7 +97,12 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
             if let data = Data(base64Encoded: String(encoded)) {
                 result.fileNames = String(decoding: data, as: UTF8.self).components(separatedBy: "\0")
             }
-            return (String(html[end.upperBound...]), result)
+            html = String(html[end.upperBound...])
+        }
+        if html.hasPrefix(addressesPrefix), let end = html.range(of: "-->") {
+            let offsets = html[..<end.lowerBound].dropFirst(addressesPrefix.count)
+            result.typedAddresses = Set(offsets.split(separator: ",").compactMap { Int($0) })
+            html = String(html[end.upperBound...])
         }
         return (html, result)
     }

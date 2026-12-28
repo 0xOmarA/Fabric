@@ -281,11 +281,8 @@ extension ComposerController {
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
-        textView.setDocument(document, handles: handles)
-        if let position {
-            textView.restoreEditingPosition(position)
-            restoreFileNames(position.fileNames)
-        }
+        textView.setDocument(document, handles: handles, position: position)
+        if let position { restoreFileNames(position.fileNames) }
         savedEditingPosition = position
         if unsaved {
             draftNotSaved()

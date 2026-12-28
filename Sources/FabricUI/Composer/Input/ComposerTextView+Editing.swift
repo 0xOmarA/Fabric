@@ -29,10 +29,16 @@ extension ComposerTextView {
     }
 
     private func writingPosition(first: Int, offset: CGFloat) -> DraftEditingPosition {
-        DraftEditingPosition(
+        let leading = string.utf8.prefix { $0 == 10 }.count
+        var position = DraftEditingPosition(
             selection: selectedRange(), firstCharacter: first, lineOffset: offset,
-            leading: string.utf8.prefix { $0 == 10 }.count, trailing: string.utf8.reversed().prefix { $0 == 10 }.count,
+            leading: leading, trailing: string.utf8.reversed().prefix { $0 == 10 }.count,
             lastParagraph: trailingParagraph)
+        if let storage {
+            let body = NSRange(location: leading, length: storage.length - leading)
+            position.typedAddresses = Set(ComposerRuns.typedAddresses(in: storage, range: body).map { $0.location - leading })
+        }
+        return position
     }
 
     func restoreEditingPosition(_ position: DraftEditingPosition) {
@@ -83,15 +89,16 @@ extension ComposerTextView {
     /// Replaces the whole text with `document`, as one undoable edit, with the caret at the end. The controller
     /// calls it to load a draft, an edited message or a failed send, so the view does not report it back: a loaded
     /// draft must not announce typing, and the controller schedules whatever a load needs itself.
-    package func setDocument(_ document: RichDocument, handles: Set<UserId> = []) {
+    package func setDocument(_ document: RichDocument, handles: Set<UserId> = [], position: DraftEditingPosition? = nil) {
         pendingDraftPosition = nil
-        let text = ComposerDocumentWriter(typography: typography, handles: handles).write(document)
+        let text = ComposerDocumentWriter(typography: typography, handles: handles).write(document, typedAddresses: position?.typedAddresses ?? [])
         asUndoGroup {
             replace(NSRange(location: 0, length: (string as NSString).length), with: text)
         }
         trailingParagraph = nil
         setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
         typingAttributes = typography.plainAttributes
+        if let position { restoreEditingPosition(position) }
         loadEmoteImages()
     }
 

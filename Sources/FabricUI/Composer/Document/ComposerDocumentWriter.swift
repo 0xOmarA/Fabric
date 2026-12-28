@@ -10,13 +10,19 @@ struct ComposerDocumentWriter {
     var handles: Set<UserId> = []
 
     /// The composer text of `document`.
-    func write(_ document: RichDocument) -> NSAttributedString {
+    func write(_ document: RichDocument, typedAddresses: Set<Int> = []) -> NSAttributedString {
         let lines = document.blocks.flatMap { self.lines(of: $0) }
         let output = NSMutableAttributedString()
         for (index, line) in lines.enumerated() {
             let paragraph = line.kind.block.map { ComposerParagraph($0, depth: line.depth, quoted: line.quoted) }
             for piece in line.pieces {
-                output.append(attributed(piece, in: paragraph))
+                if case .linkChip(let url) = piece, typedAddresses.contains(output.length) {
+                    var format = InlineFormat.plain
+                    format.setLink(url, showing: url.rawValue)
+                    output.append(typography.text(url.rawValue, format: format, in: paragraph))
+                } else {
+                    output.append(attributed(piece, in: paragraph))
+                }
             }
             if index < lines.count - 1 {
                 output.append(typography.text("\n", in: paragraph))
@@ -103,7 +109,7 @@ struct ComposerDocumentWriter {
             var inner = format
             inner.styles.insert(style)
             children.forEach { flatten($0, format: inner, into: &pieces) }
-        case .link(let target, let children) where VisibleText.of(children) == target.url.rawValue:
+        case .link(let target, let children) where format.styles.isEmpty && children == [.text(target.url.rawValue)]:
             // A link whose text is its address, as a rich paste brings one, is Slack's link chip.
             pieces.append(.linkChip(target.url))
         case .link(let target, let children):

@@ -476,8 +476,7 @@ package final class ComposerController: NSObject {
 
     package func resumeFirstDraft(_ draft: FirstDraft) {
         guard model.room == nil, textView.string.isEmpty, attachments.isEmpty else { return }
-        textView.setDocument(draft.document)
-        if let position = draft.position { textView.restoreEditingPosition(position) }
+        textView.setDocument(draft.document, position: draft.position)
         attach(draft.attachments, recordingUndo: false)
         stateChanged()
     }
@@ -503,10 +502,7 @@ package final class ComposerController: NSObject {
         if !document.blocks.isEmpty, !textView.string.isEmpty {
             textView.setDocument(RichDocument(blocks: textView.document.blocks + document.blocks))
         } else if !document.blocks.isEmpty {
-            textView.setDocument(document)
-            if let position = previous.textView.draftEditingPosition ?? previous.textView.draftCopyPosition {
-                textView.restoreEditingPosition(position)
-            }
+            textView.setDocument(document, position: previous.textView.draftEditingPosition ?? previous.textView.draftCopyPosition)
         }
         if !previous.attachments.isEmpty { attach(previous.attachments, recordingUndo: false) }
         if !document.blocks.isEmpty {
@@ -515,8 +511,7 @@ package final class ComposerController: NSObject {
         }
         if let original {
             previous.clearForSend()
-            previous.textView.setDocument(original.document)
-            if let position = original.position { previous.textView.restoreEditingPosition(position) }
+            previous.textView.setDocument(original.document, position: original.position)
             if !previous.attachments.isEmpty || !original.attachments.isEmpty {
                 previous.attachments = original.attachments
                 previous.host?.composerAttachmentsChanged(previous)

@@ -33,4 +33,25 @@ struct ComposerDraftLineTests {
         #expect(old.selection == NSRange(location: 3, length: 0))
         #expect(DraftEditingPosition.unpack(prefix + " 0 99999999 quote 0 0-->text").1 == old)
     }
+
+    @Test func aTypedAddressAndAPastedChipKeepTheSameSelectionAfterRestore() throws {
+        let writer = ComposerControllerFixture()
+        let view = writer.controller.textView
+        let url = try LinkURL("https://example.org/guide")
+        writer.type("\n🚚 Use \(url.rawValue) today. Backup: ")
+        view.insert(RichDocument(blocks: [.paragraph([.link(url, [.text(url.rawValue)])])]))
+        writer.type(" tomorrow.")
+        view.setSelectedRange((view.string as NSString).range(of: "today"))
+        let position = try #require(DraftEditingPosition.including(["guide.pdf"], in: view.draftCopyPosition))
+        let (html, saved) = DraftEditingPosition.unpack(position.header + HTMLSerializer.draft(view.document))
+        #expect(saved == position)
+        let reader = ComposerControllerFixture()
+        let restored = reader.controller.textView
+        restored.setDocument(RichContent.draft(html: html), position: saved)
+        #expect(restored.string == view.string)
+        #expect(restored.selectedRange() == view.selectedRange())
+        reader.type("tonight")
+        #expect(restored.string == "\n🚚 Use \(url.rawValue) tonight. Backup: \u{FFFC} tomorrow.")
+        #expect(ComposerAddLinkTests.html(of: restored).components(separatedBy: "<a href=").count == 3)
+    }
 }
