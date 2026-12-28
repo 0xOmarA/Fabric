@@ -401,6 +401,13 @@ package final class AccountSession {
             self?.updateFirstConversationCard()
             self?.learnRoomNames()
             self?.readRowNotifyStates()
+            // A different DM can acquire or lose the open contact's name.
+            guard let self, let room = shownRoom,
+                  let owner = services.pane.hostWindow?.windowController as? MainWindowController,
+                  owner.session === self, let facts = owner.shownFacts, facts.room == room, let person = facts.face.person,
+                  owner.header.content?.peerHandle != list.displayed.first(where: { $0.id == room && $0.directPeer == person })?.peerHandle
+            else { return }
+            owner.refreshShell()
         }
         list.exploreUnjoined = { [weak self] space in
             guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController,

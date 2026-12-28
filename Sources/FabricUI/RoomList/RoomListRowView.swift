@@ -765,6 +765,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let listsPeople = density == .compact && (item.otherMembers ?? 0) > 1
         name.lineBreakMode = inviter != nil || listsPeople ? .byTruncatingMiddle : .byTruncatingTail
         suffix.stringValue = RoomListText.suffix(of: item) ?? inviter ?? ""
+        suffix.lineBreakMode = item.peerHandle == nil ? .byTruncatingTail : .byTruncatingMiddle
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
         suffix.textColor = meta
@@ -1060,6 +1061,18 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         placed = []
     }
 
+    /// Prefer the whole handle. If there is not enough room, keep the part
+    /// that differs from the next contact instead of a shared prefix.
+    private func fitHandle(to width: CGFloat) {
+        guard let handle = item?.peerHandle, handle.text != handle.compact, let font = suffix.font else { return }
+        let full = (handle.text as NSString).size(withAttributes: [.font: font]).width + SidebarRowMetrics.labelHorizontalInsets
+        let text = full <= width ? handle.text : handle.compact
+        if text != suffix.stringValue {
+            suffix.stringValue = text
+            suffix.sizeToFit()
+        }
+    }
+
     /// The compact row: the glyph column from x 32, 16 pt wide (from x 24 in a narrow pane, `narrowShift`); the name 8 pt
     /// after it; the trailing slot ending 16 pt from the trailing edge, glyphs 4 pt apart, the count last.
     private func layoutCompact() {
@@ -1082,12 +1095,24 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.sizeToFit()
         let lineHeight = name.frame.height
         let suffixGap = FabricMetric.listSuffixGap
-        let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
         let available = max(trailingEnd - 8 - nameX, 0)
+        fitHandle(to: available)
+        let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
         let invitation = item.flatMap(RoomListText.inviterSuffix)
         let padding = SidebarRowMetrics.labelHorizontalInsets
         let attributes: [NSAttributedString.Key: Any] = [.font: name.font ?? FabricFont.font(.listRow, list: listSize)]
         let naturalName = ceil((roomTitle as NSString).size(withAttributes: attributes).width) + padding
+        // At the narrowest widths, two ellipses can leave both contacts
+        // looking identical. Give the handle the whole line in that case.
+        if let handle = item?.peerHandle, invitation == nil, naturalName + suffixWidth > available {
+            let full = ceil((handle.text as NSString).size(withAttributes: attributes).width) + padding
+            name.stringValue = full <= available ? handle.text : handle.compact
+            name.lineBreakMode = .byTruncatingTail
+            suffix.isHidden = true
+            toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: roomTitle)
+            place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: available, height: lineHeight))
+            return
+        }
         let widths = invitation.map { _ in
             let naturalInviter = ceil(suffix.attributedStringValue.size().width) + padding
             return SidebarInvitationText(name: naturalName, inviter: naturalInviter, gap: suffixGap, available: available)
@@ -1156,16 +1181,19 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             view.frame.origin.y = nameTop
         }
         let timeEnd = slotStart < edge ? slotStart + SidebarRowMetrics.labelPadding : edge + SidebarRowMetrics.labelPadding
-        let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric.listSuffixGap
+        fitHandle(to: edge + SidebarRowMetrics.labelPadding - labelX)
+        let suffixExtent = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric.listSuffixGap
+        let stacksHandle = item?.peerHandle != nil
+            && name.frame.width + suffixExtent + time.frame.width + StandardRowGeometry.nameTimeGap > timeEnd - labelX
+        let suffixWidth = stacksHandle ? 0 : suffixExtent
         // Keep the count and glyphs fixed. Move a DM's date to the preview if the name needs more than two lines.
         let nameWithTime = timeEnd - time.frame.width - 6 - labelX - suffixWidth
         let keepsDate = item?.directMessageDate != nil
         let squeezesName = nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor)
         let dateNameWidth = timeEnd - time.frame.width - StandardRowGeometry.nameTimeGap - labelX - suffixWidth
         time.isHidden = time.stringValue.isEmpty || (!keepsDate && squeezesName)
-        let dateOnPreview = keepsDate && !time.isHidden && name.font.map {
-            StandardRowName.needsMoreRoom(roomTitle, font: $0, width: dateNameWidth)
-        } == true
+        let dateOnPreview = keepsDate && !time.isHidden && (stacksHandle ? name.frame.width > dateNameWidth :
+            name.font.map { StandardRowName.needsMoreRoom(roomTitle, font: $0, width: dateNameWidth) } == true)
         let dateEnd = dateOnPreview ? edge + SidebarRowMetrics.labelPadding : timeEnd
         let dateWidth = min(time.frame.width, max(dateEnd - labelX, 0))
         let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
@@ -1185,7 +1213,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             ? Int(((bounds.height - StandardRowGeometry.height(previewLines: 0)) / pitch).rounded()) + 1
             : Int(((bounds.height - StandardRowGeometry.previewTop - StandardRowGeometry.bottom) / pitch).rounded()) + 1
         let wrapped = name.font.map { PreviewLines.wrap(roomTitle, font: $0, width: wrapWidth) } ?? [roomTitle]
-        let preferredNameLines = min(max(wrapped.count, 1), 2)
+        let preferredNameLines = stacksHandle ? 2 : min(max(wrapped.count, 1), 2)
         let nameLineCount = min(preferredNameLines, max(slots - (flat.isEmpty ? 0 : 1), 1))
         let fullWidth = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let firstWidth = max(min(fullWidth, firstLineEnd - labelX), 0)
@@ -1203,7 +1231,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
                 }
             }
         }
-        let nameLines = nameLineCount > 1 ? Array(wrapped.prefix(nameLineCount - 1)) + [wrapped.dropFirst(nameLineCount - 1).joined(separator: " ")] : [roomTitle]
+        let nameLines = nameLineCount > 1 && !stacksHandle ? Array(wrapped.prefix(nameLineCount - 1)) + [wrapped.dropFirst(nameLineCount - 1).joined(separator: " ")] : [roomTitle]
         if nameLineCount > 1 {
             name.stringValue = nameLines[0]
             name.sizeToFit()
@@ -1216,8 +1244,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let ownSuffix = item?.ownConversation == true
         let suffixY = ownSuffix ? lastName.minY : lastName.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         let suffixGap = ownSuffix ? Self.spaceWidth(of: name.font) - 2 * SidebarRowMetrics.labelPadding : FabricMetric.listSuffixGap
-        place(suffix, NSRect(origin: NSPoint(x: lastName.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
         let shift = CGFloat(nameLineCount - 1) * StandardRowGeometry.nameLineHeight
+        if stacksHandle {
+            place(suffix, NSRect(x: labelX, y: suffixY + shift, width: shift > 0 ? min(fullWidth, suffix.frame.width) : 0, height: suffix.frame.height))
+        } else {
+            place(suffix, NSRect(origin: NSPoint(x: lastName.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
+        }
         if dateOnPreview { time.frame.origin.y += shift }
         // Reserve the bar only after measuring the resting row. Hover must never change a row height,
         // a name break or a baseline, including when the menu holds the bar after the pointer leaves.
@@ -1645,6 +1677,7 @@ nonisolated package enum StandardRowName {
         private let timeWidth: CGFloat
         private let suffixWidth: CGFloat
         private let keepsDate: Bool
+        private let hasHandle: Bool
 
         init(item: RoomListItem, title: String, time: String, listSize: ListSize) {
             self.title = title
@@ -1656,11 +1689,13 @@ nonisolated package enum StandardRowName {
             font = FabricFont.font(unread ? .listRowUnread : .listSection, list: listSize)
             extent = PreviewLines.extent(title, font: font)
             keepsDate = item.directMessageDate != nil
+            hasHandle = item.peerHandle != nil
         }
 
         func lines(at width: CGFloat) -> Int {
             let afterTime = width - timeWidth - suffixWidth
             if extent + 1 <= afterTime { return 1 }
+            if hasHandle { return 2 }
             let available = keepsDate && needsMoreRoom(title, font: font, width: afterTime) ? width - suffixWidth : afterTime
             if extent + 1 <= available { return 1 }
             return max(PreviewLines.count(title, font: font, width: available), 1)

@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricProtocol
 package import FabricStore
 package import FabricSync
+internal import Foundation
 
 /// One row of the room list as the cell shows it (ES 1.8.4): built off the main actor from DC's list row and the
 /// room's summary, so the cell only assigns values.
@@ -71,6 +72,14 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// The server of the conversation's person, dimmed after the name, when they are from another server than the
     /// account's and named like someone the account shares a conversation with (`PersonAsides.lookAlike`); nil otherwise.
     package let peerAside: ServerName?
+    /// The distinguishing part of the Matrix ID when different people have
+    /// the same visible conversation name. The contact's own name stays intact.
+    package private(set) var peerHandle: PeerHandle?
+
+    nonisolated package struct PeerHandle: Hashable, Sendable {
+        package let text: String
+        package let compact: String
+    }
     /// Whether it is the account's own conversation, which Slack names "(you)" after the account's name.
     package let ownConversation: Bool
 
@@ -119,6 +128,41 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.face =
             face ?? directPeer.map(ConversationFace.person) ?? groupLead.map { .group(lead: $0, others: otherMembers ?? 2) }
             ?? (directness == .direct ? .personNotKnown : .room)
+    }
+
+    /// Resolve collisions before the sidebar splits the page into sections or
+    /// filters it for a search. Several rooms with one person are not a collision.
+    static func distinguishPeers(in items: inout [RoomListItem], own: UserId) {
+        let ambiguous = DisplayNames.ambiguousPeople(items.compactMap { item in
+            guard let peer = item.directPeer, case .plain(let title) = item.title else { return nil }
+            return (peer, title.revealForDisplay())
+        })
+        guard !ambiguous.isEmpty else { return }
+        let names = ambiguous.map { id in
+            let value = id.server == own.server ? String(id.rawValue.prefix { $0 != ":" }) : id.rawValue
+            return (id, DisplayNames.visible(value))
+        }.sorted { $0.1 < $1.1 }
+        var handles: [UserId: PeerHandle] = [:]
+        for (index, (id, text)) in names.enumerated() {
+            // Keep the first difference when even the ID would be abbreviated
+            // identically at both ends. Its longest common prefix is with a neighbour.
+            let before = index > 0 ? text.commonPrefix(with: names[index - 1].1) : ""
+            let after = index + 1 < names.count ? text.commonPrefix(with: names[index + 1].1) : ""
+            let prefix = before.count > after.count ? before : after
+            let compact: String
+            if text.count > 16, prefix.count >= 8, prefix.count < text.count {
+                let partial = prefix.reversed().prefix(3).prefix { !".-_/".contains($0) }
+                compact = "@…" + text.dropFirst(prefix.count - partial.count)
+            } else {
+                compact = text
+            }
+            handles[id] = PeerHandle(text: text, compact: compact)
+        }
+        for index in items.indices {
+            guard let id = items[index].directPeer, id != own, ambiguous.contains(id),
+                  items[index].title != .plain(UserText(id.rawValue)) else { continue }
+            items[index].peerHandle = handles[id]
+        }
     }
 
     /// A presentation of this row with its unread badge cleared while the read is being committed.

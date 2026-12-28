@@ -905,13 +905,12 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 return event
             }
         }
-        let named = displayed.map { item in (item, RoomListText.title(item.title, locale: environment.locale)) }
-        let ambiguous = DisplayNames.ambiguousPeople(named.compactMap { item, name in item.directPeer.map { ($0, name) } })
-        let candidates = named.compactMap { item, name -> ForwardRecipient? in
+        let candidates = displayed.compactMap { item -> ForwardRecipient? in
+            let name = RoomListText.title(item.title, locale: environment.locale)
             let byName = SidebarFind.matches(name, query: findText, locale: environment.locale)
             let handle = item.directPeer?.rawValue
             guard byName || handle?.localizedCaseInsensitiveContains(findText) == true else { return nil }
-            let showID = !byName || item.directPeer.map(ambiguous.contains) == true
+            let showID = !byName || item.peerHandle != nil
             let face: ForwardRecipient.Face
             switch item.face {
             case .person(let user): face = .person(user, photo: item.personAvatar)

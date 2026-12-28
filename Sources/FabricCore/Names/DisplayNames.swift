@@ -56,6 +56,25 @@ package enum DisplayNames {
         key(a) == key(b)
     }
 
+    /// A person can appear in both the DM and people sections. Only different
+    /// accounts with the same visible name require an extra identifier.
+    package static func ambiguousPeople(_ entries: [(UserId, String)]) -> Set<UserId> {
+        var first: [String: UserId] = [:]
+        var ambiguous: Set<UserId> = []
+        for (user, name) in entries {
+            let nameKey = key(name)
+            if let other = first[nameKey] {
+                if other != user {
+                    ambiguous.insert(other)
+                    ambiguous.insert(user)
+                }
+            } else {
+                first[nameKey] = user
+            }
+        }
+        return ambiguous
+    }
+
     /// Whether `scalar` draws nothing or steers the direction of what follows.
     private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
         let properties = scalar.properties

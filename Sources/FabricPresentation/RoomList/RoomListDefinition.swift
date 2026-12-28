@@ -369,7 +369,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The items of `page`.
     package func build(_ page: RoomListPage, parameters: RoomListParameters, prior: RoomListOutput?) -> RoomListOutput {
-        let items = page.entries.compactMap { Self.item($0, locale: parameters.locale) }
+        var items = page.entries.compactMap { Self.item($0, locale: parameters.locale) }
+        RoomListItem.distinguishPeers(in: &items, own: own.user)
         let scope: ListScopeTitle
         var sections = SpaceSections.none
         switch page.scope {

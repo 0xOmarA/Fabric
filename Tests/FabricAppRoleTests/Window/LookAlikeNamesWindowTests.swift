@@ -11,7 +11,7 @@ import Testing
 /// Look-alike names in the composed window (hostile-input A8, the lead's rule of 2026-11-23) over a table of hostile
 /// names: in a room where Alice and impostors whose names look like hers all write, every sender line names them alone
 /// with what tells them apart dimmed beside the name, the member list too, which draws no invisible or directional
-/// character; a direct chat, also with an impostor of a colleague, is listed and headed by the person's name alone.
+/// character. Two distinct direct contacts with the same name also need an unambiguous destination.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LookAlikeNamesWindowTests {
@@ -142,6 +142,37 @@ struct LookAlikeNamesWindowTests {
         #expect(titles == ["Alice", "Zed", "Yan and Yan", "Xia"])
         #expect(asides == ["evil.test", nil, nil, nil])
         #expect(headers == ["Alice", "Yan and Yan"])
+    }
+
+    @Test func twoDirectContactsWithOneNameKeepTheirIdentityThroughSelection() async throws {
+        let first = try RoomId("!alex-pricing:fabric.test")
+        let second = try RoomId("!alex-sales:fabric.test")
+        let pricing = try UserId("@pricing:fabric.test")
+        let sales = try UserId("@sales:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 0) { scene, account in
+            var leave = SceneState(type: "m.room.member", content: #"{"membership":"leave"}"#)
+            leave.stateKey = AppScene.alice.rawValue
+            for (room, user) in [(first, pricing), (second, sales)] {
+                try await scene.join([SceneRoom(room: room, name: "", others: [user], state: [leave])], in: account.key)
+                try await scene.name(user, "Alex Murphy", in: room, of: account.key)
+            }
+            try await scene.syncGlobalAccountData(type: "m.direct", content: """
+                {"\(pricing.rawValue)":["\(first.rawValue)"],"\(sales.rawValue)":["\(second.rawValue)"]}
+                """, in: account.key)
+        }
+        await open.waitUntilOwned()
+        let list = open.session.list
+        await open.scene.settle { list.displayed.count == 2 }
+        for (room, user) in [(first, pricing), (second, sales)] {
+            let item = try #require(list.displayed.first { $0.id == room })
+            #expect(RoomListText.accessibilityLabel(of: item, locale: .current).contains(user.rawValue))
+            #expect(SidebarFind.matching(list.displayed, query: user.rawValue, locale: .current).map(\.id) == [room])
+            try await open.showHeader(of: room)
+            let header = try #require(open.window.header.content)
+            #expect(header.name.contains("Alex Murphy"))
+            #expect(header.name.contains(user.rawValue.prefix { $0 != ":" }))
+        }
+        await open.close()
     }
 
     /// `text` without the bidirectional isolates the strings put round names.

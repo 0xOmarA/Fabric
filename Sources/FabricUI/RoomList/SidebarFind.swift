@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricPresentation
 package import Foundation
 
@@ -16,7 +17,10 @@ nonisolated package enum SidebarFind {
         guard !query.isEmpty else {
             return items
         }
-        return items.filter { matches(RoomListText.title($0.title, locale: locale), query: query, locale: locale) }
+        return items.filter { item in
+            matches(RoomListText.title(item.title, locale: locale), query: query, locale: locale)
+                || item.directPeer.map { matches($0.rawValue, query: query, locale: locale) } == true
+        }
     }
 
     /// Whether `name` holds `query` at a word's start, ignoring case, accents and width; an empty query matches.

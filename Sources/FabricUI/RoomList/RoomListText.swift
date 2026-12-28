@@ -16,7 +16,7 @@ extension RoomAccessGlyph {
 /// and mention counts, preview"), from FabricStrings and the badge formatter.
 nonisolated package enum RoomListText {
     /// The row's help tag: the whole label of a row whose name is cut short, and for a conversation with one person,
-    /// that person's user ID on its own line, the one place a row shows it (`PersonName`: the title names them alone).
+    /// that person's full user ID on its own line.
     package static func helpTag(peer: UserId?, truncated: String?) -> String? {
         let lines = [truncated, peer?.rawValue].compactMap(\.self)
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
@@ -126,6 +126,7 @@ nonisolated package enum RoomListText {
     /// words the member list reads), counts, state, preview.
     package static func accessibilityLabel(of item: RoomListItem, presence: PresenceMark? = nil, locale: Locale) -> String {
         var parts = [title(item.title, locale: locale)]
+        if item.peerHandle != nil, let peer = item.directPeer { parts.append(peer.rawValue) }
         switch presence {
         case .online: parts.append(L10n.detailsOnline())
         case .away: parts.append(L10n.detailsAway())
@@ -144,7 +145,7 @@ nonisolated package enum RoomListText {
         if item.sendQueue == .failed {
             parts.append(L10n.a11yRoomNotDelivered())
         }
-        if let suffix = suffix(of: item) {
+        if item.peerHandle == nil, let suffix = suffix(of: item) {
             parts.append(suffix)
         }
         switch item.health {
@@ -163,7 +164,7 @@ nonisolated package enum RoomListText {
     /// row.
     package static func suffix(of item: RoomListItem) -> String? {
         switch item.standing {
-        case .member: item.ownConversation ? L10n.listRowYou() : item.peerAside?.rawValue
+        case .member: item.ownConversation ? L10n.listRowYou() : item.peerHandle?.text ?? item.peerAside?.rawValue
         case .knocked: L10n.listRowRequestSent()
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()

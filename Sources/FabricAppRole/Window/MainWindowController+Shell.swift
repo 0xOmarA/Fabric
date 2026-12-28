@@ -370,6 +370,9 @@ extension MainWindowController: MenuBarFacts {
         let name = conversationName(of: room, facts: facts, in: session)
         let me = session.surface.account.userId
         let direct = Self.directPeer(of: facts, me: me)
+        let handle = direct.flatMap { contact in
+            session.list.displayed.first { $0.id == room && $0.directPeer == contact.user }?.peerHandle
+        }
         followPeerPresence(direct?.user, of: session)
         let presence = direct.flatMap { session.surface.ephemeral.snapshot().presence[$0.user] }.map {
             PeerPresence(state: $0.state.map(PresenceState.init(wireValue:)))
@@ -378,7 +381,7 @@ extension MainWindowController: MenuBarFacts {
         let content = Self.headerContent(
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: drawnCallItem, peer: presence,
             images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified,
-            creation: facts.name == nil ? session.creationHeading(for: room) : nil)
+            creation: facts.name == nil ? session.creationHeading(for: room) : nil, peerHandle: handle)
         header.show(content)
         if let shown = newMessage, !shown.resolving, case .conversation(let destination) = shown.body, destination == room {
             shown.pane.showNotEncrypted(content.notEncrypted, contrast: parts.displayOptions.options.contrast)
@@ -441,7 +444,7 @@ extension MainWindowController: MenuBarFacts {
         return ConversationHeaderContent(
             name: name, kind: kind, star: .absent, notEncrypted: false, members: nil, alerts: .absent,
             tabs: invited || creation != nil ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: creation == nil, call: call, held: held,
-            audience: creation?.audience, listsPeople: (item?.otherMembers ?? 0) > 1)
+            audience: creation?.audience, listsPeople: (item?.otherMembers ?? 0) > 1, peerHandle: item?.peerHandle)
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot follows
@@ -481,7 +484,7 @@ extension MainWindowController: MenuBarFacts {
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem,
         peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:], peerTrust: PersonTrust = .unverified,
-        creation: CreatedConversationHeading? = nil
+        creation: CreatedConversationHeading? = nil, peerHandle: RoomListItem.PeerHandle? = nil
     ) -> ConversationHeaderContent {
         let stored = facts.header
         let joinedMembers = stored?.joinedMembers ?? []
@@ -550,7 +553,7 @@ extension MainWindowController: MenuBarFacts {
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
             call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
             verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil, encrypted: stored?.encryption == .encrypted,
-            audience: direct == nil ? audience : nil, listsPeople: listsPeople)
+            audience: direct == nil ? audience : nil, listsPeople: listsPeople, peerHandle: peerHandle)
     }
 
     /// The bell of a room whose alerts show, as Slack's header picks it for the level (3.13.4): the ringing bell where

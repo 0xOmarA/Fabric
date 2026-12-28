@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+package import FabricPresentation
 internal import FabricStrings
 internal import FabricCore
 internal import FabricTextLayout
@@ -7,7 +8,12 @@ internal import FabricTextLayout
 /// What the conversation header shows (DESIGN.md C35, 3.7): the title row's parts and the tab row.
 nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The conversation's name, as the list shows it.
-    package let name: String
+    private let baseName: String
+    package var name: String { peerHandle.map { baseName + " · " + $0.text } ?? baseName }
+    fileprivate var shortName: String { peerHandle.map { baseName + " · " + $0.compact } ?? baseName }
+    /// For two contacts with the same name, keep the distinguishing handle
+    /// visible when a narrow title cannot fit both pieces.
+    package let peerHandle: RoomListItem.PeerHandle?
     /// A list of people stays distinguishable at narrow widths by keeping its last name in view.
     package let listsPeople: Bool
     /// The kind mark before the name.
@@ -54,10 +60,12 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
         callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
-        held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil, listsPeople: Bool = false
+        held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil, listsPeople: Bool = false,
+        peerHandle: RoomListItem.PeerHandle? = nil
     ) {
         self.held = held
-        self.name = name
+        self.baseName = name
+        self.peerHandle = peerHandle
         self.listsPeople = listsPeople
         self.verifiedPerson = verifiedPerson
         self.kind = kind
@@ -73,7 +81,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         self.details = details
         self.find = find
         self.call = call
-        self.callPeer = callPeer
+        self.callPeer = callPeer == name ? peerHandle.map { name + " · " + $0.text } ?? name : callPeer
         self.callPeerFace = callPeerFace
     }
 }
@@ -793,7 +801,8 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             selectedTab = .messages
             onTab(.messages)
         }
-        name.lineBreakMode = content.listsPeople ? .byTruncatingMiddle : .byTruncatingTail
+        name.lineBreakMode = content.listsPeople || content.peerHandle != nil ? .byTruncatingMiddle : .byTruncatingTail
+        name.font = FabricFont.font(.headerTitle)
         name.stringValue = content.name
         setAccessibilityValue(content.name)
         let kind: String
@@ -1022,12 +1031,22 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // more control that has another place, the first level that leaves the name its room is the one drawn.
         let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
         let minimumBadge = content.notEncrypted ? HeaderPrivacyBadge.compactWidth + FabricMetric.headerBadgeGap : 0
-        let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
+        let wanted = min(content.peerHandle == nil ? name.frame.width : titleWidth(content.name), ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
         var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
         for level in 1...Self.droppingLevels where trailingStart - x - ConversationHeaderChrome.titleGap < wanted {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
+        if let handle = content.peerHandle {
+            let width = room - minimumBadge - sealWidth
+            let text = [content.name, content.shortName, handle.text].first { titleWidth($0) <= width } ?? handle.compact
+            let font = titleWidth(text) <= width ? FabricFont.font(.headerTitle) : FabricFont.font(size: 14, weight: .bold, design: .standard)
+            if name.stringValue != text || name.font != font {
+                name.stringValue = text
+                name.font = font
+                name.sizeToFit()
+            }
+        }
         // Keep protection visible while typing, even when there is only room
         // for the shield. Its title still opens the explanation in Details.
         badge.isHidden = !content.notEncrypted
@@ -1075,6 +1094,11 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         layoutTabs(content: content, width: width)
         hairline.frame = CGRect(x: 0, y: Self.height - 1, width: width, height: 1)
+    }
+
+    private func titleWidth(_ text: String) -> CGFloat {
+        let font = FabricFont.font(.headerTitle)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width) + 4
     }
 
     /// How far the name's ink starts after its field's leading edge: the 2 pt a label's cell lays its text in by (its
