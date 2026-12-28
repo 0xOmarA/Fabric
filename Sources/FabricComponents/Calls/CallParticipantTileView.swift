@@ -109,8 +109,7 @@ open class CallParticipantTileView: ProgrammaticView {
     /// Shows the person `face` named `name`, the pill's muted glyph while `muted`, the invited badge while `invited`.
     package func show(name: String, muted: Bool, invited: Bool) {
         pillWords.stringValue = name
-        // Slack names the person when the pointer rests on a tile (`huddles/020`); a small tile shows no pill. The share
-        // tile shows its words.
+        // Keep long names available even when the caption has to truncate.
         toolTip = role == .share ? nil : name
         self.muted = muted
         pillGlyph.isHidden = !muted
@@ -205,6 +204,19 @@ open class CallParticipantTileView: ProgrammaticView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         pictureLayer?.frame = mediaFrame
+        // Keep the rounding on the tile. The video surface can move to the
+        // full stage, and the name below a compact portrait must stay unclipped.
+        if compactIdentity, showsPicture, let layer {
+            let mask = layer.mask as? CAShapeLayer ?? CAShapeLayer()
+            let path = CGMutablePath()
+            path.addRoundedRect(in: mediaFrame, cornerWidth: radius, cornerHeight: radius)
+            path.addRect(CGRect(x: 0, y: 0, width: bounds.width, height: mediaFrame.minY))
+            mask.frame = bounds
+            mask.path = path
+            layer.mask = mask
+        } else {
+            layer?.mask = nil
+        }
         CATransaction.commit()
         // A held call's caption under the avatar names the person: a pill at the tile's corner would float alone below it
         // (N28L-16).

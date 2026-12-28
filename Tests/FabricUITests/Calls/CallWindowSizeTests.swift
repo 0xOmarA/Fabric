@@ -14,6 +14,19 @@ struct CallWindowSizeTests {
     /// Every negotiated control offered and enabled.
     static let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
 
+    @Test func miniVideoKeepsTheShareAndParticipantsVisible() throws {
+        let streams = CallMediaFacts(negotiated: Self.offered, sharing: true, cameraTrack: true, remoteCamera: true)
+        let window = makeWindow(.test(.connected(.good), microphone: .muted, streams: streams))
+        let controller = window.callViewController
+        controller.toggleSize()
+        let participants = controller.shownParticipants.compactMap { controller.tile($0) }
+        #expect(controller.statusText.contains("Sharing Screen"))
+        #expect(participants.map(\.pillWords.stringValue) == ["You", "@alice:example.org"])
+        #expect(participants.allSatisfy { !$0.pill.isHidden })
+        let own = try #require(controller.tile(.me))
+        #expect(own.pill.subviews.contains { $0 is NSImageView && !$0.isHidden })
+    }
+
     /// A call window over `facts` announcing through `poster`.
     private func makeWindow(_ facts: CallFacts, poster: any AccessibilityPosting = RecordingPoster()) -> CallWindowController {
         let controller = CallViewController(

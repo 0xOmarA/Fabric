@@ -1128,9 +1128,9 @@ package final class CallViewController: ProgrammaticViewController {
         windowSize == .large && content.layout == .video && content.stage == .screen
     }
 
-    /// The mini voice window labels the two portraits without taking room from the picture when video is active.
+    /// The mini window keeps names and the microphone indicator below each picture.
     private var showsCompactIdentities: Bool {
-        windowSize == .small && content.layout == .audio
+        windowSize == .small && content.layout != .ended
     }
 
     /// Shows the content: the bands, the words, the controls and the pictures.
@@ -1204,7 +1204,14 @@ package final class CallViewController: ProgrammaticViewController {
         endedAvatar.show(face)
         endedReason.stringValue = ended ? content.statusLine.text(name: name) : ""
         let status = ended ? nil : failure
-        statusPill.show(status ?? content.statusLine.text(name: name))
+        var line = content.statusLine.text(name: name)
+        // The mini window omits the local sharing tile. Keep its disclosure next
+        // to the timer instead, including when the camera is on as well.
+        if !large, !ended, content.facts.streams.sharing {
+            let sharing = content.held == .local ? CallStrings.sharingPaused : CallStrings.sharingScreen
+            line = sharing + " · " + line
+        }
+        statusPill.show(status ?? line)
         statusPill.isHidden = status == nil && (ended || !chrome || (large && content.held != nil))
         attachPictures(content)
         showStage(content, name: name)
