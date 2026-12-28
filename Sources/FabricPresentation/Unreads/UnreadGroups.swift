@@ -17,8 +17,8 @@ internal import Observation
 /// unreads.setCollapsed(true, room)   // ← on a group
 /// ```
 package final class UnreadGroupsModel: Observable {
-    /// The conversations one read takes at most.
-    package static let groupLimit = 50
+    /// Conversations in one additional page.
+    nonisolated package static let groupLimit = 50
     /// The messages one group lists at most; the group's header says how many are unread in all.
     package static let messagesPerGroup = 50
 
@@ -55,6 +55,16 @@ package final class UnreadGroupsModel: Observable {
     /// The tasks the model owns (tests check none outlives it).
     package var runningTasks: Int {
         query.runningTasks
+    }
+
+    /// Keep the existing page visible while the next one is read. Several
+    /// bounds changes at the end of one scroll only request it once.
+    package func loadMore() {
+        guard case .loaded(let output) = storedContent, let next = output.nextLimit,
+              next > query.parameters.groups else { return }
+        var request = query.parameters
+        request.groups = next
+        query.update(request)
     }
 
     /// Collapses or opens `room`'s group (← and →).
@@ -116,12 +126,9 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
     /// The conversations in the sidebar's order with their unread messages, each read as a quote reads it.
     package func read(_ parameters: UnreadGroupsParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadGroupsPage {
         var groups: [UnreadGroupRead] = []
-        for listed in try snapshot.query(RoomListPageQuery.unread, Int64(parameters.groups)) {
-            guard case .counted(let totals) = listed.unread, totals.unread > 0, case .member = listed.standing,
-                case .interned(let nid) = try snapshot.lookup(listed.room)
-            else {
-                continue
-            }
+        let rooms = try snapshot.query(unreadMainRooms, Int64(parameters.groups) + 1)
+        for listed in rooms.prefix(parameters.groups) {
+            let nid = listed.nid
             let events = try UnreadStart.unreadEvents(
                 room: nid, roomId: listed.room, account: own.user, limit: parameters.messages, in: snapshot)
             guard !events.isEmpty else {
@@ -132,13 +139,11 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
                 UnreadMessageRead(event: event, source: try reader.referenced(event, in: snapshot))
             }
             let conversation = try reader.names.conversation(in: snapshot)
-            let count = Int(clamping: totals.unread)
             groups.append(UnreadGroupRead(
                 room: listed.room, roomName: conversation.name, roomMark: conversation.mark,
-                count: totals.uncertainty.rawValue == 0 ? .exact(count) : .atLeast(count),
-                messages: messages, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot)))
+                count: listed.count, messages: messages, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot)))
         }
-        return UnreadGroupsPage(groups: groups)
+        return UnreadGroupsPage(groups: groups, hasMore: rooms.count > parameters.groups)
     }
 
     /// The groups, each message classified as its conversation shows it; a group whose messages all left keeps none.
@@ -159,7 +164,37 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
             }
             return UnreadGroup(id: group.room, roomName: group.roomName, roomMark: group.roomMark, count: group.count, messages: rows)
         }
-        return UnreadGroupsOutput(groups: groups)
+        return UnreadGroupsOutput(groups: groups, nextLimit: page.hasMore ? parameters.groups + UnreadGroupsModel.groupLimit : nil)
+    }
+}
+
+/// This view shows main-timeline messages. A room whose only unread is a
+/// thread mention or a manual flag must not take up a slot in the page.
+nonisolated private let unreadMainRooms: some StoreQuery<Int64, WaitingRoom> = SyncModule.query(
+    """
+    SELECT e.room_nid, r.room_id, u.unread, u.certainty
+    FROM room_list_entry AS e
+    JOIN room_meta AS m ON m.room_nid = e.room_nid AND m.own_membership = 1
+    JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 2 AND u.root_nid = -1
+    JOIN room_ref AS r ON r.room_nid = e.room_nid
+    WHERE u.unread > 0
+    ORDER BY e.sidebar_order
+    LIMIT ?1
+    """
+)
+
+private nonisolated struct WaitingRoom: SQLRowDecodable, Sendable {
+    let nid: RoomNid
+    let room: RoomId
+    let count: BadgeCount
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        let number = try row.int64(0)
+        let id = try row.text(1)
+        do { nid = try RoomNid(number) } catch { throw row.failure(0, .outOfRange) }
+        do { room = try RoomId(id) } catch { throw row.failure(1, .outOfRange) }
+        let unread = Int(clamping: try row.int64(2))
+        count = try row.int64(3) == 0 ? .exact(unread) : .atLeast(unread)
     }
 }
 
@@ -167,7 +202,7 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
 nonisolated package struct UnreadGroupsParameters: Sendable, Equatable {
     package let account: AccountKey
     /// The conversations read at most.
-    package let groups: Int
+    package var groups: Int
     /// The messages of one conversation read at most.
     package let messages: Int
     package let formatter: TimeFormatter
@@ -185,6 +220,7 @@ nonisolated package struct UnreadGroupsParameters: Sendable, Equatable {
 nonisolated package struct UnreadGroupsPage: Sendable {
     /// The groups in the sidebar's order.
     package let groups: [UnreadGroupRead]
+    let hasMore: Bool
 }
 
 /// One conversation with what the snapshot holds of its unread messages.
@@ -240,6 +276,7 @@ nonisolated package struct UnreadMessageRow: Sendable, Identifiable, Equatable {
 nonisolated package struct UnreadGroupsOutput: Sendable, Equatable {
     /// The groups in the sidebar's order.
     package let groups: [UnreadGroup]
+    package let nextLimit: Int?
 }
 
 /// What the Unreads view shows.

@@ -37,6 +37,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     private let markRead: (RoomId) -> Void
     /// The kit's heading, field and viewport.
     private var pane: MentionsListPane?
+    private var scrolling: NotificationObservation?
     /// The rows.
     package let table = MentionsTable()
     /// The empty state while it replaces the table.
@@ -113,6 +114,11 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         pane.back.action = #selector(leaveUnreads(_:))
         pane.back.isHidden = false
         self.pane = pane
+        let clip = pane.scrollView.contentView
+        clip.postsBoundsChangedNotifications = true
+        scrolling = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost) {
+            [weak self] in self?.loadMoreIfNeeded()
+        }
         view = pane
     }
 
@@ -165,8 +171,18 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             case .loading, .loaded: false
             }
         showFailure(failed)
-        apply(output?.groups ?? [], collapsed: collapsed, loaded: output != nil)
+        apply(output?.groups ?? [], collapsed: collapsed, loaded: output != nil && output?.nextLimit == nil)
+        loadMoreIfNeeded()
         changed()
+    }
+
+    /// Start the next page a screen ahead of the reader. A snapshot whose
+    /// candidate messages were all hidden must still advance.
+    private func loadMoreIfNeeded() {
+        guard let model, let visible = pane?.scrollView.contentView.bounds, visible.height > 0 else { return }
+        if entries.isEmpty || table.bounds.height - visible.maxY <= visible.height {
+            model.loadMore()
+        }
     }
 
     /// The lines of `groups`: each header, then its messages unless collapsed.

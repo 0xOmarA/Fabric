@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricStore
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestViews
@@ -16,6 +17,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UnreadsViewCompositionTests {
+    /// Both the sidebar and the unread groups start with a partial page.
+    /// The total is account-wide, and reaching the end opens no conversation.
+    @Test func theEmptyPaneAndAllUnreadsReachTheSameRooms() async throws {
+        let count = 68
+        let open = try await OpenWindow.launch(rooms: count, messages: 1)
+        let window = open.window
+        await open.scene.settle { window.pane.tabContent?.view is TextStateView }
+        let pane = try #require(window.pane.tabContent?.view as? TextStateView)
+        let title = pane.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
+        #expect(title == L10n.emptyPaneUnreadMany(count: count))
+        #expect(open.session.list.displayed.count < count)
+
+        window.router.perform(.showAllUnreads, sender: nil)
+        let list = try #require(window.unreadsList)
+        await open.scene.settle { !list.entries.isEmpty }
+        let last = try #require(list.entries.indices.last)
+        list.table.selectRowIndexes(IndexSet(integer: last), byExtendingSelection: false)
+        list.table.scrollRowToVisible(last)
+        let selected = list.selectedGroup
+        await open.scene.settle { list.model?.content.displayed?.groups.count == count }
+        #expect(Set(list.model?.content.displayed?.groups.map(\.id) ?? []) == Set(open.rooms))
+        #expect(list.selectedGroup == selected && selected != nil)
+        #expect(open.session.shownRoom == nil)
+        await open.close()
+    }
+
     /// The conversation with unread messages.
     static let room = try! RoomId("!room1:fabric.test")
 

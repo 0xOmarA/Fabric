@@ -76,8 +76,9 @@ package final class AccountSession {
     private let services: SessionServices
     package let list: RoomListViewController
     package let listModel: RoomListModel
-    /// The account-wide Threads badge, which follows unread totals across sidebar scopes.
-    private var threadHighlightBadge: LiveQuery<ThreadHighlightBadgeDefinition>?
+    /// Account-wide counts, independent of the sidebar's page and filter.
+    private var sidebarCounts: LiveQuery<SidebarUnreadCounts>?
+    private var unreadConversations = 0
     /// The room list's avatar images, from the account's media repository.
     package let avatars: RepositoryRoomAvatars
     /// The full-resolution photos of people the profile card, the person page and the profile panel show, from this
@@ -434,7 +435,7 @@ package final class AccountSession {
             owner.search?.returnFocus = self.shownRoom == nil ? .roomList : .composer
         }
         list.show(listModel)
-        followThreadHighlights()
+        followSidebarCounts()
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
@@ -482,13 +483,12 @@ package final class AccountSession {
             if let groups {
                 prompt = groups.showsEmptyState ? .caughtUp : .choosing(canOpen: groups.firstUnread != nil)
             } else {
-                let count = list.displayed.count { $0.badge != .none && $0.badge != .notCounted }
-                guard count > 0 else {
+                guard unreadConversations > 0 else {
                     unreadPrompt = nil
                     UnreadsWaitingCard.dismiss(in: pane)
                     return
                 }
-                prompt = .waiting(count)
+                prompt = .waiting(unreadConversations)
             }
             if prompt != unreadPrompt || !UnreadsWaitingCard.isShown(in: pane) {
                 unreadPrompt = prompt
@@ -616,15 +616,18 @@ package final class AccountSession {
         }
     }
 
-    /// Refreshes the Threads shortcut on unread changes and shares its count with the rail peek.
-    private func followThreadHighlights() {
-        let query = LiveQuery(definition: ThreadHighlightBadgeDefinition(), parameters: ThreadHighlightBadgeParameters(),
+    private func followSidebarCounts() {
+        let query = LiveQuery(definition: SidebarUnreadCounts(), parameters: NoBindings(),
                               reader: surface.readers, feed: surface.feed, scheduler: services.scheduler)
-        threadHighlightBadge = query
+        sidebarCounts = query
         query.start { [weak self] change in
-            guard let self, case .output(let count, _) = change else { return }
-            self.list.threadHighlightCount = count
-            self.visiblePeek?.threadHighlightCount = count
+            guard let self, case .output(let totals, _) = change else { return }
+            self.list.threadHighlightCount = totals.threadHighlights
+            self.visiblePeek?.threadHighlightCount = totals.threadHighlights
+            if self.unreadConversations != totals.conversations {
+                self.unreadConversations = totals.conversations
+                if self.shownRoom == nil { self.updateFirstConversationCard() }
+            }
         }
     }
 
@@ -903,7 +906,7 @@ package final class AccountSession {
         heldFiles = nil
         interruptedFirstMessage = nil
         (services.drafts as? DraftKeeper)?.forgetSessionDrafts(of: surface.key)
-        threadHighlightBadge = nil
+        sidebarCounts = nil
         tasks.cancelAll()
         shownTyping?.end()
         shownTyping = nil
