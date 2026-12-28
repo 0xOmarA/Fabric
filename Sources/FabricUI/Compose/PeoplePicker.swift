@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricSearch
@@ -37,6 +37,9 @@ package final class PeoplePicker {
     private let style: PeoplePickerStyle
     /// A snapshot of the current account's joined conversations. Empty in invitation forms.
     var recent: [ForwardRecipient] = []
+    /// The sidebar supplied recents immediately, but only some of the rooms.
+    package var loadingRooms = false
+    private var roomsUnavailable = false
     private var returningToQuery: String?
     private var pausedQuery: String?
 
@@ -62,7 +65,15 @@ package final class PeoplePicker {
         }
         field.onChoose = { [weak self] in
             guard let self else { return false }
+            if panel.isHidden, isRoomQuery {
+                resumeSuggestions()
+                return true
+            }
             if !panel.isHidden {
+                if loadingRooms, !panel.userNavigated, isRoomQuery {
+                    returningToQuery = field.text
+                    return true
+                }
                 if let current = panel.current {
                     choose(current)
                     return true
@@ -71,9 +82,7 @@ package final class PeoplePicker {
                     panel.onRoom?(room)
                     return true
                 }
-                if style == .newMessage, field.tokens.isEmpty, field.text.trimmingCharacters(in: .whitespaces).hasPrefix("#") {
-                    return true
-                }
+                if isRoomQuery { return true }
                 if style == .newMessage, panel.searching != nil {
                     returningToQuery = field.text
                     return true
@@ -159,6 +168,49 @@ package final class PeoplePicker {
     private func matchingRooms(_ query: String) -> [ForwardRecipient] {
         let rooms = recent.filter { if case .room = $0.face { true } else { false } }
         return ForwardRecipientSearch.matching(query, in: rooms)
+    }
+
+    private var isRoomQuery: Bool {
+        style == .newMessage && field.tokens.isEmpty && field.text.trimmingCharacters(in: .whitespaces).hasPrefix("#")
+    }
+
+    /// A local read may finish after the user chose a row, moved to the draft or dismissed the list.
+    package func finishLoadingRooms(_ rooms: [ForwardRecipient]?) {
+        loadingRooms = false
+        roomsUnavailable = rooms == nil
+        if let rooms {
+            recent.removeAll { if case .room = $0.face { true } else { false } }
+            recent += rooms
+        }
+        guard isRoomQuery, !panel.isHidden || pausedQuery == field.text else { return }
+        let waiting = returningToQuery == field.text && !panel.isHidden && !panel.userNavigated
+        returningToQuery = nil
+        showRooms(keeping: panel.userNavigated ? panel.currentRoom : nil)
+        if waiting, rooms != nil, panel.rows.count == 1, let room = panel.currentRoom {
+            panel.onRoom?(room)
+        }
+    }
+
+    package func roomUnavailable(_ room: RoomId) {
+        recent.removeAll { $0.room == room }
+        panel.show([], notice: L10n.detailsSharedRoomUnavailable())
+        panel.isHidden = false
+    }
+
+    private func showRooms(keeping choice: RoomId? = nil) {
+        let text = field.text.trimmingCharacters(in: .whitespaces)
+        var rooms = matchingRooms(String(text.dropFirst()))
+        var index = 0
+        if let choice, let found = rooms.firstIndex(where: { $0.room == choice }) {
+            let kept = rooms.remove(at: found)
+            index = min(panel.highlighted, rooms.count)
+            rooms.insert(kept, at: index)
+        }
+        let notice: String? = if !rooms.isEmpty { nil }
+            else if loadingRooms { L10n.roomListLoading() }
+            else if roomsUnavailable { L10n.searchPageUnavailable() }
+            else { L10n.newMessageNoRoom() }
+        panel.show([], rooms: rooms, highlighted: index, notice: notice)
     }
 
     private func knownPeople(matching query: String, chosen: Set<UserId>) -> [PersonSuggestion] {
@@ -298,15 +350,14 @@ package final class PeoplePicker {
             suggestRecent()
             return
         }
-        if trimmed.hasSuffix(",") {
-            _ = commitTyped()
+        if isRoomQuery {
+            people?.clear()
+            showRooms()
+            panel.isHidden = false
             return
         }
-        if style == .newMessage, field.tokens.isEmpty, trimmed.hasPrefix("#") {
-            people?.clear()
-            let rooms = matchingRooms(String(trimmed.dropFirst()))
-            panel.show([], rooms: rooms, notice: rooms.isEmpty ? L10n.newMessageNoRoom() : nil)
-            panel.isHidden = false
+        if trimmed.hasSuffix(",") {
+            _ = commitTyped()
             return
         }
         people?.search(trimmed)

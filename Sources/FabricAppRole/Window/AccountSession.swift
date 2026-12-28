@@ -1777,9 +1777,17 @@ package final class AccountSession {
 
     /// New Message already has a live conversation and editor. Only the send or
     /// an explicit room choice commits it to history and the next launch.
-    func acceptRecipient(_ room: RoomId) {
+    func acceptRecipient(_ room: RoomId, fromRoomPicker: Bool = false) {
         guard drawsInWindow, shownRoom == room else { return }
+        if fromRoomPicker, listView.tab != .home || listView.showsUnreads {
+            // The chosen room already owns the editor. Do not open Home's previous selection over it.
+            chooseScope(.all, restoringConversation: false)
+        }
         services.visited(HistoryEntry(account: surface.key, room: room), LeftPlaces(main: nil))
+        if fromRoomPicker {
+            if !list.displayed.contains(where: { $0.id == room }) { listModel.revealRoom(room) }
+            list.revealJoinedRoom(room, clearingSearchAndTag: true)
+        }
         keepSelection(room, restoring: nil)
     }
 

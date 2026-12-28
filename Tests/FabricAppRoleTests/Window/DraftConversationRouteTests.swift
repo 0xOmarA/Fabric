@@ -347,6 +347,31 @@ struct DraftConversationRouteTests {
         await open.close()
     }
 
+    @Test func aRoomOutsideTheDMsPageCanReceiveAnUnsentNewMessage() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let room = open.rooms[1]
+        let window = open.window
+        await open.scene.settled { window.chooseRailTab(.directMessages) }
+        await open.scene.settle { open.session.listModel.filter == .people && !open.session.list.displayed.contains { $0.id == room } }
+        window.perform(.newMessage)
+        let editor = try #require(window.newMessage?.pane)
+        let scratch = try #require(window.newMessage?.unaddressed?.composer)
+        scratch.textView.insertText("Still a draft", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.field.text = "#Room 1"
+        editor.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: editor.field.input))
+        await open.scene.settle { !editor.picker.loadingRooms }
+        #expect(editor.picker.panel.rows.first?.accessibilityLabel()?.contains("Room 1") == true)
+        _ = editor.field.control(editor.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        await open.scene.settle { window.newMessage == nil }
+        await open.scene.settle { open.session.list.displayed.contains { $0.id == room } }
+        #expect(open.session.listView.tab == .home && open.session.list.selectedRoom == room)
+        #expect(open.session.shownRoom == room)
+        #expect(window.pane.composer?.textView.string == "Still a draft")
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search") == 0)
+        #expect(try await open.session.surface.echoes.echoes(in: room).isEmpty)
+        await open.close()
+    }
+
     @Test func aFirstMessageReaddressedToTheOpenRoomNeverSilentlyCombinesWithItsDraft() async throws {
         let open = try await Self.launch(messages: 1)
         let room = open.rooms[0]

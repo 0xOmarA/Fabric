@@ -167,6 +167,7 @@ extension MainWindowController {
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         if choosingPeople {
+            completeRoomChoices(in: shown, session: session)
             offerUnaddressedDraft(in: session)
             if resumeDraft { newMessage?.draftOwner = session }
         }
@@ -180,7 +181,7 @@ extension MainWindowController {
     /// Use the same joined destinations as the sidebar, with the most recently active ones first.
     /// Nothing is read over the network when the recipient field opens.
     private func recentRecipients(in session: AccountSession) -> [ForwardRecipient] {
-        session.list.displayed.filter(Self.offeredRecipient).sorted { $0.activity > $1.activity }.compactMap { item in
+        session.listModel.content.items.filter(Self.offeredRecipient).sorted { $0.activity > $1.activity }.compactMap { item in
             let face: ForwardRecipient.Face
             switch item.face {
             case .person(let peer): face = .person(peer, photo: item.personAvatar)
@@ -195,6 +196,52 @@ extension MainWindowController {
 
     nonisolated private static func offeredRecipient(_ item: RoomListItem) -> Bool {
         item.kind == .room && item.standing == .member && item.section != .invites && item.section != .serverNotices
+    }
+
+    /// The DMs tab, a space and a partially loaded Home are not the account's room directory.
+    /// Keep first paint local to the page and fill in the other rooms without changing that page.
+    private func completeRoomChoices(in editor: NewMessagePaneController, session: AccountSession) {
+        let list = session.listModel
+        if list.filter == .all, list.hasCurrentPage, case .loaded(let page) = list.content, page.value.more == .complete { return }
+        let user = session.surface.account.userId
+        let readers = session.surface.readers
+        let locale = parts.locale
+        editor.picker.loadingRooms = true
+        session.ui.spawn { [weak self, weak editor] ui in
+            let rooms = try? await readers.read { snapshot throws(StoreFailure) in
+                try Self.messageRooms(of: user, locale: locale, in: snapshot)
+            }.value
+            guard ui.isLive, let editor, self?.newMessage?.pane === editor else { return }
+            editor.picker.finishLoadingRooms(rooms)
+        }
+    }
+
+    nonisolated private static func messageRoom(_ room: RoomId, of user: UserId, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> RoomSummaryRecord?
+    {
+        guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot),
+            summary.kind == .room, ServerNoticeRoom(summary.tags) == .untagged,
+            try ConversationFaces.face(of: room, own: user, summary: summary, in: snapshot) == .room else { return nil }
+        return summary
+    }
+
+    nonisolated private static func messageRooms(of user: UserId, locale: Locale, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [ForwardRecipient]
+    {
+        let facts = RoomFacts(account: user)
+        var rooms: [(id: RoomId, activity: ActivityKey, name: String, access: RoomAccessGlyph, aliases: [RoomAlias])] = []
+        for id in try ConversationMenuReads.joinedRooms(in: snapshot) {
+            guard let summary = try messageRoom(id, of: user, in: snapshot) else { continue }
+            let name = RoomListText.title(RoomTitle(summary.displayName, locale: locale), locale: locale)
+            let access = RoomAccessGlyph(joinRule: try facts.joinRule(of: id, in: snapshot))
+            rooms.append((id, summary.activity, name, access, try facts.publishedAddresses(of: id, in: snapshot)))
+        }
+        let shared = DisplayNames.ambiguousIDs(rooms.map { ($0.id, $0.name) })
+        let aliases = RoomListItem.distinguishingAddresses(rooms.filter { shared.contains($0.id) }.map { ($0.id, $0.aliases.first?.rawValue) })
+        let labels = RoomListItem.addressLabels(aliases, own: user)
+        return rooms.sorted { $0.activity > $1.activity }.map {
+            ForwardRecipient(room: $0.id, name: $0.name, face: .room($0.access), identity: labels[$0.id], addresses: $0.aliases)
+        }
     }
 
     /// A held new conversation of the list's top was opened (DESIGN 3.12.3): its held creation is removed, so nothing of it
@@ -264,10 +311,32 @@ extension MainWindowController {
         case .cancel:
             closeNewMessage(restoring: true)
         case .room(let room):
-            guard newMessage?.pane.field.tokens.isEmpty == true,
-                session.list.displayed.contains(where: { $0.id == room && Self.offeredRecipient($0) && $0.face == .room })
-            else { return }
-            chooseExisting(room, in: session, fromRoomPicker: true)
+            guard let editor = newMessage?.pane, editor.field.tokens.isEmpty else { return }
+            newMessage?.ticket += 1
+            if session.listModel.hasCurrentPage, session.listModel.content.items.contains(where: {
+                $0.id == room && Self.offeredRecipient($0) && $0.face == .room
+            }) {
+                chooseExisting(room, in: session, fromRoomPicker: true)
+                return
+            }
+            // An off-page choice may have been left while the field was open.
+            let ticket = newMessage?.ticket
+            let query = editor.field.text
+            let user = session.surface.account.userId
+            let readers = session.surface.readers
+            session.ui.spawn { [weak self, weak session, weak editor] ui in
+                let available = try? await readers.read { snapshot throws(StoreFailure) in
+                    guard case .known(.joined) = try RoomFacts(account: user).ownMembership(of: room, in: snapshot) else { return false }
+                    return try Self.messageRoom(room, of: user, in: snapshot) != nil
+                }.value
+                guard let self, let session, let editor, ui.isLive, self.session === session, newMessage?.pane === editor,
+                    newMessage?.ticket == ticket, editor.field.text == query, editor.field.tokens.isEmpty else { return }
+                guard available == true else {
+                    editor.picker.roomUnavailable(room)
+                    return
+                }
+                chooseExisting(room, in: session, fromRoomPicker: true)
+            }
         case .focusComposer:
             if newMessage?.resolving == true {
                 offerUnaddressedDraft(in: session)
@@ -439,7 +508,7 @@ extension MainWindowController {
         show(.conversation(room), in: session)
         if fromRoomPicker {
             closeNewMessage(restoring: false)
-            session.acceptRecipient(room)
+            session.acceptRecipient(room, fromRoomPicker: true)
             focus.focus(.mainComposer(room))
         }
     }

@@ -311,6 +311,45 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.room(rooms[1].room)] && picker.field.tokens.isEmpty)
     }
 
+    @Test(arguments: ["unique", "ambiguous", "changed", "writing", "dismissed", "unavailable"])
+    func returnBeforeTheRoomListArrivesOnlyActsOnTheSameUnambiguousQuery(_ scenario: String) async throws {
+        let scene = try await Self.typed("")
+        let picker = scene.pane.picker
+        picker.loadingRooms = true
+        let room = try ForwardRecipientSearchTests.room("Summer plans")
+        var rooms = [room]
+        try await scene.type("#summer")
+        #expect(picker.panel.notice == L10n.roomListLoading())
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        switch scenario {
+        case "ambiguous": rooms.append(try ForwardRecipientSearchTests.room("Summer schedule"))
+        case "changed": try await scene.type("#plans")
+        case "writing": picker.field.onEditing?(false)
+        case "dismissed": picker.hideSuggestions()
+        default: break
+        }
+        picker.finishLoadingRooms(scenario == "unavailable" ? nil : rooms)
+        #expect(scene.requests == (scenario == "unique" ? [.room(room.room)] : []))
+        #expect(scene.people.state == .none)
+        if scenario == "unavailable" { #expect(picker.panel.notice == L10n.searchPageUnavailable()) }
+        if scenario == "writing" || scenario == "dismissed" { #expect(picker.panel.isHidden) }
+    }
+
+    @Test func commasAndReturnAfterEscapeDoNotTurnRoomNamesIntoPeople() async throws {
+        let scene = try await Self.typed("")
+        let picker = scene.pane.picker
+        let room = try ForwardRecipientSearchTests.room("Photos, late edition")
+        picker.recent = [room]
+        try await scene.type("#Photos,")
+        #expect(picker.field.tokens.isEmpty && picker.panel.currentRoom == room.room)
+        scene.press(#selector(NSResponder.cancelOperation(_:)))
+        #expect(picker.panel.isHidden)
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(!picker.panel.isHidden && picker.field.tokens.isEmpty && scene.requests.isEmpty)
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(scene.requests == [.room(room.room)])
+    }
+
     @Test func shortRecipientListScrollsToBothEndsAndNeverTurnsAMissingRoomIntoAPerson() async throws {
         let scene = try await Self.typed("")
         scene.window.setContentSize(NSSize(width: 450, height: 310))
