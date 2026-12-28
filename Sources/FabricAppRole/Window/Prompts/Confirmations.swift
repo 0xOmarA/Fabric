@@ -364,12 +364,14 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
         reach: FirstClickReach = .others,
         fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
-        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil, cancelTitle: String? = nil, confirmSpan: PromptConfirmSpan = .ownTitle
+        chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil, cancelTitle: String? = nil, confirmSpan: PromptConfirmSpan = .ownTitle,
+        identifying member: UserId? = nil
     ) {
         self.confirmSpan = confirmSpan
         self.cancelTitle = cancelTitle
         self.message = message
-        self.detail = detail
+        // Keep the actual account on its own line even when the display name fills the heading.
+        self.detail = member.map { "\u{2068}\($0.rawValue)\u{2069}\n" + detail } ?? detail
         self.confirmTitle = confirmTitle
         self.destructive = destructive
         self.defaultButton = defaultButton

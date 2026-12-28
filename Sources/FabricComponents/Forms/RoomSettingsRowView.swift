@@ -266,7 +266,7 @@ package enum RoomSettingsCardLayout {
         case setting(RoomSettingsRowContent)
         /// A member's identity and independently actionable control.
         case person(user: String, variant: AppKitSettingsPersonLayout.Variant, portrait: NSView, words: NSView,
-                    button: NSButton?, badge: NSView?, status: NSView?, spoken: String)
+                    button: NSButton?, status: NSView?, spoken: String)
     }
 
     /// The marker offset before a room's value.
@@ -301,10 +301,10 @@ package enum RoomSettingsCardLayout {
             switch row {
             case .setting(let setting):
                 content.addArrangedSubview(RoomSettingsRowView(setting, tint: tint))
-            case .person(let user, let variant, let portrait, let words, let button, let badge, let status, let spoken):
+            case .person(let user, let variant, let portrait, let words, let button, let status, let spoken):
                 content.addArrangedSubview(RoomSettingsMemberView(
                     user: user, variant: variant, portrait: portrait, words: words,
-                    button: button, badge: badge, status: status, spoken: spoken))
+                    button: button, status: status, spoken: spoken))
             }
         }
         if let note {

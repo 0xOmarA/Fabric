@@ -29,20 +29,6 @@ package enum AppKitSettingsPersonLayout {
 
     /// The space from the portrait and from any trailing controls to the words.
     private static let textClearance: CGFloat = 12
-    /// Gap between a role's Edit action and its badge.
-    private static let accessoryGap: CGFloat = 8
-
-    /// Fits one or more trailing controls into the same reserved column.
-    static func accessoryGroup(_ views: [NSView]) -> NSView? {
-        guard let first = views.first else { return nil }
-        guard views.count > 1 else { return first }
-        let group = NSStackView(views: views)
-        group.orientation = .horizontal
-        group.alignment = .centerY
-        group.spacing = accessoryGap
-        group.translatesAutoresizingMaskIntoConstraints = false
-        return group
-    }
 
     /// Installs the current row without changing its picture or action when the enclosing card narrows.
     static func install(in row: NSView, variant: Variant, portrait: NSView, words: NSView, accessory: NSView?) {
@@ -96,13 +82,12 @@ package final class RoomSettingsMemberView: ProgrammaticView {
 
     /// Mounts the resolved content inside the renderer's member layout.
     init(user: String, variant: AppKitSettingsPersonLayout.Variant, portrait: NSView, words: NSView,
-         button: NSButton?, badge: NSView?, status: NSView?, spoken: String) {
+         button: NSButton?, status: NSView?, spoken: String) {
         self.user = user
         self.button = button
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        let accessory = AppKitSettingsPersonLayout.accessoryGroup([button, badge, status].compactMap { $0 })
-        AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: portrait, words: words, accessory: accessory)
+        AppKitSettingsPersonLayout.install(in: self, variant: variant, portrait: portrait, words: words, accessory: status ?? button)
         if variant == .role { toolTip = user }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)

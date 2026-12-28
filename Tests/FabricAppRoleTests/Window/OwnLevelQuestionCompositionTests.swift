@@ -64,7 +64,8 @@ struct OwnLevelQuestionCompositionTests {
         await open.close()
 
         #expect(asked.count == 1, "\(open.scene.prompts.confirmations.map(\.message))")
-        #expect(asked.first?.detail == L10n.roomAdminSameLevelDetail(name: UserText(name)))
+        #expect(asked.first?.detail.contains(AppScene.alice.rawValue) == true)
+        #expect(asked.first?.detail.hasSuffix(L10n.roomAdminSameLevelDetail(name: UserText(name))) == true)
         #expect(asked.first?.confirmTitle == L10n.roomAdminSameLevelConfirm(role: L10n.roomAdminRoleAdmin()))
         #expect(!name.isEmpty)
         #expect(writesAfterCancel == 0, "Cancel sent \(writesAfterCancel) writes of the power levels")

@@ -310,7 +310,8 @@ extension MainWindowController {
     private func settingsRole(_ user: UserId, role: String, command: RoomSettingsSection.Command?, room: RoomId, session: AccountSession) -> RoomSettingsSection.Row {
         let name = memberName(of: user)
         let spoken = (name == user.rawValue ? [name, role] : [name, user.rawValue, role]).joined(separator: ", ")
-        return .person(user: user.rawValue, name: UserText(name), lines: [], spoken: spoken, button: command, avatars: session.avatars, room: room, role: role)
+        let address = name == user.rawValue ? [] : [user.rawValue]
+        return .person(user: user.rawValue, name: UserText(name), lines: address, spoken: spoken, button: command, avatars: session.avatars, room: room, role: role)
     }
 
     /// Whether `permissions` let the account set `target` to `level`.
@@ -335,7 +336,8 @@ extension MainWindowController {
         let options = shown
         let selected = options.firstIndex { $0.level == current }
         let question = Confirmation(
-            message: title, detail: detail, confirmTitle: FormsCopy.saveChanges, optionBehavior: .edit(alternate: options.count))
+            message: title, detail: detail, confirmTitle: FormsCopy.saveChanges, optionBehavior: .edit(alternate: options.count),
+            identifying: target.member)
         ask(about: room, of: session.surface.key, details: true) {
             session.ui.chooseOption(
                 question, options: options.map(\.title) + [FormsCopy.customLevelOption], selected: selected, on: detailsQuestionWindow, answer: $0)
@@ -364,7 +366,8 @@ extension MainWindowController {
         }
         let range = lower...upper
         let question = Confirmation(
-            message: FormsCopy.customLevelTitle, detail: FormsCopy.customLevelBounds(range), confirmTitle: FormsCopy.saveChanges, stepperRange: range)
+            message: FormsCopy.customLevelTitle, detail: FormsCopy.customLevelBounds(range), confirmTitle: FormsCopy.saveChanges,
+            stepperRange: range, identifying: target.member)
         ask(about: room, of: session.surface.key, details: true) {
             session.ui.askForText(
                 question, placeholder: FormsCopy.customLevelTitle, initial: String(current), on: detailsQuestionWindow,
@@ -795,7 +798,7 @@ extension MainWindowController {
         case .sharesOwnLevel:
             question = Confirmation(
                 message: L10n.roomAdminSameLevelQuestion(), detail: L10n.roomAdminSameLevelDetail(name: UserText(memberName(of: user))),
-                confirmTitle: L10n.roomAdminSameLevelConfirm(role: choice.title))
+                confirmTitle: L10n.roomAdminSameLevelConfirm(role: choice.title), identifying: user)
         case .lowersOwnLevel:
             question = Confirmation(
                 message: L10n.roomAdminLowerOwnQuestion(), detail: L10n.roomAdminLowerOwnDetail(role: choice.title),
@@ -822,6 +825,13 @@ extension MainWindowController {
     /// The name the open details give `user`, else the ID.
     private func memberName(of user: UserId) -> String {
         details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }?.name ?? user.rawValue
+    }
+}
+
+private extension PermissionTarget {
+    var member: UserId? {
+        if case .user(let user) = self { return user }
+        return nil
     }
 }
 

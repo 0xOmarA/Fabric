@@ -93,7 +93,6 @@ extension SettingsPersonRow {
         let lines = self.lines.map { line in
             PersonDetailLine(line, font: FabricFont.font(size: variant.detailSize, weight: .regular, design: .standard), lines: variant.detailLines)
         }
-        let text = FormKit.column([name] + lines, spacing: variant.detailGap)
         if let button, let action = self.button?.action {
             button.target = target
             button.action = action
@@ -113,12 +112,14 @@ extension SettingsPersonRow {
             let words = FormKit.label(sentence, font: FormKit.metaFont, ink: .metaText)
             return AppKitFormLayout.submissionProgress(indicator: SlackSpinnerView(), sentence: words)
         }
-        badge?.hideTreeFromVoiceOver()
+        // The role belongs to the name. Its badge must not narrow the address below it.
+        let identity: NSView = if let badge { FormKit.row([name, badge], spacing: 6) } else { name }
+        let text = FormKit.column([identity] + lines, spacing: variant.detailGap)
         status?.hideTreeFromVoiceOver()
         avatar.hideFromVoiceOver()
         text.hideTreeFromVoiceOver()
         return .person(
-            user: user, variant: variant, portrait: avatar, words: text, button: button, badge: badge, status: status,
+            user: user, variant: variant, portrait: avatar, words: text, button: button, status: status,
             spoken: [spoken, progress].compactMap { $0 }.joined(separator: ", "))
     }
 }
