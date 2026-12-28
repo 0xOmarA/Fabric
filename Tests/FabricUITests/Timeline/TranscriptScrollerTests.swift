@@ -13,6 +13,33 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TranscriptScrollerTests {
+    /// The first page must be on its way before a fast scroll reaches the usual 1.5-screen margin.
+    @Test func fastScrollRequestsTheGapAheadOnlyOnce() async throws {
+        let store = try await ListsStore.make()
+        let room = try RoomId("!sweep:example.org")
+        try await store.join(room, name: "History", members: [ListsStore.alice])
+        let messages = (0..<90).map { ListsMessage("$m\($0)", in: room, body: "message \($0)", at: 1_700_000_100_000 + Int64($0) * 1_000) }
+        try await store.syncLimited(messages, prevBatch: "older")
+        let window = TimelineWindow(store: store)
+        let model = await window.show(room)
+        _ = await window.settle(model)
+        let timeline = window.timeline
+        let clip = timeline.scrollView.contentView
+        clip.scroll(to: NSPoint(x: 0, y: 2 * clip.bounds.height))
+        func scroll(_ delta: Int32) throws {
+            let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+            timeline.scrollView.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        }
+        try scroll(8)
+        try scroll(-120)
+        #expect(timeline.statistics.gapRequests == 0)
+        try scroll(120)
+        try scroll(120)
+        #expect(timeline.statistics.gapRequests == 1)
+        window.close()
+        await store.release()
+    }
+
     /// Forty messages open at their newest, the app scrolls to the live edge and to a row: the scroller is not drawn; a
     /// person's wheel scroll over the transcript draws it.
     @Test func onlyThePersonsScrollDrawsTheScroller() async throws {

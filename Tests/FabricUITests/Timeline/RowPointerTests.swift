@@ -195,7 +195,7 @@ struct RowPointerTests {
         let scroll = try #require(timeline.scrollView as? TimelineScrollView)
         #expect(!timeline.hoverBar.isHidden)
         for _ in 0..<4 {
-            scroll.personScrolled()
+            scroll.personScrolled(67)
             scene.scroll(by: 67)
             pointer.move(to: resting)
             #expect(timeline.hoverBar.isHidden && Self.lit(in: window).isEmpty)
@@ -207,7 +207,7 @@ struct RowPointerTests {
         #expect(!timeline.hoverBar.isHidden)
         #expect(timeline.hoveredItem == scene.rowItem(under: resting)?.id)
         #expect(Self.lit(in: window).count == 1)
-        scroll.personScrolled()
+        scroll.personScrolled(67)
         timeline.pointerSource = { nil }
         await window.time.advance(by: TimelineViewController.scrollerRest)
         await window.run { timeline.scrollHoverRest == nil }

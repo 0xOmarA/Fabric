@@ -566,9 +566,10 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         scrollView.autohidesScrollers = true
         scrollView.scrollerInsets.top = TimelineScrollView.trackTop
         if let personal = scrollView as? TimelineScrollView {
-            personal.personScrolled = { [weak self] in
+            personal.personScrolled = { [weak self] points in
                 self?.showScrollerForPerson()
                 self?.pausePointerHoverWhileScrolling()
+                if points != 0 { self?.askForHistory(scrollingBy: points) }
             }
             personal.pointerOnStrip = { [weak self] inside in
                 guard let self else {

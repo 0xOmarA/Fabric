@@ -107,13 +107,21 @@ extension TimelineViewController {
     /// model's last read: between a read and the frame that draws it, the table's edges are those of the window before,
     /// and a gap request that ended then asked the model to move a window it had not drawn yet (a linked message that
     /// left the screen after it landed, 2026-11-22); the frame that draws the read asks again.
-    func askForHistory() {
+    func askForHistory(scrollingBy points: CGFloat = 0) {
         guard let model, !applyingUpdate, !loopAlarm.held else {
             return
         }
         let viewport = scrollView.contentView.documentVisibleRect
         let distance = viewport.height * Self.paginationDistance
-        if !displayed.isEmpty, let next = gapToFill(near: viewport, within: distance) {
+        // A fast gesture can cross 1.5 screens before the server page reaches the list. Look ahead
+        // about 16 wheel samples in the direction of travel, capped at four screens. Ordinary scrolling
+        // already asks from the bounds change. Never project a landing or an anchor correction.
+        let lead = min(abs(points) * 16, viewport.height * 4)
+        if points != 0, lead <= distance { return }
+        let above = points > 0 ? lead : distance
+        let below = points < 0 ? lead : distance
+        let near = NSRect(x: viewport.minX, y: viewport.minY - above, width: viewport.width, height: viewport.height + above + below)
+        if !displayed.isEmpty, let next = gapToFill(near: viewport, within: near) {
             requestGap(next.gap, reading: next.reading)
         }
         guard drawnReads == model.windowReads else {
@@ -121,30 +129,33 @@ extension TimelineViewController {
         }
         let asked = AskedAt.update(rows: revision, window: model.windowReads)
         let topIsGap = if case .gap = displayed.first?.content { true } else { false }
-        if viewport.minY < distance, !topIsGap, olderAsked != asked {
+        if near.minY < 0, !topIsGap, olderAsked != asked {
             olderAsked = asked
             statistics.olderRequests += 1
             model.loadOlder()
         }
-        if table.rowsHeight - viewport.maxY < distance, newerAsked != asked {
+        if near.maxY > table.rowsHeight, newerAsked != asked {
             newerAsked = asked
             model.loadNewer()
         }
     }
 
-    /// The gap row within `distance` of `viewport` nearest to it that may be asked for now, with the way the reader comes
+    /// The gap row within `near` nearest to the actual viewport that may be asked for now, with the way the reader comes
     /// to it: from below (reading up) when its middle is above the viewport's, else from above. A gap may be asked for
     /// when no request of it is loading or failed, the server can fill it, and the rows changed since its last request
     /// began, so a request that brought nothing is not sent again until something changes (no loop).
-    private func gapToFill(near viewport: NSRect, within distance: CGFloat) -> (gap: HistoryGap, reading: ReadingDirection)? {
-        let candidates = rowFrames(in: viewport.insetBy(dx: 0, dy: -distance)).compactMap { frame -> (HistoryGap, CGFloat, ReadingDirection)? in
-            guard case .gap(let item) = frame.item.content, item.fill != .unavailable, gapRequests[item.gap] == nil,
+    private func gapToFill(near viewport: NSRect, within near: NSRect) -> (gap: HistoryGap, reading: ReadingDirection)? {
+        let range = table.rows(in: near)
+        let candidates = (range.lowerBound..<range.upperBound).compactMap { index -> (HistoryGap, CGFloat, ReadingDirection)? in
+            guard displayed.indices.contains(index), case .gap(let item) = displayed[index].content,
+                item.fill != .unavailable, gapRequests[item.gap] == nil,
                 gapAsked[item.gap] != revision
             else {
                 return nil
             }
-            let separation = max(viewport.minY - frame.rect.maxY, frame.rect.minY - viewport.maxY, 0)
-            return (item.gap, separation, frame.rect.midY <= viewport.midY ? .up : .down)
+            let rect = table.rect(ofRow: index)
+            let separation = max(viewport.minY - rect.maxY, rect.minY - viewport.maxY, 0)
+            return (item.gap, separation, rect.midY <= viewport.midY ? .up : .down)
         }
         return candidates.min { $0.1 < $1.1 }.map { (gap: $0.0, reading: $0.2) }
     }

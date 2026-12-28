@@ -106,7 +106,8 @@ extension TimelineScroller: SuiteDrawnRow {
 /// The transcript's scroll view: tells the transcript when the person scrolls (wheel or trackpad, not the app) and when
 /// the pointer enters or leaves the pane.
 package final class TimelineScrollView: NSScrollView {
-    package var personScrolled: () -> Void = {}
+    /// Signed point delta, or zero for a wheel that reports lines.
+    package var personScrolled: (CGFloat) -> Void = { _ in }
     /// The pointer entered (true) or left (false) the pane.
     package var pointerOnStrip: (Bool) -> Void = { _ in }
     private var stripArea: NSTrackingArea?
@@ -122,7 +123,7 @@ package final class TimelineScrollView: NSScrollView {
 
     /// A wheel or trackpad scroll is the person's.
     override package func scrollWheel(with event: NSEvent) {
-        personScrolled()
+        personScrolled(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : 0)
         super.scrollWheel(with: event)
     }
 
