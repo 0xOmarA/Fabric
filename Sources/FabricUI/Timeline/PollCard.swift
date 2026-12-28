@@ -95,37 +95,40 @@ nonisolated package struct PollCard: Equatable {
         min(widest, textWidth)
     }
 
-    /// The question's lines, one or two, in a card `width` wide.
-    private static func questionLines(of item: PollItem, width: CGFloat) -> Int {
-        let available = max(width - 2 * padding, 1)
-        return TimelineRowLines.measure(item.question.revealForDisplay(), font: RowLineStyle.pollQuestion.font) > available ? 2 : 1
-    }
-
     /// The card's height in a text column of `textWidth` for a reader whose `voting` it is: the answers' choice marks a
     /// reader who may vote sees narrow their words, which may wrap where they would not without them (N28F-2).
     package static func height(of item: PollItem, textWidth: CGFloat, voting: PollVoting = .denied) -> CGFloat {
-        let width = width(in: textWidth)
-        let card = PollCard(item: item, voting: voting, locale: .current)
+        PollCard(item: item, voting: voting, locale: .current).layout(width: width(in: textWidth)).height
+    }
+
+    /// RowLine paints one line. Measure the same breaks the card draws, including hard breaks and
+    /// addresses too wide to fit in a thread column.
+    private func layout(width: CGFloat) -> (question: [String], height: CGFloat) {
+        let inner = width - 2 * Self.padding
+        let question = TranscriptNoticeLayout.wrappedLines(item.question.revealForDisplay(), font: RowLineStyle.pollQuestion.font, width: inner)
         let options = item.answers.reduce(CGFloat(0)) { height, answer in
-            height + card.resultRow(answer.id, text: answer.text.revealForDisplay(), inner: width - 2 * padding).layout.height
-        } + CGFloat(max(item.answers.count - 1, 0)) * optionGap
-        let failure: CGFloat = if case .notSent? = item.tally?.ownVote { 2 + metaLine } else { 0 }
-        return padding + CGFloat(questionLines(of: item, width: width)) * questionLine + 2 + metaLine + 8 + options + 8 + metaLine + failure
-            + padding
+            height + resultRow(answer.id, text: answer.text.revealForDisplay(), inner: inner).layout.height
+        } + CGFloat(max(item.answers.count - 1, 0)) * Self.optionGap
+        let failure: CGFloat = if case .notSent? = item.tally?.ownVote { 2 + Self.metaLine } else { 0 }
+        let height = 2 * Self.padding + CGFloat(question.count) * Self.questionLine + 2 + 2 * Self.metaLine + 16 + options + failure
+        return (question, height)
     }
 
     /// Draws the card from `top` in a text column of `textWidth`, with the answers' controls.
     package func draw(top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
         let width = Self.width(in: textWidth)
-        let box = NSRect(x: leading, y: top, width: width, height: Self.height(of: item, textWidth: textWidth, voting: voting))
+        let layout = layout(width: width)
+        let box = NSRect(x: leading, y: top, width: width, height: layout.height)
         drawing.marks.append(RowMark(frame: box, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         let inner = box.width - 2 * Self.padding
         let x = box.minX + Self.padding
         var y = box.minY + Self.padding
-        let questionHeight = CGFloat(Self.questionLines(of: item, width: width)) * Self.questionLine
-        drawing.lines.append(RowLine(text: item.question.revealForDisplay(), frame: NSRect(x: x, y: y, width: inner, height: questionHeight), style: .pollQuestion))
-        y += questionHeight + 2
+        for words in layout.question {
+            drawing.lines.append(RowLine(text: words, frame: NSRect(x: x, y: y, width: inner, height: Self.questionLine), style: .pollQuestion))
+            y += Self.questionLine
+        }
+        y += 2
         if let hint {
             drawing.lines.append(RowLine(text: hint, frame: NSRect(x: x, y: y, width: inner, height: Self.metaLine), style: .pollHint))
         }

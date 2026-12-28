@@ -133,6 +133,24 @@ struct PollCardTests {
         #expect(card.frame.width == PollCard.widest)
     }
 
+    @Test(arguments: [CGFloat(320), 480, 780])
+    func theWholeQuestionFitsBeforeTheAnswers(_ table: CGFloat) throws {
+        guard case .poll(let source) = try Self.poll(tally: Self.tally([1, 2, 0])).content else { return }
+        let question = "Which entrance should we use on Friday if the main gates are closed?\nhttps://example.org/a/long/address/that/wraps/in/a/thread"
+        var poll = PollItem(header: source.header, question: UserText(question), reply: .none)
+        poll.answers = source.answers
+        poll.tally = source.tally
+        let item = TimelineItem(id: .item(.event(Self.event)), content: .poll(poll))
+        let drawing = TimelineRowLines.drawing(for: item, width: table, height: 800, context: Self.context(try Self.room()), reveal: .resting)
+        let lines = drawing.lines.filter { $0.style == .pollQuestion }
+        let last = try #require(lines.last)
+        let firstAnswer = try #require(drawing.pollOptions.first)
+        #expect(lines.count >= 3)
+        #expect(lines.map(\.text).joined().filter { !$0.isWhitespace } == question.filter { !$0.isWhitespace })
+        #expect(lines.allSatisfy { TimelineRowLines.measure($0.text, font: $0.style.font) <= $0.frame.width })
+        #expect(last.frame.maxY < firstAnswer.frame.minY)
+    }
+
     /// A49: in a narrow conversation an answer that does not fit beside its mark, its voters' faces and its count wraps
     /// above them, open or ended, so two answers that start alike never read the same: every answer's words are drawn at
     /// their whole width, on one line or on several.
