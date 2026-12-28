@@ -1798,9 +1798,8 @@ package final class AccountSession {
 
     private func chooseConversation(_ room: RoomId, composer: ComposerController, focus: Bool) {
         selectRow(of: room)
-        guard focus else { return }
-        services.focus.roomOpened(room, activeTab: services.pane.tabContent?.view)
-        if !services.pane.showsTabContent {
+        services.focus.roomOpened(room, activeTab: services.pane.tabContent?.view, moveFocus: focus)
+        if focus, !services.pane.showsTabContent {
             services.timeline.resumeInlineEdit()
             ReturningComposer.waitForDraft(in: composer)
         }

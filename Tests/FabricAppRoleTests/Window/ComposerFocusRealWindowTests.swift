@@ -187,6 +187,31 @@ struct ComposerFocusRealWindowTests {
         #expect(Self.allFocused(results), "\(results)")
     }
 
+    /// Launch and history can show a room without asking for keyboard focus. Typing later from
+    /// its transcript must still target the restored selection in that room.
+    @Test func aRestoredRoomAcceptsTypingFromTheTimeline() async throws {
+        let open = try await Self.launch()
+        let old = try #require(open.controller.pane.composer)
+        await open.scene.settled {
+            open.session.show(open.rooms[1], anchor: .liveEnd, thread: .main)
+        }
+        let composer = try #require(open.controller.pane.composer)
+        await open.scene.settle { composer.draftRestored }
+        let view = composer.textView
+        view.insertText("Send schedule", replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.setSelectedRange(NSRange(location: 5, length: 8))
+        try #require(open.window.makeFirstResponder(open.controller.timeline.table))
+        for character in "plan" {
+            open.window.sendEvent(try Self.key(String(character), open.window))
+        }
+        let focused = open.window.firstResponder === view
+        let result = view.string
+        let previous = old.textView.string
+        await open.close()
+        #expect(focused && result == "Send plan")
+        #expect(previous.isEmpty)
+    }
+
     /// A click on another conversation's row gives its composer the keyboard before its messages arrive.
     @Test func openingAnotherRoomByPointerFromTheBoxLeavesTheKeyboardInTheNewBox() async throws {
         let open = try await Self.launch()

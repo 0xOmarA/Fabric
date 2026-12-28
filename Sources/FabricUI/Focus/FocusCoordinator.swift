@@ -104,10 +104,11 @@ package final class FocusCoordinator {
         return outcome
     }
 
-    /// A returning tab can already have its editor by the time the room finishes opening.
-    /// Track the new room without taking the keyboard away from that tab.
-    package func roomOpened(_ room: RoomId, keepingListFocus: Bool = false, activeTab: NSView? = nil) {
+    /// A restored conversation must accept later typing from its transcript, even when the window
+    /// keeps focus elsewhere. A returning tab can already have its own active editor.
+    package func roomOpened(_ room: RoomId, keepingListFocus: Bool = false, activeTab: NSView? = nil, moveFocus: Bool = true) {
         activeRoom = room
+        guard moveFocus else { return }
         if let activeTab, let responder = FormKit.window(of: activeTab)?.firstResponder as? NSView,
             responder.isDescendant(of: activeTab) { return }
         if keepingListFocus || focus(.mainComposer(room)) == .notRegistered {
