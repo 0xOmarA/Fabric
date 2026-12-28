@@ -1307,20 +1307,40 @@ package final class AccountSession {
         applyFilter(filter)
     }
 
+    /// During a rail transition the incoming list need not belong to the outgoing conversation.
+    var readingSidebar: RoomListFilter? {
+        guard let room = shownRoom, !scopeChanged, !showsPreview, !listView.showsUnreads else { return nil }
+        switch listView.tab {
+        case .directMessages: return list.displayed.contains { $0.id == room } ? .people : nil
+        case .home:
+            if case .space(let id, _, _) = list.scope, list.space.contains(room) { return .space(id) }
+            return listModel.filter == .all ? .all : nil
+        case .mentions: return nil
+        }
+    }
+
     /// A committed jump can leave the selected space. Show that destination in Home
     /// without starting a second navigation or opening the scope's default conversation.
-    func revealVisit(_ room: RoomId, leaving previous: RoomId?, returningTo saved: RoomId?) {
+    func revealVisit(_ room: RoomId, leaving previous: RoomId?, returningTo saved: RoomListFilter?) {
         guard listView.tab == .home, !listView.showsUnreads, !scopeChanged, !showsPreview, shownRoom == room else { return }
         let current = listModel.filter
         let target: RoomListFilter
-        if let saved, rail.displayed.contains(where: { $0.id == saved }) {
-            target = .space(saved)
+        if case .space(let space) = saved, rail.displayed.contains(where: { $0.id == space }) {
+            target = .space(space)
+        } else if saved == .all {
+            target = .all
         } else if case .space = current, list.scope.matches(current), !list.space.contains(room),
             !list.displayed.contains(where: { $0.id == room })
         {
             target = .all
         } else { return }
-        guard target != current else { return }
+        if target == current {
+            if !list.displayed.contains(where: { $0.id == room }) {
+                listModel.revealRoom(room)
+                list.revealJoinedRoom(room)
+            }
+            return
+        }
         if let previous { scopeRooms[current] = previous }
         listView.scoped(target)
         applyFilter(target)
@@ -1764,7 +1784,7 @@ package final class AccountSession {
             }
         if recordingVisit {
             var entry = HistoryEntry(account: surface.key, room: room, target: target)
-            entry.space = space
+            entry.sidebar = space.map(RoomListFilter.space)
             services.visited(entry, leaving)
         }
         if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {

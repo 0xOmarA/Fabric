@@ -17,6 +17,41 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
+    @Test func backToTheDMListAndForwardToAChannelRestoreTheirOwnSidebars() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room2:fabric.test"]}"#, in: account.key)
+        }
+        let (session, window) = (open.session, open.window)
+        let (channel, direct) = (open.rooms[1], open.rooms[2])
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settled { window.chooseRailTab(.directMessages) }
+        await open.scene.settle { session.shownRoom == direct && session.list.scope == .directMessages }
+        window.perform(.newMessage)
+        let editor = try #require(window.newMessage?.pane)
+        await open.scene.settle { !editor.picker.loadingRooms }
+        editor.onRequest?(.room(channel))
+        await open.scene.settle { session.shownRoom == channel && window.newMessage == nil && session.list.scope == .account }
+        let stops = window.history.entries.count
+        for _ in 0..<2 {
+            window.perform(.back)
+            await open.scene.settle { session.shownRoom == direct && session.list.scope == .directMessages }
+            #expect(session.shownRoom == direct && session.list.selectedRoom == direct)
+            #expect(session.list.scope == .directMessages && session.listView.tab == .directMessages)
+            window.perform(.forward)
+            await open.scene.settle { session.shownRoom == channel && session.list.scope == .account }
+            #expect(session.shownRoom == channel && session.list.selectedRoom == channel)
+            #expect(session.list.scope == .account && session.listView.tab == .home)
+        }
+        await open.scene.settled {
+            window.perform(.back)
+            window.perform(.forward)
+        }
+        #expect(window.history.current?.room == channel && session.shownRoom == channel)
+        #expect(session.listView.tab == .home)
+        #expect(window.history.entries.count == stops)
+        await open.close()
+    }
+
     /// Browsing in a one-column window must not take the user into the first
     /// unread DM or put the next keystroke in that conversation.
     @Test func narrowWindowWaitsForTheChosenDirectMessage() async throws {

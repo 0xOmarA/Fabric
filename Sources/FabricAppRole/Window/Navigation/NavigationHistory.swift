@@ -1,7 +1,7 @@
 internal import AppKit
 package import FabricCore
 package import FabricUI
-internal import FabricPresentation
+package import FabricPresentation
 
 /// The places the main window showed, for Go › Back and Go › Forward (ES 1.8.8, ⌘[ and ⌘]).
 ///
@@ -80,7 +80,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             return
         }
         entries[index].place = main
-        entries[index].space = places.space
+        if let sidebar = places.sidebar { entries[index].sidebar = sidebar }
         if entries[index].target.tab == .files, let files = places.files, files.room == main.timeline.room {
             entries[index].files = files
         }
@@ -157,8 +157,8 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     package var threadPlace: ReadingPlace?
     /// The filter, selection and scroll offset of this particular visit.
     var files: FilesTabPlace?
-    /// The space whose sidebar contained the room before an outside jump.
-    var space: RoomId?
+    /// Where this conversation was read. The same person can be open in Home or DMs.
+    var sidebar: RoomListFilter?
     /// The Activity list can cover the room, or show a specific source beside it.
     var activity: ActivityPlace?
 
@@ -190,14 +190,14 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
     package let main: ReadingPlace?
     /// The thread card's place.
     package let thread: ReadingPlace?
-    let space: RoomId?
+    let sidebar: RoomListFilter?
     let files: FilesTabPlace?
 
     /// Places of their parts.
-    package init(main: ReadingPlace?, thread: ReadingPlace? = nil, space: RoomId? = nil, files: FilesTabPlace? = nil) {
+    package init(main: ReadingPlace?, thread: ReadingPlace? = nil, sidebar: RoomListFilter? = nil, files: FilesTabPlace? = nil) {
         self.main = main
         self.thread = thread
-        self.space = space
+        self.sidebar = sidebar
         self.files = files
     }
 }

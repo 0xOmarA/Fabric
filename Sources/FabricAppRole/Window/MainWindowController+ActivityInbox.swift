@@ -69,6 +69,11 @@ extension MainWindowController {
             lockedSlots.state == .active else { return }
         guard let activity = entry.activity else {
             leaveActivityForConversation(in: session)
+            if entry.sidebar == .people, session.listView.tab != .directMessages {
+                session.chooseView(.directMessages, restoringConversation: false)
+            } else if entry.sidebar != nil, entry.sidebar != .people, session.listView.tab == .directMessages {
+                session.chooseView(.home, restoringConversation: false, wholeAccount: true)
+            }
             return
         }
         switch activity {
