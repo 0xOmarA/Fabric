@@ -83,7 +83,7 @@ struct SetupRowBuilder {
             rows.append(kickerRow(SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .left)))
         }
         let sheet = page.layout == .sheet
-        let title = sheet ? SetupLabel(SetupText.sheetTitle(page.title), lines: 0) : SetupLabel(SetupText.title(page.title, fitting: width, alignment: .left), lines: 2)
+        let title = sheet ? SetupLabel(SetupText.sheetTitle(page.title), lines: 0) : SetupLabel(SetupText.title(page.title, fitting: width, step: true), lines: 2)
         readAsTitle(title)
         let titleHeight = title.height(forWidth: width)
         rows.append(SetupRow(kind: .title, height: titleHeight, views: [title]) { frame in title.frame = frame })

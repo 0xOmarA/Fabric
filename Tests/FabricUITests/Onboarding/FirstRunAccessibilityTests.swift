@@ -149,6 +149,9 @@ struct FirstRunAccessibilityTests {
             if element.role == "AXHeading" {
                 headings.append(element.label.isEmpty ? element.value : element.label)
             }
+            if headings.isEmpty, operated.contains(element.role), !isWindowPart(element) {
+                findings.append("\(node.path) \(element.role) comes before the page heading")
+            }
             if element.role == "AXStaticText", words.hasPrefix("Step "), !words.contains(",") {
                 findings.append("\(node.path) the kicker \"\(words)\" reads on its own")
             }

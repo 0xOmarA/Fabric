@@ -371,6 +371,29 @@ struct SetupPagesTests {
         window.close()
     }
 
+    /// Use the same controller across steps, so the retained buttons and new
+    /// headlines get the same layout and reading order as during sign-in.
+    @Test(arguments: [470, 515, 580, 640, 700, 1280])
+    func firstRunActionsStayUnderThePointer(width: Int) throws {
+        let plan = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
+        let controller = FirstRunController(plan: plan, appIcon: nil, options: .fixed(.standard))
+        let page = controller.pageView
+        let window = SetupFlowHarness.window(showing: page)
+        defer { window.close() }
+        window.setContentSize(CGSize(width: width, height: 480))
+        var previous: CGRect?
+        for step in [FirstRunStep.keepSafe, .notify, .loginItems] {
+            page.layoutSubtreeIfNeeded()
+            #expect(controller.step == step)
+            let skip = try #require(page.leadingButton)
+            let rect = skip.convert(skip.bounds, to: page)
+            #expect(page.bounds.contains(rect))
+            if let previous { #expect(rect == previous) }
+            previous = rect
+            controller.perform(.skipStep)
+        }
+    }
+
     /// A centred column keeps the title, body and action leading edges aligned. Changing the
     /// explanation or width of the action must not move the secondary button under the pointer.
     @Test func firstRunKeepsThePermissionActionsInPlace() throws {

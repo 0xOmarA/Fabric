@@ -4,12 +4,17 @@ package import AppKit
 @MainActor
 package enum SetupTextLayout {
     /// Retains the largest title that fits the measured column and line limit.
-    package static func fittedTitle(_ text: String, attributes full: [NSAttributedString.Key: Any], width: CGFloat) -> NSAttributedString {
+    package static func fittedTitle(
+        _ text: String, attributes full: [NSAttributedString.Key: Any], width: CGFloat, step: Bool = false
+    ) -> NSAttributedString {
         guard let font = full[.font] as? NSFont else {
             return NSAttributedString(string: text, attributes: full)
         }
-        var size = font.pointSize.rounded(.down)
-        var attributes = full
+        // Give successive steps the same type scale. Fitting each headline independently
+        // can move the permission buttons by a full line just as the user clicks again.
+        let scale = step ? min(1, width / SetupPageMetrics.stepColumnWidth) : 1
+        var size = max(SetupTextMetrics.minimumTitleSize, (font.pointSize * scale).rounded(.down))
+        var attributes = scale == 1 ? full : scaled(full, by: size / font.pointSize)
         while size > SetupTextMetrics.minimumTitleSize, !fits(text, attributes, width: width, lines: SetupTextMetrics.titleLineLimit) {
             size -= 1
             attributes = scaled(full, by: size / font.pointSize)

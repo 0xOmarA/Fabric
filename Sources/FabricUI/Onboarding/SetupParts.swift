@@ -111,8 +111,8 @@ enum SetupText {
     }
 
     /// Chooses the largest kit title that fits the column and its measured line limit.
-    static func title(_ text: String, fitting width: CGFloat, alignment: NSTextAlignment = .center) -> NSAttributedString {
-        SetupTextLayout.fittedTitle(text, attributes: titleAttributes(alignment), width: width)
+    static func title(_ text: String, fitting width: CGFloat, step: Bool = false) -> NSAttributedString {
+        SetupTextLayout.fittedTitle(text, attributes: titleAttributes(step ? .left : .center), width: width, step: step)
     }
 
     /// The body: `setupBody` (18 pt on 26) in `signInSecondaryText`, Slack's #454245 sign-in lead (`states/002`), centred,

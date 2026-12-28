@@ -172,6 +172,11 @@ open class SetupPageLayoutView: FlippedProgrammaticView {
         for view in shown where !present.contains(ObjectIdentifier(view)) {
             contentColumn.addSubview(view)
         }
+        // Reused buttons can precede a new heading in the view tree after a
+        // step change. Keep the spoken order aligned with the visible rows.
+        if arrangement == .step {
+            contentColumn.subviews = decorations.filter { contentColumn.subviews.contains($0) } + shown
+        }
     }
 
     /// Applies the resolved page surface without rebuilding the native controls.
