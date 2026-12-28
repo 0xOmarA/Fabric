@@ -1,5 +1,5 @@
 import AppKit
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricStore
@@ -17,6 +17,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UnreadsViewCompositionTests {
+    @Test func narrowUnreadsLetsTheReaderChooseWithoutMovingTheirWindow() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2, unreadIn: [1, 2])
+        let window = open.window
+        let host = try #require(window.window)
+        SearchWindowTests.resize(host, to: ShellWindow.minimumSize)
+        let original = host.frame
+        window.router.perform(.showAllUnreads, sender: nil)
+        let peek = window.railPeek
+        let list = try #require(peek.popover?.content as? UnreadsListViewController)
+        await open.scene.settle { list.firstUnread != nil }
+        #expect(host.frame == original)
+        #expect(peek.popover?.panel?.firstResponder === list.table)
+        peek.popover?.panel?.cancelOperation(nil)
+        #expect(!peek.isShown && open.session.shownRoom == nil)
+        try await open.showRoomWithRows(open.rooms[0])
+        window.router.perform(.showAllUnreads, sender: nil)
+        let second = try #require(peek.popover?.content as? UnreadsListViewController)
+        await open.scene.settle { second.firstUnread != nil }
+        #expect(open.session.shownRoom == open.rooms[0])
+        let chosen = try #require(second.model?.content.displayed?.groups.first?.id)
+        second.openFirst()
+        await open.scene.settle { open.session.shownRoom == chosen }
+        #expect(!peek.isShown && host.frame == original)
+        await open.close()
+    }
+
     /// Both the sidebar and the unread groups start with a partial page.
     /// The total is account-wide, and reaching the end opens no conversation.
     @Test func theEmptyPaneAndAllUnreadsReachTheSameRooms() async throws {
@@ -39,6 +65,19 @@ struct UnreadsViewCompositionTests {
         await open.scene.settle { list.model?.content.displayed?.groups.count == count }
         #expect(Set(list.model?.content.displayed?.groups.map(\.id) ?? []) == Set(open.rooms))
         #expect(list.selectedGroup == selected && selected != nil)
+        let host = try #require(window.window)
+        let normal = host.frame.size
+        SearchWindowTests.resize(host, to: ShellWindow.minimumSize)
+        let hidden = try #require(window.pane.tabContent?.view as? TextStateView)
+        #expect(hidden.buttons.first?.title == L10n.emptyPaneViewUnreads())
+        window.openAllUnreads()
+        let compact = try #require(window.railPeek.popover?.content as? UnreadsListViewController)
+        await open.scene.settle { compact.firstUnread != nil }
+        #expect(compact.model === list.model)
+        SearchWindowTests.resize(host, to: normal)
+        #expect(!window.railPeek.isShown)
+        let visible = try #require(window.pane.tabContent?.view as? TextStateView)
+        #expect(visible.buttons.first?.title == L10n.unreadsOpenFirst())
         #expect(open.session.shownRoom == nil)
         await open.close()
     }

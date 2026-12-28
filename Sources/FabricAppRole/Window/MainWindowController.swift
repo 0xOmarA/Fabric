@@ -630,6 +630,10 @@ package final class MainWindowController: NSWindowController {
         split.layoutChanged = { [weak self] in
             placeCards()
             self?.search?.presenter.followLayout()
+            // Keep View unread messages reachable if resizing hid the list.
+            if let self, unreadsList != nil, session?.shownRoom == nil {
+                session?.updateFirstConversationCard()
+            }
         }
         let typingFocus = focus
         window.typing = { [weak self] event in

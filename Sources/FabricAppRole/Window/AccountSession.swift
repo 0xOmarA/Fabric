@@ -480,7 +480,7 @@ package final class AccountSession {
                 return
             }
             let prompt: UnreadsWaitingCard.State
-            if let groups {
+            if let groups, groups.showsEmptyState || !groups.view.isHiddenOrHasHiddenAncestor {
                 prompt = groups.showsEmptyState ? .caughtUp : .choosing(canOpen: groups.firstUnread != nil)
             } else {
                 guard unreadConversations > 0 else {

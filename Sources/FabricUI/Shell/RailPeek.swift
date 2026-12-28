@@ -6,6 +6,8 @@ package import FabricCore
 nonisolated package enum RailPeekTarget: Sendable, Hashable {
     case tab(RailTab)
     case space(RoomId)
+    /// All unreads when the window has no room for the sidebar.
+    case unreads
     /// The account tile.
     case account
 }

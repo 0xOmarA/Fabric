@@ -17,6 +17,7 @@ extension MainWindowController {
         else { return false }
         let item: NSView? = switch target {
         case .space(let id): session.rail.tiles.first { $0.kind == .space(id) }
+        case .unreads: shell.rail.item(of: .home)
         case .tab(.mentions), .account: nil
         case .tab(let tab): shell.rail.item(of: tab)
         }
@@ -26,6 +27,9 @@ extension MainWindowController {
             return true
         }
         railPeek.browse(target, item: item)
+        if let list = railPeek.popover?.content as? UnreadsListViewController {
+            railPeek.popover?.panel?.makeFirstResponder(list.keyboardTarget)
+        }
         return railPeek.isBrowsing
     }
 

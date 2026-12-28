@@ -656,6 +656,7 @@ extension MainWindowController: MenuBarFacts {
             switch target {
             case .tab(let tab): self?.railPeekContent(for: tab)
             case .space(let space): self?.railPeekContent(for: .home, space: space)
+            case .unreads: self?.compactUnreadsList()
             case .account: self?.accountSwitcher()
             }
         }

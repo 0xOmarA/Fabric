@@ -152,16 +152,6 @@ extension MainWindowController {
         return presence.offered && presence.isKnown
     }
 
-    /// Shows the grouped Unreads view and keeps it open on repeated presses.
-    func openAllUnreads() {
-        guard let session, !session.listView.showsUnreads else { return }
-        closeSearch()
-        if split.listItem.isCollapsed {
-            split.toggleListPane()
-        }
-        toggleUnreadsView()
-    }
-
     /// Distinct signed-in accounts take precedence as workspaces. A single account uses its top-level spaces.
     var usesAccountWorkspaces: Bool {
         signInPage == nil && signedInAccounts.count > 1

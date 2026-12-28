@@ -14,18 +14,32 @@ extension MainWindowController {
         session?.sidebar.replacement as? UnreadsListViewController
     }
 
-    /// View › All Unreads: shows the Unreads view in the Home list's place, or leaves it for the Home list.
-    func toggleUnreadsView() {
-        guard let session, lockedSlots.state == .active else {
-            return
+    /// A shortcut press or the roomless card reveals the list without changing the window size.
+    func openAllUnreads() {
+        guard let session, lockedSlots.state == .active, railPeek.target != .unreads else { return }
+        closeSearch()
+        if browseCompactList(.unreads) { return }
+        if session.listView.tab != .home { session.chooseView(.home, restoringConversation: false) }
+        if split.listItem.isCollapsed { split.toggleListPane() }
+        if !session.listView.showsUnreads {
+            session.listView.showsUnreads = true
+            followListScope()
         }
-        let showing = !session.listView.showsUnreads
-        if showing, session.listView.tab != .home {
-            session.chooseView(.home)
-        }
-        session.listView.showsUnreads = showing
-        followListScope()
         focus.focus(.roomList)
+    }
+
+    /// The menu command also takes the reader back to conversations.
+    func toggleUnreadsView() {
+        guard let session, lockedSlots.state == .active else { return }
+        if railPeek.target == .unreads {
+            railPeek.close()
+        } else if session.listView.showsUnreads {
+            session.listView.showsUnreads = false
+            followListScope()
+            if !split.listItem.isCollapsed { focus.focus(.roomList) }
+        } else {
+            openAllUnreads()
+        }
     }
 
     /// Shows the Unreads list in the room list's place, built once while it stays the view.
@@ -40,17 +54,8 @@ extension MainWindowController {
             }
             return
         }
-        let account = session.surface.key
-        let actions = session.actions
-        let list = UnreadsListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] destination in
+        let list = makeUnreadsList(in: session) { [weak self] destination in
             self?.openUnread(destination)
-        } markRead: { [weak self, weak session] room in
-            guard let session else { return }
-            session.ui.spawn { ui in
-                await PressRecording.record(.markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
-                    try await actions.markRead(room)
-                }
-            }
         }
         list.changed = { [weak self, weak session, weak list] in
             guard let self, let session, let list, unreadsList === list else { return }
@@ -61,11 +66,6 @@ extension MainWindowController {
             guard let self, let list, unreadsList === list else { return }
             toggleUnreadsView()
         }
-        list.show(
-            UnreadGroupsModel(
-                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: account),
-                reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler,
-                formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)))
         if let window, let responder = window.firstResponder as? NSView, responder === session.list.table || responder.isDescendant(of: session.list.table) {
             window.makeFirstResponder(nil)
         }
@@ -73,6 +73,44 @@ extension MainWindowController {
         if let window {
             focus.register(list.keyboardTarget, as: .roomList, in: window)
         }
+    }
+
+    /// Keep the current tab and conversation intact until a message is picked.
+    /// A window narrowed with Unreads already showing can reuse its query and collapsed groups.
+    func compactUnreadsList() -> UnreadsListViewController? {
+        guard let session else { return nil }
+        weak var source: UnreadsListViewController?
+        let list = makeUnreadsList(in: session) { [weak self, weak session] destination in
+            guard let self, let session, self.session === session, session.ui.isLive, lockedSlots.state == .active,
+                let source, railPeek.popover?.content === source else { return }
+            railPeek.close()
+            if session.listView.tab != .home { session.chooseView(.home, restoringConversation: false) }
+            openUnread(destination)
+        }
+        source = list
+        list.showRooms = { [weak self, weak list] in
+            guard let self, let list, railPeek.popover?.content === list else { return }
+            railPeek.close()
+        }
+        return list
+    }
+
+    private func makeUnreadsList(in session: AccountSession, open: @escaping (Destination) -> Void) -> UnreadsListViewController {
+        let account = session.surface.key
+        let actions = session.actions
+        let list = UnreadsListViewController(scheduler: scheduler, locale: parts.locale, open: open) { [weak self, weak session] room in
+            guard let self, let session, self.session === session, session.ui.isLive, lockedSlots.state == .active else { return }
+            session.ui.spawn { [weak self] ui in
+                await PressRecording.record(.markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+                    try await actions.markRead(room)
+                }
+            }
+        }
+        list.show(unreadsList?.model ?? UnreadGroupsModel(
+            own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: account),
+            reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler,
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)))
+        return list
     }
 
     /// Opens an unread message with the same jump flash as a search result.
