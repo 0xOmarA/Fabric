@@ -89,10 +89,10 @@ nonisolated package enum MediaViewerKind: Sendable, Hashable {
     }
 }
 
-/// The pictures the viewer pages through and the one it shows (C71): the opened message's picture, among the
-/// conversation's images and videos in time order, so the previous picture is the older one.
+/// The pictures the viewer pages through in the order of the source that opened it.
+/// Conversations run oldest first. Files & links follows the grid, newest first.
 nonisolated package struct MediaViewerSequence: Sendable, Equatable {
-    /// The pictures, oldest first; never empty.
+    /// The pictures in browsing order, never empty.
     package let items: [MediaViewerItem]
     /// The shown one.
     package private(set) var index: Int
@@ -138,17 +138,17 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
         items[index]
     }
 
-    /// Whether there is an older picture.
+    /// Whether there is a previous picture.
     package var hasPrevious: Bool {
         index > 0
     }
 
-    /// Whether there is a newer picture.
+    /// Whether there is a next picture.
     package var hasNext: Bool {
         index < items.count - 1
     }
 
-    /// Moves to the older picture; false at the first.
+    /// Moves back one picture, if possible.
     @discardableResult
     package mutating func previous() -> Bool {
         guard hasPrevious else {
@@ -158,7 +158,7 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
         return true
     }
 
-    /// Moves to the newer picture; false at the last.
+    /// Moves forward one picture, if possible.
     @discardableResult
     package mutating func next() -> Bool {
         guard hasNext else {
@@ -183,7 +183,7 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
         return MediaViewerSequence(items: newItems, index: shown)
     }
 
-    /// The pictures of a room's gallery (`GalleryOutput.entries`, newest first) in the viewer's order, oldest first;
+    /// The pictures of a room's gallery (`GalleryOutput.entries`, newest first) in transcript order, oldest first;
     /// stickers, audio and files are left out.
     package static func gallery(newestFirst items: [MediaItem]) -> [MediaViewerItem] {
         items.reversed().compactMap(MediaViewerItem.init)

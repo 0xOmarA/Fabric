@@ -34,21 +34,23 @@ extension MainWindowController {
     @discardableResult
     private func showViewer(
         _ sequence: MediaViewerSequence?, room: RoomId, account: AccountKey, reply: EventId? = nil,
-        linkPicture: Bool = false, drawn: CGImage? = nil
+        linkPicture: Bool = false, drawn: CGImage? = nil, files: FilesTabViewController? = nil
     ) -> Bool {
         guard let session, session.surface.key == account, let window, let sequence else { return false }
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(
-            window: self, room: room, account: account, gallery: linkPicture ? nil : galleryContext(of: session),
+            window: self, room: room, account: account, gallery: linkPicture || files != nil ? nil : galleryContext(of: session),
             drawn: drawn, openingThreadReply: reply)
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source, weak files] in
+            files?.followViewer(nil)
             guard let self, mediaViewerSource === source else { return }
             mediaViewerSource = nil
             // The closing viewer is still in the window during this callback.
             tasks.onNextTurn { [weak self] in self?.toolbarFollowsViewer() }
         }
         source.follow(viewer)
+        files?.followViewer(viewer)
         toolbarFollowsViewer()
         return true
     }
@@ -70,9 +72,9 @@ extension MainWindowController {
             return
         }
         if MediaViewerKind(entries[index].kind) != nil {
-            let visual = MediaViewerSequence.gallery(newestFirst: entries)
+            let visual = entries.compactMap(MediaViewerItem.init)
             guard let start = visual.firstIndex(where: { $0.id == entries[index].id }) else { return }
-            showViewer(MediaViewerSequence(items: visual, index: start), room: room, account: account)
+            showViewer(MediaViewerSequence(items: visual, index: start), room: room, account: account, files: filesTab)
             return
         }
         let documents = entries.filter { MediaViewerKind($0.kind) == nil }

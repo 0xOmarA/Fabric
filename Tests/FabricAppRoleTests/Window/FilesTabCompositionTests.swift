@@ -243,10 +243,40 @@ struct FilesTabCompositionTests {
         }
     }
 
+    @Test func searchingForPhotosAndPagingThroughTheMatchesKeepTheSameSelection() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.photo(1), Self.photo(2), Self.photo(11)])
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: open.window)
+        let tab = try #require(open.window.filesTab)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { tab.shownEntries.count == 3 }
+        let window = try #require(open.window.window)
+        try #require(window.makeFirstResponder(tab.searchField))
+        let field = try #require(tab.searchField.currentEditor() as? NSTextView)
+        field.insertText("pic1", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(tab.shownEntries.map(\.id.rawValue) == ["$pic11:fabric.test", "$pic1:fabric.test"])
+        field.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(window.firstResponder === tab.grid)
+        tab.grid.keyDown(with: try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        let viewer = try #require(MediaViewer.showing(in: window))
+        #expect(viewer.sequence.items.map(\.id) == tab.shownEntries.map(\.id))
+        viewer.perform(.next)
+        _ = await open.scene.rest()
+        #expect(viewer.sequence.current.id.rawValue == "$pic1:fabric.test")
+        #expect(viewer.sequence.items.map(\.id) == tab.shownEntries.map(\.id))
+        viewer.close()
+        #expect(tab.grid.selectionIndexPaths == [IndexPath(item: 1, section: 0)])
+        #expect(tab.searchField.stringValue == "pic1")
+        tab.grid.keyDown(with: try ComposerFocusRealWindowTests.key("\u{1B}", window, code: 53))
+        #expect(tab.searchField.currentEditor() === window.firstResponder)
+        await open.close()
+    }
+
     /// The room holds two photos, a video and a PDF. Files opens on All, the photos and the video newest first and then
     /// the PDF, in the card in place of the transcript and the composer; Media shows the photos and the video, Photos
     /// narrows it to the two photos; Files shows the PDF alone; opening the second photo of Photos shows it in the media viewer
-    /// (DESIGN.md C71), paging through the room's photos and videos oldest first, and never Quick Look; opening the PDF
+    /// in the grid's order and with the Photos filter still in effect, and never Quick Look; opening the PDF
     /// hands Quick Look the documents.
     @Test func filesTabListsPhotosVideosAndDocumentsAndOpensThem() async throws {
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media)
@@ -270,7 +300,7 @@ struct FilesTabCompositionTests {
         let photos = tab.shownEntries.map(\.id.rawValue)
         tab.openItem(at: 1)
         let viewer = MediaViewer.showing(in: window.window)
-        await open.scene.settle { viewer?.sequence.items.count == 3 }
+        _ = await open.scene.rest()
         let pictures = (viewer?.sequence.current.id.rawValue, viewer?.sequence.items.map(\.id.rawValue), window.quickLooks.isEmpty)
         viewer?.close()
         tab.choose(FilesTabSegment.documents)
@@ -287,7 +317,7 @@ struct FilesTabCompositionTests {
         #expect(transcriptHidden)
         #expect(photos == ["$dune:fabric.test", "$beach:fabric.test"])
         #expect(pictures.0 == "$beach:fabric.test")
-        #expect(pictures.1 == ["$beach:fabric.test", "$dune:fabric.test", "$clip:fabric.test"])
+        #expect(pictures.1 == photos)
         #expect(pictures.2)
         #expect(series?.entries.map(\.id.rawValue) == ["$report:fabric.test"])
         #expect(series?.index == 0)

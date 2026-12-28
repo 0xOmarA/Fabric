@@ -6,6 +6,8 @@ package final class FilesCollectionView: NSCollectionView {
     package var onOpenSelection: () -> Void = {}
     /// Moves forward from the selection into its inline actions.
     package var focusActions: () -> Bool = { false }
+    /// Escape from a filtered grid returns to the query that produced it.
+    package var returnToQuery: () -> Bool = { false }
     /// Reports when the grid gains or loses focus.
     package var onFocus: (Bool) -> Void = { _ in }
     /// Whether the grid is the keyboard's current responder.
@@ -58,15 +60,18 @@ package final class FilesCollectionView: NSCollectionView {
         return resigned
     }
 
+    package func selectFirstResult() -> Bool {
+        guard let section = (0..<numberOfSections).first(where: { numberOfItems(inSection: $0) > 0 }) else { return false }
+        let first = IndexPath(item: 0, section: section)
+        selectItems(at: [first], scrollPosition: .nearestVerticalEdge)
+        delegate?.collectionView?(self, didSelectItemsAt: [first])
+        return true
+    }
+
     /// Opens the current selection when asked. AppKit handles navigation.
     override package func keyDown(with event: NSEvent) {
-        if selectionIndexPaths.isEmpty, [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(event.specialKey),
-           let section = (0..<numberOfSections).first(where: { numberOfItems(inSection: $0) > 0 }) {
-            let first = IndexPath(item: 0, section: section)
-            selectItems(at: [first], scrollPosition: .nearestVerticalEdge)
-            delegate?.collectionView?(self, didSelectItemsAt: [first])
-            return
-        }
+        if selectionIndexPaths.isEmpty, [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(event.specialKey), selectFirstResult() { return }
+        if event.keyCode == 53, event.modifierFlags.intersection([.shift, .control, .command, .option]).isEmpty, returnToQuery() { return }
         if event.keyCode == 48, event.modifierFlags.intersection([.shift, .control, .command, .option]).isEmpty, focusActions() { return }
         if event.keyCode == Self.returnKey || event.keyCode == Self.spaceKey {
             onOpenSelection()

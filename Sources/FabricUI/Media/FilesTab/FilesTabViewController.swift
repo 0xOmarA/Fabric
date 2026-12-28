@@ -121,6 +121,8 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     private var previews: [EventId: Preview] = [:]
     /// The entries in their shown order.
     package private(set) var shownEntries: [MediaItem] = []
+    /// A picture opened here follows this tab's live, filtered gallery.
+    private weak var viewer: MediaViewer?
     /// The shown entries by section: the All view's photos and videos, then its files; one section otherwise.
     private var sections: [[MediaItem]] = [[]]
     /// The links appended after the media sections.
@@ -263,6 +265,10 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             return window.makeFirstResponder(button)
         }
         grid.onOpenSelection = { [weak self] in self?.openSelection() }
+        grid.returnToQuery = { [weak self] in
+            guard let self, !query.isEmpty, let window = FormKit.window(of: grid) else { return false }
+            return window.makeFirstResponder(searchField)
+        }
         grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
         gridArea.itemElements = { [weak self] in self?.itemElements() ?? [] }
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
@@ -362,6 +368,13 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         }
     }
 
+    private func matchingEntries(_ entries: [MediaItem]) -> [MediaItem] {
+        // The live read can still hold the preceding segment.
+        let filter = currentFilter
+        let eligible = filter == .all ? entries : entries.filter { filter.admits($0.kind) }
+        return Self.matching(eligible, query: query)
+    }
+
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw(live: Bool = false) {
         let content = model.content
@@ -371,11 +384,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         let position = keep ? readingPlace() : nil
         drawnFilter = currentFilter
         let selected = grid.selectionIndexPaths.first.flatMap { dataSource?.itemIdentifier(for: $0) }
-        // The query can still hold the preceding segment while its new read is in flight.
-        // Never put document rows in a section being measured as a grid of pictures.
-        let filter = currentFilter
-        let eligible = filter == .all ? content.entries : content.entries.filter { filter.admits($0.kind) }
-        let listed = Self.matching(eligible, query: query)
+        let listed = matchingEntries(content.entries)
         sections = segment == .all ? Self.allSections(listed, columns: FileGridGeometry(width: scroll.frame.width).columns)
             : segment == .links ? [] : [listed]
         let words = query.split(whereSeparator: \.isWhitespace)
@@ -427,6 +436,9 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         // the incoming file's actions under a pointer that hasn't moved.
         if keep, let pointed, hover.current?.event != pointed {
             hover.pauseUntilPointerMoves()
+        }
+        if live, let viewer, viewer.isShown, content.displayed != nil {
+            viewer.replaceItems(listed.compactMap(MediaViewerItem.init))
         }
     }
 
@@ -869,10 +881,25 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
 
     /// Narrows the shown files to the typed words.
     @objc private func searchChanged() {
+        guard query != searchField.stringValue else { return }
         returning = nil
-        if query != searchField.stringValue { lastSelection = nil }
+        lastSelection = nil
         query = searchField.stringValue
         redraw()
+    }
+
+    package func controlTextDidChange(_ notification: Notification) {
+        searchChanged()
+    }
+
+    /// Enter the results without opening a document or a link. The next
+    /// Return acts on the visibly selected item through the grid's own keys.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard !textView.hasMarkedText(), selector == #selector(NSResponder.moveDown(_:)) || selector == #selector(NSResponder.insertNewline(_:))
+        else { return false }
+        searchChanged()
+        guard !scroll.isHidden, let window = FormKit.window(of: grid), grid.selectFirstResult() else { return true }
+        return window.makeFirstResponder(grid)
     }
 
     /// Shows `segment` (tests, the pills and See all) and asks the model for its files.
@@ -1170,10 +1197,17 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     }
 
     private func open(_ entry: MediaItem) {
-        guard reveal(entry), let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
-            return
-        }
-        actions.open(shownEntries, index)
+        guard reveal(entry) else { return }
+        // All shows one strip of photos. Paging continues through the other
+        // matches in the same order as See all, without changing the filter.
+        let candidates = segment == .all && Self.isVisual(entry) ? matchingEntries(model.content.entries) : shownEntries
+        guard let index = candidates.firstIndex(where: { $0.id == entry.id }) else { return }
+        actions.open(candidates, index)
+    }
+
+    package func followViewer(_ viewer: MediaViewer?) {
+        if viewer == nil, let current = self.viewer?.sequence.current { reveal(current.media) }
+        self.viewer = viewer
     }
 
     /// Every listed item may be dragged out.
@@ -1211,7 +1245,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         guard shownEntries.indices.contains(index) else {
             return
         }
-        actions.open(shownEntries, index)
+        open(shownEntries[index])
     }
 }
 
