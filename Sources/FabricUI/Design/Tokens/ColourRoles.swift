@@ -756,12 +756,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case scrollerTrackEnd
     /// The rules under the shortcuts panel's search field, headings and rows
     case shortcutRule
-    /// The Directories Rooms tab's banner fill
-    case directoryBannerFill
-    /// The lines over and under that banner
-    case directoryBannerEdge
-    /// That banner's paragraph
-    case directoryBannerText
     /// The wash over a Directories person card while hovered
     case directoryCardHoverWash
     /// Slack's tooltip subtitle (`tooltip-subtitle`): a control tip's quieter second line
@@ -1086,9 +1080,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .scrollerTrackThumb: .init(.hex(0xC1C1C1), .hex(0x6B6B6B), .hex(0x5E5E5E), .hex(0xBDBDBD))
         case .scrollerTrackEnd: .init(.hex(0xDADADA), .hex(0x515151), .hex(0x8A8A8A), .hex(0x8A8A8A))
         case .shortcutRule: .overriding(.hairline, standardDark: .hex(0x35373B))
-        case .directoryBannerFill: .init(light: .role(.selectedCardTint), dark: .hex(0x001A2D))
-        case .directoryBannerEdge: .init(light: .role(.hairline), dark: .hex(0x253846))
-        case .directoryBannerText: .init(.role(.metaText), .hex(0xA3ABB0), .role(.metaText), .hex(0xC4C5C7))
         case .directoryCardHoverWash: .init(.hex(0x1D1C1D, alpha: 0.03), .hex(0xF8F8F8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .hex(0xF8F8F8, alpha: 0.06))
         case .filesSectionText: .init(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xD1D2D3))
         case .headerIconGlyph: .overriding(.headerGlyph, standardDark: .role(.iconButtonGlyph))

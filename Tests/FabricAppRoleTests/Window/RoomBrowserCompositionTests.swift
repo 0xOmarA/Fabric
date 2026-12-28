@@ -717,18 +717,21 @@ struct RoomBrowserCompositionTests {
         let visible = result.visibleRect.height
         let height = result.bounds.height
         let keyboard = directory.rooms.table.selectionHighlightStyle
-        let dismissed = open.window.parts.preferences.roomsBannerDismissed
+        window.setContentSize(CGSize(width: 1_074, height: 520))
+        window.layoutIfNeeded()
+        let before = directory.membershipSelect.frame.minY
+        window.setContentSize(CGSize(width: 1_074, height: 764))
+        window.layoutIfNeeded()
+        let after = directory.membershipSelect.frame.minY
         await open.close()
 
         #expect(!membership.intersects(type) && !type.intersects(sort) && !membership.intersects(sort))
         #expect(visible >= height - 1 && visible > 0)
         #expect(keyboard != .none)
-        #expect(!dismissed)
+        #expect(after == before)
     }
 
-    /// Rooms shows Slack's banner until its × closes it, which the window's preferences keep for the next page; the
-    /// membership menu's choices narrow the list and the menus name the choice.
-    @Test func roomsBannerClosesForGoodAndTheMenusNarrowTheList() async throws {
+    @Test func theMembershipFilterStaysInPlaceWhenItNarrowsTheDirectory() async throws {
         let open = try await Self.launch()
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
         open.window.router.perform(.browsePublicRooms, sender: browse)
@@ -736,7 +739,8 @@ struct RoomBrowserCompositionTests {
         directory.show(.rooms)
         _ = try await Self.firstResult(in: directory, open: open)
         await open.scene.settle { directory.rooms.rows.count == 3 }
-        let shownFirst = directory.showsBanner
+        directory.view.layoutSubtreeIfNeeded()
+        let top = directory.membershipSelect.frame.minY
 
         var other = DirectoriesRoomFilter()
         other.membership = .notJoined
@@ -747,22 +751,14 @@ struct RoomBrowserCompositionTests {
         mine.membership = .joined
         directory.choose(mine)
         let joined = directory.rooms.rows.map(\.name)
-        directory.closeBanner()
-        let shownAfter = directory.showsBanner
-        let kept = open.window.parts.preferences.roomsBannerDismissed
-        _ = open.window.leaveRoomBrowserPage()
-        open.window.router.perform(.browsePublicRooms, sender: browse)
-        let reopened = try #require(open.window.directoryPage)
-        reopened.show(.rooms)
-        let shownAgain = reopened.showsBanner
-        open.window.parts.preferences.roomsBannerDismissed = false
+        directory.view.layoutSubtreeIfNeeded()
+        let filteredTop = directory.membershipSelect.frame.minY
         await open.close()
 
-        #expect(shownFirst)
+        #expect(filteredTop == top)
         #expect(unjoined == ["Directory Room"])
         #expect(otherTitle == L10n.directoriesPageFilterNotJoined())
         #expect(joined.count == 2 && !joined.contains("Directory Room"))
-        #expect(!shownAfter && kept && !shownAgain)
     }
 
     /// A fast server can answer before the space membership read. Neither the cached grid nor a public room

@@ -288,7 +288,7 @@ extension MainWindowController {
                 await Self.directoryMembership(space: space, readers: readers, locale: locale)
             },
             presence: Self.memberPresence(in: session), photos: session.profilePhotos,
-            sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed)
+            sleep: { try await clock.sleep(for: $0) }, tasks: tasks)
         weak var page: DirectoriesPageController?
         let actions = DirectoriesPageController.Actions(
             openRoom: { [weak self] link in
@@ -310,8 +310,7 @@ extension MainWindowController {
                     upgrades.present(for: account)
                 } : nil
             },
-            close: { [weak self] in self?.leaveRoomBrowserPage() },
-            closeBanner: { [weak self] in self?.parts.preferences.roomsBannerDismissed = true })
+            close: { [weak self] in self?.leaveRoomBrowserPage() })
         let made = DirectoriesPageController(model: model, sources: sources, actions: actions)
         page = made
         return made

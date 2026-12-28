@@ -40,8 +40,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         /// Waits on the window's clock.
         let sleep: (Duration) async throws -> Void
         let tasks: ModelTasks
-        /// Whether the person closed Rooms' banner.
-        let bannerClosed: Bool
     }
 
     /// What the page asks the window to do.
@@ -58,8 +56,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let createAccount: (() -> Void)?
         /// Leaves the page.
         let close: () -> Void
-        /// Keeps Rooms' banner closed.
-        let closeBanner: () -> Void
     }
 
     /// The public rooms' model.
@@ -146,14 +142,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let root = DirectoriesPageView(
             header: header, tabs: tabs, fields: [peopleField, roomsField], button: createButton, people: people.scroll, rooms: rooms,
             filters: [membershipSelect, typeSelect], sort: sortSelect)
-        if !sources.bannerClosed {
-            let banner = DirectoriesRoomsBanner(creates: actions.createRoom != nil)
-            banner.button?.target = self
-            banner.button?.action = #selector(createRoomPressed(_:))
-            banner.close.target = self
-            banner.close.action = #selector(closeBannerPressed(_:))
-            root.banner = banner
-        }
         refreshMenus()
         root.joinedWindow = { [weak self] in self?.rooms.installHover() }
         root.laidOut = { [weak self] in self?.people.fit() }
@@ -393,7 +381,6 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         let state = model.state
         guard sources.space() == loadedSpace else { return }
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
         let directory = roomMatches.results(from: state, typed: typedRooms)
         let joined = DirectoriesRoomText.filtered(membership.joined, by: typedRooms ?? state.query ?? "")
         var items: [DirectoriesRoomRow.Kind] = []
@@ -473,8 +460,13 @@ package final class DirectoriesPageController: ProgrammaticViewController {
                     return Self.emptyState(title: L10n.directoriesOutsideTitle(), detail: text, button: open)
                 })
             }
-            title = FormsCopy.noResults
-            detail = typed.isEmpty && !roomFilter.narrows ? nil : FormsCopy.noResultsBody
+            if typed.isEmpty && !roomFilter.narrows {
+                title = L10n.directoriesPageNoRooms()
+                if actions.createRoom != nil { detail = L10n.directoriesPageNoRoomsHint() }
+            } else {
+                title = FormsCopy.noResults
+                detail = FormsCopy.noResultsBody
+            }
         } else {
             return nil
         }
@@ -558,25 +550,9 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         actions.createAccount?()
     }
 
-    /// Create Room, and the banner's Create a room.
+    /// Create Room beside the search field.
     @objc private func createRoomPressed(_ sender: Any?) {
         actions.createRoom?()
-    }
-
-    /// The banner's ×: the banner goes, for good.
-    @objc private func closeBannerPressed(_ sender: Any?) {
-        actions.closeBanner()
-        (view as? DirectoriesPageView)?.banner = nil
-    }
-
-    /// Whether Rooms shows its banner.
-    package var showsBanner: Bool {
-        (view as? DirectoriesPageView)?.banner != nil
-    }
-
-    /// Closes Rooms' banner as its × does.
-    package func closeBanner() {
-        closeBannerPressed(nil)
     }
 
     /// Narrows or orders Rooms' list as a menu choice does.
@@ -1052,7 +1028,7 @@ enum DirectoriesPageLayout {
 package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     package let table = MentionsTable()
     package let scroll = ListScrollView()
-    /// What scrolls over the rows with them: the banner and the filter row.
+    /// The filters scroll with the rooms.
     let lead = FlippedContainerView()
     var leadHeight: CGFloat {
         get { document.leadHeight }
@@ -1208,10 +1184,10 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
     }
 }
 
-/// Rooms' scrolled column, as Slack's browse page scrolls its banner and filter row with the cards: the lead on top,
+/// The rooms and their filters share a scroll view. The filter row sits first,
 /// the table under it at its rows' height, and room after the last row; as wide as the scroll view.
 private final class DirectoriesRoomsDocument: FlippedProgrammaticView {
-    /// The banner and filter row.
+    /// The filter row.
     private let lead: NSView
     /// The rows.
     private let table: NSTableView
@@ -1349,8 +1325,6 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
     /// The room above and below the field.
     static let bandGap: CGFloat = 16
     static let fieldHeight: CGFloat = 36
-    /// Space between the banner and the filter row.
-    static let bannerGap: CGFloat = 20
     static let filterHeight: CGFloat = 28
     /// Space between the filters, and under their row.
     static let filterGap: CGFloat = 8
@@ -1368,21 +1342,8 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
     /// Rooms' sort menu.
     private let sort: CommandSelectView
     private var showsRooms = false
-    /// Rooms' list, whose lead holds the banner and the filter row so they scroll away with its rows.
+    /// The rooms list and its filters.
     private let rooms: DirectoriesRoomList
-    /// Keep search results and restricted lists above the fold without dismissing the banner permanently.
-    var filtering = false {
-        didSet { if oldValue != filtering { needsLayout = true } }
-    }
-    /// Rooms' closable banner, nil once closed.
-    var banner: DirectoriesRoomsBanner? {
-        didSet {
-            guard banner !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let banner { rooms.lead.addSubview(banner) }
-            showRooms(showsRooms)
-        }
-    }
     /// Hears the page join a window.
     var joinedWindow: () -> Void = {}
     /// Hears the page lay out its parts.
@@ -1464,27 +1425,16 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
         fields[1].frame = fields[1].frame(forAlignmentRect: NSRect(x: column.x, y: band, width: fieldWidth, height: Self.fieldHeight))
         let listTop = band + Self.fieldHeight + Self.bandGap
         let people = NSRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
-        var filterTop: CGFloat = 0
-        if let banner {
-            let height = banner.height(in: bounds.width, column: column)
-            let required = height + Self.bannerGap + Self.filterHeight + Self.filterGap + 112
-            banner.isHidden = filtering || people.height < required || !banner.titleFits(in: column.width)
-            if !banner.isHidden {
-                banner.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
-                banner.column = column
-                filterTop = height + Self.bannerGap
-            }
-        }
         var x = column.x
         for filter in filters {
             let width = filter.measuredWidth
-            filter.frame = NSRect(x: x, y: filterTop, width: width, height: Self.filterHeight)
+            filter.frame = NSRect(x: x, y: 0, width: width, height: Self.filterHeight)
             x += width + Self.filterGap
         }
         let sortWidth = min(sort.measuredWidth, column.width)
         let trailing = column.x + column.width - sortWidth
         let wrap = trailing < x
-        let sortTop = filterTop + (wrap ? Self.filterHeight + Self.filterGap : 0)
+        let sortTop = wrap ? Self.filterHeight + Self.filterGap : 0
         sort.frame = NSRect(x: wrap ? column.x : trailing, y: sortTop, width: sortWidth, height: Self.filterHeight)
         let leadHeight = sortTop + Self.filterHeight + Self.filterGap
         lists[0].frame = people
@@ -1508,155 +1458,6 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
     /// Redraws in the new appearance.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-}
-
-/// Slack's closable Channels banner over Rooms' list: a navy band across the page with its title, paragraph and button,
-/// and the × that closes it for good.
-private final class DirectoriesRoomsBanner: FlippedProgrammaticView {
-    /// Slack's banner measurements.
-    enum Metrics {
-        /// The words' inset from the column's leading edge.
-        static let textInset: CGFloat = 32
-        /// The title's baseline from the band's top.
-        static let titleBaseline: CGFloat = 83
-        /// The paragraph's first baseline from the band's top.
-        static let bodyBaseline: CGFloat = 113.5
-        /// The paragraph's line.
-        static let bodyLine: CGFloat = 22.5
-        /// The paragraph's widest.
-        static let bodyWidth: CGFloat = 500
-        /// Space between the paragraph's last baseline and the button.
-        static let buttonGap: CGFloat = 21.5
-        /// Space under the button.
-        static let bottom: CGFloat = 61
-        static let closeSide: CGFloat = 36
-        /// The close button's inset from the band's top and trailing edge.
-        static let closeInset: CGFloat = 16
-        static let closeGlyph: CGFloat = 22
-        /// The lines over and under the band.
-        static let edge: CGFloat = 1
-        /// The room a label leaves before its words.
-        static let labelInset: CGFloat = 2
-    }
-
-    private let title = NSTextField(labelWithString: "")
-    /// The paragraph.
-    private let body = NSTextField(wrappingLabelWithString: "")
-    /// Create a room, where the account may make one.
-    let button: SidebarOutlinedButton?
-    /// The ×.
-    let close = FormButton(
-        image: IconOutline.close.image(side: Metrics.closeGlyph), label: L10n.directoriesPageBannerClose(), ink: .directoryDetail, radius: 8)
-    /// The page's content column, which the words follow.
-    var column: (x: CGFloat, width: CGFloat) = (0, 0) {
-        didSet { needsLayout = true }
-    }
-
-    /// A banner with Create a room where `creates`.
-    init(creates: Bool) {
-        button = creates ? SidebarOutlinedButton(title: L10n.directoriesPageBannerCreate(), size: .medium) : nil
-        super.init(frame: .zero)
-        title.attributedStringValue = Self.heading()
-        title.maximumNumberOfLines = 1
-        title.lineBreakMode = .byTruncatingTail
-        title.cell?.wraps = false
-        body.attributedStringValue = Self.paragraph()
-        body.isSelectable = false
-        close.toolTip = L10n.directoriesPageBannerClose()
-        for view in [title, body, close] + [button].compactMap({ $0 }) {
-            addSubview(view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(L10n.directoriesPageBannerTitle())
-    }
-
-    /// The title in its ink.
-    private static func heading() -> NSAttributedString {
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingTail
-        return NSAttributedString(string: L10n.directoriesPageBannerTitle(), attributes: [
-            .font: FabricFont.font(size: 22, weight: .black, design: .standard), .foregroundColor: FabricColor.color(.bodyText),
-            .paragraphStyle: style,
-        ])
-    }
-
-    /// The paragraph in its ink on Slack's lines.
-    private static func paragraph() -> NSAttributedString {
-        let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = Metrics.bodyLine
-        style.maximumLineHeight = Metrics.bodyLine
-        return NSAttributedString(string: L10n.directoriesPageBannerBody(), attributes: [
-            .font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.directoryBannerText),
-            .paragraphStyle: style,
-        ])
-    }
-
-    /// The paragraph's width in `column`.
-    private func bodyWidth(column: (x: CGFloat, width: CGFloat)) -> CGFloat {
-        max(min(Metrics.bodyWidth, column.width - 2 * Metrics.textInset), 0)
-    }
-
-    /// The paragraph's lines at `width`.
-    private func lines(at width: CGFloat) -> Int {
-        body.preferredMaxLayoutWidth = width
-        let height = body.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? Metrics.bodyLine
-        return max(Int((height / Metrics.bodyLine).rounded()), 1)
-    }
-
-    /// The paragraph's last baseline from the band's top.
-    private func lastBaseline(width: CGFloat) -> CGFloat {
-        Metrics.bodyBaseline + CGFloat(lines(at: width) - 1) * Metrics.bodyLine
-    }
-
-    /// The heading needs its full line with an inset on both sides.
-    func titleFits(in width: CGFloat) -> Bool {
-        width >= title.intrinsicContentSize.width + 2 * Metrics.textInset
-    }
-
-    /// The band's height in a page `width` wide.
-    func height(in width: CGFloat, column: (x: CGFloat, width: CGFloat)) -> CGFloat {
-        let text = bodyWidth(column: column) + 2 * Metrics.labelInset
-        let buttonHeight = button?.intrinsicContentSize.height ?? 0
-        return lastBaseline(width: text) + (button == nil ? 0 : Metrics.buttonGap) + buttonHeight + Metrics.bottom
-    }
-
-    /// The words from the column's leading edge, the × at the trailing corner.
-    override func layout() {
-        super.layout()
-        let x = column.x + Metrics.textInset - Metrics.labelInset
-        let width = bodyWidth(column: column) + 2 * Metrics.labelInset
-        let titleSize = title.intrinsicContentSize
-        title.frame = NSRect(
-            x: x, y: Metrics.titleBaseline - title.firstBaselineOffsetFromTop, width: min(titleSize.width.rounded(.up) + 1, max(bounds.width - x, 0)),
-            height: titleSize.height)
-        let lineCount = lines(at: width)
-        body.frame = NSRect(
-            x: x, y: Metrics.bodyBaseline - body.firstBaselineOffsetFromTop, width: width, height: CGFloat(lineCount) * Metrics.bodyLine + 2)
-        if let button {
-            let size = button.intrinsicContentSize
-            button.frame = NSRect(x: x + Metrics.labelInset, y: lastBaseline(width: width) + Metrics.buttonGap, width: size.width, height: size.height)
-        }
-        close.frame = NSRect(
-            x: bounds.width - Metrics.closeInset - Metrics.closeSide, y: Metrics.closeInset, width: Metrics.closeSide, height: Metrics.closeSide)
-    }
-
-    /// The navy fill between its lines.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.directoryBannerFill).setFill()
-        bounds.fill()
-        FabricColor.color(.directoryBannerEdge).setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: Metrics.edge).fill()
-        NSRect(x: 0, y: bounds.height - Metrics.edge, width: bounds.width, height: Metrics.edge).fill()
-    }
-
-    /// Redraws in the new appearance.
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        body.attributedStringValue = Self.paragraph()
-        title.attributedStringValue = Self.heading()
         needsDisplay = true
     }
 }

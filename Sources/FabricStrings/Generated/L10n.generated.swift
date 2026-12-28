@@ -765,10 +765,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case directoriesPageSearchPeople
     case directoriesPageSearchRooms
     case directoriesPageCreateRoom
-    case directoriesPageBannerTitle
-    case directoriesPageBannerBody
-    case directoriesPageBannerCreate
-    case directoriesPageBannerClose
+    case directoriesPageNoRooms
+    case directoriesPageNoRoomsHint
     case directoriesPageMembershipFilter
     case directoriesPageFilterAllRooms
     case directoriesPageFilterJoined
@@ -3303,10 +3301,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .directoriesPageSearchPeople: return .literal("Search for people")
         case .directoriesPageSearchRooms: return .literal("Search for rooms")
         case .directoriesPageCreateRoom: return .literal("Create Room")
-        case .directoriesPageBannerTitle: return .literal("Organize your team’s conversations")
-        case .directoriesPageBannerBody: return .literal("Rooms are spaces for gathering all the right people, messages, files and tools. Organize them by any project, group, initiative or topic of your choosing.")
-        case .directoriesPageBannerCreate: return .literal("Create a room")
-        case .directoriesPageBannerClose: return .literal("Close")
+        case .directoriesPageNoRooms: return .literal("No rooms to show")
+        case .directoriesPageNoRoomsHint: return .literal("Use Create Room to start a conversation for your team or project.")
         case .directoriesPageMembershipFilter: return .literal("Membership")
         case .directoriesPageFilterAllRooms: return .literal("All rooms")
         case .directoriesPageFilterJoined: return .literal("Rooms you’ve joined")
