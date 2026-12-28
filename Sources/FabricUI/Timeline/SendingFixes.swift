@@ -28,6 +28,17 @@ nonisolated package struct SendingFixes: Equatable {
     /// The menu's items after the reasons: the row's fixes, then Delete Message and Copy as the table lists them.
     package let actions: [TimelineRowAction]
 
+    private var correction = false
+
+    var inlineTitle: String? {
+        correction && inline == .copy ? L10n.timelineCopyEdit() : inline?.title
+    }
+
+    var deleteTitle: String? {
+        guard actions.contains(.deleteUnsent) else { return nil }
+        return correction ? L10n.timelineDiscardEdit() : L10n.timelineFixDelete()
+    }
+
     /// The fixes of `echo`, an own message of an account on `server`: nil while it is on its way or sent, except while
     /// it waits for a suspended account or was held after an hour without a connection. Both offer Delete Message while
     /// the queue can still take it back and Copy when possible. An offline-held send also offers Send Now.
@@ -49,6 +60,10 @@ nonisolated package struct SendingFixes: Equatable {
         let copy: [TimelineRowAction] = echo.body == nil ? [] : [.copy]
         switch echo.phase {
         case .blocked(.contentTooLarge):
+            if echo.kind == .edit {
+                self.init(reasons: [L10n.composerEditTooLarge()], fixes: copy, then: [.deleteUnsent])
+                return
+            }
             let sendAsFile: [TimelineRowAction] = echo.kind == .message && echo.body != nil ? [.sendAsFile] : []
             self.init(reasons: [L10n.timelineReasonTooLong(server: server)], fixes: sendAsFile, then: [.deleteUnsent] + copy)
         case .blocked(.fileTooLarge(let limit)):
@@ -165,8 +180,10 @@ nonisolated package struct SendingFixes: Equatable {
         guard case .outgoing(let echo) = item.content else {
             return nil
         }
-        return SendingFixes(
+        var fixes = SendingFixes(
             echo, server: item.placement.ownSender?.user.server.rawValue ?? "", serverSupportAvailable: serverSupportAvailable)
+        fixes?.correction = echo.kind == .edit
+        return fixes
     }
 
     /// The failure line's words of a message row whose reaction, edit or deletion is held for want of a connection
@@ -188,6 +205,10 @@ nonisolated package struct SendingFixes: Equatable {
     /// The title of `action` on `item`'s row: Delete for what drops a held reaction, edit, deletion or room act, which is
     /// no message; the action's own title otherwise.
     package static func title(of action: TimelineRowAction, on item: TimelineItem) -> String {
+        if case .outgoing(let echo) = item.content, echo.kind == .edit {
+            if action == .copy { return L10n.timelineCopyEdit() }
+            if action == .deleteUnsent { return L10n.timelineDiscardEdit() }
+        }
         guard action == .deleteUnsent else {
             return action.title
         }

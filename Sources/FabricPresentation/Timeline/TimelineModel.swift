@@ -1874,7 +1874,13 @@ package final class TimelineModel: Observable {
         }
         var readings: [TransactionId: EchoClockReading] = [:]
         for echo in recordedEchoes {
-            readings[echo.transaction] = echoReadings[echo.transaction] ?? echoClock.reading()
+            if let known = echoReadings[echo.transaction] {
+                readings[echo.transaction] = known
+            } else if echo.kind != .edit {
+                // A failed edit can first become visible long after the message.
+                // Reopening the room is not the time the person edited it.
+                readings[echo.transaction] = echoClock.reading()
+            }
         }
         echoReadings = readings
     }
@@ -2146,13 +2152,27 @@ package final class TimelineModel: Observable {
     ) async -> [OutgoingEchoItem] {
         var revisions: [SendTarget: JSONObject] = [:]
         for edit in room where edit.kind == .edit {
+            switch (edit.phase, edit.queue) {
+            case (.failed, _), (.blocked, _), (.withdrawn, _), (_, .parked(.noConnection)): continue
+            default: break
+            }
             if case .object(let text)? = edit.content["m.new_content"] {
                 revisions[edit.target] = text
             }
         }
         return items.compactMap { item in
             guard var echo = echo(item) else { return nil }
-            if item.kind == .message {
+            if item.kind == .edit {
+                // A refused correction no longer replaces the message. Keep its own text
+                // available to copy even when the original is outside the loaded history.
+                if case .object(let revision)? = item.content["m.new_content"] {
+                    if case .string(let body)? = revision["body"] { echo.body = UserText(body) }
+                    if let json = try? JSONDocument.parse(JSONValue.object(revision).encoded()),
+                        let message = try? RoomMessageContent(json: json.root) {
+                        echo.document = RichContent.document(for: message)
+                    }
+                }
+            } else if item.kind == .message {
                 let delivered: JSONObject? = if case .sent(let event) = item.phase { revisions[.event(event)] } else { nil }
                 let content = delivered ?? revisions[.pending(item.transaction)] ?? item.content
                 echo.recorded = item.source != .submitted
@@ -2212,7 +2232,13 @@ package final class TimelineModel: Observable {
             echo.heldAct = act
             echo.withdrawal = item.withdrawal
             return echo
-        case .reaction, .edit, .redaction, .callSignal, .verification, .pollResponse, .pollEnd:
+        case .edit:
+            switch item.phase {
+            case .blocked, .failed:
+                return OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: nil, phase: item.phase, queue: item.queue)
+            case .queued, .waiting, .uploading, .sending, .sent, .withdrawn: return nil
+            }
+        case .reaction, .redaction, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }

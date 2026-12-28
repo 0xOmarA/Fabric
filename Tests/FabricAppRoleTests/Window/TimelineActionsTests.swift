@@ -54,10 +54,18 @@ struct TimelineActionsTests {
 
         open.window.pane.perform(.copy, on: row, in: open.timelineKey)
         let copied = pasteboard.string(forType: .string)
+        let text = String(repeating: "Captions for the south wing. ", count: 1_250) + "Last page."
+        let edit = OutgoingEchoItem(
+            transaction: try TransactionId("failed-edit"), kind: .edit, body: UserText(text),
+            phase: .blocked(.contentTooLarge(bytes: 73_000)), queue: .failed(.gaveUp))
+        let unsent = TimelineItem(id: .item(.outgoing(edit.transaction)), content: .outgoing(edit))
+        open.window.pane.perform(.copy, on: unsent, in: open.timelineKey)
+        let recovered = pasteboard.string(forType: .string)
         pasteboard.releaseGlobally()
         await open.close()
 
         #expect(copied == "message 0")
+        #expect(recovered == text)
     }
 
     /// Delete on an own message follows the room's power rules (DC 9.7, `redaction.yaml`): offered where the account's

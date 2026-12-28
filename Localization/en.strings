@@ -4164,6 +4164,19 @@
 /* The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3). */
 "timelineFixDropHeld" = "Delete";
 
+/* Short preview on a correction the server could not accept. */
+/* @args preview:user */
+"timelineUnsentEdit" = "Unsent edit · %1$@";
+
+/* An unreadable correction cannot be previewed. */
+"timelineUnsentEditMissing" = "Unsent edit";
+
+/* Copies the entire failed correction from its short preview. */
+"timelineCopyEdit" = "Copy Edited Text";
+
+/* Discards the failed correction and leaves the delivered message in the room. */
+"timelineDiscardEdit" = "Discard Edit";
+
 /* What a held act was: joining the conversation (DESIGN 3.12.3). */
 "heldActJoin" = "Join this conversation";
 

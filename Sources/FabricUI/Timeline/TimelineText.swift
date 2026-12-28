@@ -43,6 +43,13 @@ nonisolated package enum TimelineText {
         return RichDocument(blocks: [.paragraph([.text(sender), .text(" ")] + words)] + body.blocks.dropFirst())
     }
 
+    /// An oversized edit should not take up the whole conversation. Copy still uses the full body.
+    static func unsentEdit(_ echo: OutgoingEchoItem) -> String {
+        guard let document = echo.document else { return L10n.timelineUnsentEditMissing() }
+        let preview = PlainProjection.text(of: document, for: .preview(TimelineRowDescription.vocabulary), names: NoMentionNames())
+        return preview == UserText("") ? L10n.timelineUnsentEditMissing() : L10n.timelineUnsentEdit(preview: preview)
+    }
+
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
     package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {
@@ -66,6 +73,7 @@ nonisolated package enum TimelineText {
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
         case .daySeparator(let separator): DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
         case .readMarker: L10n.timelineReadMarker()
+        case .outgoing(let echo) where echo.kind == .edit: unsentEdit(echo)
         case .outgoing(let echo): echo.heldAct.map(HeldActWords.text(of:)) ?? echo.body?.revealForDisplay() ?? L10n.timelineSending()
         }
     }

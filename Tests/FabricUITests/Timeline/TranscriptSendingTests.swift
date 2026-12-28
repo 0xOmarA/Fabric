@@ -142,6 +142,27 @@ struct TranscriptSendingTests {
         #expect(drawings[0].avatar != nil && drawings[1].avatar == nil)
     }
 
+    @Test func aFailedEditKeepsItsSpoilersHiddenAndOffersCopyAndDiscard() throws {
+        let transaction = try TransactionId("correction")
+        let echo = OutgoingEchoItem(
+            transaction: transaction, kind: .edit, body: UserText("Captions private"), phase: .blocked(.contentTooLarge(bytes: 71_270)),
+            queue: .failed(.gaveUp), document: RichContent.document(html: #"<p>Captions <span data-mx-spoiler>private</span></p>"#))
+        let row = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
+        let handler = SendingRowHandler()
+        let view = Self.rowView(showing: row, handler: handler, width: 320)
+        let label = try #require(view.accessibilityLabel())
+        #expect(label.contains("Unsent edit") && label.contains("Captions") && !label.contains("private"))
+        #expect(view.fixMenu?.items.prefix(2).map(\.title) == ["Copy Edited Text", "Discard Edit"])
+        #expect(view.accessibilityCustomActions()?.map(\.name) == ["Copy Edited Text", "Discard Edit"])
+        let copy = try #require(view.inlineFixButton)
+        let discard = try #require(view.inlineDeleteButton)
+        #expect(view.bounds.contains(copy.frame) && view.bounds.contains(discard.frame))
+        #expect(!copy.frame.intersects(discard.frame))
+        copy.performClick(nil)
+        discard.performClick(nil)
+        #expect(handler.performed == [.copy, .deleteUnsent] && handler.items == [row.id, row.id])
+    }
+
     /// A send the server never answered shows "Not delivered" with the inline Try Again and Delete and the glyph button
     /// "Options"; its fix menu (the glyph and the context menu) offers Try Again, Delete Message and Copy, then the last
     /// section's delivery row, "Not delivered" with the reason under it, not clickable; the inline actions and the menu's

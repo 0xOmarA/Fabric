@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
@@ -109,6 +110,11 @@ package final class TimelineTextLayout {
             identity = id
             document = message.style == .emote ? TimelineText.emote(message.document, sender: TimelineText.sender(message.header.senderLabel)) : message.document
         case (.item(let id), .outgoing(let echo)):
+            if echo.kind == .edit {
+                identity = id
+                document = RichDocument(blocks: [.paragraph([.text(TimelineText.unsentEdit(echo))])])
+                break
+            }
             if let act = echo.heldAct {
                 // A held room act: what the person did, as the row's text.
                 identity = id

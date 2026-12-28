@@ -126,7 +126,9 @@ private let outgoingHeldQuery: some StoreQuery<RoomNid, OutgoingRow> = SyncModul
 /// The account's own edit while on its way, which its message's row shows at once as Slack's saved edit does.
 package enum OutgoingEditEcho {
     /// The plaintext content of the edit `transaction` while it is on its way; nil once held, blocked or failed.
-    package static func content(of transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UInt8]? {
+    package static func content<Store: RelationsReading & ~Copyable>(of transaction: TransactionId, in snapshot: borrowing Store)
+        throws(StoreFailure) -> [UInt8]?
+    {
         guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot), record.kind == .edit else {
             return nil
         }

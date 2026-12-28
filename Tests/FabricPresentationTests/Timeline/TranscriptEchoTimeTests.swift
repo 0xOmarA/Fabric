@@ -114,6 +114,29 @@ struct TranscriptEchoTimeTests {
         await store.release()
     }
 
+    @Test func aRefusedEditShowsItsOwnRecoverableTextAheadOfWaitingMessages() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Proof copies", members: [PresentationStore.alice])
+        let echoes = SteppedEchoes(room: Self.room)
+        let sent = try EventId("$accepted")
+        let edit = SendRoomEventCommand(
+            room: Self.room, transaction: try TransactionId("edit"), eventType: try EventType("m.room.message"),
+            content: ["msgtype": "m.text", "body": "* revised", "m.new_content": ["msgtype": "m.text", "body": "revised"]],
+            kind: .edit, target: .event(sent))
+        echoes.set([
+            echoes.item("original", .sent(sent), .finished),
+            OutgoingItem(submitted: edit, phase: .blocked(.contentTooLarge(bytes: 70_000)), queue: .failed(.gaveUp)),
+            echoes.item("next", .queued, .behindNotSent),
+        ])
+        let model = TimelineModel(context: store.timelineContext(frames: TestFrames(), echoes: echoes), room: Self.room, thread: .main)
+        await Self.until(model) { Self.echo("next", in: $0) != nil }
+        #expect(Self.transactions(in: model.echoes) == ["original", "edit", "next"])
+        #expect(Self.echo("original", in: model.echoes)?.body == UserText("after"))
+        #expect(Self.echo("edit", in: model.echoes)?.body == UserText("revised"))
+        #expect(Self.echo("edit", in: model.echoes)?.stamp == nil)
+        await store.release()
+    }
+
     /// Echoes a timeline first finds already sent, blocked or failed (sent before it opened) are stamped with the time
     /// it first showed them, as echoes on their way are, so each starts its run with a time in its name row (C40's
     /// `nameRowTimeIsAlwaysShown`).

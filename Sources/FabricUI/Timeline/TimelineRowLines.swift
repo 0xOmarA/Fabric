@@ -908,12 +908,7 @@ nonisolated package enum TimelineRowLines {
     static func deliveryLayout(_ text: String, fixes: SendingFixes?, width: CGFloat) -> DeliveryFeedbackLayout {
         DeliveryFeedbackLayout(
             text: text, font: RowLineStyle.failure.font, dividerFont: RowLineStyle.secondary.font, width: width,
-            remedy: fixes?.inline?.title, delete: deleteTitle(fixes))
-    }
-
-    /// The row offers Delete only while it can honor the action.
-    private static func deleteTitle(_ fixes: SendingFixes?) -> String? {
-        fixes?.actions.contains(.deleteUnsent) == true ? L10n.timelineFixDelete() : nil
+            remedy: fixes?.inlineTitle, delete: fixes?.deleteTitle)
     }
 
     /// The row binds its commands to the toolkit's measured delivery footer.
@@ -933,9 +928,9 @@ nonisolated package enum TimelineRowLines {
         }
         let inline = fixes?.inline
         let fix = inline.flatMap { action in
-            layout.remedy.map { InlineFix(action: action, title: action.title, frame: $0.offsetBy(dx: leading, dy: top)) }
+            layout.remedy.map { InlineFix(action: action, title: fixes?.inlineTitle ?? action.title, frame: $0.offsetBy(dx: leading, dy: top)) }
         }
-        let delete = deleteTitle(fixes).flatMap { title in
+        let delete = fixes?.deleteTitle.flatMap { title in
             layout.delete.map { InlineFix(action: .deleteUnsent, title: title, frame: $0.offsetBy(dx: leading, dy: top)) }
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)

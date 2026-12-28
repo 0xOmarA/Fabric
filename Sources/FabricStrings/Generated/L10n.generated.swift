@@ -1113,6 +1113,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case timelineReasonActNoConnection
     case timelineReasonActNoLongerPossible
     case timelineFixDropHeld
+    case timelineUnsentEditMissing
+    case timelineCopyEdit
+    case timelineDiscardEdit
     case heldActJoin
     case heldActKnock
     case heldActLeave
@@ -3655,6 +3658,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .timelineReasonActNoConnection: return .literal("Fabric held this. It's done only if you choose Try Again.")
         case .timelineReasonActNoLongerPossible: return .literal("You're no longer in this conversation as you were, so this can't be done. Delete it.")
         case .timelineFixDropHeld: return .literal("Delete")
+        case .timelineUnsentEditMissing: return .literal("Unsent edit")
+        case .timelineCopyEdit: return .literal("Copy Edited Text")
+        case .timelineDiscardEdit: return .literal("Discard Edit")
         case .heldActJoin: return .literal("Join this conversation")
         case .heldActKnock: return .literal("Ask to join this conversation")
         case .heldActLeave: return .literal("Leave this conversation")
@@ -5293,6 +5299,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case heldConversationRow
     case heldRoomRow
     case a11yHeldMessageDelete
+    case timelineUnsentEdit
     case heldActInvite
     case heldActRemove
     case heldActBan
@@ -6894,6 +6901,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
         case .a11yHeldMessageDelete:
             return L10nTemplate(segments: [
                 .literal("Delete the message to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineUnsentEdit:
+            return L10nTemplate(segments: [
+                .literal("Unsent edit · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .heldActInvite:
@@ -10852,6 +10864,11 @@ extension L10n {
     /// VoiceOver's name for the Delete of a held new conversation's row, naming its people (DESIGN 3.12.3).
     package static func a11yHeldMessageDelete(names: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.a11yHeldMessageDelete, arguments: [.plain(names)])
+    }
+
+    /// Short preview on a correction the server could not accept.
+    package static func timelineUnsentEdit(preview: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.timelineUnsentEdit, arguments: [.user(preview)])
     }
 
     /// What a held act was: inviting a person; the argument is the person's Matrix ID.

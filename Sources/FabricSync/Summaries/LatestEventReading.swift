@@ -135,8 +135,8 @@ struct LatestEventReading {
     private func pendingRevision<Store: SummaryReading & ~Copyable>(_ queued: TransactionId?, in store: borrowing Store)
         throws(StoreFailure) -> JSONView?
     {
-        guard let queued, let row = try store.query(OutgoingSummarySQL.contentByTransaction, queued.rawValue).first else { return nil }
-        return try outgoingContent(queued, sealed: row.content, in: store)?["m.new_content"]
+        guard let queued, let bytes = try OutgoingEditEcho.content(of: queued, in: store) else { return nil }
+        return try? JSONDocument.parse(bytes).root["m.new_content"]
     }
 
     /// The `m.new_content` of the user's queued edit of `event`, else of its winning confirmed edit.

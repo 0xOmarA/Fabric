@@ -92,7 +92,7 @@ package struct TimelineRowDescription {
     }
 
     /// The words structure and spoilers are announced with.
-    package static var vocabulary: ProjectionVocabulary {
+    nonisolated package static var vocabulary: ProjectionVocabulary {
         ProjectionVocabulary(
             spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
             listItem: L10n.a11yListItem())

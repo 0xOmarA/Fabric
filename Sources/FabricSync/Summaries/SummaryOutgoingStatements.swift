@@ -2,7 +2,7 @@ internal import FabricCore
 internal import FabricStore
 
 // The reads of the summary formula over `outgoing` (DC 3.4, 12.3): the room's send-queue state, its newest
-// displayable item, the items a commit created and one item's sealed content, each through the
+// displayable item and its latest edit, and the items a commit created, each through the
 // `outgoing_room` index or the primary key.
 
 /// A room's send-queue state (DC 12.3): whether any outgoing item is blocked or failed, and whether any item
@@ -88,13 +88,6 @@ enum OutgoingSummarySQL {
     static let createdInCommit: some StoreQuery<Parameters<RoomNid, CommitSeq>, Int64> = SyncModule.query(
         "SELECT count(*) FROM outgoing WHERE room_nid = ? AND created_commit = ?"
     )
-
-    /// The sealed content of one outgoing item (hot).
-    /// Per queued edit.
-    /// Binds the transaction ID.
-    static let contentByTransaction: some StoreQuery<String, SealedContentRow> = SyncModule.query(
-        "SELECT content FROM outgoing WHERE txn_id = ?"
-    )
 }
 
 /// The newest displayable outgoing item.
@@ -117,17 +110,6 @@ struct OutgoingLatestRow: Sendable, SQLRowDecodable {
         kind = try row.code(OutgoingKind.self, 1)
         content = SealedBlob(bytes: try row.blob(2))
         pendingEdit = try RelationColumns.optionalTransaction(row, 3)
-    }
-}
-
-/// One sealed content column.
-struct SealedContentRow: Sendable, SQLRowDecodable {
-    /// The sealed bytes.
-    let content: SealedBlob
-
-    /// Decodes column 0.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        content = SealedBlob(bytes: try row.blob(0))
     }
 }
 
