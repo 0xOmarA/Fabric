@@ -595,7 +595,7 @@ extension ComposerController {
             }
             let chips = waiting.flatMap(\.attachments)
             if !chips.isEmpty {
-                self.attach(chips)
+                self.attach(chips, recordingUndo: false)
             }
         }
         switch outcome {
@@ -703,7 +703,7 @@ extension ComposerController {
             restore(text)
         }
         if !allChips.isEmpty {
-            attach(allChips)
+            attach(allChips, recordingUndo: false)
         }
     }
 
@@ -777,9 +777,11 @@ extension ComposerController {
         stateChanged()
     }
 
-    /// The send eligible for Undo Send while this same composer remains open and empty.
+    /// A newly emptied draft can still have real edits to undo. Do not offer
+    /// to delete an earlier message while the user is working in this draft.
     package var undoableTextSend: TransactionId? {
         guard let send = recentTextSend, time.continuousNow <= send.deadline, !textView.hasMarkedText(),
+            textView.undoManager?.canUndo != true, textView.undoManager?.canRedo != true,
             textView.string.isEmpty, textView.trailingParagraph == nil, attachments.isEmpty, queuedSends.isEmpty, sendsInFlight == 0
         else {
             return nil

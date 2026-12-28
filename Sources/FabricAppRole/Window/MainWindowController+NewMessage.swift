@@ -658,7 +658,7 @@ extension MainWindowController {
             }
         }
         if !chips.isEmpty {
-            room.attach(chips)
+            room.attach(chips, recordingUndo: false)
         }
         draft.textView.setDocument(RichDocument(blocks: []))
         room.sendWaiting(waiting)

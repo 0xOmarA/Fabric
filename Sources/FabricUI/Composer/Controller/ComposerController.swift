@@ -356,15 +356,10 @@ package final class ComposerController: NSObject {
 
     /// Removes the attachment chip at `index`.
     package func removeAttachment(at index: Int) {
-        guard attachments.indices.contains(index) else {
-            return
-        }
-        attachments.remove(at: index)
-        keepAttachmentChange()
-        // The pasteboard's content may be pasted again now: the chip it made is gone.
-        pastedChangeCounts.removeAll()
-        host?.composerAttachmentsChanged(self)
-        stateChanged()
+        guard attachments.indices.contains(index) else { return }
+        var next = attachments
+        next.remove(at: index)
+        replaceFiles(next, pastes: [])
     }
 
     /// Whether the account may attach files here (a guest may not, ES 1.4.7).
@@ -379,7 +374,7 @@ package final class ComposerController: NSObject {
 
     /// Adds files the user chose from the Add menu as chips, as a paste or a drop of them would; an account that may not
     /// upload gets none and the host explains why.
-    package func attach(_ chosen: [ComposerAttachment]) {
+    package func attach(_ chosen: [ComposerAttachment], recordingUndo: Bool = true) {
         guard !chosen.isEmpty else {
             return
         }
@@ -387,19 +382,37 @@ package final class ComposerController: NSObject {
             host?.composer(self, needsFullAccountFor: .sendAttachment)
             return
         }
+        var next = attachments
         if attachments.contains(where: \.needsFile) {
             // An explicit selection replaces one matching reminder at its original position.
             // Two files with the same name still require two choices.
-            var next = attachments
             for file in chosen {
                 let name = ComposerChipContent(attachment: file, size: { _ in nil }).name
                 if let index = next.firstIndex(where: { $0.reminder == name }) { next[index] = file }
                 else { next.append(file) }
             }
-            attachments = next
         } else {
-            attachments += chosen
+            next += chosen
         }
+        replaceFiles(next, pastes: pastedChangeCounts, recordingUndo: recordingUndo)
+    }
+
+    /// A drop, paste, removal or reattachment is one edit, separate from the
+    /// caption. Keep the original selection order and paste eligibility on Redo.
+    private func replaceFiles(_ next: [ComposerAttachment], pastes: Set<Int>, recordingUndo: Bool = true) {
+        if recordingUndo {
+            let previous = attachments
+            let previousPastes = pastedChangeCounts
+            textView.asUndoGroup {
+                undo.registerUndo(withTarget: self) { editor in
+                    editor.replaceFiles(previous, pastes: previousPastes)
+                }
+            }
+        } else {
+            undo.removeAllActions(withTarget: self)
+        }
+        attachments = next
+        pastedChangeCounts = pastes
         keepAttachmentChange()
         host?.composerAttachmentsChanged(self)
         stateChanged()
@@ -416,11 +429,7 @@ package final class ComposerController: NSObject {
             changed = true
         }
         guard changed else { return true }
-        attachments = checked
-        pastedChangeCounts.removeAll()
-        keepAttachmentChange()
-        host?.composerAttachmentsChanged(self)
-        stateChanged()
+        replaceFiles(checked, pastes: [], recordingUndo: false)
         return false
     }
 
@@ -476,7 +485,7 @@ package final class ComposerController: NSObject {
         guard model.room == nil, textView.string.isEmpty, attachments.isEmpty else { return }
         textView.setDocument(draft.document)
         if let position = draft.position { textView.restoreEditingPosition(position) }
-        attach(draft.attachments)
+        attach(draft.attachments, recordingUndo: false)
         stateChanged()
     }
 
@@ -506,7 +515,7 @@ package final class ComposerController: NSObject {
                 textView.restoreEditingPosition(position)
             }
         }
-        if !previous.attachments.isEmpty { attach(previous.attachments) }
+        if !previous.attachments.isEmpty { attach(previous.attachments, recordingUndo: false) }
         if !document.blocks.isEmpty {
             if draftKey != nil { scheduleDraftSave() }
             stateChanged()
@@ -714,6 +723,10 @@ extension ComposerController: ComposerTextViewActions {
         guard !taken.isEmpty else {
             return []
         }
+        // A file-only send never clears the text view. It still ends this
+        // draft, including changes to a caption the writer decided to remove.
+        if forSend { undo.removeAllActions() }
+        else { undo.removeAllActions(withTarget: self) }
         attachments = []
         submittedFilesRevision = forSend ? attachmentsRevision : nil
         // Sent or taken: the same pasteboard content may be pasted again as a new chip.
@@ -727,10 +740,11 @@ extension ComposerController: ComposerTextViewActions {
     /// Files or images pasted or dropped: each pasteboard content becomes chips once. An account that may not upload
     /// (a guest, ES 1.4.7) gets no chip; the host explains why instead.
     package func composer(_ view: ComposerTextView, didPasteAttachments pasted: [ComposerAttachment], changeCount: Int) {
-        guard !isEditing, pastedChangeCounts.insert(changeCount).inserted else {
+        guard !isEditing, !pastedChangeCounts.contains(changeCount) else {
             return
         }
         attach(pasted)
+        pastedChangeCounts.insert(changeCount)
     }
 
     /// Long text pasted: asks whether to send it as a file; an account that may not upload is told why instead, and the
