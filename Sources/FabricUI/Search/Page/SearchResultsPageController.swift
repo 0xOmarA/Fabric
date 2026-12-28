@@ -103,6 +103,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package let titleLabel = searchLabel(FabricFont.font(size: 18, weight: .regular, design: .standard))
     /// The sidebar's identity of a conversation filter, including the mark and avatar.
     package var conversationName: (String) -> SearchConversation? = { _ in nil }
+    package var roomList: () -> ([RoomListItem], UserId?) = { ([], nil) }
     /// The current result kind and the menu of counts for all kinds.
     package let categoryPicker = SearchCategoryPicker(accessibilityName: L10n.searchPageKindSpoken())
     /// The filter row's chips, in order.
@@ -722,6 +723,26 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         correctionAction.setVoiceOverLabel(correctionAction.title)
     }
 
+    private func roomLabels(_ items: [SearchResultItem]) -> [RoomId: RoomListItem.AddressLabel] {
+        var rooms: [RoomId: (name: String, address: String?)] = [:]
+        for item in items {
+            switch item {
+            case .message(let result):
+                let name = switch result.context {
+                case .room(let name, _), .thread(let name, _), .direct(let name): name
+                }
+                rooms[result.record.room] = (name, result.roomAddress)
+            case .file(let file): rooms[file.room] = (file.roomName, file.roomAddress)
+            case .conversation(let hit):
+                let room = hit.conversation
+                rooms[room.room] = (room.name, room.address)
+            case .person: continue
+            }
+        }
+        let (sidebar, own) = roomList()
+        return RoomListItem.addressLabels(for: rooms, in: sidebar, own: own)
+    }
+
     /// The results of `state`: cards, rows, skeletons, an empty state or the error.
     private func refreshList(state: SearchPageState, kind: SearchResultKind) {
         var items: [SearchResultItem] = []
@@ -807,8 +828,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let results = items.compactMap { item -> SearchMessageResult? in
             if case .message(let result) = item { result } else { nil }
         }
-        let shownEvents = results.map(\.record.event)
-        if cards.map(\.result.record.event) != shownEvents || cards.map(\.result) != results {
+        let labels = roomLabels(items)
+        if cards.map(\.result) != results || cards.contains(where: { $0.roomLabel != labels[$0.result.record.room] }) {
             let now = model.now
             let formatter = TimeFormatter(calendar: model.calendar, locale: locale)
             let style = RelativeTimeStyle(formatter: formatter)
@@ -816,10 +837,11 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             cards = results.map { result in
                 let previous = built[result.record.event]
                 let card: SearchPageCardView
-                if let previous, previous.result == result {
+                let label = labels[result.record.room]
+                if let previous, previous.result == result, previous.roomLabel == label {
                     card = previous
                 } else {
-                    card = SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
+                    card = SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale, roomLabel: label)
                     if previous?.whole == true { card.showWhole() }
                 }
                 card.grew = { [weak self, weak card] in
@@ -862,7 +884,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let sharedStyle = RelativeTimeStyle(formatter: TimeFormatter(calendar: model.calendar, locale: locale))
         var files: [(event: EventId, row: SearchPageFileCard)] = []
         rows = items.compactMap { item in
-            let row = SearchPageRow.make(item, now: model.now, style: sharedStyle)
+            let row = SearchPageRow.make(item, now: model.now, style: sharedStyle, labels: labels)
             if case .file(let hit) = item, let card = row as? SearchPageFileCard {
                 files.append((hit.event, card))
             }
@@ -2234,14 +2256,30 @@ package final class SearchArcSpinner: ProgressArcView {
 enum SearchPageRow {
     /// A row for `item`, when it is not a message; a file's date is written for `now` in `style`.
     @MainActor
-    static func make(_ item: SearchResultItem, now: Date, style: RelativeTimeStyle) -> NSView? {
+    static func make(
+        _ item: SearchResultItem, now: Date, style: RelativeTimeStyle, labels: [RoomId: RoomListItem.AddressLabel] = [:]
+    ) -> NSView? {
         let label = searchLabel(FabricFont.font(size: 14, weight: .semibold, design: .standard))
         switch item {
         case .message: return nil
         case .file(let file):
+            let address = labels[file.room]
             let line = [file.sender.name, file.roomName, style.resultTime(of: file.sent, now: now)].joined(separator: " · ")
-            return SearchPageFileCard(file: file.file, shared: line)
-        case .conversation(let conversation): label.stringValue = conversation.conversation.name
+            let shared = (address.map { $0.compact + " · " } ?? "") + line
+            let row = SearchPageFileCard(file: file.file, shared: shared)
+            if let address {
+                row.toolTip = address.full + " · " + line
+                row.setAccessibilityLabel([file.file.name, address.full, line].joined(separator: ", "))
+            }
+            return row
+        case .conversation(let hit):
+            let room = hit.conversation
+            let address = labels[room.room]
+            label.stringValue = (address.map { $0.compact + " · " } ?? "") + room.name
+            if let address {
+                label.toolTip = address.full
+                label.setVoiceOverLabel(room.name + ", " + address.full)
+            }
         case .person(let person): label.stringValue = person.name
         }
         label.textColor = FabricColor.color(.bodyText)

@@ -93,6 +93,29 @@ struct SearchResultCardTests {
         }
     }
 
+    @Test func matchingRoomNamesStayDistinctThroughThreadsAndWidthChanges() async throws {
+        let page = try Self.page(sameName: true)
+        let watch = SearchPageRedrawTests.PassWatch()
+        page.textLaidOut = { watch.passed() }
+        page.model.search("pricing")
+        await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
+        for width in [1_000.0, 420.0, 1_000.0] {
+            page.view.frame.size.width = width
+            page.refresh()
+            _ = await watch.restOrLoop(page, limit: 20)
+            page.view.layoutSubtreeIfNeeded()
+            for (event, suffix) in [("$today", "!room0"), ("$june", "!room1"), ("$reply", "!room1")] {
+                let card = try #require(page.cards.first { $0.result.record.event.rawValue == event })
+                card.layoutSubtreeIfNeeded()
+                let label = try #require(card.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains(suffix) })
+                #expect(card.accessibilityLabel()?.contains(suffix + ":example.org") == true)
+                #expect(label.frame.width > 0 && card.bounds.contains(label.frame))
+                #expect(!label.frame.intersects(card.shownDate.frame))
+                if width > 500 { #expect(label.stringValue.contains("Annual report")) }
+            }
+        }
+    }
+
     /// The context must fit between the warning badge and the date even in the narrower window.
     @Test func roomContextClearsTheSenderSecurityBadge() async throws {
         let page = try Self.page()
@@ -289,14 +312,15 @@ struct SearchResultCardTests {
 
     /// A page over the seeded set, drawing with the window's text layout and `people`'s pictures, laid out 1,000 by 4,000
     /// so every card is laid out at once. Ava has a photo when the page has pictures.
-    static func page(people pictures: TimelinePeoplePhotos? = nil, held: Set<String> = held) throws -> SearchResultsPageController {
+    static func page(people pictures: TimelinePeoplePhotos? = nil, held: Set<String> = held, sameName: Bool = false) throws -> SearchResultsPageController {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let me = try UserId("@ava:example.org")
         let ben = try UserId("@ben:example.org")
         let rooms = try (0..<3).map { index in
             SampleSearchRoom(
-                room: try RoomId("!room\(index):example.org"), name: "room-\(index)", alias: "room-\(index)", face: index == 2 ? .person(ben) : .room,
+                room: try RoomId("!room\(index):example.org"), name: sameName && index < 2 ? "Annual report" : "room-\(index)",
+                alias: "room-\(index)", face: index == 2 ? .person(ben) : .room,
                 anyoneMayJoin: false, members: index == 2 ? 2 : 3, encrypted: false)
         }
         let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in

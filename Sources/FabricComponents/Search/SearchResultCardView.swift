@@ -116,6 +116,9 @@ open class SearchResultCardView: FlippedProgrammaticView {
     private let metrics: Metrics
     /// The parts placed.
     private let parts: Parts
+    private var contextLabels: [(text: String, width: CGFloat)] = []
+    /// The message row's name, sender identity and security indicators before truncation.
+    package var senderWidth: CGFloat = 0
     /// Once built the same controls follow every hover and resize of this card.
     private var actions: RowActionsBar?
     /// Words before the conversation's mark ("Thread in"), in the conversation's font and ink.
@@ -176,12 +179,16 @@ open class SearchResultCardView: FlippedProgrammaticView {
     }
 
     /// Shows the conversation line: `lead`'s words, its mark, its words and the badges that have words.
-    package func showContext(lead words: String = "", glyph: NSImage?, text: String, badges: [String]) {
+    package func showContext(lead words: String = "", glyph: NSImage?, text: String, badges: [String], shorter: [String] = []) {
         lead.stringValue = words
         lead.font = parts.context.font
         lead.textColor = parts.context.textColor
         lead.isHidden = words.isEmpty
         parts.glyph.image = glyph
+        contextLabels = ([text] + shorter).map { name in
+            parts.context.stringValue = name
+            return (name, ceil(parts.context.fittingSize.width))
+        }
         parts.context.stringValue = text
         for (index, badge) in parts.badges.enumerated() {
             let words = index < badges.count ? badges[index] : ""
@@ -238,17 +245,32 @@ open class SearchResultCardView: FlippedProgrammaticView {
         metrics.messageTop + messageHeight - metrics.messageBottom
     }
 
-    /// Keep the room and date readable in the narrower pane beside a preview.
+    private var afterMessage: CGFloat {
+        textBottom + (folded && inlineFold == nil ? parts.fold.intrinsicContentSize.height : 0)
+    }
+
+    private var badgeWidth: CGFloat {
+        parts.badges.filter { !$0.isHidden }.reduce(CGFloat.zero) { $0 + metrics.badgeGap + ceil($1.fittingSize.width) + metrics.badgeInset }
+    }
+
+    /// Reserve the sender's actual ink before choosing the line, including when the
+    /// card is measured before its first layout or the preview is being resized.
     private func dateBelow(at width: CGFloat) -> Bool {
-        width - metrics.actionSpace < 390 && !parts.date.stringValue.isEmpty
+        guard !parts.date.stringValue.isEmpty else { return false }
+        let available = width - max(metrics.actionSpace, metrics.dateTrailing)
+        guard available >= 390 else { return true }
+        let mark = parts.glyph.image == nil ? 0 : metrics.glyphSide + metrics.glyphGap
+        let prefix = lead.isHidden ? 0 : ceil(lead.fittingSize.width) + metrics.glyphGap
+        let name = metrics.messageLeading + foldX + senderWidth
+        let room = prefix + mark + min(contextLabels.last?.width ?? 0, 96) + badgeWidth
+        return name + room + metrics.contextGap * 2 + ceil(parts.date.fittingSize.width) > available
     }
 
     /// The message, Show more while folded, and the metadata under it.
     package func height(at width: CGFloat) -> CGFloat {
-        var bottom = textBottom + (folded && inlineFold == nil ? parts.fold.intrinsicContentSize.height : 0)
-        if !parts.pills.isHidden || dateBelow(at: width) {
-            bottom += metrics.pillsTop + metrics.pillsHeight
-        }
+        var bottom = afterMessage
+        if dateBelow(at: width) { bottom += metrics.pillsTop + metrics.pillsHeight }
+        if !parts.pills.isHidden { bottom += metrics.pillsTop + metrics.pillsHeight }
         return bottom + metrics.bottom
     }
 
@@ -272,10 +294,13 @@ open class SearchResultCardView: FlippedProgrammaticView {
         message?.layoutSubtreeIfNeeded()
         let line = nameLine()
         let font = parts.context.font ?? NSFont.systemFont(ofSize: 13)
-        let baseline = frame.minY + (line?.baseline ?? 0)
-        let top = ((baseline - font.ascender) * 2).rounded() / 2
-        var x = frame.minX + (line?.end ?? foldX) + metrics.contextGap
         let dateBelow = dateBelow(at: bounds.width)
+        // When the sender shares a narrow line with hover actions, give the
+        // distinguishing address the space beside the date instead.
+        let footer = afterMessage + metrics.pillsTop + (metrics.pillsHeight - metrics.labelHeight) / 2
+        let baseline = dateBelow ? footer + font.ascender : frame.minY + (line?.baseline ?? 0)
+        let top = ((baseline - font.ascender) * 2).rounded() / 2
+        var x = frame.minX + (dateBelow ? foldX : (line?.end ?? foldX) + metrics.contextGap)
         let end = bounds.width - (dateBelow ? metrics.dateTrailing : max(metrics.dateTrailing, metrics.actionSpace))
         let dateWidth = ceil(parts.date.fittingSize.width)
         let dateFont = parts.date.font ?? font
@@ -292,10 +317,11 @@ open class SearchResultCardView: FlippedProgrammaticView {
         } else {
             parts.glyph.isHidden = true
         }
-        let badgeWidth = parts.badges.filter { !$0.isHidden }.reduce(CGFloat.zero) { $0 + metrics.badgeGap + ceil($1.fittingSize.width) + metrics.badgeInset }
-        let limit = (dateBelow ? bounds.width - metrics.actionSpace : parts.date.frame.minX) - metrics.contextGap - badgeWidth
-        let contextWidth = min(ceil(parts.context.fittingSize.width), max(limit - x, 0))
-        parts.context.frame = CGRect(x: x - metrics.labelPadding, y: top, width: contextWidth, height: metrics.labelHeight)
+        let limit = parts.date.frame.minX - metrics.contextGap - badgeWidth
+        let available = max(limit - x, 0)
+        let shown = contextLabels.first { $0.width <= available } ?? contextLabels.last
+        if let shown, parts.context.stringValue != shown.text { parts.context.stringValue = shown.text }
+        parts.context.frame = CGRect(x: x - metrics.labelPadding, y: top, width: min(shown?.width ?? 0, available), height: metrics.labelHeight)
         var badgeX = parts.context.frame.maxX + metrics.badgeGap
         for badge in parts.badges where !badge.isHidden {
             let width = ceil(badge.fittingSize.width) + metrics.badgeInset
@@ -311,10 +337,11 @@ open class SearchResultCardView: FlippedProgrammaticView {
             below = parts.fold.frame.maxY
         }
         if dateBelow {
-            parts.date.frame.origin.y = below + metrics.pillsTop + (metrics.pillsHeight - metrics.labelHeight) / 2
+            parts.date.frame.origin.y = footer
+            below += metrics.pillsTop + metrics.pillsHeight
         }
         if !parts.pills.isHidden {
-            let trailing = dateBelow ? parts.date.frame.minX - metrics.badgeGap : bounds.width - metrics.messageTrailing
+            let trailing = bounds.width - metrics.messageTrailing
             let width = min(parts.pills.intrinsicContentSize.width, max(trailing - frame.minX - foldX, 0))
             parts.pills.frame = CGRect(x: frame.minX + foldX, y: below + metrics.pillsTop, width: width, height: metrics.pillsHeight)
         }

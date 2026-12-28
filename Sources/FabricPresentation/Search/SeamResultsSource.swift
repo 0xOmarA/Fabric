@@ -358,13 +358,15 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         switch kind {
         case .files:
             let file = SearchAttachment(name: record.text, kind: hit.kinds.contains(.image) ? .visual : .document)
-            return .file(SearchFileHit(event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent, matches: matches))
+            return .file(SearchFileHit(
+                event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent,
+                matches: matches, roomAddress: room.address))
         case .messages, .conversations, .people:
             let context = room.context(inThread: threadRoot != nil)
             return .message(
                 SearchMessageResult(
                     record: record, matches: matches, senderName: sender.name, context: context,
-                    standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo))
+                    standing: hit.standing, authenticity: authenticity, bodyStyle: bodyStyle, senderPhoto: photo, roomAddress: room.address))
         }
     }
 

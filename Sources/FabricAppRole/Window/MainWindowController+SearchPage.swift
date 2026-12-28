@@ -41,6 +41,7 @@ extension MainWindowController {
         page.undecryptableRemedies = timeline.undecryptableRemedies
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
+        page.roomList = { [weak session] in (session?.list.displayed ?? [], own.user) }
         driver.conversationNamesChanged = { [weak page] in
             guard let page, page.isViewLoaded else {
                 return

@@ -17,6 +17,7 @@ internal import FabricTextLayout
 package final class SearchPageCardView: SearchResultCardView {
     /// The hit.
     package let result: SearchMessageResult
+    let roomLabel: RoomListItem.AddressLabel?
     /// The message as its conversation draws it: every result's picture, name, date, text, files and replies.
     package let row = TimelineRowView()
     /// The date beside the sender's name: "Today at 12:22 PM", "Jun 15th, 2025 at 5:51 PM".
@@ -45,8 +46,12 @@ package final class SearchPageCardView: SearchResultCardView {
     private let body = FlippedContainerView()
 
     /// A card of `result`, dated against `now` in `style`.
-    package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
+    package init(
+        result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale,
+        roomLabel: RoomListItem.AddressLabel? = nil
+    ) {
         self.result = result
+        self.roomLabel = roomLabel
         date = SearchPageWords.cardTime(result.record.sent, now: now, style: style, formatter: formatter)
         fullDate = TimelineRowLines.fullTime(of: SearchPageCardView.instant(of: result.record.sent), locale: locale)
         let glyph = DecorativeImageView()
@@ -78,10 +83,14 @@ package final class SearchPageCardView: SearchResultCardView {
         case .left: L10n.searchPageLeftChip()
         case .notJoined: L10n.searchPageNotJoinedChip()
         }
+        let title = SearchWords.contextShown(result.context)
+        let shorter = roomLabel.map { label in
+            label.text == label.compact ? [label.compact] : [title + " · " + label.compact, label.compact]
+        }
         showContext(
             lead: SearchWords.contextLead(result.context), glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) },
-            text: SearchWords.contextShown(result.context),
-            badges: [left])
+            text: title + (roomLabel.map { " · " + $0.text } ?? ""), badges: [left], shorter: shorter ?? [])
+        context.toolTip = roomLabel?.full
         showDate(date, help: fullDate)
         showPills([])
         nameLine = { [weak self] in self?.senderLine }
@@ -187,7 +196,7 @@ package final class SearchPageCardView: SearchResultCardView {
         } else {
             sender = result.senderName
         }
-        var parts = [SearchWords.context(result.context), sender, fullDate]
+        var parts = [SearchWords.context(result.context) + (roomLabel.map { ", " + $0.full } ?? ""), sender, fullDate]
         if let (item, rowContext) = descriptionItem, let header {
             parts += TimelineRowDescription.eventDetails(of: item, header: header, context: rowContext, spoilers: spoilers)
         } else {
@@ -234,6 +243,15 @@ package final class SearchPageCardView: SearchResultCardView {
     ) {
         drawsRow = configuration != nil
         if let configuration {
+            if let header = TimelineRowHeader.header(of: configuration.item.content) {
+                let scale = configuration.previewScale
+                let sender = TimelineText.sender(header.senderLabel).revealForDisplay()
+                let name = TimelineRowLines.measure(sender, font: FabricFont.font(.senderName, scale: scale))
+                let aside = header.senderAside.map {
+                    ceil(TimelineRowLines.measure($0.text, font: FabricFont.font(.messageTime, scale: scale))) + TimelineRowLines.nameToTime + 1
+                } ?? 0
+                senderWidth = ceil(name) + 1 + aside + TimelineRowLines.badgeSlotWidth(of: configuration.item)
+            }
             row.configure(configuration)
             row.textView.matches = marks
         }

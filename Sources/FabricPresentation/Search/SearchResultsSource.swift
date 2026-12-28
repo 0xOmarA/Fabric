@@ -263,6 +263,7 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package let senderName: String
     /// The context line.
     package let context: SearchCardContext
+    package let roomAddress: String?
     /// What the account's store said of it: a left conversation's hit stays findable and says so; an evicted event's
     /// card is drawn from the record alone.
     package let standing: MessageHitStanding
@@ -277,12 +278,13 @@ nonisolated package struct SearchMessageResult: Sendable, Equatable {
     package init(
         record: SearchPageRecord, matches: [SearchMatchSpan], senderName: String, context: SearchCardContext,
         standing: MessageHitStanding = .joined,
-        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil
+        authenticity: AuthenticityMark? = nil, bodyStyle: MessageStyle = .text, senderPhoto: MxcUri? = nil, roomAddress: String? = nil
     ) {
         self.record = record
         self.matches = matches
         self.senderName = senderName
         self.context = context
+        self.roomAddress = roomAddress
         self.standing = standing
         self.authenticity = authenticity
         self.bodyStyle = bodyStyle
@@ -329,19 +331,22 @@ nonisolated package struct SearchFileHit: Sendable, Equatable {
     package let sender: SearchSender
     /// The room's name as the context line writes it.
     package let roomName: String
+    package let roomAddress: String?
     /// When it was sent.
     package let sent: Date
     /// The matched spans of the name.
     package let matches: [SearchMatchSpan]
 
     package init(
-        event: EventId, room: RoomId, file: SearchAttachment, sender: SearchSender, roomName: String, sent: Date, matches: [SearchMatchSpan]
+        event: EventId, room: RoomId, file: SearchAttachment, sender: SearchSender, roomName: String, sent: Date, matches: [SearchMatchSpan],
+        roomAddress: String? = nil
     ) {
         self.event = event
         self.room = room
         self.file = file
         self.sender = sender
         self.roomName = roomName
+        self.roomAddress = roomAddress
         self.sent = sent
         self.matches = matches
     }

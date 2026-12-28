@@ -467,22 +467,12 @@ package final class DraftsPageController: ProgrammaticViewController {
         return SentPreviewLine.text(of: item.document, names: sources.names, font: font, colour: FabricColor.color(.listCardDetail))
     }
 
-    /// A single draft can have a namesake in Home. Conversely, the page can
-    /// contain two matching destinations even if neither is in the sidebar.
     private func addresses(for destinations: [ConversationDestination]) -> [RoomId: RoomListItem.AddressLabel] {
-        guard !destinations.isEmpty else { return [:] }
-        let rooms = Dictionary(destinations.map { ($0.room, $0) }, uniquingKeysWith: { first, _ in first })
-        let matches = DisplayNames.ambiguousIDs(rooms.map { ($0.key, name(of: $0.value)) })
-        var known: [RoomId: String] = [:]
-        for row in sources.rooms() where rooms[row.id] != nil {
-            if let address = row.addressLabel { known[row.id] = address.full }
-            else if matches.contains(row.id) { known[row.id] = row.addresses.first?.rawValue }
+        var rooms: [RoomId: (name: String, address: String?)] = [:]
+        for destination in destinations where rooms[destination.room] == nil {
+            rooms[destination.room] = (name(of: destination), destination.person?.rawValue)
         }
-        let choices = rooms.compactMap { room, destination -> (RoomId, String?)? in
-            guard matches.contains(room) || known[room] != nil else { return nil }
-            return (room, destination.person?.rawValue ?? known[room])
-        }
-        return RoomListItem.addressLabels(RoomListItem.distinguishingAddresses(choices), own: sources.own.user)
+        return RoomListItem.addressLabels(for: rooms, in: sources.rooms(), own: sources.own.user)
     }
 
     /// The conversation's name as its row says it.

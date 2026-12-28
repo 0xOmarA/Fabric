@@ -28,19 +28,25 @@ nonisolated package enum SearchWords {
         guard conversation.hasKnownName else {
             return L10n.roomTitleUnnamed()
         }
-        return conversationName(conversation.name, mark: conversation.mark)
+        let name = conversationName(conversation.name, mark: conversation.mark)
+        guard let address = conversation.addressLabel else { return name }
+        return name + " · " + address.text
     }
 
     /// A known name in a direct conversation belongs to the other participants.
     static func directName(_ conversation: SearchConversation) -> UserText? {
         guard conversation.hasKnownName else { return nil }
         switch conversation.mark {
-        case .person, .group: return UserText(conversation.name)
+        case .person, .group: return UserText(conversationName(conversation))
         case .personNotKnown, .privateRoom, .publicRoom, .space: return nil
         }
     }
 
     static func scope(_ conversation: SearchConversation) -> String {
+        if let address = conversation.addressLabel, !address.full.hasPrefix("!") {
+            if case .person = conversation.mark { return L10n.searchDirectScope(conversation: UserText(address.text)) }
+            return L10n.searchScopeIn(conversation: UserText(address.text))
+        }
         if let name = directName(conversation) { return L10n.searchDirectScope(conversation: name) }
         return L10n.searchScopeIn(conversation: UserText(conversationName(conversation)))
     }

@@ -192,6 +192,25 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         for index in items.indices { items[index].addressLabel = labels[items[index].id] }
     }
 
+    /// A lone result can have a namesake in Home. A page can also have matching
+    /// destinations when neither is in the sidebar. Count rooms, not messages.
+    package static func addressLabels(
+        for rooms: [RoomId: (name: String, address: String?)], in sidebar: [RoomListItem], own: UserId? = nil
+    ) -> [RoomId: AddressLabel] {
+        guard !rooms.isEmpty else { return [:] }
+        let matches = DisplayNames.ambiguousIDs(rooms.map { ($0.key, $0.value.name) })
+        var known: [RoomId: String] = [:]
+        for row in sidebar where rooms[row.id] != nil {
+            if let address = row.addressLabel { known[row.id] = address.full }
+            else if matches.contains(row.id) { known[row.id] = row.addresses.first?.rawValue }
+        }
+        let choices = rooms.compactMap { room, destination -> (RoomId, String?)? in
+            guard matches.contains(room) || known[room] != nil else { return nil }
+            return (room, destination.address ?? known[room])
+        }
+        return addressLabels(distinguishingAddresses(choices), own: own)
+    }
+
     /// Full addresses identify the destination to assistive tools. The shorter
     /// forms must still differ in a narrow sidebar, draft or forwarding picker.
     /// Only omit a local server when the caller knows the account.

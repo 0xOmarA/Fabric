@@ -443,8 +443,9 @@ extension MainWindowController {
         case .none, .sentence(.unnamed): false
         default: true
         }
-        let conversation = SearchConversation(
+        var conversation = SearchConversation(
             room: room, name: name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar ?? shown?.faceProfile?.avatar, hasKnownName: hasKnownName)
+        conversation.addressLabel = item?.addressLabel
         return SearchPanelConversation(conversation, alias: nil)
     }
 

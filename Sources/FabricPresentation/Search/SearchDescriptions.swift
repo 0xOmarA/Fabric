@@ -63,6 +63,13 @@ nonisolated package struct SearchConversation: Sendable, Hashable {
     package let photo: MxcUri?
     /// Its addresses (`#name:server`), the canonical one first, by which the directory also offers it (DC 14.6).
     package let addresses: [String]
+    /// The sidebar's distinguishing address, if it has already resolved a name collision.
+    package var addressLabel: RoomListItem.AddressLabel?
+
+    package var address: String? {
+        if case .person(let user) = mark { return user.rawValue }
+        return addresses.first
+    }
 
     /// A conversation of these facts.
     package init(
