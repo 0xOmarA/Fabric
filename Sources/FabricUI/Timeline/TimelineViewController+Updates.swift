@@ -70,6 +70,7 @@ extension TimelineViewController {
         let action = canHold ? actionUnderPointer() : nil
         let wasFollowing = followsLiveEdge || liveActionAnchor != nil
         let held = activityRunAnchor ?? action.flatMap { id in target.contains { $0.id == id } ? id : nil }
+        let rule = activityRunAnchor.map(AnchorRule.disclosure) ?? (held == nil ? .unchangedRow : .firstShown)
         activityRunAnchor = nil
         let before = captureAnchor(
             model: model, holding: held, landingAtUnread: landsAtUnread, followingHeldEnd: held == nil, pinning: sendArrives)
@@ -161,7 +162,7 @@ extension TimelineViewController {
                 reconfigureDayDividers()
             }
         }
-        restore(before, keeping: held == nil ? .unchangedRow : .firstShown, opening: wasEmpty && !showsOpeningIndicator)
+        restore(before, keeping: rule, opening: wasEmpty && !showsOpeningIndicator)
         if landsAtUnread {
             model.placedUnreadOpening()
         }
@@ -761,13 +762,24 @@ extension TimelineViewController {
             }
             let kept =
                 switch rule {
-                case .firstShown: shown.first
+                case .firstShown, .disclosure: shown.first
                 case .unchangedRow:
                     shown.first { shown in shown.anchor.height.map { abs(table.rect(ofRow: shown.index).height - $0) < 0.5 } ?? true } ?? shown.first
                 }
             if let kept {
                 let rect = table.rect(ofRow: kept.index)
-                scroll(toY: (kept.anchor.edge == .bottom ? rect.maxY : rect.minY) - kept.anchor.offset)
+                var y = (kept.anchor.edge == .bottom ? rect.maxY : rect.minY) - kept.anchor.offset
+                // Show the newly disclosed events without scrolling their Hide button under the date.
+                // If they fit already, the pressed control stays exactly where it was.
+                if case .disclosure(let id) = rule, kept.anchor.row == id,
+                    case .collapsedRun(let run) = displayed[kept.index].content, run.expanded,
+                    let last = run.rows.last.flatMap({ index(of: $0.id) })
+                {
+                    let height = scrollView.contentView.bounds.height
+                    let clearance = min(height / 3, max(newLineRest, stickyDate.metrics.dividerHeight + 8))
+                    y = max(y, min(table.rect(ofRow: last).maxY - height, rect.minY - clearance))
+                }
+                scroll(toY: y)
             } else if let pressed {
                 // There was no visible overlap within the retained rows. Show the end nearest the previous window.
                 switch pressed {
@@ -963,6 +975,8 @@ nonisolated struct KeptReading {
 nonisolated private enum AnchorRule {
     /// The first anchor still shown.
     case firstShown
+    /// The user toggled this summary. An expansion can need more room below it.
+    case disclosure(TimelineRowID)
     /// The first anchor still shown whose height the update left alone, else the first still shown.
     case unchangedRow
 }

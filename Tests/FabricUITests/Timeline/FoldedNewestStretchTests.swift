@@ -46,7 +46,7 @@ struct FoldedNewestStretchTests {
         await store.release()
     }
 
-    @Test func activityDisclosureShowsTheOriginalEventsAndKeepsTheSummaryInPlace() async throws {
+    @Test func activityDisclosureAtTheEndRevealsEventsAndKeepsTheSummaryReachable() async throws {
         let store = try await Self.store(messages: 28, joins: 12)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
@@ -69,19 +69,47 @@ struct FoldedNewestStretchTests {
         window.layout()
         #expect(Array(timeline.displayed.dropFirst(index + 1).prefix(12).map(\.id)) == expected)
         #expect(timeline.displayed[index].id == summary)
-        #expect(abs((timeline.topOffset(of: summary) ?? 0) - offset) <= 1)
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        #expect(visible.contains(timeline.table.rect(ofRow: index)))
+        #expect(visible.contains(timeline.table.rect(ofRow: index + 1)))
         #expect(disclosure.title == "Hide events" || disclosure.attributedTitle.string == "Hide events")
 
         disclosure.performClick(nil)
         _ = await window.settle(model)
         #expect(timeline.displayed[index].id == summary)
         #expect(!timeline.displayed.contains { expected.contains($0.id) })
+        #expect(abs((timeline.topOffset(of: summary) ?? 0) - offset) <= 1)
 
         disclosure.performClick(nil)
         _ = await window.settle(model)
         model.showActivity(.joinsAndLeavesOff)
         _ = await window.settle(model)
         #expect(!timeline.displayed.contains { $0.id == summary || expected.contains($0.id) })
+        window.close()
+        await store.release()
+    }
+
+    @Test(arguments: [0, 6])
+    func aShortDisclosureUsesOnlyTheSpaceItNeeds(laterMessages: Int) async throws {
+        let store = try await Self.store(messages: 28, joins: 2, after: laterMessages)
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        _ = await window.settle(model)
+        let timeline = window.timeline
+        let index = try #require(timeline.displayed.firstIndex { Self.isFoldedLine($0) })
+        let summary = timeline.displayed[index].id
+        let offset = try #require(timeline.topOffset(of: summary))
+        timeline.toggleActivityRun(summary)
+        _ = await window.settle(model)
+        let viewport = timeline.scrollView.contentView.documentVisibleRect
+        let last = timeline.table.rect(ofRow: index + 2)
+        let now = try #require(timeline.topOffset(of: summary))
+        #expect(viewport.contains(last))
+        if laterMessages == 0 {
+            #expect(abs(viewport.maxY - last.maxY) <= 1)
+        } else {
+            #expect(abs(now - offset) <= 1)
+        }
         window.close()
         await store.release()
     }
