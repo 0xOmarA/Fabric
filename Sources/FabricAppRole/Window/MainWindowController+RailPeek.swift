@@ -128,15 +128,16 @@ extension MainWindowController {
     func accountSwitcher() -> NSViewController? {
         guard let session else { return nil }
         let shown = session.surface.key
-        let opened = openedSessions()
+        let captions = accountCaptions
         let slots = usesAccountWorkspaces
         let entries = signedInAccounts.enumerated().map { index, row in
             let server = row.userId.server.rawValue
-            let name = opened.first { $0.surface.key == row.key }?.ownName.map(MenuText.name) ?? row.userId.rawValue
+            let caption = captions[index]
+            let address = caption.handle == nil ? Self.serverAddress(row.homeserver.url) : caption.address
             let key = row.key
             return AccountSwitcherEntry(
                 tile: SpaceTileInitials.image(name: server, roomID: server, locale: parts.locale, side: MenuCard.personAvatar),
-                name: name, server: Self.serverAddress(row.homeserver.url), keys: slots ? Self.slotKeys(index) : nil, isShown: row.key == shown
+                name: caption.name, server: address, keys: slots ? Self.slotKeys(index) : nil, isShown: row.key == shown
             ) { [weak self] in
                 self?.switchToAccount(key)
             }

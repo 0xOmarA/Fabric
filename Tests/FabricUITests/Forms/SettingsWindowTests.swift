@@ -13,6 +13,19 @@ struct SettingsWindowTests {
     let ava: SettingsAccount
     let ben: SettingsAccount
 
+    @Test func accountChoicesKeepNamesakesAndSessionsDistinct() throws {
+        let work = try UserId("@ava.work:example.org")
+        let home = try UserId("@ava.home:example.org")
+        let other = try UserId("@ava.home:example.net")
+        let labels = AccountCaption.list([(work, "Ava"), (work, "Ava"), (home, "Ava"), (other, "Ava"), (ben.userId, "Ben")])
+        #expect(labels.map(\.choice) == [
+            "Ava (@ava.work) · Session 1", "Ava (@ava.work) · Session 2",
+            "Ava (@ava.home:example.org)", "Ava (@ava.home:example.net)", "Ben",
+        ])
+        #expect(labels[1].address == "@ava.work:example.org · Session 2")
+        #expect(AccountCaption.list([(work, "Ava")]).first?.choice == "Ava")
+    }
+
     /// The two accounts.
     init() throws {
         ava = SettingsAccount(

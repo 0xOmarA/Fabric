@@ -1243,11 +1243,7 @@ struct SettingsAccountPopUp: View {
     /// The row.
     var body: some View {
         let accounts = model.accounts
-        let names = accounts.map { account in
-            let name = SettingsCopy.name(of: account)
-            let shared = accounts.filter { SettingsCopy.name(of: $0) == name }.count > 1
-            return shared ? "\(name) (\(account.userId.rawValue))" : name
-        }
+        let names = SettingsCopy.captions(accounts).map(\.choice)
         PrefsPopUpRow(
             AccountFormCopy.accountPopUp, items: names,
             selection: Binding(

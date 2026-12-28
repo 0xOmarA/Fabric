@@ -137,6 +137,10 @@ nonisolated package enum SettingsCopy {
         account.displayName?.revealForDisplay() ?? account.userId.rawValue
     }
 
+    static func captions(_ accounts: [SettingsAccount]) -> [AccountCaption] {
+        AccountCaption.list(accounts.map { ($0.userId, name(of: $0)) })
+    }
+
     /// The second line of an account row: the user ID, or "Guest".
     package static func detail(of account: SettingsAccount) -> String {
         account.isGuest ? guest : account.userId.rawValue

@@ -296,18 +296,19 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
         }
         switch rows[row] {
         case .account(let key):
-            guard let account = accounts.first(where: { $0.key == key }) else {
+            guard let index = accounts.firstIndex(where: { $0.key == key }) else {
                 return nil
             }
-            let name = SettingsCopy.name(of: account)
+            let account = accounts[index]
+            let caption = SettingsCopy.captions(accounts)[index]
+            let name = caption.session == nil ? caption.name : caption.handle ?? caption.name
             let named = name != account.userId.rawValue
-            let sharesName = accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name }
-            let detail = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
+            let detail = account.isGuest ? SettingsCopy.guest : caption.session ?? (named ? caption.handle : nil)
             let avatar = AvatarView(side: AppKitSettingsNavigationCell.pictureSide, surface: .card)
             avatar.show(photos[key].map(AvatarContent.photo) ?? .defaultAvatar(userID: account.userId))
             let cell = SettingsRowCell(.account(name, detail: detail, titleBreak: named ? .byTruncatingTail : .byTruncatingMiddle,
                                                  detailBreak: account.isGuest ? .byTruncatingTail : .byTruncatingMiddle, picture: avatar))
-            cell.toolTip = account.userId.rawValue
+            cell.toolTip = caption.address
             return cell
         case .accountsUnreadable:
             return SettingsRowCell(.note(SettingsCopy.accountsUnreadable))
@@ -349,12 +350,19 @@ package final class SettingsPaneListController: ProgrammaticViewController, NSTa
     /// What VoiceOver reads for `row`.
     private func accessibilityLabel(of row: SettingsListRow) -> String {
         switch row {
-        case .account(let key): accounts.first { $0.key == key }.map(SettingsCopy.accessibilityLabel) ?? ""
+        case .account(let key): accountLabel(key)
         case .accountsUnreadable: SettingsCopy.accountsUnreadable
         case .signOutNotice(let notice): SettingsCopy.signOutNotice(of: notice.user.rawValue, kind: notice.kind)
         case .addAccount: SettingsCopy.addAccount
         case .pane(let kind): SettingsCopy.accessibilityLabel(kind, badge: badges.badge(of: kind))
         }
+    }
+
+    private func accountLabel(_ key: AccountKey) -> String {
+        guard let index = accounts.firstIndex(where: { $0.key == key }) else { return "" }
+        let label = SettingsCopy.accessibilityLabel(accounts[index])
+        let session = AccountCaption.sessionLabel(at: index, among: accounts.map(\.userId))
+        return session.map { "\(label), \($0)" } ?? label
     }
 
     /// The person moved the selection: the model chooses the row at once.

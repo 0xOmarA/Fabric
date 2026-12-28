@@ -102,7 +102,7 @@ extension MainWindowController: MenuCommandHandling {
         case .nextUnread:
             lockedSlots.state == .active && canTraverse(.next, rooms: .unread)
         case .space(let slot):
-            workspaceShortcutNames.count >= slot.rawValue && (usesAccountWorkspaces || lockedSlots.state == .active)
+            usesAccountWorkspaces ? signedInAccounts.count >= slot.rawValue : lockedSlots.state == .active && workspaceShortcutNames.count >= slot.rawValue
         case .reply:
             lockedSlots.state == .active && selectedRowOffers(.reply)
         case .replyInThread:

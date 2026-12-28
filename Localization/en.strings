@@ -3079,6 +3079,10 @@
 /* The account menu's subtitle of a guest account whose display name is not known, so its title is its user ID. */
 "accountMenuGuest" = "Guest";
 
+/* Distinguishes two local sign-ins for the same Matrix user, in sign-in order. */
+/* @args number:int */
+"accountSession" = "Session %1$d";
+
 /* The account menu's Add Account item, which opens Settings > Accounts' add flow. */
 "accountMenuAddAccount" = "Add Account…";
 

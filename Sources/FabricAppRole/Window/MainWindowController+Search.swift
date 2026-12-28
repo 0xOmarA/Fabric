@@ -486,7 +486,8 @@ extension MainWindowController {
         let user = session.surface.account.userId
         let key = session.surface.key
         let held = signedInAccounts.map(\.userId)
-        searchField.name(server: user.server.rawValue, user: SearchPlaceholderRule.sharesServer(user, among: held) ? user.rawValue : nil)
+        let address = Self.accountAddress(of: key, among: signedInAccounts) ?? user.rawValue
+        searchField.name(server: user.server.rawValue, user: SearchPlaceholderRule.sharesServer(user, among: held) ? address : nil)
         searchNamings += 1
         let naming = searchNamings
         let signedIn = signedInUsers
@@ -496,7 +497,7 @@ extension MainWindowController {
                 return
             }
             let shared = SearchPlaceholderRule.sharesServer(user, among: users)
-            self.searchField.name(server: user.server.rawValue, user: shared ? user.rawValue : nil)
+            self.searchField.name(server: user.server.rawValue, user: shared ? address : nil)
         }
     }
 

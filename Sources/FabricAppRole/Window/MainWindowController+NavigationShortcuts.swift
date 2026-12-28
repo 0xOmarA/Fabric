@@ -157,14 +157,19 @@ extension MainWindowController {
         signInPage == nil && signedInAccounts.count > 1
     }
 
+    /// The hover card and the View menu name the same workspace slots.
+    var accountCaptions: [AccountCaption] {
+        let opened = openedSessions()
+        return AccountCaption.list(signedInAccounts.map { row in
+            let name = opened.first { $0.surface.key == row.key }?.ownName.map(MenuText.name)
+            return (row.userId, name ?? row.userId.rawValue)
+        })
+    }
+
     /// The titles of the available workspace slots, as displayed by the existing View menu.
     var workspaceShortcutNames: [String] {
         if usesAccountWorkspaces {
-            let opened = openedSessions()
-            return signedInAccounts.prefix(SpaceSlot.allCases.count).map { account in
-                let session = opened.first { $0.surface.key == account.key }
-                return session?.ownName.map(MenuText.name) ?? account.userId.rawValue
-            }
+            return accountCaptions.prefix(SpaceSlot.allCases.count).map(\.choice)
         }
         guard let session else { return [] }
         return session.rail.displayed.indices.prefix(SpaceSlot.allCases.count).compactMap(session.rail.title(at:))

@@ -192,8 +192,9 @@ struct WindowAccountSwitchTests {
             menu.items.map { $0.isSeparatorItem ? "-" : "\($0.title)|\($0.subtitle ?? "")|\($0.state == .on ? "on" : "off")" }
         }
         #expect(describe(atLaunch).prefix(4).map { String($0.split(separator: "|").first ?? "") } == ["fabric.test", "-", "Preferences", "-"])
-        #expect(Array(describe(atLaunch).dropFirst(4)) == ["Noor Haddad|\(user)|on", "\(user)||off", "Add account…||off", "Sign out…||off"])
-        #expect(Array(describe(afterSwitch).dropFirst(4)) == ["Noor Haddad|\(user)|off", "Noor Haddad|\(user)|on", "Add account…||off", "Sign out…||off"])
+        let firstTitle = "Noor Haddad|\(user) · Session 1"
+        #expect(Array(describe(atLaunch).dropFirst(4)) == ["\(firstTitle)|on", "\(user)|Session 2|off", "Add account…||off", "Sign out…||off"])
+        #expect(Array(describe(afterSwitch).dropFirst(4)) == ["\(firstTitle)|off", "Noor Haddad|\(user) · Session 2|on", "Add account…||off", "Sign out…||off"])
         #expect(MainWindowController.accountSubtitle(user: user, named: true, guest: true) == "\u{2068}\(user)\u{2069} · Guest")
         #expect(MainWindowController.accountSubtitle(user: user, named: false, guest: true) == "Guest")
     }
@@ -514,10 +515,7 @@ struct WindowAccountSwitchTests {
         #expect(renamed.1 == "Renamed elsewhere")
     }
 
-    /// Everything that names the account names it (3.19): with two signed-in accounts on one server the title adds the
-    /// user ID ("Room 0 – @me:fabric.test"), with a conversation shown and without, and the search placeholder names the
-    /// full user ID. With one account the title is the conversation's name (`windowTitleIsTheConversationName`)
-    /// and the placeholder the server's (`findScopeEndsWithItsConversation`).
+    /// Two sign-ins of one user stay distinct even when no conversation is open.
     @Test func windowTitleAndSearchPlaceholderNameTheAccount() async throws {
         let open = try await Self.launch()
         let window = open.window
@@ -529,9 +527,9 @@ struct WindowAccountSwitchTests {
         let none = window.window?.title
         await open.close()
 
-        #expect(shown.0 == "Room 0 – \(user)")
-        #expect(shown.1 == "Search \u{2068}\(user)\u{2069}")
-        #expect(none == "\(AppCopy.windowTitle) – \(user)")
+        #expect(shown.0 == "Room 0 – \(user) · Session 1")
+        #expect(shown.1 == "Search \u{2068}\(user) · Session 1\u{2069}")
+        #expect(none == "\(AppCopy.windowTitle) – \(user) · Session 1")
     }
 
     /// The title and the search placeholder follow the signed-in accounts while the window keeps its account (3.19): with
@@ -561,8 +559,8 @@ struct WindowAccountSwitchTests {
 
         #expect(alone.0 == "Room 0")
         #expect(alone.1 == "Search \u{2068}\(server)\u{2069}")
-        #expect(joined.0.0 == "Room 0 – \(user)")
-        #expect(joined.0.1 == "Search \u{2068}\(user)\u{2069}")
+        #expect(joined.0.0 == "Room 0 – \(user) · Session 1")
+        #expect(joined.0.1 == "Search \u{2068}\(user) · Session 1\u{2069}")
         #expect(joined.1 == open.account.key)
         #expect(left.0 == "Room 0")
         #expect(left.1 == "Search \u{2068}\(server)\u{2069}")

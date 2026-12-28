@@ -179,12 +179,15 @@ struct SettingsAccountHeaderView: View {
 
     /// The account's name and user ID.
     @ViewBuilder private func title(for pane: SettingsPane) -> some View {
-        if case .account(let key, _) = pane, let account = model.accounts.first(where: { $0.key == key }) {
+        if case .account(let key, _) = pane, let index = model.accounts.firstIndex(where: { $0.key == key }) {
+            let account = model.accounts[index]
+            let session = AccountCaption.sessionLabel(at: index, among: model.accounts.map(\.userId))
+            let name = SettingsCopy.name(of: account)
             let identifier = SettingsAccountIdentifier(
                 account.isGuest ? SettingsCopy.guest : account.userId.rawValue,
                 server: account.isGuest ? nil : account.userId.server.rawValue, font: FabricFont.font(.prefsDescription))
             SettingsAccountIdentity(
-                identifier: identifier, displayName: SettingsCopy.name(of: account), font: Self.titleFont,
+                identifier: identifier, displayName: session.map { "\(name) · \($0)" } ?? name, font: Self.titleFont,
                 ink: Color(nsColor: FabricColor.color(.fixed(.bodyText)))
             ) { text in
                 PrefsText(text, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))

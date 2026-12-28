@@ -5216,6 +5216,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case headerStartVoiceCall
     case headerMemberCountWithRequests
     case accountMenuGuestSubtitle
+    case accountSession
     case menuGoToPinned
     case menuVerifyPerson
     case joinLinkTitle
@@ -6525,6 +6526,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" · Guest"),
+            ])
+        case .accountSession:
+            return L10nTemplate(segments: [
+                .literal("Session "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
             ])
         case .menuGoToPinned:
             return L10nTemplate(segments: [
@@ -10525,6 +10531,11 @@ extension L10n {
     /// The account menu's subtitle of a guest account: its user ID, then the word Guest.
     package static func accountMenuGuestSubtitle(user: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.accountMenuGuestSubtitle, arguments: [.plain(user)])
+    }
+
+    /// Distinguishes two local sign-ins for the same Matrix user, in sign-in order.
+    package static func accountSession(number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.accountSession, arguments: [.integer(number)])
     }
 
     /// Conversation menu item that opens one of the first nine pinned conversations; the argument is its place.

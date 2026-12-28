@@ -888,14 +888,17 @@ extension MainWindowController: MenuBarFacts {
     package func accountItems() -> [NSMenuItem] {
         let shown = session?.surface.key ?? storePageAccount
         let opened = openedSessions()
-        return signedInAccounts.map { row in
+        let users = signedInAccounts.map(\.userId)
+        return signedInAccounts.enumerated().map { index, row in
             let user = row.userId.rawValue
             let accountSession = opened.first { $0.surface.key == row.key }
             let name = accountSession?.ownName.map(MenuText.name)
             let item = AccountPhotoMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = row.key.rawValue
-            item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
+            let subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
+            let session = AccountCaption.sessionLabel(at: index, among: users)
+            item.subtitle = session.map { label in subtitle.map { "\($0) · \(label)" } ?? label } ?? subtitle
             item.state = row.key == shown ? .on : .off
             item.show(person: row.userId, photo: accountSession?.ownPhoto, from: accountSession?.avatars, side: 28)
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
@@ -1402,10 +1405,18 @@ extension MainWindowController: MenuBarFacts {
     /// The window's title for `title` while it shows `account` (3.19): with two or more signed-in accounts it adds the
     /// account's user ID ("design-review – @noor:example.org"), for the Window menu and Mission Control.
     package static func windowTitle(_ title: String, of account: AccountKey, among accounts: [RegisteredAccount]) -> String {
-        guard accounts.count >= 2, let user = accounts.first(where: { $0.key == account })?.userId else {
+        guard accounts.count >= 2, let address = accountAddress(of: account, among: accounts) else {
             return title
         }
-        return "\(title) – \(user.rawValue)"
+        return "\(title) – \(address)"
+    }
+
+    /// A repeated Matrix ID needs the same session label as the account picker.
+    static func accountAddress(of account: AccountKey, among accounts: [RegisteredAccount]) -> String? {
+        guard let index = accounts.firstIndex(where: { $0.key == account }) else { return nil }
+        let user = accounts[index].userId.rawValue
+        let session = AccountCaption.sessionLabel(at: index, among: accounts.map(\.userId))
+        return session.map { "\(user) · \($0)" } ?? user
     }
 
     /// The rail lights the tiles of what the window shows (3.5.1, C31): the session's `railSelection`, its tab, and the
