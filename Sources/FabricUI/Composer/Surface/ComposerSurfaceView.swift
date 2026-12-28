@@ -970,7 +970,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 text: $0.view.string, chips: chips.count, tooLargeChips: oversizedCount,
                 editing: false, windowIsKey: keyState == .key).sends
         } ?? false
-        sendButton.isTinted = canSend && resumeRestingDraft != nil && !chips.contains { $0.attachment.needsFile }
+        sendButton.isTinted = canSend && restingDraft?.draft.poll == nil && resumeRestingDraft != nil && !chips.contains { $0.attachment.needsFile }
         sendButton.slackTooltip = sendButton.isTinted ? SlackTooltip(L10n.tooltipSendNow(), placement: .above) : nil
     }
 
@@ -1790,7 +1790,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Keep the slot while addressing a new message, but never offer a channel's drafts
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
-        let count = hasRoom ? otherDrafts + (sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty) ? 1 : 0) : (restingDraft == nil ? 0 : 1)
+        let hasDraft = composer?.pollForDraft != nil || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty)
+        let count = hasRoom ? otherDrafts + (hasDraft ? 1 : 0) : (restingDraft == nil ? 0 : 1)
         guard shownDraftCount != count else { return }
         shownDraftCount = count
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
@@ -1802,7 +1803,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     @objc private func showDrafts() {
-        if otherDrafts > 0 || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty) || restingDraft != nil { openDrafts?() }
+        if draftsButton.isEnabled { openDrafts?() }
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
@@ -1844,6 +1845,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Send sends what Return would; while an input method is composing, it commits the composition first and sends the
     /// committed text (Return there only commits).
     @objc private func sendClicked(_ sender: Any?) {
+        if composer == nil, restingDraft?.draft.poll != nil {
+            _ = resumePreview()
+            return
+        }
         let surface = composer == nil ? resumePreview() : self
         guard let surface, let composer = surface.composer else { return }
         if composer.textView.hasMarkedText() {

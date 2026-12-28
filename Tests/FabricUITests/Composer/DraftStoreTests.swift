@@ -1,6 +1,7 @@
 import FabricCore
 import FabricRichText
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
@@ -11,6 +12,28 @@ import Testing
 /// The composer's drafts in `ui.sqlite` (ES 1.8.6 rule 8, 1.8.14): sealed, keyed by room and thread, capped.
 @Suite(.serialized, .scratchDirectory)
 struct DraftStoreTests {
+    @Test func answerOnlyPollSurvivesReopeningInItsSealedDraft() async throws {
+        let file = try TestScratch.newFolder(named: "poll").appending(path: "ui.sqlite")
+        let key = SwitchableKey()
+        let store = try await DraftStore.open(file, sealing: key)
+        var poll = ComposerPollDraft()
+        poll.setChoice(0, "محطة المتحف")
+        poll.setChoice(2, "Studio B, east --> 🎨")
+        poll.disclosure = .undisclosed
+        poll.allowsMultiple = true
+        let position = DraftEditingPosition.including([], poll: poll)
+        let target = ComposerFixture.draftKey
+        try await store.save(.empty, position: position, for: target)
+        let reopened = try await DraftStore.open(file, sealing: key)
+        let draft = try await reopened.draft(for: target)
+        let listed = try await reopened.drafts(of: target.account)
+        #expect(draft.read == .saved(.empty))
+        #expect(draft.position == position)
+        #expect(listed.first?.poll == poll)
+        key.set(unlocked: false)
+        #expect(try await reopened.drafts(of: target.account).isEmpty)
+    }
+
     /// A sealing key that the test can lock.
     final class SwitchableKey: SealingKeyProvider {
         /// Whether the key is available.

@@ -20,10 +20,15 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     /// a file, and is never part of an outgoing message.
     var fileNames: [String] = []
 
-    package static func including(_ names: [String], in position: Self? = nil) -> Self? {
-        guard !names.isEmpty || position != nil else { return nil }
+    /// The question lives in the document. Choices can be written before the first word of the question.
+    var poll: ComposerPollDraft?
+    var hasContent: Bool { poll != nil || !fileNames.isEmpty }
+
+    package static func including(_ names: [String], poll: ComposerPollDraft? = nil, in position: Self? = nil) -> Self? {
+        guard !names.isEmpty || poll != nil || position != nil else { return nil }
         var saved = position ?? Self(selection: NSRange(location: 0, length: 0), firstCharacter: 0, lineOffset: 0)
         saved.fileNames = names
+        saved.poll = poll
         return saved
     }
 
@@ -58,6 +63,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     private static let prefix = "<!--fabric-draft-position "
     private static let filesPrefix = "<!--fabric-draft-files "
     private static let addressesPrefix = "<!--fabric-draft-addresses "
+    private static let pollPrefix = "<!--fabric-draft-poll "
     var header: String {
         // Separate comments keep the existing selection header and HTML readable on older builds.
         var result = editingHeader
@@ -68,6 +74,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
         if !typedAddresses.isEmpty {
             result += Self.addressesPrefix + typedAddresses.sorted().map(String.init).joined(separator: ",") + "-->"
         }
+        if let poll { result += Self.pollPrefix + poll.storedFields + "-->" }
         return result
     }
 
@@ -102,6 +109,12 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
         if html.hasPrefix(addressesPrefix), let end = html.range(of: "-->") {
             let offsets = html[..<end.lowerBound].dropFirst(addressesPrefix.count)
             result.typedAddresses = Set(offsets.split(separator: ",").compactMap { Int($0) })
+            html = String(html[end.upperBound...])
+        }
+        if html.hasPrefix(pollPrefix), let end = html.range(of: "-->") {
+            let fields = html[..<end.lowerBound].dropFirst(pollPrefix.count)
+            // Never present a saved poll as a sendable plain message on an unknown options format.
+            result.poll = ComposerPollDraft(storedFields: fields) ?? ComposerPollDraft()
             html = String(html[end.upperBound...])
         }
         return (html, result)

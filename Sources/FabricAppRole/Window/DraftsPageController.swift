@@ -384,7 +384,7 @@ package final class DraftsPageController: ProgrammaticViewController {
                 text: Self.preview(of: draft, editable: context.standing == .joined),
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
                 address: addresses[destination.room], parent: context.standing == .joined && thread ? parentLine(context) : nil, standing: context.standing,
-                fileNames: draft.fileNames, needsFiles: draft.attachments.contains(where: \.needsFile)))
+                fileNames: draft.fileNames, needsComposer: draft.poll != nil || draft.attachments.contains(where: \.needsFile)))
         }
         entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         // A redacted or changed parent must also leave an open confirmation sheet.
@@ -496,12 +496,21 @@ package final class DraftsPageController: ProgrammaticViewController {
     }
 
     static func copyText(of draft: DraftListing) -> String {
-        PlainProjection.text(of: draft.document, for: .export, names: NoMentionNames()).revealForDisplay()
+        let text = PlainProjection.text(of: draft.document, for: .export, names: NoMentionNames()).revealForDisplay()
+        guard let poll = draft.poll else { return text }
+        return ([text] + poll.answers.map { "• " + $0 }).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// Include file names in the preview, including when there is no caption.
     private static func preview(of draft: DraftListing, editable: Bool) -> String {
-        let caption = oneLine(VisibleText.shown(of: draft.document))
+        let question = oneLine(VisibleText.shown(of: draft.document))
+        let caption: String
+        if let poll = draft.poll {
+            let count = L10n.pollEditorChoiceCount(count: poll.answers.count)
+            caption = question.isEmpty ? count : count + "  ·  " + question
+        } else {
+            caption = question
+        }
         guard !draft.fileNames.isEmpty else { return caption }
         let recovery = editable && draft.attachments.contains(where: \.needsFile) ? L10n.composerFileReattach() : ""
         return [recovery, caption, oneLine(draft.fileNames.joined(separator: ", "))].filter { !$0.isEmpty }.joined(separator: "  ·  ")
@@ -522,13 +531,13 @@ package final class DraftsPageController: ProgrammaticViewController {
             let row = drafts.rows.first(where: { row in
                 if case .card(let card) = row { return card.target == .draft(key) }
                 return false
-            }), case .card(let card) = row, !card.reviewOnly, !card.needsFiles, checkingSend.insert(key).inserted else { return false }
+            }), case .card(let card) = row, !card.reviewOnly, !card.needsComposer, checkingSend.insert(key).inserted else { return false }
         let sources = self.sources
         sources.tasks.spawn { [weak self] in
             let standing = await DraftDestination.standing(key, own: sources.own, capabilities: sources.capabilities.current, reader: sources.reader)
             guard let self else { return }
             checkingSend.remove(key)
-            guard entries[key]?.document == draft.document, draft.files === sources.drafts.files(for: key) else { return }
+            guard entries[key]?.document == draft.document, entries[key]?.poll == nil, draft.files === sources.drafts.files(for: key) else { return }
             if standing == .joined {
                 actions.sendDraft(draft)
             } else {
@@ -563,7 +572,8 @@ package final class DraftsPageController: ProgrammaticViewController {
             let drafts = sources.drafts
             for draft in originals {
                 let key = draft.key
-                guard entries[key]?.document == draft.document, drafts.files(for: key) === draft.files else { continue }
+                guard entries[key]?.document == draft.document, entries[key]?.poll == draft.poll,
+                    drafts.files(for: key) === draft.files else { continue }
                 actions.discarded(draft)
                 drafts.keepFiles([], for: key)
                 sources.tasks.spawn {
@@ -733,7 +743,8 @@ package struct DraftsPageCard: Equatable {
     }
     /// Attachment names in sending order for the count and its hover text.
     package var fileNames: [String] = []
-    package var needsFiles = false
+    /// Polls need their answer editor. Missing or changed files need the attachment controls.
+    var needsComposer = false
 }
 
 /// Which drafts the Drafts tab's Edit has chosen, as Slack's Edit: Edit starts choosing, a card or its checkbox chooses
@@ -1392,7 +1403,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         time.textColor = FabricColor.color(deletes ? .draftCardTime : .listCardDetail)
         let destination = card.destination
         threadIn.isHidden = !card.inThread
-        actions.canSend = !card.needsFiles && !card.reviewOnly
+        actions.canSend = !card.needsComposer && !card.reviewOnly
         actions.reviewOnly = card.reviewOnly
         name.stringValue = card.name
         address.isHidden = card.address == nil

@@ -281,6 +281,7 @@ extension ComposerController {
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
+        if let poll = position?.poll { pollDraft = poll }
         textView.setDocument(document, handles: handles, position: position)
         if let position { restoreFileNames(position.fileNames) }
         savedEditingPosition = position
@@ -333,7 +334,7 @@ extension ComposerController {
         // A detached editor no longer knows its viewport. A file reminder's default
         // selection must never replace the one we saved while the editor was visible.
         let position = textView.draftEditingPosition ?? (draftChanged ? textView.draftCopyPosition : savedEditingPosition)
-        return DraftEditingPosition.including(selectedFiles?.names ?? [], in: position)
+        return DraftEditingPosition.including(selectedFiles?.names ?? [], poll: pollForDraft, in: position)
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
@@ -355,7 +356,8 @@ extension ComposerController {
             let position = draftPosition
             try await drafts.save(document, position: position, for: draftKey)
             savedEditingPosition = position
-            draftChanged = textView.document != document || (position?.fileNames ?? []) != (selectedFiles?.names ?? [])
+            draftChanged = textView.document != document || position?.poll != pollForDraft ||
+                (position?.fileNames ?? []) != (selectedFiles?.names ?? [])
         } catch {
             Log.ui.error("draft not saved: \(cases: error)")
             drafts.hold(textView.document, position: draftPosition, for: draftKey, retryingOn: time)
@@ -435,15 +437,16 @@ extension ComposerController {
     func isShowingReply(_ draft: DraftListing) -> Bool {
         draftKey == draft.key && model.mode == model.restingMode && !draftSendCheckPending &&
             (draftRestored || draft.document.blocks.isEmpty) && !textView.hasMarkedText() &&
-            textView.document == draft.document && attachments == draft.attachments
+            textView.document == draft.document && pollDraft == draft.poll && attachments == draft.attachments
     }
 
     /// A confirmed discard on Drafts & sent also empties the covered editor.
     /// Never touch input made since the card was read or a send in progress.
     package func discardIfShowing(_ draft: DraftListing) {
         guard draft.key == draftKey, !draftChanged, !textView.hasMarkedText(), !draftSendCheckPending,
-            !holdsSave, heldSend == nil, !isEditing, textView.document == draft.document else { return }
+            !holdsSave, heldSend == nil, !isEditing, !startingPoll, pollDraft == draft.poll, textView.document == draft.document else { return }
         _ = takeAttachments()
+        pollDraft = nil
         clearForSend()
     }
 

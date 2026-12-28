@@ -25,6 +25,36 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
+    @Test func answerFirstPollReturnsToItsEditorAndHasNoPlainMessageSend() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = open.window
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let writer = try #require(window.pane.composer)
+        let key = try #require(writer.draftKey)
+        writer.beginPoll()
+        writer.setPollChoice(0, "Studio A")
+        writer.setPollChoice(1, "Online")
+        writer.choosePollOption(.undisclosed)
+        writer.choosePollOption(.multipleAnswers)
+        let original = try #require(writer.pollDraft)
+        try await open.showRoomWithRows(open.rooms[1])
+        #expect(window.pane.composer?.pollDraft == nil)
+        try await open.showRoomWithRows(room)
+        let editor = try #require(window.pane.composer)
+        await open.scene.settle { editor.draftRestored }
+        #expect(editor.pollDraft == original)
+        editor.textView.insertText("Where?", replacementRange: NSRange(location: 0, length: 0))
+        window.presentDraftsPage()
+        let page = try #require(window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+        guard case .card(let card) = try #require(page.drafts.rows.first) else { return }
+        #expect(card.text.contains("Poll") && card.text.contains("Where?") && card.needsComposer)
+        #expect(!page.sendDraftNow(key))
+        #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+        await open.close()
+    }
+
     @Test func eachRoomRecoversItsOwnFilesWithOrWithoutText() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = open.window

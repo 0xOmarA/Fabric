@@ -168,7 +168,7 @@ package final class DraftKeeper: DraftStoring {
     /// The in-memory part of the sidebar's last read, including a hand-off made in this turn.
     package func replies(of account: AccountKey) -> [TimelineKey: DraftListing] {
         var result = listedReplies.filter { $0.key.account == account }
-        for (key, draft) in held where key.account == account && !draft.document.blocks.isEmpty {
+        for (key, draft) in held where key.account == account && !draft.isEmpty {
             guard case .thread = key.thread else { continue }
             result[key] = DraftListing(key: key, document: draft.document, savedAt: draft.savedAt, position: draft.position)
         }
@@ -376,7 +376,7 @@ package final class DraftKeeper: DraftStoring {
 
 /// One draft the file does not have yet.
 private struct HeldDraft {
-    var isEmpty: Bool { document.blocks.isEmpty && position?.fileNames.isEmpty != false }
+    var isEmpty: Bool { document.blocks.isEmpty && position?.hasContent != true }
     /// The newest text.
     let document: RichDocument
     let position: DraftEditingPosition?

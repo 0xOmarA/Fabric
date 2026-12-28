@@ -53,7 +53,7 @@ package actor DraftStore: DraftStoring {
 
     /// Saves the draft. Only a box with neither text nor attachments removes the previous draft.
     package func save(_ document: RichDocument, position: DraftEditingPosition? = nil, for key: TimelineKey) async throws(DraftStoreFailure) {
-        guard !document.blocks.isEmpty || position?.fileNames.isEmpty == false else {
+        guard !document.blocks.isEmpty || position?.hasContent == true else {
             do {
                 try await delete(key)
             } catch {
@@ -293,6 +293,7 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     /// The live session alone holds the original file selection and pasted bytes.
     package var files: DraftFiles?
     package var fileNames: [String] { files?.names ?? position?.fileNames ?? [] }
+    package var poll: ComposerPollDraft? { position?.poll }
     package var attachments: [ComposerAttachment] {
         files?.items ?? fileNames.map(ComposerAttachment.missing)
     }

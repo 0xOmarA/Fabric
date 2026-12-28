@@ -26,6 +26,31 @@ nonisolated package struct ComposerPollDraft: Sendable, Equatable {
     /// A new poll with three empty fields, disclosed, one answer per vote.
     package init() {}
 
+    /// Keep the exact field order, including any unfinished blanks between answers. Each field is
+    /// encoded separately so punctuation, line breaks and comment delimiters stay inside the value.
+    var storedFields: String {
+        let options = [disclosure == .disclosed ? "open" : "end", allowsMultiple ? "many" : "one"]
+        return (options + choices.map { Data($0.utf8).base64EncodedString() }).joined(separator: ",")
+    }
+
+    init?(storedFields: Substring) {
+        let fields = storedFields.split(separator: ",", omittingEmptySubsequences: false)
+        guard (5...PollStartDraft.mostAnswers + 2).contains(fields.count),
+            fields[0] == "open" || fields[0] == "end", fields[1] == "many" || fields[1] == "one" else { return nil }
+        var answers: [String] = []
+        for field in fields.dropFirst(2) {
+            guard let data = Data(base64Encoded: String(field)), let answer = String(data: data, encoding: .utf8) else { return nil }
+            answers.append(answer)
+        }
+        choices = answers
+        disclosure = fields[0] == "open" ? .disclosed : .undisclosed
+        allowsMultiple = fields[1] == "many"
+    }
+
+    package var answers: [String] {
+        choices.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
     /// Writes `text` into the field at `index`; typing into the last empty field adds a new empty one after it, up to
     /// twenty.
     package mutating func setChoice(_ index: Int, _ text: String) {

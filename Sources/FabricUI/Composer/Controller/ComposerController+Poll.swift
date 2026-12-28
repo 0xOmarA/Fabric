@@ -13,7 +13,8 @@ extension ComposerController {
             return
         }
         pollDraft = ComposerPollDraft()
-        stateChanged()
+        if textView.string.isEmpty { stateChanged() }
+        else { pollChanged() }
         window?.makeFirstResponder(textView)
     }
 
@@ -24,33 +25,49 @@ extension ComposerController {
         }
         pollDraft = nil
         startingPoll = false
-        stateChanged()
+        pollChanged()
     }
 
     /// A choice field's text changed.
     package func setPollChoice(_ index: Int, _ text: String) {
+        guard pollDraft != nil, !startingPoll else { return }
         pollDraft?.setChoice(index, text)
-        stateChanged()
+        pollChanged()
     }
 
     package func removePollChoice(_ index: Int) {
+        guard pollDraft?.removable(index) == true, !startingPoll else { return }
         pollDraft?.removeChoice(index)
-        stateChanged()
+        pollChanged()
     }
 
     /// An option of the editor's pull-down.
     package func choosePollOption(_ option: ComposerPollOption) {
+        guard pollDraft != nil, !startingPoll else { return }
         switch option {
         case .disclosed: pollDraft?.disclosure = .disclosed
         case .undisclosed: pollDraft?.disclosure = .undisclosed
         case .multipleAnswers: pollDraft?.allowsMultiple.toggle()
         }
+        pollChanged()
+    }
+
+    /// The answer fields have their own native editors. Their changes never pass through the question.
+    private func pollChanged() {
+        changedByPerson = true
+        scheduleDraftSave()
         stateChanged()
+    }
+
+    var pollForDraft: ComposerPollDraft? {
+        guard let pollDraft, !textView.string.isEmpty || pollDraft.choices.contains(where: { !$0.isEmpty }) else { return nil }
+        return pollDraft
     }
 
     /// The poll the editor would start now: nil until there is a question and two choices.
     package var pollToStart: PollStartDraft? {
-        pollDraft?.start(question: textView.string)
+        guard let pollDraft, model.capabilities.offers(.poll), !model.roomRefuses(.pollStart) else { return nil }
+        return pollDraft.start(question: textView.plainText(in: NSRange(location: 0, length: textView.string.utf16.count)))
     }
 
     /// Return or Send in the editor: the poll goes to the observer, which starts it and answers `pollStarted()` or

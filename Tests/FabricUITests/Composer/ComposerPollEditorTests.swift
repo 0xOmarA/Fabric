@@ -3,6 +3,7 @@ import FabricAccount
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricRichText
 import FabricStrings
 import FabricSync
 import Foundation
@@ -17,6 +18,17 @@ import Testing
 /// the editor, keeping the text.
 @MainActor
 struct ComposerPollEditorTests {
+    @Test func aPollQuestionUsesTheVisibleTextOfALinkChip() throws {
+        let fixture = ComposerControllerFixture()
+        let composer = fixture.controller
+        let url = try LinkURL("https://example.org/guide")
+        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text("Use "), .link(url, [.text(url.rawValue)]), .text("?")])]))
+        composer.beginPoll()
+        composer.setPollChoice(0, "Yes")
+        composer.setPollChoice(1, "No")
+        #expect(composer.pollToStart?.question == "Use https://example.org/guide?")
+    }
+
     /// A surface whose host starts polls, recording each poll it was asked to start.
     static func surface(_ fixture: ComposerControllerFixture, started: PollStarts) -> ComposerSurfaceView {
         let surface = ComposerSurfaceTests.surface(fixture)

@@ -263,7 +263,7 @@ extension MainWindowController {
         guard let session, session.surface.key == key.account, let keeper = draftKeeper else { return }
         let surface = session.surface
         let live = pane.composer.flatMap { $0.draftKey == key ? $0 : nil }
-        if draft.attachments.contains(where: \.needsFile) {
+        if draft.poll != nil || live?.pollDraft != nil || draft.attachments.contains(where: \.needsFile) {
             openDraftFromPage(key)
             return
         }
