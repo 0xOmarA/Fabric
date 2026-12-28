@@ -32,7 +32,8 @@ package final class ComposerInlineNotice {
         sentence.font = font
         sentence.textColor = ink
         sentence.maximumNumberOfLines = Self.maximumLines
-        sentence.lineBreakMode = .byTruncatingTail
+        sentence.lineBreakMode = .byWordWrapping
+        sentence.cell?.truncatesLastVisibleLine = true
         sentence.setAccessibilityRole(.staticText)
         sentence.cell?.setAccessibilityRole(.staticText)
         glyph.isHidden = true

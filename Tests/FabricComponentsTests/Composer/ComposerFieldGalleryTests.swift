@@ -527,6 +527,7 @@ struct ComposerFieldGalleryTests {
         let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in host })
 
         #expect(quiet == 0 && short == 26 && wrapped == 44)
+        #expect(notice.sentence.cell?.wraps == true && notice.sentence.cell?.truncatesLastVisibleLine == true)
         #expect(bitmap.pixelsWide == 320 && notice.sentence.frame.minY == box + 8)
         #expect(notice.glyph.frame.minY == notice.sentence.frame.minY + 1)
         #expect(notice.sentence.toolTip == message)
