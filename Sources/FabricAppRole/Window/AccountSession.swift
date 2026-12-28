@@ -160,12 +160,10 @@ package final class AccountSession {
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
-    /// The rail peek card's list and its model, once a peek built them.
-    private var peek: (model: RoomListModel, list: RoomListViewController)?
-    /// Opens a conversation chosen in the rail peek card's list; the window sets it.
-    package var peekOpen: (RoomId, OpenOrigin) -> Void = { _, _ in }
-    /// Opens a link chosen in the rail peek card's list; the window sets it.
-    package var peekOpenLink: (SidebarLink) -> Void = { _ in }
+    /// The most recent rail page stays warm. Its field editor and selection
+    /// belong to the particular popover that showed it.
+    private var peekModel: RoomListModel?
+    private weak var visiblePeek: RoomListViewController?
     private var migration: MigrationProgressModel?
     package private(set) var shown = ShownRoom.none {
         didSet { shownChanged() }
@@ -387,9 +385,6 @@ package final class AccountSession {
         }
         opener = { [weak self] room, origin in
             self?.openFromConversationList(room, origin: origin)
-        }
-        rail.choose = { [weak self] scope in
-            self?.chooseScope(scope)
         }
         list.roomUnderPointerChanged = { [weak self] room in
             if let room { self?.prepareConversations([room], after: .milliseconds(50)) }
@@ -622,7 +617,7 @@ package final class AccountSession {
         query.start { [weak self] change in
             guard let self, case .output(let count, _) = change else { return }
             self.list.threadHighlightCount = count
-            self.peek?.list.threadHighlightCount = count
+            self.visiblePeek?.threadHighlightCount = count
         }
     }
 
@@ -737,41 +732,40 @@ package final class AccountSession {
             })
     }
 
+    /// Reuse only data from the requested scope. In particular, the first
+    /// keystroke in DMs must never select a row left behind by Home.
+    func peekList(showing filter: RoomListFilter, open: @escaping (RoomId, OpenOrigin) -> Void) -> RoomListViewController {
+        let model: RoomListModel
+        if let peekModel, peekModel.filter == filter {
+            model = peekModel
+        } else {
+            model = RoomListModel(
+                own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers,
+                feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness, locale: services.locale)
+            model.setFilter(filter)
+            peekModel = model
+        }
+        let card = RoomListViewController(
+            environment: RoomListEnvironment(
+                scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
+                listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options, open: open))
+        card.workspaceName = list.workspaceName
+        card.presence = list.presence
+        card.accountMenu = list.accountMenu
+        card.spaceMenu = list.spaceMenu
+        card.spaceName = list.spaceName
+        card.threadHighlightCount = list.threadHighlightCount
+        card.draftRooms = list.draftRooms
+        card.draftCount = list.draftCount
+        card.links = list.links
+        card.show(model)
+        visiblePeek = card
+        return card
+    }
+
     /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
     /// a guest receives no presence, so its rows show none. The relay wakes for typing and receipts too: the rows redraw
     /// only when a presence state changed, and read it from the one snapshot taken at that change.
-    /// The second list of this account a rail tab's peek card shows, built at the first peek and kept, its rows opening
-    /// through `peekOpen`; it shows `filter` and the main list's links and presence.
-    package func peekList(showing filter: RoomListFilter) -> RoomListViewController {
-        let peek: (model: RoomListModel, list: RoomListViewController)
-        if let built = self.peek {
-            peek = built
-        } else {
-            let model = RoomListModel(
-                own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers,
-                feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness, locale: services.locale)
-            let list = RoomListViewController(
-                environment: RoomListEnvironment(
-                    scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
-                    listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options,
-                    open: { [weak self] room, origin in self?.peekOpen(room, origin) }))
-            list.workspaceName = self.list.workspaceName
-            list.isPeek = true
-            list.presence = self.list.presence
-            list.show(model)
-            peek = (model, list)
-            self.peek = peek
-        }
-        peek.list.workspaceName = list.workspaceName
-        peek.list.threadHighlightCount = list.threadHighlightCount
-        peek.list.links = list.links
-        peek.list.openLink = { [weak self] link in self?.peekOpenLink(link) }
-        if peek.model.filter != filter {
-            peek.model.setFilter(filter)
-        }
-        return peek.list
-    }
-
     private func followPresence() {
         let relay = surface.ephemeral
         _ = shownPresence.take(relay.snapshot())
@@ -1104,12 +1098,12 @@ package final class AccountSession {
 
     /// A space tile, Go › Space or the View menu's space chose `scope` (a space, or the whole account when the chosen
     /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
-    package func chooseScope(_ scope: RoomListFilter) {
+    package func chooseScope(_ scope: RoomListFilter, restoringConversation: Bool = true) {
         let before = (filter: listModel.filter, tab: listView.tab)
         if let room = roomToRestore, before.tab == .home { scopeRooms[before.filter] = room }
-        scopeChanged = scopeChanged || scope != before.filter || before.tab != .home
+        scopeChanged = restoringConversation && (scopeChanged || scope != before.filter || before.tab != .home)
         listView.scoped(scope)
-        chooseFilter(scope)
+        chooseFilter(scope, startsNavigation: restoringConversation)
         announceView(after: before)
     }
 
@@ -1256,7 +1250,9 @@ package final class AccountSession {
         } else {
             filter = listView.choose(tab, showing: listModel.filter)
         }
-        scopeChanged = scopeChanged || tab != before.tab || filter != before.filter
+        // An explicit destination already owns this navigation. Restoring
+        // another room when the list arrives would replace that choice.
+        scopeChanged = restoringConversation && (scopeChanged || tab != before.tab || filter != before.filter)
         chooseFilter(filter, startsNavigation: restoringConversation)
         announceView(after: before)
     }
@@ -1509,7 +1505,7 @@ package final class AccountSession {
     /// anchor by taking the opening snapshot before submitting its read command.
     package func openFromConversationList(_ room: RoomId, origin: OpenOrigin, fromPeek: Bool = false) {
         guard drawsInWindow else { return }
-        let model = fromPeek ? peek?.model ?? listModel : listModel
+        let model = fromPeek ? peekModel ?? listModel : listModel
         let afterReading: (() -> Void)?
         if capabilities.current.availability(of: .markRead) == .offered, let commit = model.startOpeningRead(room) {
             afterReading = { [weak self] in
@@ -1706,7 +1702,7 @@ package final class AccountSession {
             visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: interactive && !firstRoom, prepared: opening,
             justCreated: creation?.room == room)
         if listModel.isOpeningRead(room) { model.openingList = listModel }
-        else if let other = peek?.model, other.isOpeningRead(room) { model.openingList = other }
+        else if let other = peekModel, other.isOpeningRead(room) { model.openingList = other }
         let composer = makeComposer(for: model)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.

@@ -146,8 +146,10 @@ extension MainWindowController: MenuCommandHandling {
             searchField.driver.removeConversationScope()
         case .findInConversation:
             if findsInActivity { activityInbox?.searchFeed() } else { findInConversation() }
-        case .home: session?.chooseView(.home, wholeAccount: true)
-        case .directMessages: session?.chooseView(.directMessages)
+        case .home:
+            if !browseCompactList(.tab(.home)) { session?.chooseView(.home, wholeAccount: true) }
+        case .directMessages:
+            if !browseCompactList(.tab(.directMessages)) { session?.chooseView(.directMessages) }
         case .mentions: showMentionsView()
         case .activityInbox: showActivityView()
         case .allUnreads: toggleUnreadsView()

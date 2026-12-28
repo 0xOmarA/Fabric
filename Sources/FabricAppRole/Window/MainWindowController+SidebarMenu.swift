@@ -22,13 +22,13 @@ internal import os
 extension MainWindowController {
     /// The context menu of the sidebar row `row`: a room's, a section header's or an Add row's; nil for a row that has
     /// none (a link, the rule under the links, an empty section's hint).
-    func sidebarMenu(for row: SidebarRow) -> NSMenu? {
+    func sidebarMenu(for row: SidebarRow, in source: RoomListViewController? = nil) -> NSMenu? {
         guard let session, lockedSlots.state == .active else {
             return nil
         }
         switch row {
         case .room(let item, let section): return roomMenu(of: item, in: section, session: session)
-        case .header(let header): return sectionMenu(of: header.section, session: session)
+        case .header(let header): return sectionMenu(of: header.section, list: source ?? session.list, session: session)
         case .add(let section): return addMenu(of: section)
         case .link, .divider, .hint: return nil
         }
@@ -154,7 +154,7 @@ extension MainWindowController {
                     self?.setLowPriority(room, to: !low, in: session)
                 }
                 let tagsItem = NSMenuItem(title: L10n.menuTags(), action: nil, keyEquivalent: "")
-                tagsItem.submenu = tagsMenu(of: room, in: session, newTag: L10n.cardNewTag())
+                tagsItem.submenu = tagsMenu(of: room, in: session, item: item, newTag: L10n.cardNewTag())
                 if let more { more.submenu?.addItem(identify(lowItem, as: .lowPriority)) } else { first.append(identify(lowItem, as: .lowPriority)) }
                 first.append(identify(tagsItem, as: .tagMenu))
             }
@@ -349,7 +349,7 @@ extension MainWindowController {
     /// section's name as its heading, then for the rooms Create a room and Browse rooms, for direct messages Start direct
     /// message, for Starred Create a room, each with Slack's glyph and the File menu's own action and gating but no keys;
     /// then Mark all as read while one of the section's rooms is unread.
-    private func sectionMenu(of section: SidebarSectionID, session: AccountSession) -> NSMenu? {
+    private func sectionMenu(of section: SidebarSectionID, list: RoomListViewController, session: AccountSession) -> NSMenu? {
         let creating: [FabricMenuAction] =
             switch section {
             case .rooms: [.newGroupOrRoom, .browsePublicRooms]
@@ -376,7 +376,7 @@ extension MainWindowController {
             }
             return item
         }.filter { !$0.isHidden }
-        let groups = [items, markAllAsRead(in: section, session: session)].filter { !$0.isEmpty }
+        let groups = [items, markAllAsRead(in: section, list: list, session: session)].filter { !$0.isEmpty }
         guard let first = groups.first else {
             return nil
         }
@@ -405,11 +405,11 @@ extension MainWindowController {
     }
 
     /// Mark All as Read for `section` while one of its rooms is unread and the account may mark rooms read; else nothing.
-    private func markAllAsRead(in section: SidebarSectionID, session: AccountSession) -> [NSMenuItem] {
+    private func markAllAsRead(in section: SidebarSectionID, list: RoomListViewController, session: AccountSession) -> [NSMenuItem] {
         guard session.capabilities.current.availability(of: .markRead) == .offered else {
             return []
         }
-        let unread = session.list.rows.compactMap { row -> RoomId? in
+        let unread = list.rows.compactMap { row -> RoomId? in
             guard case .room(let item, let rowSection) = row, rowSection == section, item.standing == .member, Self.isUnread(item.badge) else {
                 return nil
             }
@@ -433,12 +433,13 @@ extension MainWindowController {
 
     /// The tags `room` carries and the account's tag choices: the shown conversation's stored tags when `room` is it,
     /// else its list row's, so a room outside the sidebar's current space still shows its own checks (C-268).
-    private func userTagFacts(of room: RoomId, in session: AccountSession) -> (known: [UserTag], applied: Set<TagName>) {
+    private func userTagFacts(of room: RoomId, in session: AccountSession, item: RoomListItem? = nil) -> (known: [UserTag], applied: Set<TagName>) {
         let applied: Set<TagName>
         if session === self.session, room == session.shownRoom, case .joined(let read) = conversation {
             applied = read.tags.names
         } else {
-            applied = Set(session.listModel.content.items.first { $0.id == room }?.userTags.map(\.name) ?? [])
+            let row = item ?? session.listModel.content.items.first { $0.id == room }
+            applied = Set(row?.userTags.map(\.name) ?? [])
         }
         let carried = applied.compactMap { name -> UserTag? in
             if case .user(let tag) = name.meaning { return tag }
@@ -449,9 +450,9 @@ extension MainWindowController {
 
     /// The Tags › submenu of `room`: every user tag of the account, whatever space or page the sidebar shows, by name,
     /// each checked where the room has it and toggling it; then `newTag` (New Tag…), which asks for a name and tags the room.
-    func tagsMenu(of room: RoomId, in session: AccountSession, newTag: String = L10n.menuNewTag()) -> NSMenu {
+    func tagsMenu(of room: RoomId, in session: AccountSession, item: RoomListItem? = nil, newTag: String = L10n.menuNewTag()) -> NSMenu {
         let menu = NSMenu(title: L10n.menuTags())
-        let facts = userTagFacts(of: room, in: session)
+        let facts = userTagFacts(of: room, in: session, item: item)
         let own = facts.applied
         var keys: [String: [TagName]] = [:]
         for tag in facts.known where !(keys[tag.displayName] ?? []).contains(tag.name) {

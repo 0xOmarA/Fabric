@@ -1,17 +1,19 @@
 package import AppKit
 internal import FabricComponents
+package import FabricCore
 
 /// What a peek card shows beside: a rail tab, or the account tile, whose card is Slack's workspace switcher.
 nonisolated package enum RailPeekTarget: Sendable, Hashable {
     case tab(RailTab)
+    case space(RoomId)
     /// The account tile.
     case account
 }
 
 /// Slack's peek card beside a rail tab: once the pointer has been on a tab that is not the shown page for
 /// `railPeekDelay`, the app gives the tab's list (`content`) and it shows in a card right of the rail that takes clicks
-/// but never the keyboard. It stays while the pointer is on the tab or the card, and closes when the pointer leaves both,
-/// on a click elsewhere, or when the app closes it. At most one shows.
+/// without taking the keyboard. In a narrow window, pressing the tab opens the same list for keyboard or pointer
+/// selection. Only hover cards disappear when the pointer leaves.
 @MainActor
 package final class RailPeek {
     /// Runs `action` after `delay` seconds; tests replace it.
@@ -36,6 +38,7 @@ package final class RailPeek {
     private var insideCard = false
     /// Hears the pointer come onto the card and leave it.
     private var watch: CardWatch?
+    private var resize: NotificationObservation?
 
     /// The card's width, Slack's.
     static let width: CGFloat = 360
@@ -64,6 +67,17 @@ package final class RailPeek {
         popover != nil
     }
 
+    /// An intentional visit to the list stays open while the pointer moves to a row.
+    package var isBrowsing: Bool { popover?.panel?.canBecomeKey == true }
+
+    /// Keep the current conversation intact until a row is chosen.
+    package func browse(_ destination: RailPeekTarget, item: NSView) {
+        close()
+        target = destination
+        self.item = item
+        show(destination, browsing: true)
+    }
+
     /// The pointer came onto `tab`'s `item`: its card shows after the delay, and one already shown for it stays.
     package func rest(on tab: RailTab, item: NSView) {
         rest(on: .tab(tab), item: item)
@@ -71,6 +85,7 @@ package final class RailPeek {
 
     /// The pointer came onto `target`'s `item`: its card shows after the delay, and one already shown for it stays.
     package func rest(on target: RailPeekTarget, item: NSView) {
+        guard !isBrowsing else { return }
         turn &+= 1
         if self.target == target, popover != nil {
             return
@@ -94,7 +109,7 @@ package final class RailPeek {
 
     /// The pointer left `target`: its card closes unless the pointer comes back or reaches the card first.
     package func leave(_ target: RailPeekTarget) {
-        guard self.target == target else { return }
+        guard self.target == target, !isBrowsing else { return }
         leaveSoon()
     }
 
@@ -119,15 +134,18 @@ package final class RailPeek {
     }
 
     /// Shows `target`'s card, if its content is given and its window shows.
-    private func show(_ target: RailPeekTarget) {
+    private func show(_ target: RailPeekTarget, browsing: Bool = false) {
         guard let item, let window = FormKit.window(of: item), let host = window.contentView, !item.isHiddenOrHasHiddenAncestor,
             let controller = content?(target)
         else { return }
         let itemFrame = item.convert(item.bounds, to: nil)
+        let list = controller as? RoomListViewController
+        list?.isPeek = !browsing
+        let top = browsing ? host.bounds.height - 48 : (target == .tab(.home) ? itemFrame.maxY : nil)
         let body =
             target == .account
             ? Self.accountFrame(under: itemFrame, height: controller.preferredContentSize.height)
-            : Self.frame(in: CGRect(origin: .zero, size: host.bounds.size), homeItemTop: target == .tab(.home) ? itemFrame.maxY : nil)
+            : Self.frame(in: CGRect(origin: .zero, size: host.bounds.size), homeItemTop: top)
         guard body.height > 0 else { return }
         controller.preferredContentSize = body.size
         controller.view.frame = CGRect(origin: .zero, size: body.size)
@@ -138,7 +156,15 @@ package final class RailPeek {
             guard let self, let popover, self.popover === popover else { return }
             self.reset()
         }
-        popover.show(relativeTo: host.convert(body, from: nil), of: host, placement: .body, takesKeyboard: false)
+        popover.togglesFromAnchor = browsing
+        popover.show(relativeTo: item.convert(body, from: nil), of: item, placement: .body, takesKeyboard: browsing)
+        if browsing {
+            if let list { popover.panel?.makeFirstResponder(list.table) }
+            resize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+                [weak self] in self?.close()
+            }
+            return
+        }
         let watch = CardWatch { [weak self] inside in
             guard let self else { return }
             self.insideCard = inside
@@ -174,6 +200,7 @@ package final class RailPeek {
         target = nil
         item = nil
         insideCard = false
+        resize = nil
         watch?.remove()
         watch = nil
     }

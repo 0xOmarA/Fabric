@@ -9,8 +9,29 @@ internal import FabricUI
 /// card beside the rail, the same list the page shows; a row chosen there opens the conversation on that page. Activity
 /// is a page of cards, not a list, so it peeks at nothing.
 extension MainWindowController {
+    /// When the split cannot show a sidebar, a rail press is the way to find
+    /// a conversation. Do not open (and mark read) the first DM on the way.
+    func browseCompactList(_ target: RailPeekTarget) -> Bool {
+        guard let session, session.ui.isLive, lockedSlots.state == .active,
+            split.splitView.bounds.width < MainSplitViewController.listMinimum + MainSplitViewController.contentMinimum
+        else { return false }
+        let item: NSView? = switch target {
+        case .space(let id): session.rail.tiles.first { $0.kind == .space(id) }
+        case .tab(.mentions), .account: nil
+        case .tab(let tab): shell.rail.item(of: tab)
+        }
+        guard let item else { return false }
+        if railPeek.isBrowsing, railPeek.target == target {
+            railPeek.close()
+            return true
+        }
+        railPeek.browse(target, item: item)
+        return railPeek.isBrowsing
+    }
+
     /// The pointer came onto `tab`'s item (`inside`) or left it.
     func railTabHovered(_ tab: RailTab, inside: Bool) {
+        guard !railPeek.isBrowsing else { return }
         guard inside else {
             railPeek.leave(tab)
             return
@@ -24,33 +45,69 @@ extension MainWindowController {
     }
 
     /// The list `tab`'s peek card shows: the DMs page's list, or Home's; its rows open on that page.
-    func railPeekContent(for tab: RailTab) -> NSViewController? {
+    func railPeekContent(for tab: RailTab, space: RoomId? = nil) -> NSViewController? {
         guard let session, tab != .mentions else { return nil }
         let filter: RoomListFilter
-        if tab == .directMessages {
+        if let space {
+            filter = .space(space)
+        } else if tab == .directMessages {
             filter = .people
         } else if case .space = session.listView.home {
             filter = .all
         } else {
             filter = session.listView.home
         }
-        session.peekOpen = { [weak self, weak session] room, origin in
-            guard let self, let session, self.session === session else { return }
-            self.chooseRailTab(tab)
-            session.openFromConversationList(room, origin: origin, fromPeek: true)
+        weak var source: RoomListViewController?
+        let commit: @MainActor () -> AccountSession? = { [weak self, weak session] in
+            guard let self, let session, self.session === session, session.ui.isLive, self.lockedSlots.state == .active,
+                  let source, self.railPeek.popover?.content === source else { return nil }
+            self.railPeek.close()
+            if let space {
+                guard session.rail.displayed.contains(where: { $0.id == space }) else { return nil }
+                session.chooseScope(filter, restoringConversation: false)
+            } else {
+                session.chooseView(tab, restoringConversation: false)
+            }
+            return session
         }
-        session.peekOpenLink = { [weak self] link in
-            guard let self else { return }
-            self.chooseRailTab(.home)
-            self.openSidebarLink(link)
+        let list = session.peekList(showing: filter) { room, origin in
+            commit()?.openFromConversationList(room, origin: origin, fromPeek: true)
         }
-        let list = session.peekList(showing: filter)
+        source = list
+        list.openLink = { [weak self] link in
+            if commit() != nil { self?.openSidebarLink(link) }
+        }
+        list.rowMenu = { [weak self, weak list, weak session] row in
+            guard let self, let list, let session, self.session === session else { return nil }
+            return self.sidebarMenu(for: row, in: list)
+        }
+        list.exploreUnjoined = { [weak self, weak session] id in
+            guard let self, let session, self.offered(.browseSpace, in: session) else { return nil }
+            return { [weak self] in
+                if commit() != nil { self?.presentSpaceExplorer(of: id) }
+            }
+        }
         list.sidebarPalette = tab == .home ? .homePeek(contrast: shell.options.options.contrast) : .workspace
+        list.header.newMessage.target = self
+        list.header.newMessage.action = #selector(writeFromRail)
+        list.searchAccount = { [weak self, weak session] text in
+            guard let self, let session, self.session === session else { return }
+            self.railPeek.close()
+            session.list.searchAccount?(text)
+        }
         return list
+    }
+
+    /// The card has its own responder chain, so route the action to the
+    /// window that opened it before presenting the recipient picker.
+    @objc private func writeFromRail() {
+        railPeek.close()
+        perform(.newMessage)
     }
 
     /// The pointer came onto the account tile (`inside`) or left it: Slack's workspace switcher shows after the delay.
     func railAccountHovered(inside: Bool) {
+        guard !railPeek.isBrowsing else { return }
         guard inside else {
             railPeek.leave(.account)
             return

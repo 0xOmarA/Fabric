@@ -6,6 +6,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricRichText
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -16,6 +17,97 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
+    /// Browsing in a one-column window must not take the user into the first
+    /// unread DM or put the next keystroke in that conversation.
+    @Test func narrowWindowWaitsForTheChosenDirectMessage() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2, unreadIn: [1, 2]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test","!room2:fabric.test"]}"#, in: account.key)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 540, height: 615))
+        let frame = window.frame
+        try #require(open.window.split.listItem.isCollapsed)
+        await open.scene.settled { open.window.chooseRailTab(.directMessages) }
+        let peek = open.window.railPeek
+        let list = try #require(peek.popover?.content as? RoomListViewController)
+        await open.scene.settle { list.displayed.count == 2 }
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(open.window.pane.composer?.model.room == open.rooms[0])
+        #expect(peek.popover?.panel?.firstResponder === list.table)
+        peek.popover?.panel?.cancelOperation(nil)
+        #expect(!peek.isShown)
+        #expect(open.session.shownRoom == open.rooms[0])
+
+        await open.scene.settled { open.window.chooseRailTab(.directMessages) }
+        let reopened = try #require(peek.popover?.content as? RoomListViewController)
+        await open.scene.settle { reopened.displayed.count == 2 }
+        let chosen = try #require(reopened.displayed.last?.id)
+        let index = try #require(reopened.row(of: chosen))
+        await open.scene.settled {
+            reopened.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            #expect(reopened.openUnderCursor())
+        }
+        await open.scene.settle { open.session.shownRoom == chosen && open.session.list.scope == .directMessages }
+        #expect(open.window.pane.composer?.model.room == chosen)
+        #expect(!peek.isShown)
+        #expect(window.frame == frame)
+        await open.close()
+    }
+
+    @Test func compactSpaceShowsOnlyItsConversationsUntilOneIsChosen() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 1, space: "Work", spaceChildren: [0, 1])
+        let window = try #require(open.window.window)
+        let space = try RoomId("!space:fabric.test")
+        let session = open.session
+        try await open.showRoomWithRows(open.rooms[2])
+        await open.scene.settle { session.rail.displayed.contains { $0.id == space } }
+        SearchWindowTests.resize(window, to: ShellWindow.minimumSize)
+        await open.scene.settled { session.rail.click(space) }
+        let peek = open.window.railPeek
+        let list = try #require(peek.popover?.content as? RoomListViewController)
+        await open.scene.settle { list.displayed.count == 2 }
+        #expect(Set(list.displayed.map(\.id)) == Set(open.rooms.prefix(2)))
+        #expect(session.shownRoom == open.rooms[2])
+        let room = try #require(list.displayed.last?.id)
+        let row = try #require(list.row(of: room))
+        await open.scene.settled {
+            list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            #expect(list.openUnderCursor())
+        }
+        await open.scene.settle { session.shownRoom == room && session.listModel.filter == .space(space) }
+        #expect(!peek.isShown)
+        await open.scene.settled { session.rail.click(space) }
+        #expect(peek.isBrowsing)
+        SearchWindowTests.resize(window, to: NSSize(width: 1000, height: 700))
+        #expect(!peek.isShown)
+        #expect(session.list.selectedRoom == room)
+        await open.close()
+    }
+
+    @Test func markingACompactSpaceReadLeavesOtherRoomsUnread() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, unreadIn: [0, 1], space: "Desk", spaceChildren: [0])
+        let window = try #require(open.window.window)
+        let space = try RoomId("!space:fabric.test")
+        let session = open.session
+        await open.scene.settle { session.rail.displayed.contains { $0.id == space } }
+        func unread(_ id: RoomId) -> Bool {
+            session.listModel.content.items.contains { $0.id == id && $0.badge != .none && $0.badge != .notCounted }
+        }
+        await open.scene.settle { unread(open.rooms[0]) && unread(open.rooms[1]) }
+        SearchWindowTests.resize(window, to: ShellWindow.minimumSize)
+        await open.scene.settled { session.rail.click(space) }
+        let list = try #require(open.window.railPeek.popover?.content as? RoomListViewController)
+        await open.scene.settle { list.displayed.map(\.id) == [open.rooms[0]] }
+        let header = try #require(list.rows.first { $0.id == .header(.rooms) })
+        let menu = try #require(list.rowMenu(header))
+        let mark = try #require(menu.items.firstIndex { $0.title == L10n.cardMarkAllAsRead() })
+        await open.scene.settled { menu.performActionForItem(at: mark) }
+        await open.scene.settle { !unread(open.rooms[0]) }
+        #expect(unread(open.rooms[1]))
+        await open.close()
+    }
+
     /// With a room row focused, Activity covers the list. AppKit's next keyboard
     /// stop can be Search, and the query panel must stay closed in both directions.
     @Test func activityFromTheRoomListGivesFocusDirectlyToTheFeed() async throws {

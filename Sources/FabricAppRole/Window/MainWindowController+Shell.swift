@@ -652,6 +652,7 @@ extension MainWindowController: MenuBarFacts {
         railPeek.content = { [weak self] target in
             switch target {
             case .tab(let tab): self?.railPeekContent(for: tab)
+            case .space(let space): self?.railPeekContent(for: .home, space: space)
             case .account: self?.accountSwitcher()
             }
         }
@@ -1339,6 +1340,14 @@ extension MainWindowController: MenuBarFacts {
         }
         followOwnPresence(of: session)
         let spaces = session.rail
+        spaces.choose = { [weak self, weak session] scope in
+            guard let self, let session, self.session === session else { return }
+            // Clicking the active space normally clears it. With no sidebar
+            // that same tile is how to reach another room in the space.
+            let space = if case .space(let id) = scope { Optional(id) } else { session.railSelection.space }
+            if let space, self.browseCompactList(.space(space)) { return }
+            session.chooseScope(scope)
+        }
         shell.rail.showSpaces(spaces)
         shell.rail.hasSpaces = spaces.showsRegion
         spaces.spacesChanged = { [weak self] any in
@@ -1479,6 +1488,7 @@ extension MainWindowController: MenuBarFacts {
         // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
         // with it.
         if isLocked {
+            railPeek.close()
             session?.heldFiles = nil
             preparedTabs = nil
             previousTabs = nil
@@ -1495,14 +1505,15 @@ extension MainWindowController: MenuBarFacts {
     /// A rail tab was clicked: it chooses the list's view as its View menu item does. The Home tab gives back the scope Home had
     /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     func chooseRailTab(_ tab: RailTab) {
-        railPeek.close()
         guard let session, session.ui.isLive, lockedSlots.state == .active else {
             parts.sounds.play(.beep)
             return
         }
+        if browseCompactList(.tab(tab)) { return }
+        railPeek.close()
         switch tab {
         case .home: session.chooseView(.home)
-        case .directMessages: perform(.directMessages)
+        case .directMessages: session.chooseView(.directMessages)
         case .mentions: perform(.activityInbox)
         }
         focusListAfterRailTab()
