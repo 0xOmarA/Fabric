@@ -8,6 +8,23 @@ import Testing
 /// Geometry of the Settings rows that place the same select under different titles.
 @MainActor
 struct SettingsSelectRowTests {
+    @Test func repeatedTitlesKeepTheirOwnSelectionAndDoNotShiftFollowingAccounts() throws {
+        let items = ["Work", "Work", "Home"]
+        var selected = 2
+        let row = PrefsPopUpRow("Account", items: items, selection: Binding(get: { selected }, set: { selected = $0 }))
+        let host = IncreaseContrastAndPrefsRowTests.host(row, in: .light)
+        defer { host.window.close() }
+        let button = try #require(TestViews.descendants(of: host.view).compactMap { $0 as? PrefsSelectButton }.first)
+        let menu = try #require(button.menu)
+
+        try #require(button.itemTitles == items)
+        #expect(button.titleOfSelectedItem == "Home")
+        for index in items.indices {
+            menu.performActionForItem(at: index)
+            #expect(selected == index)
+        }
+    }
+
     @Test func aLongDeviceNameKeepsTheEntireSelectorInsideTheSettingsColumn() throws {
         let name = "Conference room camera overlooking the entrance and the presentation screen"
         let row = PrefsPopUpRow(label: "Camera", items: [name], selection: .constant(0), help: nil).deviceSelect()

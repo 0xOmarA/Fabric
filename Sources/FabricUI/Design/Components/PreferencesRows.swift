@@ -190,7 +190,11 @@ struct PopUpButton: NSViewRepresentable {
         button.raised = device
         if button.itemTitles != items {
             button.removeAllItems()
-            button.addItems(withTitles: items)
+            // NSPopUpButton drops duplicate titles. The selected index must still identify
+            // the same account or device in the model, even when two rows read alike.
+            for title in items {
+                button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            }
             button.invalidateIntrinsicContentSize()
         }
         button.selectItem(at: selection)
