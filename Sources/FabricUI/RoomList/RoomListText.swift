@@ -126,7 +126,7 @@ nonisolated package enum RoomListText {
     /// words the member list reads), counts, state, preview.
     package static func accessibilityLabel(of item: RoomListItem, presence: PresenceMark? = nil, locale: Locale) -> String {
         var parts = [title(item.title, locale: locale)]
-        if item.peerHandle != nil, let peer = item.directPeer { parts.append(peer.rawValue) }
+        if let address = item.addressLabel { parts.append(address.full) }
         switch presence {
         case .online: parts.append(L10n.detailsOnline())
         case .away: parts.append(L10n.detailsAway())
@@ -145,7 +145,7 @@ nonisolated package enum RoomListText {
         if item.sendQueue == .failed {
             parts.append(L10n.a11yRoomNotDelivered())
         }
-        if item.peerHandle == nil, let suffix = suffix(of: item) {
+        if item.addressLabel == nil, let suffix = suffix(of: item) {
             parts.append(suffix)
         }
         switch item.health {
@@ -164,7 +164,7 @@ nonisolated package enum RoomListText {
     /// row.
     package static func suffix(of item: RoomListItem) -> String? {
         switch item.standing {
-        case .member: item.ownConversation ? L10n.listRowYou() : item.peerHandle?.text ?? item.peerAside?.rawValue
+        case .member: item.ownConversation ? L10n.listRowYou() : item.addressLabel?.text ?? item.peerAside?.rawValue
         case .knocked: L10n.listRowRequestSent()
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()

@@ -56,20 +56,20 @@ package enum DisplayNames {
         key(a) == key(b)
     }
 
-    /// A person can appear in both the DM and people sections. Only different
-    /// accounts with the same visible name require an extra identifier.
-    package static func ambiguousPeople(_ entries: [(UserId, String)]) -> Set<UserId> {
-        var first: [String: UserId] = [:]
-        var ambiguous: Set<UserId> = []
-        for (user, name) in entries {
+    /// The same destination can appear in several sections. Only distinct
+    /// destinations that share a visible name need a second label.
+    package static func ambiguousIDs<ID: Hashable>(_ entries: [(ID, String)]) -> Set<ID> {
+        var first: [String: ID] = [:]
+        var ambiguous: Set<ID> = []
+        for (id, name) in entries {
             let nameKey = key(name)
             if let other = first[nameKey] {
-                if other != user {
+                if other != id {
                     ambiguous.insert(other)
-                    ambiguous.insert(user)
+                    ambiguous.insert(id)
                 }
             } else {
-                first[nameKey] = user
+                first[nameKey] = id
             }
         }
         return ambiguous

@@ -9,11 +9,11 @@ internal import FabricTextLayout
 nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The conversation's name, as the list shows it.
     private let baseName: String
-    package var name: String { peerHandle.map { baseName + " · " + $0.text } ?? baseName }
-    fileprivate var shortName: String { peerHandle.map { baseName + " · " + $0.compact } ?? baseName }
-    /// For two contacts with the same name, keep the distinguishing handle
+    package var name: String { addressLabel.map { baseName + " · " + $0.text } ?? baseName }
+    fileprivate var shortName: String { addressLabel.map { baseName + " · " + $0.compact } ?? baseName }
+    /// For two destinations with the same name, keep the distinguishing address
     /// visible when a narrow title cannot fit both pieces.
-    package let peerHandle: RoomListItem.PeerHandle?
+    package let addressLabel: RoomListItem.AddressLabel?
     /// A list of people stays distinguishable at narrow widths by keeping its last name in view.
     package let listsPeople: Bool
     /// The kind mark before the name.
@@ -61,11 +61,11 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
         callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
         held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil, listsPeople: Bool = false,
-        peerHandle: RoomListItem.PeerHandle? = nil
+        addressLabel: RoomListItem.AddressLabel? = nil
     ) {
         self.held = held
         self.baseName = name
-        self.peerHandle = peerHandle
+        self.addressLabel = addressLabel
         self.listsPeople = listsPeople
         self.verifiedPerson = verifiedPerson
         self.kind = kind
@@ -81,7 +81,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         self.details = details
         self.find = find
         self.call = call
-        self.callPeer = callPeer == name ? peerHandle.map { name + " · " + $0.text } ?? name : callPeer
+        self.callPeer = callPeer == name ? addressLabel.map { name + " · " + $0.text } ?? name : callPeer
         self.callPeerFace = callPeerFace
     }
 }
@@ -801,7 +801,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             selectedTab = .messages
             onTab(.messages)
         }
-        name.lineBreakMode = content.listsPeople || content.peerHandle != nil ? .byTruncatingMiddle : .byTruncatingTail
+        name.lineBreakMode = content.listsPeople || content.addressLabel != nil ? .byTruncatingMiddle : .byTruncatingTail
         name.font = FabricFont.font(.headerTitle)
         name.stringValue = content.name
         setAccessibilityValue(content.name)
@@ -1031,13 +1031,13 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // more control that has another place, the first level that leaves the name its room is the one drawn.
         let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
         let minimumBadge = content.notEncrypted ? HeaderPrivacyBadge.compactWidth + FabricMetric.headerBadgeGap : 0
-        let wanted = min(content.peerHandle == nil ? name.frame.width : titleWidth(content.name), ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
+        let wanted = min(content.addressLabel == nil ? name.frame.width : titleWidth(content.name), ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
         var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
         for level in 1...Self.droppingLevels where trailingStart - x - ConversationHeaderChrome.titleGap < wanted {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
-        if let handle = content.peerHandle {
+        if let handle = content.addressLabel {
             let width = room - minimumBadge - sealWidth
             let text = [content.name, content.shortName, handle.text].first { titleWidth($0) <= width } ?? handle.compact
             let font = titleWidth(text) <= width ? FabricFont.font(.headerTitle) : FabricFont.font(size: 14, weight: .bold, design: .standard)

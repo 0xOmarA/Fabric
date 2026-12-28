@@ -108,7 +108,7 @@ nonisolated struct RoomReader {
     let title: @Sendable (RoomTitle) -> String
 
     func rooms(matching text: String, in directory: DirectorySearch, limit: Int) async throws(StoreFailure) -> [RoomId] {
-        let query = UserText(text)
+        let query = UserText(text.hasPrefix("#") && !text.contains(":") ? String(text.dropFirst()) : text)
         let found = try await directory.rooms(matching: query, limit: limit)
         return try await directory.includingGroupTitles(found, matching: query, limit: limit, title: groupTitle)
     }
@@ -193,14 +193,18 @@ nonisolated struct RoomReader {
         } else {
             line = .members(members)
         }
-        var addresses: [String] = []
-        if case .content(let view) = try RoomFacts(account: account).state("m.room.canonical_alias", of: room, in: snapshot),
-            let content = try? CanonicalAliasContent(json: view)
-        {
-            addresses = ((content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])).map(\.rawValue)
-        }
+        let addresses = try RoomFacts(account: account).publishedAddresses(of: room, in: snapshot).map(\.rawValue)
         return SearchConversation(
             room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo, addresses: addresses, hasKnownName: hasKnownName)
+    }
+}
+
+extension RoomFacts {
+    /// Canonical address first. Only inspect the state already held for the room.
+    func publishedAddresses(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomAlias] {
+        guard case .content(let view) = try state("m.room.canonical_alias", of: room, in: snapshot),
+            let content = try? CanonicalAliasContent(json: view) else { return [] }
+        return (content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])
     }
 }
 

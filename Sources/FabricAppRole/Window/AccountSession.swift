@@ -402,11 +402,11 @@ package final class AccountSession {
             self?.updateFirstConversationCard()
             self?.learnRoomNames()
             self?.readRowNotifyStates()
-            // A different DM can acquire or lose the open contact's name.
+            // Another conversation can acquire or lose the open one's name.
             guard let self, let room = shownRoom,
                   let owner = services.pane.hostWindow?.windowController as? MainWindowController,
-                  owner.session === self, let facts = owner.shownFacts, facts.room == room, let person = facts.face.person,
-                  owner.header.content?.peerHandle != list.displayed.first(where: { $0.id == room && $0.directPeer == person })?.peerHandle
+                  owner.session === self, let facts = owner.shownFacts, facts.room == room,
+                  owner.header.content?.addressLabel != list.displayed.first(where: { $0.id == room && $0.directPeer == facts.face.person })?.addressLabel
             else { return }
             owner.refreshShell()
         }

@@ -189,11 +189,13 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             if case .summarised(let record) = summary, case .outgoing(let transaction) = record.latest {
                 outgoingWait = try OutgoingParking.wait(of: transaction, in: row.room, snapshot: snapshot)
             }
+            let addresses = try face == .room && row.standing == .member && row.section != .invites
+                ? facts.publishedAddresses(of: row.room, in: snapshot) : []
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, face: face,
+                    personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, addresses: addresses, face: face,
                     directMessageDate: dates[row.room],
                     outgoingWait: outgoingWait, stack: people.stack, ownName: ownName, inferredDirect: inferredDirect,
                     unreadBeyondPage: sidebar.unreadOnly.contains(row.room),
@@ -370,7 +372,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// The items of `page`.
     package func build(_ page: RoomListPage, parameters: RoomListParameters, prior: RoomListOutput?) -> RoomListOutput {
         var items = page.entries.compactMap { Self.item($0, locale: parameters.locale) }
-        RoomListItem.distinguishPeers(in: &items, own: own.user)
+        RoomListItem.distinguishNames(in: &items, own: own.user)
         let scope: ListScopeTitle
         var sections = SpaceSections.none
         switch page.scope {
@@ -406,7 +408,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
                 favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack,
                 peerAside: entry.peerAside, ownConversation: entry.ownName != nil, sidebarOrder: row.sidebarOrder, unreadBeyondPage: entry.unreadBeyondPage,
-                pagedTags: entry.pagedTags, tagPageOnly: entry.tagPageOnly)
+                pagedTags: entry.pagedTags, tagPageOnly: entry.tagPageOnly, addresses: entry.addresses)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -653,6 +655,7 @@ nonisolated package struct RoomListEntry: Sendable {
     /// The server of a one-to-one conversation's person from another server whose name looks like that of someone the
     /// account shares a conversation with (`PersonAsides.lookAlike`), shown dimmed after the name; nil otherwise.
     package var peerAside: ServerName? = nil
+    package var addresses: [RoomAlias] = []
     /// Who the row is drawn as (`ConversationFaces`).
     package var face: ConversationFace = .room
     /// The timestamp selected by the DMs page query.

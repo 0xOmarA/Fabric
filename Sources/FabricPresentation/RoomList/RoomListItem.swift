@@ -72,11 +72,13 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// The server of the conversation's person, dimmed after the name, when they are from another server than the
     /// account's and named like someone the account shares a conversation with (`PersonAsides.lookAlike`); nil otherwise.
     package let peerAside: ServerName?
-    /// The distinguishing part of the Matrix ID when different people have
-    /// the same visible conversation name. The contact's own name stays intact.
-    package private(set) var peerHandle: PeerHandle?
+    /// Published addresses can be found even when a room has a separate display name.
+    package let addresses: [RoomAlias]
+    /// Shown only when two different people or rooms have the same name.
+    package private(set) var addressLabel: AddressLabel?
 
-    nonisolated package struct PeerHandle: Hashable, Sendable {
+    nonisolated package struct AddressLabel: Hashable, Sendable {
+        package let full: String
         package let text: String
         package let compact: String
     }
@@ -92,9 +94,10 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil,
         favourite: Bool? = nil, lowPriority: Bool? = nil, stack: [StackMember] = [], peerAside: ServerName? = nil,
         ownConversation: Bool = false, sidebarOrder: [UInt8] = [], unreadBeyondPage: Bool = false,
-        pagedTags: [String: [UInt8]]? = nil, tagPageOnly: Bool = false
+        pagedTags: [String: [UInt8]]? = nil, tagPageOnly: Bool = false, addresses: [RoomAlias] = []
     ) {
         self.id = id
+        self.addresses = addresses
         self.ownConversation = ownConversation
         self.peerAside = peerAside
         self.section = section
@@ -132,37 +135,58 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
 
     /// Resolve collisions before the sidebar splits the page into sections or
     /// filters it for a search. Several rooms with one person are not a collision.
-    static func distinguishPeers(in items: inout [RoomListItem], own: UserId) {
-        let ambiguous = DisplayNames.ambiguousPeople(items.compactMap { item in
+    static func distinguishNames(in items: inout [RoomListItem], own: UserId) {
+        let people = DisplayNames.ambiguousIDs(items.compactMap { item -> (UserId, String)? in
             guard let peer = item.directPeer, case .plain(let title) = item.title else { return nil }
             return (peer, title.revealForDisplay())
         })
-        guard !ambiguous.isEmpty else { return }
-        let names = ambiguous.map { id in
-            let value = id.server == own.server ? String(id.rawValue.prefix { $0 != ":" }) : id.rawValue
-            return (id, DisplayNames.visible(value))
-        }.sorted { $0.1 < $1.1 }
-        var handles: [UserId: PeerHandle] = [:]
-        for (index, (id, text)) in names.enumerated() {
-            // Keep the first difference when even the ID would be abbreviated
-            // identically at both ends. Its longest common prefix is with a neighbour.
-            let before = index > 0 ? text.commonPrefix(with: names[index - 1].1) : ""
-            let after = index + 1 < names.count ? text.commonPrefix(with: names[index + 1].1) : ""
+        let rooms = DisplayNames.ambiguousIDs(items.compactMap { item -> (RoomId, String)? in
+            guard case .room = item.face, case .plain(let title) = item.title else { return nil }
+            return (item.id, title.revealForDisplay())
+        })
+        guard !people.isEmpty || !rooms.isEmpty else { return }
+        let aliases = distinguishingAddresses(items.compactMap { item -> (RoomId, String?)? in
+            guard rooms.contains(item.id) else { return nil }
+            return (item.id, item.addresses.first?.rawValue)
+        })
+        var names: [(index: Int, full: String, text: String)] = []
+        for (index, item) in items.enumerated() {
+            let address: String
+            if let peer = item.directPeer, peer != own, people.contains(peer) {
+                address = peer.rawValue
+            } else if let alias = aliases[item.id] {
+                address = alias
+            } else {
+                continue
+            }
+            guard item.title != .plain(UserText(address)) else { continue }
+            let local = address.hasSuffix(":" + own.server.rawValue) ? String(address.prefix { $0 != ":" }) : address
+            names.append((index, address, DisplayNames.visible(local)))
+        }
+        names.sort { $0.text < $1.text }
+        for (index, (item, full, text)) in names.enumerated() {
+            // Preserve the first difference, even if both ends truncate the same way.
+            let before = index > 0 ? text.commonPrefix(with: names[index - 1].text) : ""
+            let after = index + 1 < names.count ? text.commonPrefix(with: names[index + 1].text) : ""
             let prefix = before.count > after.count ? before : after
             let compact: String
-            if text.count > 16, prefix.count >= 8, prefix.count < text.count {
+            if text.count > 12, prefix.count >= 8, prefix.count < text.count {
                 let partial = prefix.reversed().prefix(3).prefix { !".-_/".contains($0) }
-                compact = "@…" + text.dropFirst(prefix.count - partial.count)
+                compact = String(text.prefix(1)) + "…" + text.dropFirst(prefix.count - partial.count)
             } else {
                 compact = text
             }
-            handles[id] = PeerHandle(text: text, compact: compact)
+            items[item].addressLabel = AddressLabel(full: full, text: text, compact: compact)
         }
-        for index in items.indices {
-            guard let id = items[index].directPeer, id != own, ambiguous.contains(id),
-                  items[index].title != .plain(UserText(id.rawValue)) else { continue }
-            items[index].peerHandle = handles[id]
-        }
+    }
+
+    /// An alias is a label, never a navigation target. When two rooms claim the
+    /// same address, use the actual room IDs so the choices still differ.
+    package static func distinguishingAddresses(_ rooms: [(RoomId, String?)]) -> [RoomId: String] {
+        let repeated = DisplayNames.ambiguousIDs(rooms.compactMap { room, alias in alias.map { (room, $0) } })
+        var addresses: [RoomId: String] = [:]
+        for (id, alias) in rooms { addresses[id] = repeated.contains(id) ? id.rawValue : alias ?? id.rawValue }
+        return addresses
     }
 
     /// A presentation of this row with its unread badge cleared while the read is being committed.

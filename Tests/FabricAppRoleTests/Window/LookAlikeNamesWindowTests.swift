@@ -144,6 +144,33 @@ struct LookAlikeNamesWindowTests {
         #expect(headers == ["Alice", "Yan and Yan"])
     }
 
+    @Test func twoRoomsWithTheSameNameKeepTheirAddressesThroughSelection() async throws {
+        let printRoom = try RoomId("!print:fabric.test")
+        let webRoom = try RoomId("!digital:fabric.test")
+        let choices = [(printRoom, "#editorial-print"), (webRoom, "#editorial-digital")]
+        let open = try await OpenWindow.launch(rooms: 0) { scene, account in
+            for (room, alias) in choices {
+                let address = SceneState(type: "m.room.canonical_alias", content: #"{"alias":"\#(alias):fabric.test"}"#)
+                try await scene.join([SceneRoom(room: room, name: "Editorial", state: [address])], in: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        let list = open.session.list
+        await open.scene.settle { list.displayed.count == 2 }
+        for (room, alias) in choices {
+            let item = try #require(list.displayed.first { $0.id == room })
+            #expect(RoomListText.accessibilityLabel(of: item, locale: .current).contains(alias + ":fabric.test"))
+            #expect(SidebarFind.matching(list.displayed, query: alias, locale: .current).map(\.id) == [room])
+            try await open.showHeader(of: room)
+            let header = try #require(open.window.header.content)
+            #expect(header.name.contains("Editorial") && header.name.contains(alias))
+        }
+        let shared = "#editorial:fabric.test"
+        let labels = RoomListItem.distinguishingAddresses([(printRoom, shared), (webRoom, shared)])
+        #expect(labels[printRoom] == printRoom.rawValue && labels[webRoom] == webRoom.rawValue)
+        await open.close()
+    }
+
     @Test func twoDirectContactsWithOneNameKeepTheirIdentityThroughSelection() async throws {
         let first = try RoomId("!alex-pricing:fabric.test")
         let second = try RoomId("!alex-sales:fabric.test")

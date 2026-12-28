@@ -7,6 +7,16 @@ package import FabricSearch
 internal import FabricStrings
 internal import FabricTextLayout
 
+private extension SearchPanelRow {
+    var destinationRoom: SearchConversation? {
+        switch self {
+        case .conversation(let room, _), .recentConversation(let room): room
+        case .value(_, .conversation(let offer)): offer.conversation
+        default: nil
+        }
+    }
+}
+
 /// Where the keyboard is in the new suggestions panel: nowhere, on a quick-filter chip, or on a selectable row.
 nonisolated package enum SearchPanelSelection: Sendable, Hashable {
     /// Nothing selected (the focused, empty panel before an arrow).
@@ -198,14 +208,21 @@ package final class SearchPanelView: FlippedProgrammaticView {
             chipRow = row
             next.append(row)
         }
-        let ambiguous = DisplayNames.ambiguousPeople(content.rows.compactMap { row in
+        let ambiguous = DisplayNames.ambiguousIDs(content.rows.compactMap { row -> (UserId, String)? in
             switch row {
             case .person(let person, _): return (person.user, person.name)
-            case .conversation(let item, _), .recentConversation(let item):
-                if case .person(let user) = item.mark { return (user, item.name) }
-                return nil
-            default: return nil
+            default:
+                guard let item = row.destinationRoom, case .person(let user) = item.mark else { return nil }
+                return (user, item.name)
             }
+        })
+        let rooms = content.rows.compactMap(\.destinationRoom).filter { room in
+            if case .person = room.mark { return false }
+            return room.hasKnownName
+        }
+        let duplicateRooms = DisplayNames.ambiguousIDs(rooms.map { ($0.room, $0.name) })
+        let addresses = RoomListItem.distinguishingAddresses(rooms.compactMap { room in
+            duplicateRooms.contains(room.room) ? (room.room, room.addresses.first) : nil
         })
         for section in content.sections {
             if let header = section.header {
@@ -224,7 +241,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
                 let index = rowViews.count
                 let view = keptRows.removeValue(forKey: SearchPanelRowView.key(of: row))
                     ?? SearchPanelRowView(row, label: label, avatars: avatars, displayQuery: displayQuery, queryConversation: queryConversation)
-                view.show(row, distinguishing: ambiguous)
+                view.show(row, distinguishing: ambiguous, addresses: addresses)
                 view.pressed = { [weak self] in self?.rowClicked(index) }
                 view.removePressed = { [weak self] in
                     if case .recentSearch(let query) = row {
@@ -505,14 +522,14 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     }
 
     /// Shows `row` in this view: its parts are set again only when it differs from the row shown.
-    func show(_ row: SearchPanelRow, distinguishing ambiguous: Set<UserId> = []) {
+    func show(_ row: SearchPanelRow, distinguishing ambiguous: Set<UserId> = [], addresses: [RoomId: String] = [:]) {
         var handle: String?
-        switch row {
-        case .conversation(let conversation, _), .recentConversation(let conversation):
+        if let conversation = row.destinationRoom {
             if case .person(let user) = conversation.mark, ambiguous.contains(user), conversation.name != user.rawValue {
                 handle = user.rawValue
+            } else if let address = addresses[conversation.room], address != conversation.name {
+                handle = address
             }
-        default: break
         }
         guard row != self.row || identity != handle else { return }
         identity = handle
@@ -554,13 +571,20 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         subtitle = ""
         configure(label: label)
         let inlineSubtitle: Bool
+        var spokenIdentity = identity
         switch row {
         case .person, .value(_, .person): inlineSubtitle = true
+        case .value(_, .conversation):
+            if let identity { subtitle = identity }
+            inlineSubtitle = identity != nil
         case .recentConversation(let conversation), .conversation(let conversation, _):
             if let space = SearchPanelWords.spaceLabel(conversation) {
                 subtitle = subtitle.isEmpty ? space : space + " · " + subtitle
             }
             if let identity { subtitle = identity }
+            if identity == nil, conversation.hasKnownName, case .conversation(_, let query) = row {
+                spokenIdentity = conversation.matchedAddress(for: query)
+            }
             inlineSubtitle = conversation.mark == .space || identity != nil
         default: inlineSubtitle = false
         }
@@ -568,7 +592,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             title: text, subtitle: subtitle, symbol: image, tiled: tiled,
             showsPortrait: showsAvatar, inlineSubtitle: inlineSubtitle, removable: isRecentSearch,
             accessibilityKind: SearchPanelWords.kind(of: row),
-            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery) + (identity.map { ", " + $0 } ?? ""))
+            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery) + (spokenIdentity.map { ", " + $0 } ?? ""))
     }
 
     /// Whether the row is a recent search.
@@ -594,7 +618,9 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             if !conversation.hasKnownName { subtitle = conversation.addresses.first ?? conversation.room.rawValue }
         case .conversation(let conversation, let query):
             conversationLead(conversation)
-            if conversation.hasKnownName {
+            if conversation.hasKnownName, identity != nil {
+                text = SearchMarking.marked(conversation.name, marks: [query], rule: .name, attributes: [.font: regular], bold: semibold, fills: false)
+            } else if conversation.hasKnownName {
                 text = SearchMarking.conversationName(
                     conversation, query: query, attributes: [.font: regular], bold: semibold, addressColour: FabricColor.color(.metaText), fills: false)
             } else {

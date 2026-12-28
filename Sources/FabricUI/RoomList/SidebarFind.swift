@@ -20,6 +20,7 @@ nonisolated package enum SidebarFind {
         return items.filter { item in
             matches(RoomListText.title(item.title, locale: locale), query: query, locale: locale)
                 || item.directPeer.map { matches($0.rawValue, query: query, locale: locale) } == true
+                || item.addresses.contains { matches($0.rawValue, query: query, locale: locale) }
         }
     }
 

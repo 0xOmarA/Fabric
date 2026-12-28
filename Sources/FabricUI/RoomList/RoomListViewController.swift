@@ -910,7 +910,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             let byName = SidebarFind.matches(name, query: findText, locale: environment.locale)
             let handle = item.directPeer?.rawValue
             guard byName || handle?.localizedCaseInsensitiveContains(findText) == true else { return nil }
-            let showID = !byName || item.peerHandle != nil
+            let showID = !byName || item.addressLabel != nil
             let face: ForwardRecipient.Face
             switch item.face {
             case .person(let user): face = .person(user, photo: item.personAvatar)
