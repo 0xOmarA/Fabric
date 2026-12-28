@@ -198,6 +198,21 @@ package final class ComposerChipView: ComposerAttachmentChip {
     package let content: ComposerChipContent
     /// The draft attachment the chip removes.
     package let attachment: ComposerAttachment
+    private var folder: String?
+
+    /// Local hints for the menu and thumbnail tooltip. The filename used for
+    /// drafts and uploads stays in the attachment, independent of this view.
+    var localTitle: String { folder.map { content.name + " · " + $0 } ?? content.name }
+
+    /// Keep the hint on the surviving chip so the sender can check their choice
+    /// after removing the other copy.
+    func distinguish(in folder: String) {
+        guard self.folder != folder else { return }
+        self.folder = folder
+        showFileDetail(folder + " · " + content.detail)
+        setAccessibilityLabel(content.spoken + ", " + folder)
+        remove.setVoiceOverLabel(L10n.composerRemoveAttachment() + ", " + localTitle)
+    }
 
     /// Supplies the draft's data, theme roles and local Remove action.
     package init(content: ComposerChipContent, attachment: ComposerAttachment, image: NSImage?) {
@@ -262,6 +277,6 @@ extension ComposerChipView: DrawnTooltips {
     /// Preserve the size warning's priority when the attachment is refused.
     package func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
         guard toolTip == nil, !content.name.isEmpty else { return nil }
-        return (self, SlackTooltip(content.name, subtitle: content.byteCount.isEmpty ? nil : content.byteCount, placement: .above))
+        return (self, SlackTooltip(localTitle, subtitle: content.byteCount.isEmpty ? nil : content.byteCount, placement: .above))
     }
 }

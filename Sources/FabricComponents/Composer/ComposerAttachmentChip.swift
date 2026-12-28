@@ -71,8 +71,8 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     }
     /// The file name.
     package let name = NSTextField(labelWithString: "")
-    /// The ordinary file kind, restored after the warning clears.
-    private let fileDetail: String
+    /// The ordinary file detail, restored after the warning clears.
+    private var fileDetail: String
     /// The ordinary detail color.
     private let detailInk: NSColor
     /// The thumbnail's badge when it shows the size limit.
@@ -205,6 +205,13 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         failureInk = colour
         if failure != nil { detail.textColor = colour }
         needsDisplay = true
+    }
+
+    /// Keep a warning visible even if another file just gave this row a folder label.
+    package func showFileDetail(_ text: String) {
+        guard !visual, fileDetail != text else { return }
+        fileDetail = text
+        if failure == nil { detail.stringValue = text }
     }
 
     /// Shows the limit in the chip and keeps its existing Remove target available.

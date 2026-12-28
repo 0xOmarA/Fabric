@@ -12,6 +12,27 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerSurfaceWorkTests {
+    @Test func identicalFilenamesShowOnlyTheNecessaryFoldersInTheComposer() throws {
+        let root = try TestScratch.newFolder(named: "unrelated-private-parent")
+        let first = root.appending(path: "Earlier/Export/Invoice.txt")
+        let approved = root.appending(path: "Approved/Export/Invoice.txt")
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        fixture.controller.attach([.file(first)])
+        #expect(surface.chips.first?.detail.stringValue == "Plain Text")
+        fixture.controller.attach([.file(approved)])
+        let rows = surface.chips
+        #expect(rows.map(\.content.name) == ["Invoice.txt", "Invoice.txt"])
+        #expect(rows.map { $0.detail.stringValue } == ["Earlier / Export · Plain Text", "Approved / Export · Plain Text"])
+        let kept = try #require(rows.last)
+        fixture.controller.removeAttachment(at: 0)
+        #expect(surface.chips.first === kept)
+        #expect(kept.accessibilityLabel()?.contains("Approved / Export") == true)
+        #expect(kept.accessibilityLabel()?.contains("private-parent") == false)
+        #expect(kept.remove.accessibilityLabel()?.contains("Approved") == true)
+        #expect(fixture.controller.attachments == [.file(approved)])
+    }
+
     @Test func replacingAnAttachmentKeepsTheWholeDraftUntilTheFileIsChosenAgain() async throws {
         let folder = try TestScratch.newFolder(named: "file-change")
         let invoice = folder.appending(path: "Invoice.txt")

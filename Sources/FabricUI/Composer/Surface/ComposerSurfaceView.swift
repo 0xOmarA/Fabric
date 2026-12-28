@@ -1030,6 +1030,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Adjacent sorted names have the longest common prefixes. When AppKit's middle
     /// truncation would hide the difference, lead with the part the sender needs to check.
     private func nameSimilarFiles() {
+        let local = chips.compactMap { chip -> (chip: ComposerChipView, folder: URL)? in
+            guard case .selected(let file) = chip.attachment else { return nil }
+            return (chip, file.url.deletingLastPathComponent())
+        }
+        for group in Dictionary(grouping: local, by: { $0.chip.content.name }).values where group.count > 1 {
+            let folders = Set(group.map(\.folder))
+            guard folders.count > 1 else { continue }
+            // Two exports can both be in directories called “Final”. Use only
+            // as many trailing components as it takes to tell the sources apart.
+            let paths = folders.map { $0.pathComponents.dropFirst() }
+            var depth = 1
+            while paths.contains(where: { $0.count > depth }), Set(paths.map { $0.suffix(depth) }).count < paths.count {
+                depth += 1
+            }
+            for (chip, folder) in group {
+                let hint = folder.pathComponents.dropFirst().suffix(depth).joined(separator: " / ")
+                chip.distinguish(in: hint.isEmpty ? "/" : DisplayNames.visible(hint))
+            }
+        }
         let files = chips.filter { !$0.content.isVisual }.sorted { $0.content.name < $1.content.name }
         for (index, chip) in files.enumerated() {
             let name = chip.content.name
@@ -1047,7 +1066,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     @objc private func showFileList(_ sender: NSButton) {
         let menu = NSMenu()
         for chip in chips {
-            let item = NSMenuItem(title: chip.content.name, action: #selector(revealFile(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: chip.localTitle, action: #selector(revealFile(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = chip
             menu.addItem(item)
