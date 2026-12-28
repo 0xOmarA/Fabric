@@ -254,6 +254,49 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func cancellingAJumpResumesTheSearchDraftAndItsUndoHistory(overResults: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 1)
+        let window = try #require(open.window.window as? ShellWindow)
+        let search = try #require(open.window.search)
+        await open.scene.settle { open.window.canPerform(.findInConversation) }
+        open.window.perform(.findInConversation)
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        editor.insertText("message", replacementRange: editor.selectedRange())
+        await field.driver.settled()
+        await open.scene.settled {}
+        if overResults {
+            await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+            await open.scene.settle { search.isOpen && !search.page.cards.isEmpty }
+        }
+        editor.breakUndoCoalescing()
+        let initial = editor.string
+        editor.insertText(" on Friday", replacementRange: editor.selectedRange())
+        let draft = editor.string
+        let selection = (draft as NSString).range(of: "Friday")
+        editor.setSelectedRange(selection)
+        for room in ["Room 1", "Room 2"] {
+            #expect(window.shortcuts.perform("navigation.switcher"))
+            #expect(editor.string.isEmpty)
+            editor.insertText(room, replacementRange: editor.selectedRange())
+        }
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+
+        #expect(window.firstResponder === editor)
+        #expect(editor.string == draft && editor.selectedRange() == selection)
+        #expect(!field.driver.jumpsToConversations && search.isOpen == overResults)
+        if editor.string == draft {
+            editor.insertText("Tuesday", replacementRange: editor.selectedRange())
+            #expect(editor.string == initial + " on Tuesday")
+            let history = try #require(editor.undoManager)
+            history.undo()
+            #expect(editor.string == draft)
+            history.undo()
+            #expect(editor.string == initial)
+        }
+        await open.close()
+    }
+
     @Test func dismissingSortLeavesTheResultsReadableAndTheCaretInPlace() async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         let page = try #require(open.window.search?.page)

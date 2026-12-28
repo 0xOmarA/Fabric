@@ -253,7 +253,7 @@ struct SearchSurfaceTests {
         let (controller, window) = Self.field()
         let gate = GatedDescriber()
         controller.driver.feeds.directory = gate
-        controller.driver.jumpsToConversations = true
+        controller.driver.beginJump()
         let chat = SearchConversation(room: Self.room, name: "Print", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: true)
         var opened: [RoomId] = []
         var following: [String] = []

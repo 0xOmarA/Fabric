@@ -117,10 +117,38 @@ package final class SearchPanelDriver {
         show(selection: firstSelection)
         if showsQuickFilters { refreshAbilities() }
     }
-    /// Whether the panel was opened to jump to a conversation (Command-K, Command-T): while text is typed, the first
-    /// matching conversation holds the selection, so Return opens it; the "Search for" rows stay above it (B-132).
-    /// The panel closing ends it.
-    package var jumpsToConversations = false
+    /// The switcher borrows the search editor. The submitted query can be several edits
+    /// behind the field, and its room IDs need to survive their visible names.
+    private struct InterruptedSearch {
+        let query: String
+        let shown: String
+        let selection: NSRange?
+        let history: UndoManager?
+        let suggestions: Bool
+    }
+    private var interrupted: InterruptedSearch?
+    package var jumpsToConversations: Bool { interrupted != nil }
+
+    /// Repeating the shortcut starts another jump from the same search.
+    package func beginJump() {
+        guard !field.editor.hasMarkedText() else { return }
+        field.editor.breakUndoCoalescing()
+        let origin = interrupted ?? InterruptedSearch(
+            query: queryInField().text, shown: field.currentText, selection: field.currentEditor()?.selectedRange,
+            history: field.editor.editingHistory, suggestions: !panel.isHidden)
+        field.editor.editingHistory = TypingUndoManager()
+        hide()
+        people?.clear()
+        resetConversationBadges()
+        field.stringValue = ""
+        interrupted = origin
+    }
+
+    /// A new search command takes over the text currently being typed.
+    package func endJump() {
+        interrupted = nil
+    }
+
     /// The submitted query behind a temporary conversation switcher, including its active filters.
     package var resultsQuery: () -> String? = { nil }
     /// The selection the driver chose by itself for the current text, which an answer arriving later may still move to
@@ -202,9 +230,13 @@ package final class SearchPanelDriver {
     /// Cancelling a jump hands the field back to the results below it. Selecting a destination or
     /// submitting a new search hides the suggestions directly and keeps the new destination instead.
     func dismissSuggestions() {
-        let restore = jumpsToConversations ? (resultsQuery() ?? "") : nil
+        let restore = interrupted
         hide()
-        if let restore { showQuery(restore) }
+        if let restore {
+            field.editor.breakUndoCoalescing()
+            field.editor.editingHistory?.removeAllActions()
+            showQuery(restore.query)
+        }
     }
 
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
@@ -484,7 +516,7 @@ package final class SearchPanelDriver {
     package func hide() {
         showsQuickFilters = false
         showsShortcutFilters = false
-        jumpsToConversations = false
+        endJump()
         confirmedConversation = nil
         confirmJumpOnAnswer = nil
         automaticSelection = nil
@@ -706,10 +738,20 @@ package final class SearchPanelDriver {
                 default: false
                 }
             }
-        let returnFocus = jumpsToConversations || finishFind
+        let previous = interrupted
         dismissSuggestions()
+        if let previous, let selection = previous.selection, field.currentEditor() === field.editor {
+            // Undo positions belong to this exact rendering of the query. A renamed
+            // room can change the positions even when the underlying filter is intact.
+            if previous.shown == field.currentText, NSMaxRange(selection) <= previous.shown.utf16.count {
+                field.editor.setSelectedRange(selection)
+                field.editor.editingHistory = previous.history
+            }
+            if previous.suggestions { focused() }
+            return true
+        }
         closedByEscape = true
-        if returnFocus { returnToCaller() }
+        if previous != nil || finishFind { returnToCaller() }
         return true
     }
 

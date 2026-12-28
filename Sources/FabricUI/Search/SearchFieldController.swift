@@ -214,7 +214,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Returning focus to the field ends its previous edit. Leave jump mode first so that
     /// ending the edit does not discard the words just typed in the switcher.
     private func focusForFind() {
-        driver.jumpsToConversations = false
+        driver.endJump()
         window?.makeFirstResponder(field)
         noteFocus()
     }
