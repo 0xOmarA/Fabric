@@ -243,6 +243,7 @@ final class AutocompleteController {
         let recent = (view.string as NSString).substring(with: NSRange(location: start, length: caret - start))
         guard let query = AutocompleteTrigger.query(inLine: recent, lineStart: start, position: start == 0 ? .first : .later),
             !view.isInCode(at: query.range.location) else { return nil }
+        if query.kind == .command, view.paragraphBlock(at: 0) != nil { return nil }
         return query
     }
 }

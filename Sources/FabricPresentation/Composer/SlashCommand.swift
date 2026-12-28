@@ -56,8 +56,7 @@ nonisolated package struct ComposerEditOriginal: Sendable, Equatable {
 
     /// The visible first word when it starts with a slash.
     private static func leadingCommand(in document: RichDocument) -> String? {
-        let visible = VisibleText.of(document)
-        return visible.hasPrefix("/") ? String(visible.prefix { !$0.isWhitespace }) : nil
+        SlashCommandParser.commandWord(in: document)
     }
 }
 
@@ -104,27 +103,34 @@ nonisolated package enum JoinTarget: Sendable, Equatable {
 
 /// Reads a draft's slash command (ES 1.8.6 rule 10).
 ///
-/// A command is the first word of the draft's visible text when it starts with one `/`; `//text` sends `/text`
+/// A command starts a plain paragraph. A slash in a quote, code sample or link is literal. `//text` sends `/text`
 /// literally. `/me`, `/shrug`, `/plain` and `/spoiler` become messages; the room actions are handed to the window;
 /// anything else is an unknown command.
 nonisolated package enum SlashCommandParser {
     /// The shrug `/shrug` prepends.
     package static let shrug = "¯\\_(ツ)_/¯"
 
+    /// Inspect the authored text before flattening the document. Formatting
+    /// a command as an example must never make it an instruction to the room.
+    fileprivate static func commandWord(in draft: RichDocument) -> String? {
+        guard case .paragraph(let line) = draft.blocks.first, case .text(let first) = line.first else { return nil }
+        let text = first.revealForDisplay()
+        guard text.hasPrefix("/") else { return nil }
+        let word = text.prefix { !$0.isWhitespace }
+        // A command name cannot continue into a formatted span.
+        if word.endIndex == text.endIndex, line.count > 1, line[1] != .lineBreak, !text.hasPrefix("//") { return nil }
+        return String(word)
+    }
+
     /// What `draft` asks for.
     package static func intent(of draft: RichDocument) -> ComposerIntent {
-        let visible = VisibleText.of(draft)
-        guard visible.hasPrefix("/") else {
-            return .message(.text, draft)
-        }
-        guard !visible.hasPrefix("//") else {
-            return .message(.text, plain(String(visible.dropFirst())))
-        }
-        let name = String(visible.dropFirst().prefix { !$0.isWhitespace })
-        let argument = String(visible.dropFirst(name.count + 1).drop { $0.isWhitespace })
+        guard let word = commandWord(in: draft) else { return .message(.text, draft) }
+        if word.hasPrefix("//") { return .message(.text, replacing("/", in: draft)) }
+        let name = String(word.dropFirst())
+        if name == "me" { return .message(.emote, replacing(word, in: draft)) }
+        if name == "shrug" { return .message(.text, replacing(word, in: draft, with: shrug)) }
+        let argument = String(VisibleText.of(draft).dropFirst(word.count).drop { $0.isWhitespace })
         switch name {
-        case "me": return .message(.emote, plain(argument))
-        case "shrug": return .message(.text, plain(argument.isEmpty ? shrug : shrug + " " + argument))
         case "plain": return .message(.text, plain(argument))
         case "spoiler": return .message(.text, RichDocument(blocks: [.paragraph([.spoiler(.unstated, [.text(UserText(argument))])])]))
         case "myroomnick": return .action(argument.isEmpty ? .invalidArgument(name) : .roomNick(UserText(argument)))
@@ -135,6 +141,21 @@ nonisolated package enum SlashCommandParser {
         case "ban", "kick", "unban": return .action(moderation(name, argument))
         default: return .unknownCommand(name)
         }
+    }
+
+    /// Remove just the command and its separator, keeping real mention targets,
+    /// styles, links and later paragraphs in the message.
+    private static func replacing(_ command: String, in draft: RichDocument, with prefix: String = "") -> RichDocument {
+        guard case .paragraph(let line) = draft.blocks.first, case .text(let first) = line.first else { return draft }
+        var tail = line.dropFirst()
+        let rest = first.revealForDisplay().dropFirst(command.count).drop { $0.isWhitespace }
+        if rest.isEmpty { tail = tail.drop { $0 == .lineBreak } }
+        let space = !prefix.isEmpty && (!rest.isEmpty || !tail.isEmpty) ? " " : ""
+        let start = prefix + space + rest
+        let lead: [RichInline] = start.isEmpty ? [] : [.text(UserText(start))]
+        let blocks = draft.blocks.dropFirst()
+        if lead.isEmpty && tail.isEmpty && !blocks.isEmpty { return RichDocument(blocks: Array(blocks)) }
+        return RichDocument(blocks: [.paragraph(lead + tail)] + blocks)
     }
 
     /// Whether `visible`, a draft's visible text, is a `/kick`, `/ban` or `/unban` with a reason typed after the person

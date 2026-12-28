@@ -884,6 +884,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         guard let composer else { return }
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
+            && composer.textView.paragraphBlock(at: 0) == nil && !composer.textView.isInCode(at: 0)
         // Use the reserved hint line for local work. A temporary progress band here
         // would move the transcript twice in the first frames of a send.
         let preparing = reason ? 0 : composer.preparingFileCount

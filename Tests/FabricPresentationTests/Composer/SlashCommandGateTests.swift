@@ -14,6 +14,29 @@ import Testing
 @MainActor
 @Suite
 struct SlashCommandGateTests {
+    @Test func quotedOrFormattedExamplesStayLiteral() {
+        let example = UserText("/topic Plans")
+        let blocks: [RichBlock] = [
+            .codeBlock(.unspecified, example), .quote([.paragraph([.text(example)])]),
+            .paragraph([.styled(.code, [.text(example)])]), .paragraph([.text(UserText("/top")), .styled(.bold, [.text(UserText("ic Plans"))])]),
+        ]
+        for block in blocks {
+            let draft = RichDocument(blocks: [block])
+            #expect(SlashCommandParser.intent(of: draft) == .message(.text, draft))
+        }
+    }
+
+    @Test func messageCommandsKeepTheFormattedArgumentAndMention() {
+        let tail: [RichInline] = [.styled(.bold, [.text(UserText("hello"))]), .text(UserText(" ")), .mention(.user(Self.bob), [.text(UserText("Bob"))])]
+        let next = RichBlock.codeBlock(.unspecified, UserText("print(42)"))
+        func draft(_ start: String) -> RichDocument {
+            RichDocument(blocks: [.paragraph([.text(UserText(start))] + tail), next])
+        }
+        #expect(SlashCommandParser.intent(of: draft("/me says ")) == .message(.emote, draft("says ")))
+        #expect(SlashCommandParser.intent(of: draft("/shrug ")) == .message(.text, draft(SlashCommandParser.shrug + " ")))
+        #expect(SlashCommandParser.intent(of: draft("//me says ")) == .message(.text, draft("/me says ")))
+    }
+
     /// The account.
     static let me = try! UserId("@me:example.org")
     /// A member at 0.
