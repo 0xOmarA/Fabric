@@ -377,6 +377,9 @@ extension ComposerController {
     package func keepDraftNow() {
         draftSaver.cancel()
         guard let draftKey, !draftSendCheckPending else { return }
+        // The room saves its selection before detaching the editor. Deinit can run after the
+        // surface belongs to another room, when this editor can no longer report a poll answer.
+        guard draftChanged || textView.enclosingScrollView != nil else { return }
         let position = draftPosition
         guard draftChanged || ((!textView.string.isEmpty || pollForDraft != nil) && position != nil && position != savedEditingPosition) else {
             return

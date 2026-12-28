@@ -492,6 +492,9 @@ struct ComposerFocusRealWindowTests {
             try #require(window.makeFirstResponder(open.session.list.table))
         }
         await open.scene.settled { open.session.open(open.rooms[1], origin: .keyboard) }
+        // The test retains the outgoing editor. In the app its deinit can run here,
+        // after the composer surface and answer fields have moved to the other room.
+        writer.keepDraftNow()
         open.session.open(open.rooms[0], origin: .keyboard)
         let restored = try #require(open.controller.pane.composer)
         if !immediate { await open.scene.settle { restored.draftRestored } }
