@@ -492,7 +492,8 @@ extension MainWindowController {
             return
         }
         let question = Confirmation(
-            message: L10n.detailsBlockQuestion(name: UserText(name)), detail: L10n.detailsBlockDetail(), confirmTitle: L10n.detailsBlockConfirm())
+            message: L10n.detailsBlockQuestion(name: UserText(name)), detail: L10n.detailsBlockDetail(), confirmTitle: L10n.detailsBlockConfirm(),
+            destructive: true, defaultButton: .cancel, identifying: user)
         asking.ui.confirm(question, on: details.sheetWindow ?? window) { [weak self, weak asking] answer in
             guard case .confirmed = answer, let session = asking, self?.session === session else {
                 return

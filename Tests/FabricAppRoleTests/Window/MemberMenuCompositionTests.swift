@@ -181,7 +181,7 @@ struct MemberMenuCompositionTests {
         let copied = pasteboard.string(forType: .string)
         choose(L10n.detailsBlockPerson(name: UserText(name)))
         await open.scene.settle { !open.scene.prompts.confirmations.isEmpty }
-        let asked = open.scene.prompts.confirmations.map(\.message)
+        let block = try #require(open.scene.prompts.confirmations.last)
         choose(L10n.detailsMessage())
         await open.commandsSettled()
         let sheetAfterMessage = open.window.details.sheet
@@ -201,7 +201,9 @@ struct MemberMenuCompositionTests {
         #expect(writesAfterMenus == writesBefore, "opening the menus sent \(writesAfterMenus - writesBefore) writes")
         #expect(copied == AppScene.alice.rawValue)
         #expect(!name.isEmpty)
-        #expect(asked.last == L10n.detailsBlockQuestion(name: UserText(name)), "\(asked)")
+        #expect(block.message == L10n.detailsBlockQuestion(name: UserText(name)))
+        #expect(block.detail.contains(AppScene.alice.rawValue))
+        #expect(block.destructive && block.defaultButton == .cancel)
         #expect(sheetAfterMessage == nil)
     }
 
@@ -350,11 +352,12 @@ struct MemberMenuCompositionTests {
     @Test func cancelInvitationSaysTheReasonIsNotEncrypted() {
         let line = MainWindowController.reasonLine(nil)
 
-        let invitation = MainWindowController.question(.kick, name: UserText("Carol"), room: UserText("Room 0"), invitation: true, reasonLine: line)
-        let removal = MainWindowController.question(.kick, name: UserText("Carol"), room: UserText("Room 0"), invitation: false, reasonLine: line)
+        let invitation = MainWindowController.question(.kick, user: Self.carol, name: UserText("Carol"), room: UserText("Room 0"), invitation: true, reasonLine: line)
+        let removal = MainWindowController.question(.kick, user: Self.carol, name: UserText("Carol"), room: UserText("Room 0"), invitation: false, reasonLine: line)
 
         #expect(!line.isEmpty)
         #expect(invitation.fieldLine == line && removal.fieldLine == line)
+        #expect(invitation.detail.contains(Self.carol.rawValue) && removal.detail.contains(Self.carol.rawValue))
         #expect(invitation.cancelTitle == L10n.moderationKeepInvitation())
         #expect(invitation.confirmTitle == L10n.moderationCancelInvitationConfirm())
     }

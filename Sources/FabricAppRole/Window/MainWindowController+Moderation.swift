@@ -111,7 +111,7 @@ extension MainWindowController {
         // exception): in a conversation that is or may be encrypted, the field says so.
         let reasonLine = Self.reasonLine(details.facts?.encryption)
         let roomName = UserText(detailsName(of: room, facts: details.facts, in: session))
-        let question = Self.question(moderation, name: UserText(name), room: roomName, invitation: invitation, reasonLine: reasonLine)
+        let question = Self.question(moderation, user: user, name: UserText(name), room: roomName, invitation: invitation, reasonLine: reasonLine)
         let surface = session.surface
         let ui = session.ui
         ask(about: room, of: surface.key, details: true) { ui.askWithReason(question, on: detailsQuestionWindow, answer: $0) } answer: { [weak self] answer in
@@ -190,25 +190,27 @@ extension MainWindowController {
 
     /// The question asked before `moderation` of `name` in `room` (an `invitation` withdrawn by a kick), with the Reason
     /// field's `reasonLine` under the field of every question that takes a reason (DESIGN 3.13.3).
-    package static func question(_ moderation: Moderation, name: UserText, room: UserText, invitation: Bool, reasonLine: String) -> Confirmation {
+    package static func question(
+        _ moderation: Moderation, user: UserId, name: UserText, room: UserText, invitation: Bool, reasonLine: String
+    ) -> Confirmation {
         switch moderation {
         case .kick where invitation:
             Confirmation(
                 message: L10n.moderationCancelInvitationQuestion(name: name, room: room), detail: L10n.moderationCancelInvitationDetail(),
                 confirmTitle: L10n.moderationCancelInvitationConfirm(), destructive: true, fieldLine: reasonLine,
-                cancelTitle: L10n.moderationKeepInvitation())
+                cancelTitle: L10n.moderationKeepInvitation(), identifying: user)
         case .kick:
             Confirmation(
                 message: L10n.moderationRemoveQuestion(name: name, room: room), detail: L10n.moderationRemoveDetail(),
-                confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine)
+                confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine, identifying: user)
         case .ban:
             Confirmation(
                 message: L10n.moderationBanQuestion(name: name, room: room), detail: L10n.moderationBanDetail(),
-                confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine)
+                confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine, identifying: user)
         case .unban:
             Confirmation(
                 message: L10n.moderationUnbanQuestion(name: name), detail: L10n.moderationUnbanDetail(),
-                confirmTitle: L10n.moderationUnbanConfirm())
+                confirmTitle: L10n.moderationUnbanConfirm(), identifying: user)
         }
     }
 
