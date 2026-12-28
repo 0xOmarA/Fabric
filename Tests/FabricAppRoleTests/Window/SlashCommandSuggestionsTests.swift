@@ -18,7 +18,7 @@ struct SlashCommandSuggestionsTests {
         #expect(offered.allSatisfy { ($0.detail?.count ?? 0) > 10 }, "\(offered.map(\.detail))")
         #expect(offered.first { $0.title.hasPrefix("/invite") }?.title == "/invite [@person]")
         #expect(offered.contains { $0.title == "/leave" })
-        #expect(offered.first { $0.title.hasPrefix("/me") }.map { $0.insertion == .text("/me ") } == true)
+        #expect(offered.first { $0.title.hasPrefix("/me") }?.insertion == .text("/me"))
     }
 
     /// As in Slack's command menu, the commands are listed without headings, each with the app's picture.

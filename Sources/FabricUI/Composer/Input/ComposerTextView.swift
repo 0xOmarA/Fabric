@@ -178,6 +178,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// break (a list's next item after the new-line key, a code block's empty last line). Nil is a plain line.
     var trailingParagraph: ComposerParagraph?
     var pendingQuoteSpace: Int?
+    /// The caret just after the space that accepting a suggestion supplied.
+    var pendingCompletionSpace: Int?
 
     /// The last paragraph loses its attribute carrier when its last character is deleted.
     /// Transfer the block to the empty line. Clearing the whole message still resets the box.
@@ -441,6 +443,18 @@ package final class ComposerTextView: ComposerNativeEditorView {
                selectedRange() == NSRange(location: location, length: 0), paragraph(at: location)?.keepsEmptyQuoteLine == true { return }
         }
         let selection = selectedRange()
+        var replacement = replacementRange
+        if let caret = pendingCompletionSpace {
+            pendingCompletionSpace = nil
+            if !hasMarkedText(), replacementRange.location == NSNotFound,
+                selection == NSRange(location: caret, length: 0), let first = typed.first,
+                (self.string as NSString).character(at: caret - 1) == 0x20 {
+                if typed == " " { return }
+                if ".,!?;…)]}،؛؟。，、！？：；）】".contains(first) {
+                    replacement = NSRange(location: caret - 1, length: 1)
+                }
+            }
+        }
         if selection.length > 0, selection.location == 0, selection.length == (self.string as NSString).length,
            !hasMarkedText(), replacementRange.location == NSNotFound || replacementRange == selection {
             let format = InlineFormat(styles: selectionFormatting.styles, link: nil)
@@ -453,7 +467,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         let wasTyping = typingOneCharacter
         typingOneCharacter = typed.count == 1 && !typed.contains(where: \.isNewline)
         insertionDepth += 1
-        super.insertText(string, replacementRange: replacementRange)
+        super.insertText(string, replacementRange: replacement)
         insertionDepth -= 1
         typingOneCharacter = wasTyping
         guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
@@ -467,6 +481,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// composer applies its own edit.
     override package func didChangeText() {
         pendingQuoteSpace = nil
+        pendingCompletionSpace = nil
         super.didChangeText()
         caretMoved()
         keepEmptyBoxPlain()
@@ -498,6 +513,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// give them the line before it), and VoiceOver hears of a new block.
     override package func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if let caret = pendingCompletionSpace, selectedRange() != NSRange(location: caret, length: 0) {
+            pendingCompletionSpace = nil
+        }
         guard !stillSelecting, !hasMarkedText() else {
             return
         }

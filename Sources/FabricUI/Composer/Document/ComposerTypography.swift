@@ -33,15 +33,12 @@ package struct ComposerTypography {
     }
 
     /// Makes an indivisible native attachment with the attributes of its surrounding text.
-    func attachmentText(_ value: NSTextAttachment, in paragraph: ComposerParagraph?, followedBySpace: Bool = false) -> NSAttributedString {
+    func attachmentText(_ value: NSTextAttachment, in paragraph: ComposerParagraph?) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: NSAttributedString(attachment: value))
         let style = attributes(for: .plain, in: paragraph)
         result.addAttributes(style, range: NSRange(location: 0, length: result.length))
         if let pill = value as? PillAttachment, case .user(let user) = pill.target {
             result.addAttribute(.toolTip, value: user.rawValue, range: NSRange(location: 0, length: result.length))
-        }
-        if followedBySpace {
-            result.append(NSAttributedString(string: " ", attributes: style))
         }
         return result
     }

@@ -158,7 +158,7 @@ final class AutocompleteController {
                 return DisplayNames.key(name) == key
             }
             view.insertPill(target, displayText: display, replacing: query.range, showID: ambiguous)
-        case .text(let text): view.replace(query.range, withPlain: text + " ")
+        case .text(let text): view.insertCompletion(text, replacing: query.range, command: query.kind == .command)
         case .emote(let image): view.insertEmote(image, replacing: query.range)
         }
     }

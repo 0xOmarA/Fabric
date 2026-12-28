@@ -9,6 +9,40 @@ import Testing
 @MainActor
 @Suite
 struct ComposerEditReportTests {
+    @Test(arguments: [", next", " already here", "  two spaces", "؟", "。", "\nsecond line"])
+    func aMentionInsideADraftKeepsItsSurroundings(_ suffix: String) {
+        let harness = ComposerHarness()
+        harness.type("Hi @al" + suffix)
+        let before = harness.text
+        harness.view.insertPill(.user(ComposerFixture.alice), displayText: "Alice", replacing: NSRange(location: 3, length: 3))
+        harness.endEvent()
+        #expect(harness.text == "Hi \u{FFFC}" + suffix)
+        #expect(harness.view.selectedRange() == NSRange(location: 4, length: 0))
+        harness.undo.undo()
+        #expect(harness.text == before)
+    }
+
+    @Test func aCommandArgumentCanBeginWithPunctuation() {
+        let harness = ComposerHarness()
+        harness.type("/pl")
+        harness.view.insertCompletion("/plain", replacing: NSRange(location: 0, length: 3), command: true)
+        harness.type("!")
+        #expect(harness.text == "/plain !")
+    }
+
+    @Test func punctuationReplacesOnlyTheSpaceJustSuppliedByCompletion() {
+        let harness = ComposerHarness()
+        harness.type(":wave")
+        harness.view.insertCompletion("👋🏽", replacing: NSRange(location: 0, length: 5))
+        harness.endEvent()
+        harness.type("!")
+        #expect(harness.text == "👋🏽!")
+        harness.undo.undo()
+        #expect(harness.text == "👋🏽 ")
+        harness.type("?")
+        #expect(harness.text == "👋🏽 ?")
+    }
+
     /// An edit the user asks the composer for, applied to a composer holding "hi" with all of it selected.
     enum UserEdit: CaseIterable, CustomTestStringConvertible {
         /// Plain text pasted over the selection.
@@ -49,7 +83,7 @@ struct ComposerEditReportTests {
             case .rtfPaste: view.paste(.rtf(try Self.rtf("rich words")), changeCount: 1)
             case .documentInsert: view.insert(RichDocument(blocks: [.paragraph([.styled(.bold, [.text("parsed")])])]))
             case .pillAccept: view.insertPill(.user(ComposerFixture.alice), displayText: "Alice", replacing: all)
-            case .emojiAccept: view.replace(all, withPlain: "🙂 ")
+            case .emojiAccept: view.insertCompletion("🙂", replacing: all)
             case .strikethrough: view.toggleComposerStrikethrough(nil)
             case .inlineCode: view.toggleComposerInlineCode(nil)
             case .quote: view.toggleComposerQuote(nil)

@@ -95,17 +95,14 @@ extension ComposerTextView {
         loadEmoteImages()
     }
 
-    /// Inserts the custom emote of `image` over `range` (an autocomplete query), followed by a space, as one undoable edit
+    /// Inserts the custom emote of `image` over `range` (an autocomplete query) as one undoable edit
     /// the controller hears of (DESIGN.md C57, C58): an attachment whose alt text is the image's body, else its
     /// shortcode, and whose title is the shortcode.
     package func insertEmote(_ image: ImagePackImage, replacing range: NSRange) {
         let block = paragraph(at: range.location)
         let alt = image.body.flatMap { $0.isEmpty ? nil : $0 } ?? image.shortcode
-        let emote = typography.attachmentText(EmoteAttachment(source: image.url, alt: alt, title: image.shortcode), in: block, followedBySpace: true)
-        asUserEdit {
-            replace(range, with: emote)
-            setSelectedRange(NSRange(location: range.location + emote.length, length: 0))
-        }
+        let emote = typography.attachmentText(EmoteAttachment(source: image.url, alt: alt, title: image.shortcode), in: block)
+        insertCompletion(emote, replacing: range)
         loadEmoteImages()
     }
 
@@ -238,26 +235,35 @@ extension ComposerTextView {
         return result
     }
 
-    /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space, as one undoable edit
-    /// the controller hears of.
+    /// Inserts a pill for `target` over `range` as one undoable edit.
     package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange, showID: Bool = false) {
         let block = paragraph(at: range.location)
         let attachment = PillAttachment(target: target, displayText: displayText, showID: showID)
-        let pill = typography.attachmentText(attachment, in: block, followedBySpace: true)
-        asUserEdit {
-            replace(range, with: pill)
-            setSelectedRange(NSRange(location: range.location + pill.length, length: 0))
-        }
+        insertCompletion(typography.attachmentText(attachment, in: block), replacing: range)
     }
 
-    /// Replaces `range` with plain `text` in the paragraph's block, as one undoable edit the controller hears of
-    /// (pasted text, an accepted emoji or command).
-    package func replace(_ range: NSRange, withPlain text: String) {
-        let inserted = typography.text(text, in: paragraph(at: range.location))
+    /// An accepted emoji or command.
+    package func insertCompletion(_ text: String, replacing range: NSRange, command: Bool = false) {
+        insertCompletion(typography.text(text, in: paragraph(at: range.location)), replacing: range, command: command)
+    }
+
+    /// Leave existing spaces, punctuation and line breaks exactly where the writer put them.
+    /// At the end, leave the caret ready for the next word or for punctuation.
+    private func insertCompletion(_ text: NSAttributedString, replacing range: NSRange, command: Bool = false) {
+        let draft = string
+        guard let replaced = Range(range, in: draft) else { return }
+        let separates = draft[replaced.upperBound...].first.map {
+            command ? !$0.isWhitespace : $0.isLetter || $0.isNumber
+        } ?? true
+        let inserted = NSMutableAttributedString(attributedString: text)
+        if separates { inserted.append(typography.text(" ", in: paragraph(at: range.location))) }
+        let caret = range.location + inserted.length
         asUserEdit {
             replace(range, with: inserted)
-            setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
+            setSelectedRange(NSRange(location: caret, length: 0))
         }
+        // A command's argument can itself start with punctuation.
+        pendingCompletionSpace = separates && !command ? caret : nil
     }
 
     /// Runs `body`, an edit the user asked the composer for, as one undo group whose sub-edits trigger nothing, then

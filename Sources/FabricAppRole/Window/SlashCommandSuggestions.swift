@@ -20,7 +20,7 @@ nonisolated package struct SlashCommandSuggestions: AutocompleteSource {
         return Self.commands.filter { $0.hasPrefix(typed) }.prefix(limit).map { command in
             let usage = (["/" + command] + [AppCopy.slashCommandArguments[command]].compactMap(\.self)).joined(separator: " ")
             return AutocompleteSuggestion(
-                title: usage, insertion: .text("/" + command + " "), leading: .app, detail: AppCopy.slashCommandDescriptions[command])
+                title: usage, insertion: .text("/" + command), leading: .app, detail: AppCopy.slashCommandDescriptions[command])
         }
     }
 }
