@@ -454,11 +454,18 @@ package final class CallSurfaceCoordinator {
         else {
             return nil
         }
-        return CallCapsuleContent(room: item.room, name: item.peer, face: labels(in: item.room).avatar(of: call.counterpart, in: item.room), duration: item.title)
+        let status: String
+        if case .connected = call.stage, CallWindowContent.held(of: call.streams) == nil {
+            let mic = call.microphone == .muted ? CallStrings.micMuted : CallStrings.micLive
+            status = CallWindowContent.tiles(of: call).contains(.selfCamera) ? mic + " · " + CallStrings.cameraLive : mic
+        } else {
+            let line = CallWindowContent.statusLine(of: call.stage, held: CallWindowContent.held(of: call.streams), connectedFor: nil)
+            status = line.text(name: item.peer)
+        }
+        return CallCapsuleContent(room: item.room, name: item.peer, duration: item.title, status: status, sharing: call.streams.sharing)
     }
 
-    /// Carries out a press of the docked call bar: Show Call Window (`.more`) shows the call window and Leave ends the
-    /// call; the bar has no microphone, as Slack's has none (`huddles/038`), so every other press does nothing.
+    /// The dock only stops an active share. No repeated or late press can start capture.
     package func capsulePressed(_ control: CallControl) {
         guard let content = capsule else {
             return
@@ -470,7 +477,13 @@ package final class CallSurfaceCoordinator {
             reopen(room)
         case .hangUp:
             tasks.spawn { await actions.hangUp(in: room) }
-        case .microphone, .camera, .screenShare, .answer, .decline, .close, .callBack:
+        case .screenShare:
+            guard content.sharing, let call = facts[room]?.call else { return }
+            tasks.spawn { [weak self] in
+                guard let current = self?.facts[room], current.call == call, current.streams.sharing else { return }
+                _ = await actions.setSharing(false, in: room)
+            }
+        case .microphone, .camera, .answer, .decline, .close, .callBack:
             return
         }
     }

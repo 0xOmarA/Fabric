@@ -619,6 +619,15 @@
 /* The microphone button while the microphone is muted. */
 "callUnmuteMicrophone" = "Unmute";
 
+/* Local microphone state in the docked call bar. */
+"callMicLive" = "Mic on";
+
+/* Local microphone state in the docked call bar. */
+"callMicMuted" = "Mic muted";
+
+/* The local camera is sending video while the call panel is hidden. */
+"callCameraLive" = "Camera on";
+
 /* The camera button while the camera sends. */
 "callCameraOff" = "Turn Off Camera";
 

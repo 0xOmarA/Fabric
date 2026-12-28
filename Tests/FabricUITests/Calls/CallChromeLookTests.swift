@@ -52,7 +52,7 @@ struct CallChromeLookTests {
     @Test func callSurfacesDrawSlacksOutlinedHeadphones() throws {
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let controller = window.callViewController
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(content: .testCall) { _ in }
         bar.frame = CGRect(x: 0, y: 0, width: 1200, height: CallCapsuleView.height)
         let mirror = RingMirrorView(
             content: RingMirrorContent(.test(.incoming, media: .voice)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
@@ -152,7 +152,7 @@ struct CallChromeLookTests {
     /// only its bottom trailing corner; and the small window draws Slack's gradient bands, its control band running under
     /// the stage panel up to the title band.
     @Test func callChromeMatchesSlacksDetails() throws {
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(content: .testCall) { _ in }
         bar.appearance = NSAppearance(named: .aqua)
         let tile = CallParticipantTile(role: .peer)
         tile.frame = CGRect(x: 0, y: 0, width: 528, height: 528)
@@ -164,7 +164,7 @@ struct CallChromeLookTests {
 
         tile.layoutSubtreeIfNeeded()
         small.layoutSubtreeIfNeeded()
-        let buttons = bar.subviews.compactMap { $0 as? NSButton }.compactMap { $0.identifier?.rawValue }
+        let buttons = bar.subviews.filter { !$0.isHidden }.compactMap { $0 as? NSButton }.compactMap { $0.identifier?.rawValue }
         let barFill = try #require(bar.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
         let popOut = try #require(bar.showWindowButton.image)
         let hatch = (0..<Int(popOut.size.width * 2)).map { Self.alpha(of: popOut, at: CGPoint(x: CGFloat($0) / 2, y: popOut.size.height - 4)) > 0.5 }

@@ -138,6 +138,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case roomTitleEmpty
     case callMuteMicrophone
     case callUnmuteMicrophone
+    case callMicLive
+    case callMicMuted
+    case callCameraLive
     case callCameraOff
     case callCameraOn
     case callCameraUnavailable
@@ -2672,6 +2675,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .roomTitleEmpty: return .literal("Empty room")
         case .callMuteMicrophone: return .literal("Mute")
         case .callUnmuteMicrophone: return .literal("Unmute")
+        case .callMicLive: return .literal("Mic on")
+        case .callMicMuted: return .literal("Mic muted")
+        case .callCameraLive: return .literal("Camera on")
         case .callCameraOff: return .literal("Turn Off Camera")
         case .callCameraOn: return .literal("Turn On Camera")
         case .callCameraUnavailable: return .literal("The camera is unavailable")

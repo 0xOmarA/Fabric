@@ -49,26 +49,21 @@ nonisolated package enum InCallLabel: Sendable, Equatable {
     case onHold
 }
 
-/// What the [Call capsule], Slack's docked call bar, shows (DESIGN.md 3.25.2): the call whose window is hidden, the peer
-/// and how long the call has been connected.
-///
-/// ```swift
-/// if let content = coordinator.capsule { capsule.show(name: content.name, face: content.face, …) }
-/// ```
+/// The docked call and the local media still active while its window is hidden.
 nonisolated package struct CallCapsuleContent: Sendable, Equatable {
     package let room: RoomId
     /// The peer's name.
     package let name: UserText
-    /// The peer's avatar.
-    package let face: AvatarContent
-    /// The duration's text, or the status before the call connects, for the avatar's accessibility label.
+    /// The duration or connection state in the accessible announcement.
     package let duration: String
+    package let status: String
+    package let sharing: Bool
 
-    /// The capsule of the call in `room` with the peer `name` and `face`.
-    package init(room: RoomId, name: UserText, face: AvatarContent, duration: String) {
+    package init(room: RoomId, name: UserText, duration: String, status: String, sharing: Bool) {
         self.room = room
         self.name = name
-        self.face = face
         self.duration = duration
+        self.status = status
+        self.sharing = sharing
     }
 }

@@ -27,6 +27,32 @@ import Testing
         return (CallSurfaceCoordinator(dependencies), actions)
     }
 
+    @Test func aHiddenCallCanStopSharingWithoutBringingBackTheWindow() async throws {
+        let (coordinator, actions) = makeCoordinator()
+        let facts = CallFacts.test(.connected(.good), microphone: .muted, streams: CallMediaFacts(sharing: true, cameraTrack: true))
+        coordinator.apply(facts)
+        try #require(coordinator.window(for: facts.room)).close()
+        let content = try #require(coordinator.capsule)
+        let bar = CallCapsuleView(content: content, onPress: coordinator.capsulePressed)
+        bar.setFrameSize(CGSize(width: 470, height: CallCapsuleView.height))
+        bar.layoutSubtreeIfNeeded()
+        #expect(bar.status.stringValue == "Mic muted · Camera on")
+        #expect(!bar.stopButton.isHidden && bar.stopButton.isEnabled)
+        #expect(bar.status.frame.maxX < bar.stopButton.frame.minX)
+        let leave = bar.endButton.frame
+        bar.stopButton.performClick(nil)
+        let received = await actions.next(1)
+        #expect(received == [.setSharing(false, facts.room)])
+
+        coordinator.apply(.test(.connected(.good), media: .voice))
+        bar.show(try #require(coordinator.capsule))
+        bar.layoutSubtreeIfNeeded()
+        #expect(bar.stopButton.isHidden && !bar.stopButton.isEnabled)
+        #expect(bar.status.stringValue == "Mic on")
+        #expect(bar.endButton.frame == leave)
+        #expect(coordinator.window(for: facts.room) == nil)
+    }
+
     /// A coordinator that waits for the room's facts shows no mirror before them; then the mirror names the peer from
     /// them, ends its kind line with the account and draws Decline alone where the room refuses the answer; a power
     /// change adds Accept to the same panel with no new ring. The call's window is titled with the peer's name, and once

@@ -407,6 +407,12 @@ enum CallIDs {
 }
 
 /// Facts for tests: a call in `room` at `stage` with the other side `alice`.
+extension CallCapsuleContent {
+    static var testCall: Self {
+        Self(room: CallIDs.room("room"), name: UserText("Ava Chen"), duration: "1:02", status: "Mic on", sharing: false)
+    }
+}
+
 extension CallFacts {
     /// A call of `media` in `room` at `stage`, with the given mute settings.
     static func test(

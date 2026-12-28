@@ -220,14 +220,15 @@ struct CallShellCompositionTests {
         let room = open.rooms[0]
         var first: [CallControl] = []
         var second: [CallControl] = []
-        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .person("@ava:fabric.test"), duration: "1:02")
-        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .person("@ben:fabric.test"), duration: "0:12")
+        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), duration: "1:02", status: "Mic on", sharing: false)
+        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), duration: "0:12", status: "Mic muted", sharing: true)
         window.showCallBar(ava) { first.append($0) }
 
         window.showCallBar(ben) { second.append($0) }
         let bar = window.shell.dockBar as? CallCapsuleView
         bar?.endButton.performClick(nil)
         bar?.showWindowButton.performClick(nil)
+        bar?.stopButton.performClick(nil)
         window.showCallBar(ben) { first.append($0) }
         bar?.endButton.performClick(nil)
         let title = bar?.title.stringValue
@@ -235,7 +236,7 @@ struct CallShellCompositionTests {
         let after = window.shell.dockBar
         await open.close()
 
-        #expect(second == [.hangUp, .more])
+        #expect(second == [.hangUp, .more, .screenShare])
         #expect(first == [.hangUp])
         #expect(title == "Call with \u{2068}Ben Ortiz\u{2069}")
         #expect(after == nil)

@@ -133,10 +133,10 @@ extension MainWindowController: MenuBarFacts {
         }
         if let shown {
             shown.onPress = onPress
-            shown.show(name: content.name, face: content.face, duration: content.duration)
+            shown.show(content)
             return
         }
-        let bar = CallCapsuleView(name: content.name, face: content.face, duration: content.duration, onPress: onPress)
+        let bar = CallCapsuleView(content: content, onPress: onPress)
         moveDockBar(bar, leaving: nil)
     }
 

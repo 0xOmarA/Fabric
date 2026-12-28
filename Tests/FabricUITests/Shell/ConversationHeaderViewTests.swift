@@ -483,7 +483,7 @@ struct ConversationHeaderViewTests {
     @Test func headphonesAtOneWidthAreOneSizeEverywhere() {
         let inCall = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled))))
         let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(content: .testCall) { _ in }
 
         let sizes = [inCall.callButton.image?.size, join.joinGlyph.image?.size, bar.glyph.image?.size]
 

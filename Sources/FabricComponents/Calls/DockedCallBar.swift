@@ -1,16 +1,17 @@
 public import AppKit
 
-/// The call's docked bar, its title, Show Call Window and Leave.
+/// The call's docked bar keeps its capture status and actions visible outside the call window.
 open class DockedCallBar: ProgrammaticView {
     /// The outlined headphones.
     package let glyph = NSImageView()
     /// The call's visible title.
     package let title = NSTextField(labelWithString: "")
+    package let status = NSTextField(labelWithString: "")
     /// The native pop-out button.
     private let popOut: NSButton
     private let leave: NSButton
-    /// The width Leave needs for its localized title and bezel.
-    private let fittingLeaveWidth: () -> CGFloat
+    private let stopSharing: NSButton
+    private let actionWidths: () -> (leave: CGFloat, stop: CGFloat)
     /// Resolves the appearance of the bar, pop-out plate and labels.
     private let colours: (NSAppearance) -> (bar: NSColor, tile: NSColor, ink: NSColor)
     /// Whether the bar has started leaving.
@@ -18,13 +19,14 @@ open class DockedCallBar: ProgrammaticView {
 
     /// Uses the title and controls that belong to the current call.
     package init(
-        height: CGFloat, identifier: NSUserInterfaceItemIdentifier, font: NSFont, headphones: NSImage?,
-        popOut: NSButton, leave: NSButton, fittingLeaveWidth: @escaping () -> CGFloat,
+        height: CGFloat, identifier: NSUserInterfaceItemIdentifier, font: NSFont, statusFont: NSFont, headphones: NSImage?,
+        popOut: NSButton, leave: NSButton, stopSharing: NSButton, actionWidths: @escaping () -> (leave: CGFloat, stop: CGFloat),
         colours: @escaping (NSAppearance) -> (NSColor, NSColor, NSColor)
     ) {
         self.popOut = popOut
         self.leave = leave
-        self.fittingLeaveWidth = fittingLeaveWidth
+        self.stopSharing = stopSharing
+        self.actionWidths = actionWidths
         self.colours = colours
         super.init(frame: CGRect(x: 0, y: 0, width: DockedCallMetrics.initialWidth, height: height))
         wantsLayer = true
@@ -36,38 +38,52 @@ open class DockedCallBar: ProgrammaticView {
         glyph.setAccessibilityElement(false)
         glyph.cell?.setAccessibilityElement(false)
         title.font = font
-        title.lineBreakMode = .byTruncatingTail
-        title.setAccessibilityElement(false)
-        title.cell?.setAccessibilityElement(false)
+        status.font = statusFont
+        for label in [title, status] {
+            label.lineBreakMode = .byTruncatingTail
+            label.setAccessibilityElement(false)
+            label.cell?.setAccessibilityElement(false)
+        }
         popOut.wantsLayer = true
         popOut.layer?.cornerRadius = DockedCallMetrics.popOutRadius
         popOut.layer?.cornerCurve = .continuous
-        [glyph, title, popOut, leave].forEach(addSubview)
+        [glyph, title, status, stopSharing, popOut, leave].forEach(addSubview)
         paint()
     }
 
     /// Updates the call title and its full accessible announcement.
-    package func showTitle(_ title: String, spoken: String) {
+    package func showTitle(_ title: String, status: String, sharing: Bool, spoken: String) {
         self.title.stringValue = title
+        self.status.stringValue = status
+        self.status.isHidden = status.isEmpty
+        stopSharing.isHidden = !sharing
+        stopSharing.isEnabled = sharing
         setAccessibilityLabel(spoken)
         needsLayout = true
     }
 
-    /// The visible title yields room to the two trailing actions.
+    /// Pop Out and Leave stay in place when a share stops.
     override public func layout() {
         super.layout()
         let inset = DockedCallMetrics.inset
         let side = DockedCallMetrics.controlSide
         let glyphSize = glyph.image?.size ?? .zero
         glyph.frame = CGRect(x: inset, y: center(glyphSize.height), width: glyphSize.width, height: glyphSize.height)
-        let leaveWidth = max(fittingLeaveWidth(), DockedCallMetrics.leaveWidth)
+        let widths = actionWidths()
+        let leaveWidth = max(widths.leave, DockedCallMetrics.leaveWidth)
         let trailing = bounds.width - inset
         leave.frame = CGRect(x: trailing - leaveWidth, y: center(side), width: leaveWidth, height: side)
         let popOutX = leave.frame.minX - DockedCallMetrics.controlGap - side
         popOut.frame = CGRect(x: popOutX, y: center(side), width: side, height: side)
+        let stopX = popOutX - DockedCallMetrics.controlGap - widths.stop
+        stopSharing.frame = CGRect(x: stopX, y: center(side), width: widths.stop, height: side)
         let titleX = glyph.frame.maxX + DockedCallMetrics.titleGap
+        let width = max(0, (stopSharing.isHidden ? popOutX : stopX) - inset - titleX)
         let textHeight = ceil(title.fittingSize.height)
-        title.frame = CGRect(x: titleX, y: center(textHeight), width: max(0, popOutX - inset - titleX), height: textHeight)
+        let statusHeight = status.isHidden ? 0 : ceil(status.fittingSize.height)
+        let bottom = center(textHeight + statusHeight)
+        title.frame = CGRect(x: titleX, y: bottom + statusHeight, width: width, height: textHeight)
+        status.frame = CGRect(x: titleX, y: bottom, width: width, height: statusHeight)
     }
 
     /// Vertically centers a child on whole points.
@@ -85,6 +101,7 @@ open class DockedCallBar: ProgrammaticView {
         layer?.backgroundColor = roles.bar.cgColor
         popOut.layer?.backgroundColor = roles.tile.cgColor
         title.textColor = roles.ink
+        status.textColor = roles.ink
         glyph.contentTintColor = roles.ink
         popOut.contentTintColor = roles.ink
     }

@@ -298,8 +298,7 @@ struct CallWindowLookTests {
     /// an arrow, their ink 21 pt across, where a single square glyph is 15 pt; it stays a template, so the bar's white
     /// tint colours it.
     @Test func dockedBarDrawsSlacksPopOut() {
-        let bar = CallCapsuleView(
-            name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(content: .testCall) { _ in }
 
         let ink = GlyphInk.size(of: bar.showWindowButton.image)
         let single = GlyphInk.size(of: FabricSymbol.image(SymbolUse(.arrowUpForwardSquare, 17.5)))
