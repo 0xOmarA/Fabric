@@ -179,16 +179,26 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
 
     /// Makes the cards of `pins`, reusing each pin's card, and drops the cards of pins no longer listed.
     private func show(pins: [PinnedListItem], mayEdit: Bool) {
+        let window = FormKit.window(of: list)
+        let focused = window?.firstResponder as? PinCardView
+        let position = focused.flatMap { card in shownCards.firstIndex { $0 === card } }
+        let priorViewport = scroll.documentVisibleRect
         shownPins = pins
         offersUnpin = mayEdit
         var kept: [EventId: PinCardView] = [:]
+        var ordered: [NSView] = [heading]
         for pin in pins {
-            let card = cards[pin.event] ?? makeCard(for: pin.event)
+            let card = cards[pin.event] ?? PinCardView()
             kept[pin.event] = card
+            card.owner = self
             card.pin = pin
+            ordered.append(card)
         }
-        for (event, card) in cards where kept[event] == nil {
-            card.removeFromSuperview()
+        // The native key loop and accessibility tree follow subview order, even when every
+        // card already exists and the remote change only reorders them.
+        ordered.append(hoverBar)
+        if !list.subviews.elementsEqual(ordered, by: { $0 === $1 }) {
+            list.subviews = ordered
         }
         cards = kept
         if let hoveredPin, kept[hoveredPin] == nil {
@@ -197,17 +207,20 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
         rows.people?.want(TimelinePeoplePhotos.wanted(by: pins.compactMap(Self.item(of:)), intro: .unknown))
         reconfigureCards()
         startTextLayout()
-    }
-
-    /// A card for `event`, in the list.
-    private func makeCard(for event: EventId) -> PinCardView {
-        if unsafe heading.superview == nil {
-            list.addSubview(heading)
+        guard let position, let focused, let event = focused.pin?.event, cards[event] !== focused else { return }
+        // When a pin disappears, keep the keyboard in its slot. If the user has scrolled
+        // away, choose the nearest visible card without scrolling back to the old slot.
+        view.layoutSubtreeIfNeeded()
+        let stops = shownCards.filter(\.canBecomeKeyView)
+        if priorViewport.intersects(focused.frame) {
+            if !stops.isEmpty { window?.makeFirstResponder(stops[min(position, stops.count - 1)]) }
+        } else {
+            let visible = scroll.documentVisibleRect
+            let inView = stops.filter { visible.contains($0.frame) }
+            if let neighbor = focused.frame.maxY <= priorViewport.minY ? inView.first : inView.last {
+                window?.makeFirstResponder(neighbor)
+            }
         }
-        let card = PinCardView()
-        card.owner = self
-        list.addSubview(card)
-        return card
     }
 
     /// Configures every card's row from what is measured and prepared now.
@@ -343,6 +356,9 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
 
     /// Places the scroll view, the state and the cards, top to bottom in the list's order, at the leading side.
     func layoutParts(in bounds: CGRect) {
+        let visible = scroll.documentVisibleRect
+        let anchor = readingCard(in: visible)
+        let offset = (anchor?.frame.minY ?? 0) - visible.minY
         let width = layoutWidth
         let direction = view.userInterfaceLayoutDirection
         var layout = PinnedMessagesLayout(width: bounds.width, rightToLeft: direction == .rightToLeft, rowMargins: Self.rowMargins)
@@ -377,6 +393,13 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
             }
         }
         list.frame = layout.documentFrame(viewport: scroll.contentSize)
+        if let anchor, !anchor.isHidden {
+            let top = min(max(anchor.frame.minY - offset, 0), max(list.bounds.height - scroll.contentSize.height, 0))
+            if abs(scroll.documentVisibleRect.minY - top) > 0.5 {
+                scroll.contentView.scroll(to: NSPoint(x: visible.minX, y: top))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+        }
         // The label's own padding comes off the inset, so the words start at Slack's.
         let inset = PinnedMessagesLayout.headingInset - 2
         heading.alignment = direction == .rightToLeft ? NSTextAlignment.right : .left
@@ -387,6 +410,15 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
         }
         rows.media.viewportChanged(frames: frames, viewport: list.bounds)
         startTextLayout()
+    }
+
+    /// Keep a visible keyboard choice still when an earlier pin grows or disappears. After a
+    /// manual scroll away from that choice, follow the first whole card the reader can see.
+    private func readingCard(in visible: NSRect) -> PinCardView? {
+        if let card = FormKit.window(of: list)?.firstResponder as? PinCardView, card.owner === self,
+            card.frame.intersects(visible) { return card }
+        guard visible.minY > 0 else { return nil }
+        return cards.values.lazy.filter { !$0.isHidden && !$0.frame.isEmpty && visible.contains($0.frame) }.min { $0.frame.minY < $1.frame.minY }
     }
 
     /// A picture row's tile changed (its picture arrived, Load, or why not): the card of its row shows it.

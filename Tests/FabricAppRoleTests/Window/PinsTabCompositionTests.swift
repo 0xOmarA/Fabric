@@ -333,6 +333,46 @@ struct PinsTabCompositionTests {
         #expect(jumped == b)
     }
 
+    @Test(arguments: ["reorder", "remove", "removeAfterScroll"])
+    func aRemotePinChangeKeepsAVisibleKeyboardTargetInReadingOrder(_ change: String) async throws {
+        let ids = (0..<20).map { "$pin\($0):fabric.test" }
+        func list(_ events: [String]) -> String { "[" + events.map { "\"\($0)\"" }.joined(separator: ",") + "]" }
+        let messages = ids.enumerated().map { index, id in
+            SceneMessage.text(id, in: Self.room, body: "Note \(index)", at: 1_700_000_300_000 + Int64(index))
+        }
+        let open = try await Self.launch(state: [Self.pins(list(ids))], extra: messages)
+        let shell = try #require(open.window.window)
+        await open.waitUntilOwned()
+        try Self.press(L10n.headerTabPins(), in: open.window)
+        await open.scene.settle { open.window.pinsTab?.shownCards.count == ids.count }
+        let tab = try #require(open.window.pinsTab)
+        shell.layoutIfNeeded()
+        let reading = tab.shownCards[10]
+        let scroll = try #require(reading.enclosingScrollView)
+        let index = change == "removeAfterScroll" ? 0 : 10
+        try #require(shell.makeFirstResponder(tab.shownCards[index]))
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: reading.frame.minY - 140))
+        // Before the final text layout, any of these rows can still grow. When the keyboard
+        // choice is offscreen, the first whole card is the reading position.
+        let top = try #require(tab.shownCards.first { scroll.documentVisibleRect.contains($0.frame) })
+        let anchor = change == "removeAfterScroll" ? top : reading
+        let offset = anchor.frame.minY - scroll.documentVisibleRect.minY
+        var updated = ids
+        if change == "reorder" { updated.insert(updated.removeLast(), at: 0) }
+        else { updated.remove(at: index) }
+        Self.sync([Self.pinnedList(list(updated), id: "$reordered:fabric.test")], in: open)
+        await open.scene.settle { Self.events(of: tab) == updated }
+        shell.layoutIfNeeded()
+        let target = change == "remove" ? tab.shownCards[10] : anchor
+        let focused = try #require(shell.firstResponder as? PinCardView)
+        #expect(focused === target)
+        #expect(scroll.documentVisibleRect.contains(focused.frame))
+        #expect(abs(target.frame.minY - scroll.documentVisibleRect.minY - offset) <= 1)
+        let native = scroll.documentView?.subviews.compactMap { $0 as? PinCardView } ?? []
+        #expect(native.elementsEqual(tab.shownCards, by: { $0 === $1 }))
+        await open.close()
+    }
+
     /// Scrolling away by hand must not leave Return pointing at an invisible message.
     @Test func returnRevealsAnOffscreenPinBeforeFollowingIt() async throws {
         let ids = (0..<18).map { "$pin\($0):fabric.test" }

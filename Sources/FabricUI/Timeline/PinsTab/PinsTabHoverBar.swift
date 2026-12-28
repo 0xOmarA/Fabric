@@ -36,10 +36,6 @@ extension PinsTabViewController {
         let x = card.userInterfaceLayoutDirection == .rightToLeft ? frame.minX + Self.barInset : frame.maxX - Self.barInset - width
         hoverBar.show(Self.barCells, disabled: [])
         hoverBar.frame = CGRect(x: x, y: frame.minY + Self.barDrop, width: width, height: TimelineHoverBar.height)
-        // Over the cards, which are added as pins arrive.
-        if list.subviews.last !== hoverBar {
-            list.addSubview(hoverBar, positioned: .above, relativeTo: nil)
-        }
         hoverBar.isHidden = false
     }
 
