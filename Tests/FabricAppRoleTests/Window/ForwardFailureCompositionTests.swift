@@ -24,9 +24,8 @@ struct ForwardFailureCompositionTests {
     /// Alice's message in Room 0, the one forwarded.
     nonisolated static let message = try! EventId("$m0-0:fabric.test")
 
-    /// The disk fills (the test VFS's `fullUntilReleased` over the account's store folder) after Alice picks Room 1 in
-    /// the chooser for Forward… on her message in Room 0's timeline, so the copy's inbox write fails: the conversation
-    /// card's composer says the disk is full, no sheet or toast shows, and Room 1 holds no copy.
+    /// With the account's disk full, Alice picks Room 1 in the chooser for Forward… on her message in Room 0's
+    /// timeline. The composer reports a full disk, no sheet or toast appears, and Room 1 holds no copy.
     @Test func forwardTheDiskCannotRecordIsSaidInTheConversationsComposer() async throws {
         var world: SQLiteTestWorld?
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
@@ -38,7 +37,7 @@ struct ForwardFailureCompositionTests {
         let row = try #require(window.timeline.displayed.first { $0.id == .item(.event(Self.message)) })
         let composer = try #require(window.pane.composer)
         open.scene.prompts.conversation = open.rooms[1]
-        full.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((full.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        full.fillDisk()
 
         await open.scene.settled { window.timeline.perform(.forward, on: row) }
         await open.scene.settle { composer.notice != nil }

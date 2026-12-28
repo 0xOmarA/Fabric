@@ -165,7 +165,7 @@ struct DraftsNeverLostCompositionTests {
         let window = open.window
         let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
         try await open.showRoomWithRows(open.rooms[0])
-        files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        files.fillDisk()
         let composer = try #require(window.pane.composer)
         composer.textView.insertText("kept while the disk is full", replacementRange: NSRange(location: NSNotFound, length: 0))
         await open.scene.waitForSleeper(ahead: .seconds(2))
@@ -209,7 +209,7 @@ struct DraftsNeverLostCompositionTests {
         let composer = try #require(window.pane.composer)
         let root = try EventId("$draft-root:example.org")
         let key = TimelineKey(account: open.account.key, room: room, thread: .thread(root: root))
-        files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        files.fillDisk()
         keeper.hold(Self.document("Held reply"), for: key, retryingOn: open.scene.time.timeSource)
         composer.textView.insertText("Held message", replacementRange: NSRange(location: NSNotFound, length: 0))
         open.scene.prompts.confirmation = .cancelled
@@ -240,7 +240,7 @@ struct DraftsNeverLostCompositionTests {
         let composer = try #require(open.window.pane.composer)
         let quietQuit = await open.composition.keepDraftsBeforeQuit(.quitFabric)
         let askedBefore = open.scene.prompts.confirmations.count
-        files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        files.fillDisk()
         composer.textView.insertText("not saved at quit", replacementRange: NSRange(location: NSNotFound, length: 0))
         open.scene.prompts.confirmation = .cancelled
 

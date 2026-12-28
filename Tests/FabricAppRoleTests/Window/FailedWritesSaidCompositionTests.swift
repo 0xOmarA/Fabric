@@ -46,7 +46,7 @@ struct FailedWritesSaidCompositionTests {
         let level = try #require(window.details.facts?.notifications)
         let other: DetailsNotificationLevel = DetailsPlan.notifications(level).level == .everyMessage ? .hidden : .everyMessage
         let bob = try UserId("@bob:fabric.test")
-        store.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((store.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        store.fillDisk()
         var said: [String: [String]] = [:]
 
         let presses: [(String, @MainActor () -> Void)] = [
