@@ -454,14 +454,19 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         }
     }
 
-    /// The results for the search field's text, highlighting the first.
+    /// Reopening the picker starts on the chosen conversation. A new query starts at its first match.
     fileprivate func openList() {
         let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
-        list.show(found)
+        let selection = search.stringValue.isEmpty ? chosen?.room : nil
+        list.show(found, keeping: selection)
         list.isHidden = false
         updateAction()
         scroll.contentView.scroll(to: .zero)
         needsLayout = true
+        if selection != nil {
+            layoutSubtreeIfNeeded()
+            list.moveHighlight(0)
+        }
     }
 
     /// Hides the results.
@@ -607,6 +612,7 @@ package final class ForwardRecipientInput: FlippedProgrammaticView {
         chip = recipient.map { ForwardRecipientChip($0, avatars: avatars) }
         if let chip {
             chip.onRemove = { [weak self] in self?.onRemove() }
+            chip.onClick = { [weak self] in self?.openPicker() }
             addSubview(chip)
         }
         showPlaceholder(recipient == nil)
@@ -618,9 +624,9 @@ package final class ForwardRecipientInput: FlippedProgrammaticView {
         super.layout()
         var x = ForwardRecipientInput.textInset
         if let chip {
-            let size = chip.fittingSize
             // Preserve room to see another search while a long recipient name is selected.
             let available = max(bounds.width - 2 * Self.chipInset - Self.textInset - 96, 0)
+            let size = chip.size(fitting: available)
             chip.frame = NSRect(x: Self.chipInset, y: ((bounds.height - size.height) / 2).rounded(), width: min(size.width, available), height: size.height)
             x = chip.frame.maxX + ForwardRecipientInput.chipInset
         }
@@ -642,9 +648,54 @@ package final class ForwardRecipientInput: FlippedProgrammaticView {
     }
 
     /// A click in the box opens the results and gives the field the keyboard.
-    package override func mouseDown(with event: NSEvent) {
+    package override func mouseDown(with event: NSEvent) { openPicker() }
+
+    private func openPicker() {
         FormKit.window(of: self)?.makeFirstResponder(field)
         onClick()
+    }
+}
+
+/// Keep the distinguishing address visible before spending the last few points on a shared name.
+/// Only visible rows and the selected chip measure text, never the whole directory.
+@MainActor
+private struct ForwardRecipientTitle {
+    let full: NSAttributedString
+    private let alternatives: [NSAttributedString]
+
+    init(_ recipient: ForwardRecipient, chip: Bool) {
+        let font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
+        let regular = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard)
+        let name = recipient.own && !chip ? L10n.composerMentionOwnName(name: UserText(recipient.name)) : recipient.name
+        func title(_ identity: String?, includeName: Bool = true) -> NSAttributedString {
+            let result = NSMutableAttributedString(
+                string: includeName ? name : "", attributes: [.font: font, .foregroundColor: FabricColor.color(.nameText)])
+            if let identity {
+                let separator = includeName ? (chip ? " · " : "  ") : ""
+                result.append(NSAttributedString(
+                    string: separator + identity,
+                    attributes: [.font: chip ? font : regular, .foregroundColor: FabricColor.color(chip ? .nameText : .headerSecondary)]))
+            }
+            if !chip, let presence = recipient.presence { result.append(PresenceDot.text(presence, after: font)) }
+            return result
+        }
+        full = title(recipient.identity?.full)
+        if let identity = recipient.identity {
+            var forms = [identity.full]
+            if identity.text != identity.full { forms.append(identity.text) }
+            if identity.compact != identity.text { forms.append(identity.compact) }
+            alternatives = forms.dropFirst().map { title($0) } + forms.map { title($0, includeName: false) }
+        } else {
+            alternatives = []
+        }
+    }
+
+    var spoken: String { full.string.replacingOccurrences(of: "\u{FFFC}", with: "") }
+
+    func fitting(_ width: CGFloat) -> NSAttributedString {
+        // NSTextField reserves two points of padding at each edge.
+        guard !alternatives.isEmpty, ceil(full.size().width) + 4 > width else { return full }
+        return alternatives.first { ceil($0.size().width) + 4 <= width } ?? alternatives.last ?? full
     }
 }
 
@@ -652,25 +703,33 @@ package final class ForwardRecipientInput: FlippedProgrammaticView {
 @MainActor
 package final class ForwardRecipientChip: RecipientTokenView {
     static let height: CGFloat = 28
+    private let title: ForwardRecipientTitle
+    private static let maximumTitleWidth: CGFloat = 320
 
     /// The chip of `recipient`, its person's picture read from `avatars`.
     init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
         let leading = ForwardRecipientRow.face(of: recipient, side: Self.height - 2, glyph: 16, avatars: avatars)
         let person: Bool = if case .person = recipient.face { true } else { false }
-        let title = AppKitPromptChoice(title: recipient.name, identity: recipient.identity).menuTitle
+        title = ForwardRecipientTitle(recipient, chip: true)
         let font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
-        let width: CGFloat = 320
-        let fits = (title as NSString).size(withAttributes: [.font: font]).width <= width
         super.init(
-            title: fits ? title : recipient.identity ?? title, spokenName: title, help: fits ? nil : title,
+            title: title.spoken, spokenName: title.spoken, help: recipient.identity == nil ? nil : title.spoken,
             font: font, ink: FabricColor.color(.nameText),
             leading: leading, flushLeading: person,
             removeImage: FabricSymbol.image(SymbolUse(.xmark, 15, .regular)), removeLabel: L10n.forwardModalRemoveRecipient(),
-            maximumTitleWidth: width, height: Self.height
+            maximumTitleWidth: Self.maximumTitleWidth, height: Self.height
         ) {
             (FabricColor.color(.mentionOtherFill), nil)
         }
+        titleField.hideFromVoiceOver()
         translatesAutoresizingMaskIntoConstraints = true
+    }
+
+    func size(fitting width: CGFloat) -> NSSize {
+        let fixed = fittingSize.width - titleField.fittingSize.width
+        let visible = title.fitting(min(Self.maximumTitleWidth, width - fixed)).string
+        if titleField.stringValue != visible { titleField.stringValue = visible }
+        return fittingSize
     }
 }
 
@@ -845,6 +904,7 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
     private let face: NSView
     /// The name.
     private let name: NSTextField
+    private let title: ForwardRecipientTitle
     package var isHighlighted = false {
         didSet {
             if isHighlighted != oldValue {
@@ -874,21 +934,11 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
     init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
         self.recipient = recipient
         face = Self.face(of: recipient, side: Self.faceSide, glyph: 18, avatars: avatars)
-        let nameFont = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
-        let title = NSMutableAttributedString(
-            string: recipient.own ? L10n.composerMentionOwnName(name: UserText(recipient.name)) : recipient.name,
-            attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)])
-        if let identity = recipient.identity {
-            title.append(NSAttributedString(
-                string: "  " + identity,
-                attributes: [.font: FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard),
-                             .foregroundColor: FabricColor.color(.headerSecondary)]))
-        }
-        if let presence = recipient.presence {
-            title.append(PresenceDot.text(presence, after: nameFont))
-        }
-        name = NSTextField(labelWithAttributedString: title)
-        name.lineBreakMode = recipient.identity == nil ? .byTruncatingTail : .byTruncatingMiddle
+        title = ForwardRecipientTitle(recipient, chip: false)
+        name = NSTextField(labelWithAttributedString: title.full)
+        name.maximumNumberOfLines = 1
+        name.lineBreakMode = .byTruncatingTail
+        name.setAccessibilityLabel(title.spoken)
         super.init(frame: .zero)
         face.translatesAutoresizingMaskIntoConstraints = true
         addSubview(face)
@@ -898,7 +948,8 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
         addSubview(keycap)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(title.string.replacingOccurrences(of: "\u{FFFC}", with: ""))
+        setAccessibilityLabel(title.spoken)
+        if recipient.identity != nil { toolTip = title.spoken }
     }
 
     /// The avatar of `recipient`'s person, or its room's # or lock, `side` wide; the glyph `glyph` points.
@@ -927,11 +978,14 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
         super.layout()
         let side = Self.faceSide
         face.frame = NSRect(x: Self.faceCentre - side / 2, y: (bounds.height - side) / 2, width: side, height: side)
-        let height = name.intrinsicContentSize.height
         let keyWidth = keycap.width + Self.keyTrailing + 8
+        let width = max(bounds.width - Self.nameLeading - keyWidth, 0)
+        let visible = title.fitting(width)
+        if name.stringValue != visible.string { name.attributedStringValue = visible }
+        let height = name.intrinsicContentSize.height
         keycap.frame = NSRect(
             x: bounds.width - Self.keyTrailing - keycap.width, y: ((bounds.height - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height)
-        name.frame = NSRect(x: Self.nameLeading, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - Self.nameLeading - keyWidth, 0), height: height)
+        name.frame = NSRect(x: Self.nameLeading, y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
     }
 
     /// Slack's highlight.

@@ -69,6 +69,66 @@ struct ForwardCommentTests {
         #expect(!card.list.rows.keys.contains(999))
     }
 
+    @Test func longAddressesRemainDistinctInTheListAndAfterChoosing() throws {
+        let french = try RoomId("!french:example.org")
+        let arabic = try RoomId("!arabic:example.org")
+        let labels = RoomListItem.addressLabels([
+            french: "#publications-autumn-print-fr:example.org", arabic: "#publications-autumn-print-ar:example.org",
+        ], own: try UserId("@editor:example.org"))
+        let recipients = [french, arabic].map {
+            ForwardRecipient(room: $0, name: "Production proofs", face: .room(.closed), identity: labels[$0])
+        }
+        let (modal, _, window) = try Self.modal(others: recipients) { _ in }
+        defer { window.orderOut(nil) }
+        window.setContentSize(NSSize(width: 481, height: 501))
+        let card = modal.card
+        for (index, language) in ["fr", "ar"].enumerated() {
+            card.search.stringValue = "autumn-print"
+            card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            window.layoutIfNeeded()
+            let row = try #require(card.list.rows[index])
+            let name = try #require(row.subviews.compactMap { $0 as? NSTextField }.first)
+            let address = try #require(recipients[index].identity?.full)
+            #expect(name.stringValue.contains("Production proofs") && name.stringValue.contains(language))
+            #expect(name.attributedStringValue.size().width <= name.bounds.width)
+            #expect(row.accessibilityLabel()?.contains(address) == true)
+            card.search.stringValue = address
+            card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+            #expect(card.list.shown == [recipients[index]])
+            _ = card.control(card.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+            window.layoutIfNeeded()
+            let chip = try #require(card.box.input.chip)
+            #expect(chip.titleField.stringValue.contains("Production proofs") && chip.titleField.stringValue.contains(language))
+            #expect(chip.titleField.attributedStringValue.size().width <= chip.titleField.bounds.width)
+            #expect(chip.accessibilityLabel()?.contains(address) == true)
+            #expect(card.chosen?.room == recipients[index].room)
+        }
+    }
+
+    @Test func pressingTheChipReopensAtTheChosenConversation() throws {
+        let rooms = try (0..<40).map { index in
+            ForwardRecipient(room: try RoomId("!room\(index):example.org"), name: "Room \(index)", face: .room(.closed))
+        }
+        let (modal, _, window) = try Self.modal(others: rooms) { _ in }
+        defer { modal.close(.cancelled) }
+        let card = modal.card
+        card.search.stringValue = rooms[25].name
+        card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        let enter = #selector(NSResponder.insertNewline(_:))
+        _ = card.control(card.search, textView: NSTextView(), doCommandBy: enter)
+        window.layoutIfNeeded()
+        let chip = try #require(card.box.input.chip)
+        #expect(chip.accessibilityPerformPress())
+        window.layoutIfNeeded()
+        #expect(!card.list.isHidden && card.list.shown.count == rooms.count + 1)
+        let highlighted = try #require(card.list.rows[card.list.highlighted])
+        #expect(highlighted.isHighlighted && highlighted.recipient == rooms[25])
+        let viewport = try #require(highlighted.enclosingScrollView?.contentView.bounds)
+        #expect(viewport.contains(highlighted.frame))
+        _ = card.control(card.search, textView: NSTextView(), doCommandBy: enter)
+        #expect(card.chosen == rooms[25])
+    }
+
     /// Searching for another destination suspends every way of forwarding to the old chip.
     @Test func noMatchDoesNotForwardToThePreviousSelection() throws {
         var answers: [ForwardModalAnswer] = []

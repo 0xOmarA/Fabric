@@ -44,6 +44,8 @@ nonisolated package enum ForwardSource: Sendable, Equatable {
 package struct ForwardSubject {
     /// The message's sender, time and words.
     package let preview: MessagePreview
+    /// Only this account's own server can be implicit in a compact destination.
+    package let own: UserId?
     /// The message's conversation, for its sender's picture.
     package let room: RoomId?
     /// The account's picture source.
@@ -63,9 +65,11 @@ package struct ForwardSubject {
     /// draws it, sent in `source`.
     package init(
         preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?, body: ForwardPreviewBody? = nil, source: ForwardSource = .unknown,
-        isPrivate: Bool = false, copyLink: (() -> Void)? = nil, comment: (composer: ComposerController, formatting: ComposerFormattingPreference)? = nil
+        isPrivate: Bool = false, own: UserId? = nil, copyLink: (() -> Void)? = nil,
+        comment: (composer: ComposerController, formatting: ComposerFormattingPreference)? = nil
     ) {
         self.preview = preview
+        self.own = own
         self.room = room
         self.avatars = avatars
         self.body = body

@@ -139,7 +139,7 @@ extension MainWindowController {
         let preview = self.timeline.messagePreview(for: item) ?? deletePreview(of: event)
         return ForwardSubject(
             preview: preview, room: timeline.room, avatars: session.avatars, body: body, source: source,
-            isPrivate: isPrivate,
+            isPrivate: isPrivate, own: session.surface.account.userId,
             copyLink: { [weak self] in self?.pane.copyLink(to: event, in: timeline.room) },
             comment: makeComment ? pane.composer.map { ($0.makeComment(), parts.formatting) } : nil)
     }

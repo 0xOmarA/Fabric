@@ -940,7 +940,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             let byName = SidebarFind.matches(name, query: findText, locale: environment.locale)
             let handle = item.directPeer?.rawValue
             guard byName || handle?.localizedCaseInsensitiveContains(findText) == true else { return nil }
-            let showID = !byName || item.addressLabel != nil
+            let identity = handle.flatMap { value -> RoomListItem.AddressLabel? in
+                guard value != name else { return nil }
+                return item.addressLabel ?? (byName ? nil : .init(full: value))
+            }
             let face: ForwardRecipient.Face
             switch item.face {
             case .person(let user): face = .person(user, photo: item.personAvatar)
@@ -948,7 +951,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             case .personNotKnown, .room: face = .room(item.access)
             }
             return ForwardRecipient(
-                room: item.id, name: name, face: face, identity: showID && handle != name ? handle : nil, own: item.ownConversation,
+                room: item.id, name: name, face: face, identity: identity, own: item.ownConversation,
                 presence: RoomListRowView.presenceMark(item.directPeer.flatMap(presence)))
         }
         if newQuery {

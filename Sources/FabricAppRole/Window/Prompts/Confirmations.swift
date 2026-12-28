@@ -666,9 +666,14 @@ package final class SheetPrompts: WindowPrompting {
         }
         windows.bringForward(toAskOn: window)
         let names = ConversationChoice.display(choices)
+        // Resolve common prefixes before filtering. Selecting or narrowing to
+        // one result must not hide the part that distinguishes its address.
+        var identities: [RoomId: String] = [:]
+        for index in choices.indices { identities[choices[index].room] = names[index].identity }
+        let labels = RoomListItem.addressLabels(identities, own: message?.own)
         let recipients = choices.indices.map { index in
             ForwardRecipient(
-                room: choices[index].room, name: names[index].title, face: choices[index].face, identity: names[index].identity,
+                room: choices[index].room, name: names[index].title, face: choices[index].face, identity: labels[choices[index].room],
                 own: choices[index].own, presence: choices[index].presence)
         }
         let subject = message ?? ForwardSubject(preview: MessagePreview(sender: "", senderID: "", time: "", text: ""), room: nil, avatars: nil)

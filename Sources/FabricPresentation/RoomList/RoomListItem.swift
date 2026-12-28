@@ -81,6 +81,12 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         package let full: String
         package let text: String
         package let compact: String
+
+        package init(full: String, text: String? = nil, compact: String? = nil) {
+            self.full = full
+            self.text = text ?? full
+            self.compact = compact ?? self.text
+        }
     }
     /// Whether it is the account's own conversation, which Slack names "(you)" after the account's name.
     package let ownConversation: Bool
@@ -167,10 +173,18 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     }
 
     /// Full addresses identify the destination to assistive tools. The shorter
-    /// forms must still differ in a narrow sidebar or a draft's title line.
-    package static func addressLabels(_ addresses: [RoomId: String], own: UserId) -> [RoomId: AddressLabel] {
+    /// forms must still differ in a narrow sidebar, draft or forwarding picker.
+    /// Only omit a local server when the caller knows the account.
+    package static func addressLabels(_ addresses: [RoomId: String], own: UserId? = nil) -> [RoomId: AddressLabel] {
+        let suffix = own.map { ":" + $0.server.rawValue }
         let names = addresses.map { room, address in
-            let local = address.hasSuffix(":" + own.server.rawValue) ? String(address.prefix { $0 != ":" }) : address
+            // Two conversations with one person can add a second address after the handle.
+            let local: String
+            if let suffix, address.hasSuffix(suffix), address.hasPrefix("@") || address.hasPrefix("#") || address.hasPrefix("!") {
+                local = String(address.dropLast(suffix.count))
+            } else {
+                local = address
+            }
             return (room: room, full: address, text: DisplayNames.visible(local))
         }.sorted { $0.text < $1.text }
         var labels: [RoomId: AddressLabel] = [:]

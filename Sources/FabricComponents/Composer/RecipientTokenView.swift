@@ -18,6 +18,8 @@ open class RecipientTokenView: ComposerSurfacePlate {
     package var onRemove: (() -> Void)?
     /// The chip's distinct native Remove action.
     package let removeButton: ContentButtonView
+    /// A narrower field can substitute a shorter visible label while keeping the spoken name.
+    package let titleField: NSTextField
     /// Selecting the last chip keeps its normal fill and replaces its outline.
     package var selectionInk: NSColor? {
         didSet { outlineWidth = selectionInk == nil ? ComposerFieldMetrics.edge : Self.selectedEdge }
@@ -33,13 +35,14 @@ open class RecipientTokenView: ComposerSurfacePlate {
             .icon(removeImage, removeLabel), metrics: ContentButtonMetrics(
                 height: Self.removeSide, radius: Self.radius, padding: 0, outlineWidth: 0, fixedWidth: Self.removeSide)
         ) { _, _, _ in ContentButtonColours(fill: nil, ink: ink) }
+        titleField = NSTextField(labelWithString: title)
         super.init(radius: Self.radius, colours: palette)
         colours = { [weak self] in
             let face = palette()
             return (face.fill, self?.selectionInk ?? face.edge)
         }
         translatesAutoresizingMaskIntoConstraints = false
-        let name = NSTextField(labelWithString: title)
+        let name = titleField
         name.font = font
         name.textColor = ink
         if let maximumTitleWidth {
