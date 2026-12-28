@@ -310,6 +310,9 @@ struct WindowAccountSwitchTests {
         window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
         await open.scene.settle { gate.gate.waiting == 1 }
         window.sendEvent(try ComposerFocusRealWindowTests.key("z", window, code: 6))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, modifiers: .shift, code: 36))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("b", window, code: 11))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
         let preserved = leaving.textView.string
         gate.gate.release()
         await open.scene.settle { controller.session?.surface.key == AppScene.secondAccount }
@@ -319,7 +322,7 @@ struct WindowAccountSwitchTests {
         let focused = window.firstResponder === incoming?.textView
         await open.close()
         #expect(preserved == "private draft")
-        #expect(result == (hasDestination ? "keep z" : nil))
+        #expect(result == (hasDestination ? "keep z\nb" : nil))
         if hasDestination { #expect(focused) }
     }
 

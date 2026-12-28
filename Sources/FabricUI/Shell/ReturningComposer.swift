@@ -41,6 +41,7 @@ package final class ReturningComposer {
         case text(String)
         case typing(NSEvent)
         case shortcut(NSEvent)
+        case newLine
     }
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
     private weak var reply: ComposerTextView?
@@ -93,6 +94,10 @@ package final class ReturningComposer {
     func takeShortcut(_ event: NSEvent, in window: ShellWindow) -> Bool {
         if switchingAccounts, event.type == .keyDown, !window.isUnderSheet, !window.isComposing {
             let bindings = reply?.shortcutBindings ?? .shared
+            if bindings.keys(for: ComposerShortcuts.newLine).contains(where: { $0.matches(event) }) {
+                if hasTextInput, canTakeInput(in: window) { keys.append(.newLine) }
+                return true
+            }
             if event.keyCode == 36 || event.keyCode == 76 ||
                 [ComposerShortcuts.send, ComposerShortcuts.sendWithCommand].contains(where: { command in
                     bindings.keys(for: command).contains { $0.matches(event) }
@@ -173,6 +178,10 @@ package final class ReturningComposer {
             case .typing(let event): composer.textView.keyDown(with: event)
             case .shortcut(let event):
                 guard composer.textView.performKeyEquivalent(with: event) else { return }
+            case .newLine:
+                // Resolve list and code-block editing at the restored caret. Never replay a send.
+                let action = composer.textView.newLineAction
+                if action != .send { composer.textView.performKeyAction(action) }
             }
         }
     }

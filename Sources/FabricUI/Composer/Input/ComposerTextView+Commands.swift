@@ -65,6 +65,12 @@ extension ComposerTextView {
         }
     }
 
+    /// A custom line-break shortcut always edits. The default chord can also mean Send.
+    var newLineAction: ComposerKeyAction {
+        let setting: ReturnKeySetting = shortcutBindings.hasOverride(for: ComposerShortcuts.newLine) ? .returnSends : returnSetting
+        return ComposerKeyRules.action(for: .returnKey(.shift), in: keyContext(returnSetting: setting))
+    }
+
     /// Runs a menu or shortcut action on this same composer.
     package func performComposerShortcut(_ command: ShortcutCommand) {
         guard canPerformComposerShortcut(command) else {
@@ -74,9 +80,7 @@ extension ComposerTextView {
         case ComposerShortcuts.selectUp.id: moveUpAndModifySelection(nil)
         case ComposerShortcuts.selectDown.id: moveDownAndModifySelection(nil)
         case ComposerShortcuts.send.id, ComposerShortcuts.sendWithCommand.id: performKeyAction(.send)
-        case ComposerShortcuts.newLine.id:
-            let setting: ReturnKeySetting = shortcutBindings.hasOverride(for: command) ? .returnSends : returnSetting
-            performKeyAction(ComposerKeyRules.action(for: .returnKey(.shift), in: keyContext(returnSetting: setting)))
+        case ComposerShortcuts.newLine.id: performKeyAction(newLineAction)
         case ComposerShortcuts.editLast.id: performKeyAction(.editLastMessage)
         case ComposerShortcuts.applyMarkdown.id: applyDraftMarkdown()
         case ComposerShortcuts.cancelEdit.id, ComposerShortcuts.cancelReply.id: performKeyAction(.cancelReplyOrEdit)
