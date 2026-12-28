@@ -91,6 +91,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// How deep the view is inside `insertText`, so `didChangeText` leaves insertions to `insertText`.
     private var insertionDepth = 0
+    var isInsertingText: Bool { insertionDepth > 0 }
     /// Whether the caret moved since the box last scrolled it into view (`caretMoved()`).
     var caretToReveal = false
     /// The document extent last supplied by the host. TextKit can refine its own height between host layouts.
@@ -410,6 +411,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
         let resigned = super.resignFirstResponder()
         if resigned {
             holdsFocus = false
+            pendingCompletionSpace = nil
+            actions?.composer(self, popupCommand: .dismiss)
             focusChanged(false)
         }
         return resigned

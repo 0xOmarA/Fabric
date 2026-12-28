@@ -12,6 +12,69 @@ import Testing
 @MainActor
 @Suite
 struct AutocompleteTests {
+    @Test func literalUsernamesInCodeDoNotOfferPeopleOrInterceptReturn() async {
+        let source = ListSuggestions(names: ["Alice"])
+        let fixture = ComposerControllerFixture(suggestions: source)
+        fixture.type("```Sources/* @alice")
+        await fixture.controller.autocompleteSettled()
+        #expect(fixture.controller.popupVisibility == .hidden)
+        #expect(source.requestCount == 0)
+        #expect(fixture.controller.textView.string == "Sources/* @alice")
+    }
+
+    @Test func changingOrCancellingAfterReturnWhileLookingUpAMemberKeepsTheTypedText() async {
+        for cancel in [false, true] {
+            let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice"]))
+            fixture.type("@al")
+            await fixture.controller.autocompleteSettled()
+            fixture.type("i")
+            fixture.pressReturn()
+            if cancel {
+                fixture.controller.dismissSuggestions()
+            } else {
+                fixture.type("c")
+            }
+            await fixture.controller.autocompleteSettled()
+            #expect(fixture.controller.textView.string == (cancel ? "@ali" : "@alic"))
+        }
+    }
+
+    @Test func movingTheCaretAwayReturnsTheKeyboardAndCancelsAnOutstandingLookup() async {
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice"]))
+        let controller = fixture.controller
+        fixture.type("Hi @al")
+        await controller.autocompleteSettled()
+        #expect(controller.popupVisibility == .visible)
+        controller.textView.setSelectedRange(NSRange(location: 2, length: 0))
+        #expect(controller.popupVisibility == .hidden)
+
+        controller.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        fixture.type("i")
+        controller.textView.setSelectedRange(NSRange(location: 0, length: 2))
+        await controller.autocompleteSettled()
+        #expect(controller.suggestions.isEmpty)
+    }
+
+    @Test func returnDuringRefinementAcceptsOnlyTheSamePersonIfStillMatched() async {
+        for next in ["i", "f", "z"] {
+            let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+            fixture.type("@al")
+            await fixture.controller.autocompleteSettled()
+            fixture.type(next)
+            fixture.pressReturn()
+            await fixture.controller.autocompleteSettled()
+            if next == "i" {
+                #expect(fixture.controller.textView.document == RichDocument(blocks: [
+                    .paragraph([.mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" ")])
+                ]))
+                #expect(fixture.controller.suggestions.isEmpty)
+            } else {
+                #expect(fixture.controller.textView.string == "@al" + next)
+            }
+            #expect(fixture.sender.sent.isEmpty)
+        }
+    }
+
     /// One trigger case: a line up to the caret and the query it gives.
     struct TriggerCase: Sendable, CustomTestStringConvertible {
         /// The line up to the caret.

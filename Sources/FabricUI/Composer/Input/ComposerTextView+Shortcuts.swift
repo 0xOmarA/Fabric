@@ -45,7 +45,7 @@ extension ComposerTextView {
 
     /// Whether the character at `location` is in code: a code block's line, an inline code run, or after an open
     /// backtick on its line, where Slack's box leaves every character as typed.
-    private func isInCode(at location: Int) -> Bool {
+    func isInCode(at location: Int) -> Bool {
         if case .codeBlock = paragraph(at: location)?.block {
             return true
         }

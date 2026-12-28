@@ -776,6 +776,15 @@ extension ComposerController: TypingComposer {
 
 /// The text view's undo manager.
 extension ComposerController: NSTextViewDelegate {
+    /// A caret move without an edit leaves the old query. Its popup must no
+    /// longer capture Return, Tab or the arrows in the rest of the draft.
+    package func textViewDidChangeSelection(_ notification: Notification) {
+        guard let query = autocomplete.query, !textView.isInsertingText else { return }
+        if textView.selectedRange() != NSRange(location: NSMaxRange(query.range), length: 0) {
+            autocomplete.dismiss()
+        }
+    }
+
     /// The composer's own undo stack, so undo in one room's composer never reaches another's.
     package func undoManager(for view: NSTextView) -> UndoManager? {
         undo

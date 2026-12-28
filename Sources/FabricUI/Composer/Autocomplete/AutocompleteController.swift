@@ -30,6 +30,8 @@ final class AutocompleteController {
     private(set) var suggestions: [AutocompleteSuggestion] = []
     /// The query that produced the visible choices. A newer lookup can be pending while these still draw.
     private var displayedQuery: AutocompleteQuery?
+    /// The visible choice accepted while the last keystroke's local matches were still arriving.
+    private var pendingChoice: AutocompleteInsertion?
     /// The selected suggestion's index.
     private(set) var selection = 0
     /// Keyboard movement strengthens the selection. The Enter keycap already marks the default row.
@@ -65,6 +67,7 @@ final class AutocompleteController {
     /// Reads the query at the caret and starts a request for it, cancelling the previous one.
     func textChanged(in view: ComposerTextView) {
         textView = view
+        pendingChoice = nil
         request.cancelAll()
         request = ModelTasks()
         generation &+= 1
@@ -87,6 +90,14 @@ final class AutocompleteController {
                 return
             }
             let local = Array(results.prefix(Self.limit))
+            if let choice = self.pendingChoice, let match = local.firstIndex(where: { $0.insertion == choice }) {
+                self.suggestions = local
+                self.selection = match
+                self.displayedQuery = found
+                self.accept(in: view)
+                return
+            }
+            self.pendingChoice = nil
             self.show(local, for: view)
             guard found.kind == .member, local.count < Self.limit, let directory = source as? any MemberDirectorySuggestions else { return }
             let extra = await directory.directorySuggestions(for: found.text, after: local, limit: Self.limit - local.count)
@@ -146,8 +157,19 @@ final class AutocompleteController {
             return
         }
         let caret = view.selectedRange()
-        guard displayedQuery == query, caret.length == 0, Self.query(in: view, at: caret.location) == query else { return }
+        guard caret.length == 0, !view.hasMarkedText(), Self.query(in: view, at: caret.location) == query else {
+            dismiss()
+            return
+        }
         let suggestion = suggestions[selection]
+        guard displayedQuery == query else {
+            // Accept only this same target if the new prefix still matches it.
+            // A different first result never inherits the previous row's Return.
+            if displayedQuery?.kind == query.kind, displayedQuery?.range.location == query.range.location {
+                pendingChoice = suggestion.insertion
+            }
+            return
+        }
         let choices = suggestions
         dismiss()
         switch suggestion.insertion {
@@ -168,6 +190,7 @@ final class AutocompleteController {
         request.cancelAll()
         query = nil
         displayedQuery = nil
+        pendingChoice = nil
         suggestions = []
         selection = 0
         engaged = false
@@ -206,6 +229,7 @@ final class AutocompleteController {
 
     /// Moves the selection, wrapping around.
     private func select(_ index: Int) {
+        pendingChoice = nil
         guard !suggestions.isEmpty else {
             return
         }
@@ -217,6 +241,8 @@ final class AutocompleteController {
         // One preceding unit distinguishes a real trigger at the window's edge from the middle of a word.
         let start = max(0, caret - AutocompleteTrigger.memberLookBehind - 1)
         let recent = (view.string as NSString).substring(with: NSRange(location: start, length: caret - start))
-        return AutocompleteTrigger.query(inLine: recent, lineStart: start, position: start == 0 ? .first : .later)
+        guard let query = AutocompleteTrigger.query(inLine: recent, lineStart: start, position: start == 0 ? .first : .later),
+            !view.isInCode(at: query.range.location) else { return nil }
+        return query
     }
 }
