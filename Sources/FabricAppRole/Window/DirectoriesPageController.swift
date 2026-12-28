@@ -256,9 +256,12 @@ package final class DirectoriesPageController: ProgrammaticViewController {
         (tab == .people ? peopleField : roomsField).field
     }
 
-    /// Puts the keyboard in the shown tab's search field, on the next turn where the page has no window yet.
-    package func focus() {
+    /// On return, resume at the room the person just inspected. The server
+    /// may have reordered the results or dropped that room entirely.
+    package func focus(returningTo room: RoomId? = nil) {
         _ = view
+        if tab == .rooms, let room, let row = rooms.rows.firstIndex(where: { $0.id == room.rawValue }),
+           rooms.focusRow(row) { return }
         guard FormKit.window(of: view)?.makeFirstResponder(keyboardTarget) != true else { return }
         sources.tasks.onNextTurn { [weak self] in
             guard let self, let window = FormKit.window(of: view) else { return }
@@ -1132,12 +1135,15 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         return table.rowView(atRow: index, makeIfNecessary: true)
     }
 
-    /// Puts the keyboard on the first row; false where there is none.
+    /// Down in the search field goes to the first row.
     func focusFirst() -> Bool {
-        guard !rows.isEmpty, let window = FormKit.window(of: table) else { return false }
-        window.makeFirstResponder(table)
-        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-        table.scrollRowToVisible(0)
+        focusRow(0)
+    }
+
+    func focusRow(_ index: Int) -> Bool {
+        guard rows.indices.contains(index), FormKit.window(of: table)?.makeFirstResponder(table) == true else { return false }
+        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        table.scrollRowToVisible(index)
         return true
     }
 

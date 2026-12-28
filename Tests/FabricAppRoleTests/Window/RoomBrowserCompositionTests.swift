@@ -389,6 +389,29 @@ struct RoomBrowserCompositionTests {
         #expect(joins == 0 && knocks == 0)
     }
 
+    @Test func returningFromRoomPreviewKeepsTheKeyboardOnTheInspectedRoom() async throws {
+        let open = try await Self.launch()
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 470, height: 480))
+        open.window.presentDirectory(tab: .rooms)
+        let page = try #require(open.window.directoryPage)
+        _ = try await Self.firstResult(in: page, open: open)
+        let index = try #require(page.rooms.rows.firstIndex { $0.name == "Directory Room" })
+        let table = page.rooms.table
+        try #require(window.makeFirstResponder(table))
+        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        let enter = try #require(WindowFocusOrderTests.key(.carriageReturn, in: window))
+        table.keyDown(with: enter)
+        let preview = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: preview, open: open)
+        Self.pressEscape(in: window)
+        window.layoutIfNeeded()
+        #expect(window.firstResponder === table)
+        #expect(table.selectedRow == index)
+        #expect(table.visibleRect.intersects(table.rect(ofRow: index)))
+        await open.close()
+    }
+
     /// A click on a result's name, away from View, previews the room as View does (3.16.1, B-88): the window's hit test
     /// at the name reaches the row, and the press and release the row hears there open the preview without joining.
     @Test func aClickOnAResultsNameShowsItsPreview() async throws {

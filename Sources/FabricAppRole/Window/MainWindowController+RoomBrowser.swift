@@ -334,6 +334,7 @@ extension MainWindowController {
         }
         keepPagePlace()
         directoryPage?.leaveDirectory()
+        let preview = roomPreviewPage?.model.state
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
         if let draftsPage { session.heldSent = draftsPage.leavePage() }
@@ -349,7 +350,11 @@ extension MainWindowController {
         case .directory(let page):
             page.followMembership(in: session.surface.feed)
             conversationCard.slots.fill(.overlay, with: page)
-            page.focus()
+            if before?.returnToDirectory == true, case .showing(let shown) = preview {
+                page.focus(returningTo: shown.summary.id)
+            } else {
+                page.focus()
+            }
         case .preview(let page):
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
