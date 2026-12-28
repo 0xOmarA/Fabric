@@ -76,6 +76,8 @@ private struct InlineRunBuilder {
     /// The text of the run being collected and its format.
     private var pending = ""
     private var pendingFormat = InlineFormat.plain
+    /// Styles can change within a single link. Its plain-text fallback should name the destination once.
+    private var label: [RichInline] = []
     /// The line's visible text.
     private(set) var plainText = ""
 
@@ -85,7 +87,7 @@ private struct InlineRunBuilder {
             return
         }
         if format != pendingFormat {
-            flush()
+            flush(continuing: format.link)
             pendingFormat = format
         }
         pending += text
@@ -120,21 +122,19 @@ private struct InlineRunBuilder {
     }
 
     /// Finishes the pending run.
-    private mutating func flush() {
-        guard !pending.isEmpty else {
-            return
-        }
-        finished.append(Self.inline(pending, format: pendingFormat))
-        pending = ""
-    }
-
-    /// Text with its format applied: styles nested in the shortcut typist's order, the link outermost.
-    private static func inline(_ text: String, format: InlineFormat) -> RichInline {
+    private mutating func flush(continuing next: LinkURL? = nil) {
+        guard !pending.isEmpty else { return }
         let order: [InlineStyle] = [.code, .strikethrough, .italic, .underline, .superscript, .subscript, .bold]
-        let styled = order.filter(format.styles.contains).reduce(RichInline.text(text)) { inner, style in .styled(style, [inner]) }
-        guard let url = format.link else {
-            return styled
+        let styled = order.filter(pendingFormat.styles.contains).reduce(RichInline.text(pending)) { inner, style in .styled(style, [inner]) }
+        pending = ""
+        if let url = pendingFormat.link {
+            label.append(styled)
+            if next != url {
+                finished.append(.link(url, label))
+                label = []
+            }
+        } else {
+            finished.append(styled)
         }
-        return .link(url, [styled])
     }
 }

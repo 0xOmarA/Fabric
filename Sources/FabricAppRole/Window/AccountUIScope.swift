@@ -503,9 +503,9 @@ package final class AccountUIScope {
 
     /// Asks on `window` for a link's words, starting as `text`, and its address for the account; as `confirm`.
     @discardableResult
-    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt? {
+    package func askForLink(text: String, existingAddress: String? = nil, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt? {
         return ask(.question) { [prompts] answered in
-            prompts.askForLink(text: text, on: window) { choice in
+            prompts.askForLink(text: text, existingAddress: existingAddress, on: window) { choice in
                 answered { answer(choice) }
             }
         }

@@ -1092,14 +1092,13 @@ extension RoomPaneController: ComposerPrompting {
         ask(L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile(), shortcuts: .sendAsFile, answer: answer)
     }
 
-    /// Slack's Add link sheet on the window for the account whose composer asks: the link's words, starting as `text`,
-    /// and its address; cancelled when the pane is not in a window or shows no account.
-    package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+    /// Edit a link in the requesting pane's window while its account is present.
+    package func composerAsksForLink(text: String, existingAddress: String?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
         guard let window = hostWindow, let ui = accountUI() else {
             answer(.cancelled)
             return
         }
-        ui.askForLink(text: text, on: window, answer: answer)
+        ui.askForLink(text: text, existingAddress: existingAddress, on: window, answer: answer)
     }
 
     /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the

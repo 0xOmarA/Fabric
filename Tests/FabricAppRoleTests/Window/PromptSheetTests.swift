@@ -136,6 +136,23 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
+    @Test func editLinkOffersTheCurrentAddressAndAnExplicitWayToUnlink() throws {
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        var answers: [LinkAnswer] = []
+        let url = "https://example.org/x?a=1&b=2"
+        _ = prompts.askForLink(text: "Guide", existingAddress: url, on: window) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        #expect(sheet.fields.map { $0.field.stringValue } == ["Guide", url])
+        #expect(sheet.window.initialFirstResponder === sheet.fields.last?.field)
+        #expect(sheet.confirmButton?.isEnabled == true)
+        let remove = try #require(sheet.buttons.first { $0.title == "Remove link" })
+        remove.performClick(nil)
+        #expect(answers == [.remove])
+        #expect(sheets.sheets.isEmpty)
+    }
+
     /// The destination displayed above Save must be exactly the one used in the message.
     @Test(arguments: ["example.org/orbit?x=1&y=2#cover", "team+print@example.org"])
     func aBareAddressShowsItsDestinationBeforeSave(_ input: String) throws {

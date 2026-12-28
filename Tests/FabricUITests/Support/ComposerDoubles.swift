@@ -379,6 +379,7 @@ final class ScriptedComposerPrompts: ComposerPrompting {
     var answer = PromptAnswer.confirmed
     /// The answer to Add Link.
     var link = LinkAnswer.cancelled
+    private(set) var existingLink: String?
     /// Questions asked.
     private(set) var asked: [String] = []
 
@@ -395,7 +396,8 @@ final class ScriptedComposerPrompts: ComposerPrompting {
     }
 
     /// Records the selection's text and answers with `link`, which cancels unless the test sets it.
-    func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+    func composerAsksForLink(text: String, existingAddress: String?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        existingLink = existingAddress
         asked.append("link:\(text)")
         answer(link)
     }

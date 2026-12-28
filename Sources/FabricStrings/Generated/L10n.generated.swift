@@ -866,6 +866,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerSendAsFileTitle
     case composerSendAsFile
     case composerLinkTitle
+    case composerLinkEditTitle
+    case composerFormatEditLink
+    case composerLinkRemove
     case composerLinkApply
     case composerAddFromComputer
     case composerLinkSave
@@ -3402,6 +3405,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerSendAsFileTitle: return .literal("This text is too long to paste. Send it as a file?")
         case .composerSendAsFile: return .literal("Send as File")
         case .composerLinkTitle: return .literal("Add link")
+        case .composerLinkEditTitle: return .literal("Edit link")
+        case .composerFormatEditLink: return .literal("Edit Link…")
+        case .composerLinkRemove: return .literal("Remove link")
         case .composerLinkApply: return .literal("Add Link")
         case .composerAddFromComputer: return .literal("Upload from your computer")
         case .composerLinkSave: return .literal("Save")

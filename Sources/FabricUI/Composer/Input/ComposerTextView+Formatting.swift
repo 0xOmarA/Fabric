@@ -144,7 +144,8 @@ extension ComposerTextView {
         var styles: Set<InlineStyle>
         let linked: Bool
         if range.length > 0, let storage {
-            let runs = ComposerRuns.runs(of: storage, in: range).filter { run in
+            let selection = ComposerRuns.runs(of: storage, in: range)
+            let runs = selection.filter { run in
                 // Separators carry paragraph attributes, never the visible inline styles.
                 guard case .none = run.attachment else { return false }
                 if case .codeBlock = run.paragraph?.block { return false }
@@ -162,11 +163,17 @@ extension ComposerTextView {
                     styles.insert(style)
                 }
             }
-            linked = !runs.isEmpty && runs.allSatisfy { $0.format.link != nil }
+            if range.length == 1, case .linkChip = selection.first?.attachment {
+                linked = true
+            } else if let url = runs.first?.format.link {
+                linked = runs.count == selection.count && runs.allSatisfy { $0.format.link == url }
+            } else {
+                linked = false
+            }
         } else {
             let format = InlineFormat(attributes: typingAttributes)
             styles = format.styles
-            linked = format.link != nil
+            linked = format.link != nil && link(containing: range) != nil
         }
         return (styles, linked)
     }
@@ -221,29 +228,37 @@ extension ComposerTextView {
         }
     }
 
-    /// Puts a link to `url` showing `text` (the address when `text` is empty) in place of `range`, as one undoable edit,
-    /// and leaves the caret after it, typing on unlinked. When `text` is what `range` already shows, its formatting is
-    /// kept and the link added to it; other words replace it in the range's formatting.
+    /// Look through changes in font and emphasis within a label, stopping at an address change, an
+    /// attachment or a paragraph boundary. A caret beside a link can still insert a new link.
+    func link(containing selection: NSRange) -> (range: NSRange, url: LinkURL)? {
+        guard let storage, selection.location < storage.length else { return nil }
+        let line = paragraphRange(at: selection.location)
+        guard NSMaxRange(selection) <= NSMaxRange(line) else { return nil }
+        let runs = ComposerRuns.runs(of: storage, in: line)
+        guard let index = runs.firstIndex(where: { NSLocationInRange(selection.location, $0.range) }) else { return nil }
+        if case .linkChip(let url) = runs[index].attachment {
+            return selection.length == 1 ? (selection, url) : nil
+        }
+        guard let url = runs[index].format.link else { return nil }
+        var first = index
+        var last = index
+        while first > 0, runs[first - 1].format.link == url { first -= 1 }
+        while last + 1 < runs.count, runs[last + 1].format.link == url { last += 1 }
+        let range = NSUnionRange(runs[first].range, runs[last].range)
+        guard NSMaxRange(selection) <= NSMaxRange(range), selection.length > 0 || selection.location > range.location else { return nil }
+        return (range, url)
+    }
+
+    /// The sheet leaves the caret after the label, typing on unlinked.
     package func insertLink(_ url: LinkURL, text: String, replacing range: NSRange) {
-        guard let storage, NSMaxRange(range) <= storage.length else {
-            return
-        }
-        let shown = text.isEmpty ? url.rawValue : text
-        if range.length > 0, plainText(in: range) == shown {
-            linkWords(url, in: range, selecting: NSRange(location: NSMaxRange(range), length: 0))
-        } else {
-            var format = ComposerRuns.runs(of: storage, in: range).first?.format ?? InlineFormat(attributes: typingAttributes)
-            format.link = url
-            let block = range == selectedRange() ? replacementParagraph : paragraph(at: range.location)
-            let text = typography.text(shown, format: format, in: block)
-            asUserEdit {
-                replace(range, with: text, restoring: range)
-                setSelectedRange(NSRange(location: range.location + text.length, length: 0))
-            }
-        }
+        changeLink(to: url, showing: text.isEmpty ? url.rawValue : text, in: range, selectLabel: false)
         var after = InlineFormat(attributes: typingAttributes)
         after.link = nil
         typingAttributes = typography.attributes(for: after, in: paragraph(at: selectedRange().location))
+    }
+
+    func removeLink(in range: NSRange) {
+        changeLink(to: nil, showing: plainText(in: range), in: range, selectLabel: true)
     }
 
     /// The plain text of `range`, each pill its display text; empty for an empty or out-of-bounds range.
@@ -254,25 +269,47 @@ extension ComposerTextView {
         return Self.plainText(of: storage.attributedSubstring(from: range))
     }
 
-    /// Makes `range` a link to `url`, as one undoable edit.
-    package func applyLink(_ url: LinkURL, to range: NSRange) {
-        linkWords(url, in: range, selecting: range)
+    /// Pasting an address over linked text updates the same destination as the sheet.
+    package func applyLink(_ url: LinkURL, to selection: NSRange) {
+        let existing = link(containing: selection)
+        let range = existing?.range ?? selection
+        let words = plainText(in: range)
+        changeLink(to: url, showing: words == existing?.url.rawValue ? url.rawValue : words, in: range, selectLabel: true)
     }
 
-    /// Preserve each run's paragraph, including list depth and quote markers.
-    /// The dialog leaves a caret after the link, while pasting a URL keeps the selection.
-    private func linkWords(_ url: LinkURL, in range: NSRange, selecting after: NSRange) {
-        guard let storage else { return }
-        let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
-        for run in ComposerRuns.runs(of: text) {
-            guard case .none = run.attachment, !run.text.allSatisfy(\.isNewline) else { continue }
-            if case .codeBlock = run.paragraph?.block { continue }
-            var linked = run.beforeCode ?? run.format
-            linked.link = url
-            text.setAttributes(typography.attributes(for: linked, in: run.paragraph), range: run.range)
+    private func changeLink(to url: LinkURL?, showing words: String, in range: NSRange, selectLabel: Bool) {
+        guard let storage, NSMaxRange(range) <= storage.length else { return }
+        let original = selectedRange()
+        let runs = ComposerRuns.runs(of: storage, in: range)
+        let block = range == original ? replacementParagraph : paragraph(at: range.location)
+        let text: NSAttributedString
+        if range.length == 1, case .linkChip = runs.first?.attachment {
+            // A chip owns its address. Changing the text attributes on it would still send the old address.
+            if let url, words == url.rawValue {
+                text = typography.attachmentText(LinkChipAttachment(url: url), in: block)
+            } else {
+                text = typography.text(words, format: InlineFormat(styles: [], link: url), in: block)
+            }
+        } else if range.length == 0 || plainText(in: range) != words {
+            var format = runs.first?.format ?? InlineFormat(attributes: typingAttributes)
+            format.link = url
+            text = typography.text(words, format: format, in: block)
+        } else {
+            let formatted = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+            for run in runs {
+                guard case .none = run.attachment, !run.text.allSatisfy(\.isNewline) else { continue }
+                if case .codeBlock = run.paragraph?.block { continue }
+                var linked = run.beforeCode ?? run.format
+                linked.link = url
+                let local = NSRange(location: run.range.location - range.location, length: run.range.length)
+                formatted.setAttributes(typography.attributes(for: linked, in: run.paragraph), range: local)
+            }
+            text = formatted
         }
+        let inserted = NSRange(location: range.location, length: text.length)
+        let after = selectLabel ? inserted : NSRange(location: NSMaxRange(inserted), length: 0)
         asUserEdit {
-            replace(range, with: text, restoring: range, redoing: after)
+            replace(range, with: text, restoring: original, redoing: after)
             setSelectedRange(after)
         }
     }

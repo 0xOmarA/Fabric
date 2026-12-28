@@ -224,20 +224,28 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
     /// Replaces tooltip keys in place, leaving the accessible names as the action names.
     private func refreshShortcutLabels() {
         for (cell, format) in zip(cells, style.formats) {
-            cell.slackTooltip = ShortcutCatalog.tooltip(for: ComposerShortcuts.command(for: format), title: format.tooltipName)
-            if style.band == nil { cell.slackTooltip?.delay = ComposerToolMotion.tooltipDelay }
-            cell.setVoiceOverLabel(format.commandName)
+            refreshLabel(cell, format: format)
         }
+    }
+
+    private func refreshLabel(_ cell: IconButton, format: ComposerFormat) {
+        let editing = format == .link && active.contains(.link)
+        let tooltip = editing ? L10n.composerLinkEditTitle() : format.tooltipName
+        cell.slackTooltip = ShortcutCatalog.tooltip(for: ComposerShortcuts.command(for: format), title: tooltip)
+        if style.band == nil { cell.slackTooltip?.delay = ComposerToolMotion.tooltipDelay }
+        cell.setVoiceOverLabel(editing ? L10n.composerFormatEditLink() : format.commandName)
     }
 
     /// Shows `active` pressed, `paragraph` chosen in the Paragraph menu, and quieter ink while the text field is
     /// unfocused.
     package func show(active: Set<ComposerFormat>, focused: Bool, paragraph: ComposerParagraphStyle = .paragraph) {
+        let linkChanged = self.active.contains(.link) != active.contains(.link)
         self.active = active
         self.focused = focused
         let focused = focused && !menuOpen
         paragraphStyle = paragraph
         for (index, cell) in cells.enumerated() {
+            if linkChanged, style.formats[index] == .link { refreshLabel(cell, format: .link) }
             let on = active.contains(style.formats[index])
             let unavailable = !style.formats[index].isAvailable(active: active, paragraph: paragraph)
             cell.isEnabled = !unavailable
@@ -320,7 +328,9 @@ package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
         }
         for index in (all ? 0 : shownCount)..<cells.count {
             let format = style.formats[index]
-            let item = NSMenuItem(title: format.label, action: action, keyEquivalent: "")
+            let label = format == .link && active.contains(.link)
+                ? ShortcutCatalog.hint(for: ComposerShortcuts.command(for: .link), title: L10n.composerFormatEditLink()) : format.label
+            let item = NSMenuItem(title: label, action: action, keyEquivalent: "")
             item.target = target
             item.tag = index
             item.isEnabled = cells[index].isEnabled

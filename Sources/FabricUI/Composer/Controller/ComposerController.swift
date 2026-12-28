@@ -767,18 +767,26 @@ extension ComposerController: ComposerTextViewActions {
         }
     }
 
-    /// Add Link (the formatting row's cell, Format › Add Link…, ⌘K): asks for the link's words, starting with the
-    /// selected text, and its address, then puts the link in the selection's place, or at the caret when nothing was
-    /// selected.
-    package func composer(_ view: ComposerTextView, requestsLinkFor range: NSRange) {
-        guard let prompts else {
-            return
-        }
-        prompts.composerAsksForLink(text: view.plainText(in: range)) { [weak self] answer in
-            guard let self, case .link(let url, let text) = answer else {
-                return
+    /// A selection inside a single link edits the whole label. Leave the actual selection alone until Save.
+    package func composer(_ view: ComposerTextView, requestsLinkFor selection: NSRange) {
+        guard let prompts else { return }
+        let existing = view.link(containing: selection)
+        let range = existing?.range ?? selection
+        let words = view.plainText(in: range)
+        prompts.composerAsksForLink(text: words, existingAddress: existing?.url.rawValue) { [weak view] answer in
+            guard answer != .cancelled, let view, view.isEditable, !view.hasMarkedText(),
+                view.selectedRange() == selection, view.plainText(in: range) == words,
+                view.link(containing: selection)?.url == existing?.url else { return }
+            switch answer {
+            case .link(let url, let text):
+                guard existing?.url != url || text != words else { return }
+                let showsAddress = text == words && words == existing?.url.rawValue
+                view.insertLink(url, text: showsAddress ? url.rawValue : text, replacing: range)
+            case .remove:
+                if existing != nil { view.removeLink(in: range) }
+            case .cancelled:
+                break
             }
-            self.textView.insertLink(url, text: text, replacing: range)
         }
     }
 }

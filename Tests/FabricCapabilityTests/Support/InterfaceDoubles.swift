@@ -336,7 +336,7 @@ final class ScriptedPrompts: WindowPrompting {
     }
 
     /// Records the selection and answers with `link`.
-    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+    func askForLink(text: String, existingAddress: String?, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
         linkTexts.append(text)
         guard let address = linkAddress, let url = try? LinkURL(address) else {
             answer(.cancelled)

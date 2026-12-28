@@ -3224,6 +3224,15 @@
 /* Title of the prompt that asks for a link's address. */
 "composerLinkTitle" = "Add link";
 
+/* Title when the insertion point or selection is inside a link. */
+"composerLinkEditTitle" = "Edit link";
+
+/* Command for editing the selected link in the formatting bar. */
+"composerFormatEditLink" = "Edit Link…";
+
+/* Keep the words and remove their hyperlink. */
+"composerLinkRemove" = "Remove link";
+
 /* Button that applies the link address the user entered. */
 "composerLinkApply" = "Add Link";
 

@@ -1125,7 +1125,7 @@ final class ScriptedPrompts: WindowPrompting {
     }
 
     /// Cancels the composer's Add Link and counts it.
-    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+    func askForLink(text: String, existingAddress: String?, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
         linkPrompts += 1
         answer(.cancelled)
         return .gone

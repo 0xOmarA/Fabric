@@ -85,8 +85,8 @@ package final class PromptSheet: FormSheetController {
 
     /// A sheet `width` wide (the prompts' own without one) asking `question` with `fields` under its detail, each under
     /// its label, the first that `focused` names taking the focus (Add Link: Text, then Link).
-    package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0, width: CGFloat? = nil) {
-        kind = .fields(question, labels: fields.map(\.label), focused: focused)
+    package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0, width: CGFloat? = nil, other: String? = nil) {
+        kind = .fields(question, labels: fields.map(\.label), focused: focused, other: other)
         inputRule = nil
         super.init()
         self.fields = fields.map(\.box)
@@ -182,11 +182,17 @@ package final class PromptSheet: FormSheetController {
                 body.append(makeErrorLine())
             }
             footer(question)
-        case .fields(let question, let labels, _):
+        case .fields(let question, let labels, _, let other):
             title = question.title
             closeLabel = FormsCopy.close
             body = detail(question.detail) + [fieldColumn(labels)]
             footer(question)
+            if let other {
+                let button = FormKit.dialogButton(other, style: .outlined)
+                button.target = self
+                button.action = #selector(otherPressed)
+                buttons.insert(button, at: 0)
+            }
         case .alert(let alertTitle, let text, let ok, let other):
             title = alertTitle
             closeLabel = ok
@@ -262,7 +268,7 @@ package final class PromptSheet: FormSheetController {
 
     /// The field that takes the focus when the sheet shows.
     private var firstField: NSTextField? {
-        if case .fields(_, _, let focused) = kind, fields.indices.contains(focused) {
+        if case .fields(_, _, let focused, _) = kind, fields.indices.contains(focused) {
             return fields[focused].field
         }
         return field?.field
@@ -513,7 +519,7 @@ private enum PromptSheetKind {
     /// A question with a text field under it.
     case field(PromptQuestion)
     /// A question with labelled text fields under it, the focused one first to take the focus.
-    case fields(PromptQuestion, labels: [String], focused: Int)
+    case fields(PromptQuestion, labels: [String], focused: Int, other: String?)
     /// A question with its own control under it.
     case control(PromptQuestion)
     /// A message with one OK.

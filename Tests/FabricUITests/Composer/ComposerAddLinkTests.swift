@@ -76,6 +76,84 @@ struct ComposerAddLinkTests {
         #expect(Self.html(of: view) == "see site")
     }
 
+    @Test func editingInsideOneLinkKeepsOneDestinationAcrossStyles() throws {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, width: 415)
+        let view = fixture.controller.textView
+        let label = "<strong>Gate</strong> <em>2</em>"
+        let next = try LinkURL("https://example.org/east")
+        view.setDocument(RichContent.document(html: "🚉 <a href=\"\(Self.address)\">\(label)</a>."))
+        let caret = NSRange(location: 5, length: 0)
+        view.setSelectedRange(caret)
+        view.insertComposerLink(nil)
+        #expect(fixture.prompts.asked == ["link:Gate 2"])
+        #expect(fixture.prompts.existingLink == Self.address)
+        #expect(view.selectedRange() == caret)
+
+        view.setSelectedRange(NSRange(location: 3, length: 4))
+        fixture.prompts.link = .link(next, text: "Gate 2")
+        let menu = surface.formattingRow.moreMenu()
+        let edit = try #require(menu.items.firstIndex { $0.title.hasPrefix("Edit Link…") })
+        menu.performActionForItem(at: edit)
+        #expect(Self.html(of: view) == "🚉 <a href=\"\(next.rawValue)\">\(label)</a>.")
+        #expect(view.selectedRange() == NSRange(location: 9, length: 0))
+
+        view.setSelectedRange(caret)
+        fixture.prompts.link = .remove
+        view.insertComposerLink(nil)
+        #expect(Self.html(of: view) == "🚉 \(label).")
+        #expect(view.selectedRange() == NSRange(location: 3, length: 6))
+    }
+
+    @Test func aBoundaryOrMixedSelectionNeverSilentlyExpands() {
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        view.setDocument(RichContent.document(html: "A<a href=\"\(Self.address)\">one</a><a href=\"https://example.org/two\">two</a>."))
+        for location in [1, 4, 7] {
+            view.setSelectedRange(NSRange(location: location, length: 0))
+            view.insertComposerLink(nil)
+            #expect(fixture.prompts.existingLink == nil)
+        }
+        view.setSelectedRange(NSRange(location: 2, length: 4))
+        view.insertComposerLink(nil)
+        #expect(fixture.prompts.asked.last == "link:netw")
+        #expect(fixture.prompts.existingLink == nil)
+    }
+
+    @Test func editingAPastedAddressUpdatesTheChipAndItsDestination() throws {
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        let next = try LinkURL("https://example.org/east")
+        view.setDocument(RichContent.document(html: "<a href=\"\(Self.address)\">\(Self.address)</a>"))
+        let chip = NSRange(location: 0, length: 1)
+        view.setSelectedRange(chip)
+        fixture.prompts.link = .link(next, text: Self.address)
+        view.insertComposerLink(nil)
+        #expect(fixture.prompts.existingLink == Self.address)
+        #expect(Self.html(of: view) == "<a href=\"\(next.rawValue)\">\(next.rawValue)</a>")
+        view.setSelectedRange(chip)
+        fixture.prompts.link = .remove
+        view.insertComposerLink(nil)
+        #expect(view.string == next.rawValue)
+        #expect(Self.html(of: view) == next.rawValue)
+    }
+
+    @Test func pastingOverPartOfALabelUndoesToTheOriginalSelection() throws {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let view = keyboard.view
+        view.paste(.plain("[Gate 2](\(Self.address))"), changeCount: 1)
+        let part = NSRange(location: 1, length: 2)
+        keyboard.select(part)
+        view.paste(.plain("https://example.org/east"), changeCount: 2)
+        #expect(Self.html(of: view) == "<a href=\"https://example.org/east\">Gate 2</a>")
+        view.undoManager?.undo()
+        #expect(view.selectedRange() == part)
+        #expect(Self.html(of: view) == "<a href=\"\(Self.address)\">Gate 2</a>")
+        view.undoManager?.redo()
+        #expect(view.selectedRange() == NSRange(location: 0, length: 6))
+    }
+
     @Test func linkingMixedParagraphsKeepsTheirStructureAndRedoCaret() throws {
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }

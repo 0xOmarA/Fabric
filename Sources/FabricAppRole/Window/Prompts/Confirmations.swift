@@ -45,7 +45,7 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a link's words, starting as `text`, and its address (the composer's Add Link) and calls
     /// `answer` once.
     @discardableResult
-    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt
+    func askForLink(text: String, existingAddress: String?, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt
     /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
     @discardableResult
     func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
@@ -751,21 +751,20 @@ extension SheetPrompts {
     /// Slack's Add link dialog's width.
     package static let linkSheetWidth: CGFloat = 520
 
-    /// Slack's Add link sheet on `window`: Text, a field starting with `text` (the selection), and Link, which has the
-    /// focus when the text is already there; Add Link refuses an address Fabric can't link to and says why under the
-    /// fields, and Return in either field presses it.
+    /// Start at the address when the words are already present. Removing a link keeps the original words.
     @discardableResult
-    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+    package func askForLink(text: String, existingAddress: String? = nil, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
         guard let window else {
             answer(.cancelled)
             return .gone
         }
         let words = FormTextBox(dialogInput: text, placeholder: "")
-        let address = FormTextBox(dialogInput: "", placeholder: L10n.composerLinkExample())
-        let question = PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere)
+        let address = FormTextBox(dialogInput: existingAddress ?? "", placeholder: L10n.composerLinkExample())
+        let title = existingAddress == nil ? L10n.composerLinkTitle() : L10n.composerLinkEditTitle()
+        let question = PromptQuestion(title: title, detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere)
         let sheet = PromptSheet(
             question: question, fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1,
-            width: Self.linkSheetWidth)
+            width: Self.linkSheetWidth, other: existingAddress == nil ? nil : L10n.composerLinkRemove())
         _ = sheet.view
         sheet.registerAnswerShortcuts(cancel: ComposerShortcuts.cancelPrompt, confirm: ComposerShortcuts.applyLink)
         // Use the space reserved below Link. Don't move the editor or announce
@@ -773,9 +772,16 @@ extension SheetPrompts {
         sheet.errorLabel?.textColor = FabricColor.color(.metaText)
         sheet.errorLabel?.maximumNumberOfLines = 1
         sheet.errorLabel?.lineBreakMode = .byTruncatingTail
-        sheet.confirmButton?.isEnabled = false
-        address.onChange = { [weak sheet, weak address] text in
+        // A bare address should never keep showing the old destination. Stop following it as soon as
+        // the user supplies their own label.
+        let showsEmail = "mailto:" + text == existingAddress
+        var followsAddress = text == existingAddress || showsEmail
+        words.onChange = { _ in followsAddress = false }
+        address.onChange = { [weak sheet, weak address, weak words] text in
             let link = ComposerTypingRules.linkAddress(text)
+            if followsAddress {
+                words?.field.stringValue = showsEmail && text.hasPrefix("mailto:") ? String(text.dropFirst("mailto:".count)) : text
+            }
             sheet?.confirmButton?.isEnabled = link != nil
             let hint: String?
             if let link {
@@ -796,6 +802,10 @@ extension SheetPrompts {
             }
         }
         return begin(sheet, on: window) { response in
+            if response == .alertSecondButtonReturn, existingAddress != nil {
+                answer(.remove)
+                return
+            }
             guard response == .alertFirstButtonReturn, let link = ComposerTypingRules.linkAddress(address.field.stringValue) else {
                 answer(.cancelled)
                 return
