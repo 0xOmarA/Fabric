@@ -1143,23 +1143,24 @@ package final class AccountSession {
     /// Opens a new conversation and reveals it in a list that can actually contain it.
     func showCreatedRoom(_ room: RoomId, direct: Bool, place: CreationPlace = .standalone, heading: CreatedConversationHeading? = nil) {
         creation = heading.map { (room, $0) }
+        var placement: RoomId?
         switch listView.tab {
         case .home:
-            if listView.showsUnreads || excludesNewRoom(at: place) { chooseScope(.all) }
+            if listView.showsUnreads {
+                chooseScope(.all)
+            } else if case .space(let space) = listModel.filter {
+                // The server returned the new ID before the space's child list caught up. The
+                // creation choice already tells this visit whether the room belongs here.
+                if place == .inSpace(space) { placement = space } else { chooseScope(.all) }
+            }
         case .directMessages:
             if !direct { chooseScope(.all) }
         case .mentions:
             chooseScope(.all)
         }
-        show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
+        show(room, anchor: .liveEnd, thread: .main, focusConversation: true, createdIn: placement)
         listModel.revealRoom(room)
         list.revealJoinedRoom(room, clearingSearchAndTag: true)
-    }
-
-    /// A space only lists conversations placed inside it.
-    private func excludesNewRoom(at place: CreationPlace) -> Bool {
-        guard case .space(let space) = listModel.filter else { return false }
-        return place != .inSpace(space)
     }
 
     /// The last conversations selected in the account's two room lists.
@@ -1684,7 +1685,7 @@ package final class AccountSession {
     /// window moved on to another account, leaves the window as it is.
     package func show(
         _ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false, interactive: Bool = false,
-        prepared: PreparedTimelineOpening? = nil, resuming place: ReadingPlace? = nil, recordingVisit: Bool = true
+        prepared: PreparedTimelineOpening? = nil, resuming place: ReadingPlace? = nil, recordingVisit: Bool = true, createdIn space: RoomId? = nil
     ) {
         guard drawsInWindow else {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
@@ -1759,7 +1760,11 @@ package final class AccountSession {
             case .around(let event): .message(event)
             case .liveEnd, .readPosition, .before, .after, .threadBefore, .threadAfter: .conversation
             }
-        if recordingVisit { services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving) }
+        if recordingVisit {
+            var entry = HistoryEntry(account: surface.key, room: room, target: target)
+            entry.space = space
+            services.visited(entry, leaving)
+        }
         if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {
             if opening != nil { services.pane.view.layoutSubtreeIfNeeded() }
             services.timeline.drawNow(restoring: place)

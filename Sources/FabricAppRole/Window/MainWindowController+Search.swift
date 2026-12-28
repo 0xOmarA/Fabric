@@ -771,7 +771,7 @@ extension MainWindowController {
             entry.activity = .source(id, activityReplySource)
         }
         if newMessage == nil, let session, session.surface.key == entry.account {
-            let space = stepping?.room == entry.room ? stepping?.space : nil
+            let space = stepping?.room == entry.room ? stepping?.space : entry.space
             session.revealVisit(entry.room, leaving: leaving.main?.timeline.room, returningTo: space)
         }
         if let step = stepping, step.account == entry.account, step.room == entry.room {

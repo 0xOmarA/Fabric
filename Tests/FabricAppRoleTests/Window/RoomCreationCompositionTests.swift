@@ -295,6 +295,34 @@ struct RoomCreationCompositionTests {
         #expect(requests == 1)
     }
 
+    /// The directory still holds the old space membership when the server returns the new room ID.
+    @Test(arguments: [true, false])
+    func creatingFromASpaceKeepsTheChosenPlacementUntilSync(addToSpace: Bool) async throws {
+        let open = try await Self.launch(capabilities: Self.modern)
+        await open.waitUntilOwned()
+        let made = try RoomId("!made:fabric.test")
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"!made:fabric.test"}"#)
+        open.session.rail.click(Self.team)
+        await open.scene.settle { open.session.rail.chosen == Self.team && open.session.shownRoom == open.rooms[0] }
+        open.window.perform(.joinRoom)
+        open.window.perform(.newRoom)
+        await open.scene.settle { open.window.form != nil }
+        let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
+        var draft = sheet.draft
+        draft.name = "Print proofs"
+        draft.addToSpace = addToSpace
+        sheet.prefill(draft, step: 3)
+        open.scene.prompts.confirmation = .confirmed
+        sheet.createPressed()
+        await open.scene.settle { open.session.shownRoom == made }
+        _ = await open.scene.rest()
+        #expect(open.session.shownRoom == made)
+        #expect(open.session.listModel.filter == (addToSpace ? .space(Self.team) : .all))
+        #expect(open.session.rail.chosen == (addToSpace ? Self.team : nil))
+        await open.close()
+    }
+
     /// A creation the server refuses because the account reached a limit (`M_USER_LIMIT_EXCEEDED`) says so beside the
     /// control that failed, "You've reached a limit on fabric.test.", in place of the general refusal, and offers no Try
     /// Again, since the same request would be refused again (DESIGN 3.21.3; C-303: the form said only "The server refused
