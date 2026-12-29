@@ -20,7 +20,6 @@ extension TimelineViewController {
             model?.followLiveEndAfterOpening()
         }
         placeReadMarkerLabel()
-        placeUnreadBar()
         updateAbovePills()
         reportVisibility()
         askForHistory()

@@ -59,7 +59,7 @@ final class TimelineWindow {
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
         today: any TranscriptDayReading = UnknownTranscriptDay(), taskActivity: Activity = .current, holding: TimelineWindowContent = .timeline,
         previews: TimelineLinkPreviews? = nil, manualMotion: Bool = false, host: NSWindow? = nil,
-        options: DisplayOptionsSource = .shared
+        options: DisplayOptionsSource = .shared, screenReader: any ScreenReaderStatus = RunningScreenReader()
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -71,7 +71,7 @@ final class TimelineWindow {
         self.sink = recorder
         scheduler = FrameScheduler(source: frames)
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
-        announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
+        announcer = NewMessageAnnouncer(clock: clock, screenReader: screenReader, poster: poster)
         let layout = TimelineTextLayout(heights: heights, prepared: prepared, style: .standard, meter: meter)
         textLayout = layout
         let environment = TimelineEnvironment(

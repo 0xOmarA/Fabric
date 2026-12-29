@@ -439,7 +439,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// An embedded thread has no tab row and uses its own capsule.
     package var offerLatest: ((_ earlierPage: Bool, _ newMessages: Int) -> Void)?
     /// The main transcript can also use that row for unread messages and mentions above.
-    package var offerEarlier: ((_ unread: Int?, _ mentions: Int) -> Void)?
+    package weak var earlierHeader: ConversationHeaderView?
     package var willJumpToLatest: (TimelineKey) -> Void = { _ in }
     /// Records a local quote jump before scrolling changes the reading position.
     package var willFollowOriginal: (EventId, TimelineKey) -> Void = { _, _ in }
@@ -865,7 +865,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             pendingNewLine = false
             placedAt = nil
             barSince = nil
-            placeUnreadBar()
             showAbovePills(.none, animated: false)
             searchJump = nil
             adoptExpectedPlace(for: model)
@@ -985,7 +984,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         keyboardLanding = nil
         offerLatest?(false, 0)
         abovePills = .none
-        offerEarlier?(nil, 0)
+        earlierHeader?.offerEarlier(unread: nil, mentions: 0)
         originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
@@ -1877,10 +1876,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
     func showAbovePills(_ pills: AbovePills, animated: Bool = true) {
         abovePills = pills
+        placeUnreadBar()
         // The bar says what the unread pill would, and scrolls to the same place.
         let unread = unreadBar.isHidden ? pills.unread : nil
-        if let offerEarlier {
-            offerEarlier(unread, pills.mentions.count)
+        if let earlierHeader {
+            earlierHeader.offerEarlier(unread: unread, mentions: pills.mentions.count)
         } else {
             show(.unreadAbove, count: unread, animated: animated)
             show(.mentionsAbove, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
@@ -1952,12 +1952,16 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         updateAbovePills()
     }
 
-    /// How far under the top of the list the New line rests when the list is opened at it or jumps to it: under the bar
-    /// while the bar shows, so the bar never covers it, else at the top.
+    /// Keep the first unread message below its banner. A later jump from
+    /// the header can use that space for the message just before the divider.
     package var newLineRest: CGFloat {
-        guard barSince != nil else { return 0 }
-        if usesCompactUnreadBanner { return 8 }
-        return UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
+        if barSince != nil {
+            if usesCompactUnreadBanner { return 8 }
+            return UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
+        }
+        guard let marker = readMarkerIndex, marker > 0, marker < table.numberOfRows else { return 0 }
+        let previous = table.rect(ofRow: marker - 1)
+        return max(12, min(previous.height, floor(scrollView.contentView.bounds.height / 4)))
     }
 
     /// Short transcripts keep the banner above the scroll view so it cannot hide a message's first line.
@@ -1980,22 +1984,36 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             barSince = nil
         }
         barToday = today
-        placeUnreadBar()
+        showAbovePills(abovePills)
     }
 
-    /// Shows the bar while the model counts messages unread and the list does not show the top of its history (the
-    /// top `cover` points of the list, which the bar would hide and nothing could scroll out from under it); takes it out
-    /// of the view otherwise. Asked after every update and every scroll.
-    func placeUnreadBar() {
+    /// The inline New line is enough for a short catch-up. Keep the jump and
+    /// count for longer runs, offscreen markers and screen reader navigation.
+    /// Use the full transcript height so the bar cannot affect its own fit.
+    private var needsUnreadBanner: Bool {
+        // The same jump would move from the banner into the tabs after the
+        // read receipt. Give it its final home immediately.
+        if abovePills.unread != nil, earlierHeader?.content?.tabs == .all, earlierHeader?.selectedTab == .messages {
+            return environment.announcer.screenReaderRunning
+        }
+        guard shownHoldsNewest, let marker = readMarkerIndex, marker < table.numberOfRows else { return true }
+        let row = table.rect(ofRow: marker)
+        guard table.rowsHeight - row.minY + newLineRest <= view.bounds.height else { return true }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let line = readMarkerLabelRect(for: row)
+        return line.minY < viewport.minY || line.maxY > viewport.maxY || environment.announcer.screenReaderRunning
+    }
+
+    /// Never cover the very start of history, where nothing can scroll out from under the bar.
+    private func placeUnreadBar() {
         let atTop = scrollView.contentView.documentVisibleRect.minY < UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
-        guard let since = barSince, let model, !atTop else {
+        guard let since = barSince, let model, !atTop, needsUnreadBanner else {
             guard !unreadBar.isHidden else {
                 return
             }
             unreadBar.isHidden = true
             unreadBar.removeFromSuperview()
             if usesCompactUnreadBanner { view.needsLayout = true }
-            showAbovePills(abovePills)
             placeUnreadLandingCover()
             return
         }
@@ -2008,7 +2026,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if !unreadBar.isDescendant(of: view) {
             view.addSubview(unreadBar)
         }
-        showAbovePills(abovePills)
         placeUnreadLandingCover()
     }
 

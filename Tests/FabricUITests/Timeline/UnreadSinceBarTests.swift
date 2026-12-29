@@ -187,7 +187,29 @@ struct UnreadSinceBarTests {
         #expect(abs(afterScroll.height - (NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height)) <= 0.5, "after a scroll only the bar's band stays covered (N28F-4)")
     }
 
-    /// B-56 covers the read words even when a short unread tail makes the New line land further down.
+    @Test func aShortCatchUpOnlyNeedsTheDividerUntilItScrollsAway() async throws {
+        let store = try await Self.storeReadUpTo("$m298")
+        let window = TimelineWindow(store: store, screenReader: SwitchedScreenReader(running: false))
+        window.window.setContentSize(CGSize(width: 830, height: 550))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        #expect(timeline.isPinnedToLiveEdge && !timeline.readMarkerLabel.isHidden)
+        #expect(timeline.unreadBar.isHidden && timeline.unreadInkCover.isHidden)
+        let top = timeline.scrollView.contentView.documentVisibleRect.minY
+        timeline.scroll(toY: top - 420)
+        timeline.viewportChanged()
+        #expect(!timeline.unreadBar.isHidden && timeline.readMarkerLabel.isHidden)
+        timeline.unreadBar.jump.performClick(nil)
+        #expect(timeline.unreadBar.isHidden && !timeline.readMarkerLabel.isHidden)
+        #expect(model.anythingUnread)
+        window.close()
+        await store.release()
+    }
+
+    /// The screen reader keeps the count and both actions even at a short unread tail.
     @Test func theUnreadBannerClearsItsBandWhenTheLiveEndLimitsTheLanding() async throws {
         let store = try await Self.storeReadUpTo("$m298")
         let window = TimelineWindow(store: store)

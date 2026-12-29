@@ -24,6 +24,7 @@ package final class NewMessageAnnouncer {
     private let clock: any InstantClock
     /// Whether VoiceOver runs.
     private let screenReader: any ScreenReaderStatus
+    var screenReaderRunning: Bool { screenReader.state == .running }
     /// Where announcements go.
     private let poster: any AccessibilityPosting
     /// The deferred announcement's timer.
@@ -52,7 +53,7 @@ package final class NewMessageAnnouncer {
     }
 
     package func messagesArrived(_ senders: [SenderLabel], from source: NSView) {
-        guard !senders.isEmpty, case .running = screenReader.state else { return }
+        guard !senders.isEmpty, screenReaderRunning else { return }
         self.source = source
         if pending == 0 { sender = senders.first }
         if let sender, senders.contains(where: { $0 != sender }) { self.sender = nil }
@@ -92,7 +93,7 @@ package final class NewMessageAnnouncer {
             sender = nil
             source = nil
         }
-        guard let source, pending > 0, case .running = screenReader.state else { return }
+        guard let source, pending > 0, screenReaderRunning else { return }
         let text: String
         if let sender {
             let name = SenderText.text(of: sender)
