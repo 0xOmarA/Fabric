@@ -283,6 +283,17 @@ package final class SearchTokenFieldEditor: NSTextView {
 
     private var leadWidth: CGFloat = 0
 
+    /// After Return the switcher can still own a few keystrokes intended for
+    /// the destination. Keep AppKit editing them in order, including corrections,
+    /// but end the displayed query where the user submitted it.
+    package var submittedLength: Int? {
+        didSet {
+            guard oldValue != submittedLength else { return }
+            insertionPointColor = submittedLength == nil ? .textInsertionPointColor : .clear
+            needsDisplay = true
+        }
+    }
+
     /// Where the lead's top-left corner is drawn, in the editor's coordinates; nil while there is no lead or text.
     package var leadOrigin: NSPoint? {
         guard leadWidth > 0, let shown = lead, tokenStorage.length > 0 else { return nil }
@@ -294,6 +305,12 @@ package final class SearchTokenFieldEditor: NSTextView {
 
     /// The text, then the completion after its last character.
     override package func draw(_ dirtyRect: NSRect) {
+        if let submittedLength, tokenStorage.length > submittedLength, !hasMarkedText() {
+            let query = NSRange(location: 0, length: submittedLength)
+            let glyphs = unsafe tokenLayout.glyphRange(forCharacterRange: query, actualCharacterRange: nil)
+            tokenLayout.drawGlyphs(forGlyphRange: glyphs, at: textContainerOrigin)
+            return
+        }
         super.draw(dirtyRect)
         let length = tokenStorage.length
         guard let completion, length > 0, !hasMarkedText(), selectedRange() == NSRange(location: length, length: 0) else {

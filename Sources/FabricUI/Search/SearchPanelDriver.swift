@@ -56,6 +56,7 @@ package final class SearchPanelDriver {
         didSet {
             tasks.cancelAll()
             askNumber &+= 1
+            confirmJumpOnAnswer = nil
             confirmedConversation = nil
             searchAbilities = []
             inputs = SearchPanelInputs()
@@ -98,7 +99,13 @@ package final class SearchPanelDriver {
     private var answeredNumber: UInt64 = 0
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
-    private var confirmJumpOnAnswer: UInt64?
+    private var confirmJumpOnAnswer: UInt64? {
+        didSet {
+            if oldValue != confirmJumpOnAnswer {
+                field.editor.submittedLength = confirmJumpOnAnswer == nil ? nil : field.currentText.utf16.count
+            }
+        }
+    }
     /// Arrow presses on an incomplete jump list precede the same Return as the lookup.
     private var jumpOffset = 0
     /// The highlighted room in the last complete answer. A visible match that survives
@@ -149,6 +156,7 @@ package final class SearchPanelDriver {
 
     /// A new search command takes over the text currently being typed.
     package func endJump() {
+        confirmJumpOnAnswer = nil
         interrupted = nil
     }
 
@@ -527,7 +535,6 @@ package final class SearchPanelDriver {
         showsShortcutFilters = false
         endJump()
         confirmedConversation = nil
-        confirmJumpOnAnswer = nil
         jumpOffset = 0
         automaticSelection = nil
         askNumber &+= 1

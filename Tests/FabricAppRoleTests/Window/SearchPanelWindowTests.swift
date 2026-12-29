@@ -514,6 +514,31 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    /// These keys arrive during the same turn as Return. Editing the first word
+    /// must leave the switcher looking up only the submitted name.
+    @Test func correctingTextWhileJumpingEditsOnlyTheIncomingMessage() async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 3)
+        let shell = try #require(open.window.window as? ShellWindow)
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.insertText("Room 1", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        editor.insertText("Do we need tw?", replacementRange: editor.selectedRange())
+        editor.moveLeft(nil)
+        editor.insertText("o more", replacementRange: editor.selectedRange())
+        let interim = field.driver.reading.text
+        let shown = field.field.editor.submittedLength
+        await field.driver.settled()
+        await open.commandsSettled()
+        let arrived = open.session.shownRoom
+        let message = open.window.pane.composer?.textView.string
+        await open.close()
+        #expect(interim == "Room 1")
+        #expect(shown == interim.utf16.count && field.field.editor.submittedLength == nil)
+        #expect(arrived == open.rooms[1])
+        #expect(message == "Do we need two more?")
+    }
+
     /// ⌘K jumps to a conversation (B-132): with a conversation named from the typed text, it leads the rows above the
     /// search rows, as Slack's flyout lists it, holds the selection with "— Open" completing the field, and Return opens
     /// it; ⌘F's panel for the same text keeps "Search for" first. Fails if ⌘K leaves "Search for" selected, so Return
