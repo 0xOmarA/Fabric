@@ -627,15 +627,12 @@ nonisolated package enum TimelineRowLines {
         case .media(let media):
             let name = media.media.fileName(body: media.body.revealForDisplay()).value
             let font = RowLineStyle.fileName.font
-            let nameWidth = min(ceil(measure(name, font: font)) + 1, max(textWidth - 16, 0))
+            let action = TimelineRowMetrics.downloadSide + TimelineRowMetrics.downloadGap
+            let nameWidth = min(ceil(measure(name, font: font)) + 1, max(textWidth - action, 0))
             let lineTop = line + TimelineRowMetrics.fileNameAbove
             let nameFrame = NSRect(x: leading, y: lineTop, width: nameWidth, height: TimelineRowMetrics.fileNameHeight)
             drawing.lines.append(RowLine(text: name, frame: nameFrame, style: .fileName))
             drawing.opens = nameFrame
-            drawing.marks.append(
-                RowMark(
-                    frame: NSRect(x: leading + nameWidth + 3, y: lineTop - 2, width: 20, height: 20),
-                    shape: .collapseCaret(side: 20, colour: .fileCaret)))
         default:
             break
         }

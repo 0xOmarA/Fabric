@@ -46,8 +46,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private let timeUnderline = TimeUnderlineView()
     /// The place of "(edited)", which names the edit's time in its tooltip.
     private let editedTip = PassThroughView.tooltip(frame: .zero)
-    /// Download and More over a picture while the pointer is on it.
-    private var mediaButtons: MediaHoverButtons?
+    /// The file action belongs to the name, leaving the entire picture available to open.
+    private(set) var downloadButton: IconButton?
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
     /// click it.
     package var timeLink: MessageOverlayTarget {
@@ -311,7 +311,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var parts: [NSView] {
         ([
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, activityDisclosureButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
+            repliesBar, inlineActionButton, activityDisclosureButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, downloadButton,
             editedTip,
         ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets + setupButtons
     }
@@ -470,21 +470,28 @@ package final class TimelineRowView: TranscriptRowChrome {
         return body.isEmpty ? nil : body
     }
 
-    /// The picture's hover buttons (tests press them).
-    var pictureButtons: MediaHoverButtons {
-        if let mediaButtons { return mediaButtons }
-        let buttons = MediaHoverButtons()
-        buttons.onDownload = { [weak self] in
-            guard let self, let item = self.configuration?.item else { return }
-            self.configuration?.handler?.perform(.saveToFile, on: item)
+    private func placeDownload(beside name: CGRect) {
+        let button: IconButton
+        if let downloadButton {
+            button = downloadButton
+        } else {
+            button = IconButton(image: IconOutline.viewerDownload.image(side: 16), label: L10n.mediaHoverDownload(), shape: .messageAction)
+            button.target = self
+            button.action = #selector(downloadFile)
+            // VoiceOver reaches Save to File through the message's own actions.
+            button.hideFromVoiceOver()
+            downloadButton = button
         }
-        buttons.onMore = { [weak self] button in
-            guard let self else { return }
-            let below = button.convert(button.bounds, to: nil)
-            _ = self.configuration?.handler?.openMessageMenu(of: self, at: CGPoint(x: below.minX, y: below.minY - MediaHoverButtons.Metrics.gap))
-        }
-        mediaButtons = buttons
-        return buttons
+        let side = TimelineRowMetrics.downloadSide
+        button.frame = CGRect(x: name.maxX + TimelineRowMetrics.downloadGap, y: name.minY - 1, width: side, height: side)
+        button.isHidden = false
+    }
+
+    @objc private func downloadFile() {
+        guard let configuration, configuration.handler?.offersDownloads == true,
+            TimelineRowAction.available(for: configuration.item, in: configuration.context).contains(.saveToFile)
+        else { return }
+        perform(.saveToFile)
     }
 
     /// Whether the time shows its hover underline (tests read it).
@@ -1035,9 +1042,12 @@ package final class TimelineRowView: TranscriptRowChrome {
         layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item), let media {
             media.frame = TimelineRowLines.mediaFrame(of: item, textWidth: textWidth, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
-            pictureButtons.frame = MediaHoverButtons.frame(over: media.frame, leftToRight: true)
+        }
+        if visibleMediaBox != nil, let name = drawing.opens, configuration.handler?.offersDownloads == true,
+            name.width > 0, TimelineRowAction.available(for: item, in: configuration.context).contains(.saveToFile) {
+            placeDownload(beside: name)
         } else {
-            mediaButtons?.isHidden = true
+            downloadButton?.isHidden = true
         }
         if let time = drawing.time, TimelineRowHeader.header(of: item.content) != nil {
             timeTip.frame = time.frame
@@ -1141,8 +1151,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let parts = parts
         var nextMounted: NSView?
         for part in parts.reversed() {
-            let mightHover = part === mediaButtons && visibleMediaBox != nil
-            if !part.isDescendant(of: self), !part.isHidden || mightHover {
+            if !part.isDescendant(of: self), !part.isHidden {
                 addSubview(part, positioned: nextMounted == nil ? .above : .below, relativeTo: nextMounted)
             }
             if part.isDescendant(of: self) {
@@ -1388,7 +1397,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         media?.isHidden = true
         media?.onOpen = nil
         media?.toolTip = nil
-        mediaButtons?.isHidden = true
+        downloadButton?.isHidden = true
         openTarget?.onActivate = nil
         openTarget?.isHidden = true
         accessibilityFocus = .unfocused
@@ -1464,17 +1473,11 @@ package final class TimelineRowView: TranscriptRowChrome {
         configuration?.handler?.pointerMoved(in: self, to: event.locationInWindow)
     }
 
-    /// Underlines the time while the pointer at `point` (window coordinates, nil when gone) is on it, and shows the
-    /// picture's buttons while it is on the picture.
+    /// Underlines the time while the pointer at `point` (window coordinates, nil when gone) is on it.
     private func underlineTime(at point: CGPoint?) {
         let local = point.map { convert($0, from: nil) }
         let on = local.map { !timeUnderline.isHidden && timeUnderline.frame.contains($0) } ?? false
         timeUnderline.showUnderline(on)
-        guard let mediaButtons else { return }
-        let onPicture = local.map { offersMediaButtons && visibleMediaBox?.frame.contains($0) == true } ?? false
-        if mediaButtons.isHidden == onPicture {
-            mediaButtons.isHidden = !onPicture
-        }
     }
 
     /// The part of `line`'s frame its text covers, where the line's alignment puts it.
@@ -1487,16 +1490,6 @@ package final class TimelineRowView: TranscriptRowChrome {
         case .trailing: line.frame.maxX - width
         }
         return NSRect(x: x, y: line.frame.minY, width: width, height: line.frame.height)
-    }
-
-    /// Whether the row's picture takes Slack's hover buttons: a picture or video shown, not a sticker.
-    private var offersMediaButtons: Bool {
-        guard let item = configuration?.item, case .media(let content) = item.content, content.kind != .sticker,
-            visibleMediaBox != nil
-        else {
-            return false
-        }
-        return true
     }
 
     /// The pointer entered: the timeline decides what it hovers (the row, or the message of the hover bar over the row's
@@ -2289,6 +2282,8 @@ package struct TimelineRowConfiguration {
 package protocol TimelineRowHandling: AnyObject {
     /// The timeline shown now (account, room and thread); a menu built in another one does not act.
     var shownTimeline: TimelineKey? { get }
+    /// Only message surfaces that can save files offer a download beside the file name.
+    var offersDownloads: Bool { get }
     /// The timeline of a message's hover preview, including rows in a multi-room feed.
     func previewTimeline(for row: TimelineRowView) -> TimelineKey?
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
@@ -2360,6 +2355,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    /// A preview with no live timeline cannot act on a file.
+    package var offersDownloads: Bool { shownTimeline != nil }
+
     /// Aggregate and preview timelines have no room setup.
     package func startSetup(_ action: IntroSetup, in room: RoomId) {}
 

@@ -50,6 +50,8 @@ nonisolated package enum TimelineRowMetrics {
     package static let fileNameAbove: CGFloat = 0
     /// The file name line over media.
     package static let fileNameHeight: CGFloat = 19
+    static let downloadSide: CGFloat = 24
+    static let downloadGap: CGFloat = 4
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
     /// Space under a picture or video, which Slack's gallery leaves over the row's own padding.

@@ -334,8 +334,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case addReactionGlyph
     /// The fill inside the Add Reaction pill's face while hovered: Slack's yellow in light, none in dark
     case addReactionFaceHover
-    /// The file name line's collapse caret over media
-    case fileCaret
     /// "(edited)" after a message's last word
     case editedMarkText
     /// The tile where a deleted message's avatar would be, as Slack's tombstone.
@@ -529,14 +527,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case threadStackedRoom
     /// A select's drop-down list, Slack's `c-select_options_list`: its fill, darker than a menu card's.
     case selectListFill
-    /// The plate of a button over a hovered picture (download, More): Slack's dark wash over the picture.
-    case mediaActionFill
-    /// That plate's 1 pt rim.
-    case mediaActionEdge
-    /// That plate while hovered.
-    case mediaActionHover
-    /// That button's glyph: white over any picture.
-    case mediaActionGlyph
     /// A select's drop-down list's highlighted row: Slack's flat band, duller than a menu card's.
     case selectListHighlight
     /// The count of the "N replies" divider under the root in its thread card: Slack's secondary ink
@@ -974,7 +964,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .reactionHoverEdge: .init(.hex(0x1D1C1D, alpha: 0.3), .hex(0x797C81), .hex(0x3A343F), .white(0.7))
         case .addReactionGlyph: .overriding(.bodyText, standardDark: .hex(0x9A9B9E))
         case .addReactionFaceHover: .init(light: .role(.warningGlyph), dark: .hex(0x000000, alpha: 0))
-        case .fileCaret: .overriding(.metaText, standardDark: .hex(0xB9BABD))
         case .editedMarkText: .overriding(.metaText, standardDark: .hex(0x818385))
         case .tombstoneTile: .overriding(.tileFill, standardDark: .hex(0xE8E8E8, alpha: 0.13))
         case .tombstoneGlyph: .overriding(.metaText, standardDark: .hex(0x8F9092))
@@ -1069,10 +1058,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .headerIconGlyph: .overriding(.headerGlyph, standardDark: .role(.iconButtonGlyph))
         case .threadHeaderIconHover: .overriding(.iconButtonHover, standardDark: .white(0.18))
         case .selectListFill: .overriding(.menuCardFill, standardDark: .hex(0x1C1D21))
-        case .mediaActionFill: .init(standard: .hex(0x101214, alpha: 0.6), increased: .hex(0x101214, alpha: 0.85))
-        case .mediaActionEdge: .init(standard: .hex(0x797C81, alpha: 0.3), increased: .white(0.42))
-        case .mediaActionHover: .init(standard: .white(0.12), increased: .white(0.2))
-        case .mediaActionGlyph: .constant(.white(1))
         case .selectListHighlight: .overriding(.menuCardHighlight, standardDark: .hex(0x3574A0))
         case .threadStackedRoom: .overriding(.headerSecondary, standardDark: .hex(0xBFC0C4))
         case .threadDividerCount: .overriding(.metaText, standardDark: .hex(0xB9BABD))

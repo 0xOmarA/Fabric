@@ -191,8 +191,6 @@ nonisolated package struct RowMark: TranscriptInkMark {
         case slackGlyph(SlackGlyph, width: CGFloat, colour: ColourRole)
         /// A ring inside the frame, its stroke `width` wide in `colour` (an away presence mark, C29).
         case ring(width: CGFloat, colour: ColourRole)
-        /// Slack's filled collapse caret on a `side` point canvas in `colour`, centred in the frame.
-        case collapseCaret(side: CGFloat, colour: ColourRole)
         /// Slack's filled tack on a `side` point canvas in `colour`, centred in the frame: a pinned label's.
         case pinTack(side: CGFloat, colour: ColourRole)
         /// Slack's Acrobat mark on a `side` point canvas in `colour`, filling the frame: a PDF card's tile.
@@ -231,8 +229,6 @@ nonisolated package struct RowMark: TranscriptInkMark {
             .ring(width: width, ink: FabricColor.color(colour))
         case .symbol(let name, let size, let weight, let colour):
             .symbol(FabricSymbol.image(SymbolUse(name, size, weight)), ink: FabricColor.color(colour))
-        case .collapseCaret(let side, let colour):
-            .symbol(IconOutline.caretDownFilled.image(side: side), ink: FabricColor.color(colour))
         case .pinTack(let side, let colour):
             .symbol(IconOutline.pinTack.image(side: side), ink: FabricColor.color(colour))
         case .trash(let side, let colour):

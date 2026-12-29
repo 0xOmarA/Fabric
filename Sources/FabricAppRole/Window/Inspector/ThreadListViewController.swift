@@ -1448,6 +1448,8 @@ extension ThreadListViewController: TimelineRowHandling {
         services.media?.retry(item.id)
     }
 
+    package var offersDownloads: Bool { true }
+
     /// The Threads tab shows no single timeline: a menu built in another one does not act.
     package var shownTimeline: TimelineKey? {
         nil

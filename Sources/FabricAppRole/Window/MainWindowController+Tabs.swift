@@ -474,6 +474,10 @@ extension MainWindowController {
         }
         let timeline = root.flatMap { $0 == event ? nil : TimelineKey(account: conversation.account, room: conversation.room, thread: .thread(root: $0)) } ?? conversation
         switch action {
+        case .open, .saveToFile:
+            guard case .media(let entry) = item.content else { return }
+            if action == .open { openMedia(entry, in: timeline) }
+            else { saveMedia(entry, in: timeline) }
         case .react:
             react(to: event, in: conversation, anchor: anchor)
         case .forward:

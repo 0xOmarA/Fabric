@@ -375,34 +375,32 @@ struct RowPointerTests {
         #expect(tipOff == nil)
     }
 
-    /// The pointer on a picture shows Download and More over its top trailing corner, which save the file and open the
-    /// message's menu; off the picture they go.
-    @Test func aHoveredPictureOffersDownloadAndMore() async throws {
-        let scene = try await Self.scene()
+    /// Both the picture and its name open the file. A separate target saves
+    /// it, leaving every corner of the picture available on hover.
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func theDownloadBelongsToTheFileName(direction: LayoutDirection) async throws {
+        let scene = try await Self.scene(direction: direction)
         let window = scene.window
         let picture = try Self.rowView("$picture", in: window)
         let box = picture.mediaBox.frame
+        let name = try #require(picture.openTargetFrame)
+        let download = try #require(picture.downloadButton)
         let path = PointerPath(window: window.window)
-        let buttons = picture.pictureButtons
-
-        path.move(to: Self.middle(of: box, in: picture))
-        let shown = !buttons.isHidden
-        let frame = buttons.frame
-        buttons.download.performClick(nil)
-        buttons.more.performClick(nil)
-        let menuFor = window.timeline.menuItem
+        let position = download.frame
+        let corner = picture.convert(CGPoint(x: box.maxX - 15, y: box.minY + 15), to: nil)
+        path.move(to: corner)
+        let hit = try Self.click(at: corner, in: window)
+        let button = window.window.contentView?.hitTest(Self.middle(of: position, in: picture))
+        download.performClick(nil)
         let performed = window.actions.performed
-        window.window.makeFirstResponder(nil)
-        path.move(to: Self.middle(of: NSRect(x: box.maxX + 150, y: box.midY, width: 0, height: 0), in: picture))
-        let hiddenOff = buttons.isHidden
+        let stayed = !download.isHidden && download.frame == position
         await Self.close(scene)
 
-        #expect(shown)
-        #expect(frame.maxX == box.maxX - MediaHoverButtons.Metrics.inset && frame.minY == box.minY + MediaHoverButtons.Metrics.inset)
-        #expect(frame.size == CGSize(width: 58, height: 28))
-        #expect(performed.contains(PerformedAction(action: .saveToFile, row: Self.row("$picture"))), "\(performed)")
-        #expect(menuFor == Self.row("$picture"))
-        #expect(hiddenOff)
+        #expect(hit === picture.mediaBox)
+        #expect(button === download && stayed)
+        #expect(!position.intersects(name) && !position.intersects(box))
+        #expect(performed.contains(PerformedAction(action: .open, row: Self.row("$picture"))))
+        #expect(performed.contains(PerformedAction(action: .saveToFile, row: Self.row("$picture"))))
     }
 
     /// A sender's picture and name track the pointer over their own bounds: an unclipped view's visible rect spans its
