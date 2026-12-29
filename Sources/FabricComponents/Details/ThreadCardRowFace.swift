@@ -113,12 +113,15 @@ package final class ThreadCardRowFace: ProgrammaticView {
 
     /// Shows the card heading, with the conversation's `glyph` before its name when it has one, or its More link where
     /// those parts are present.
-    package func showHeading(_ heading: (title: String, people: String)?, glyph image: NSImage? = nil, more caption: String?) {
+    package func showHeading(
+        _ heading: (title: String, people: String)?, glyph image: NSImage? = nil,
+        showsConversation: Bool = true, more caption: String?
+    ) {
         title.stringValue = heading?.title ?? ""
         people.stringValue = heading?.people ?? ""
-        title.isHidden = heading == nil
+        title.isHidden = heading == nil || !showsConversation
         people.isHidden = heading == nil
-        glyph.image = heading == nil ? nil : image
+        glyph.image = title.isHidden ? nil : image
         glyph.isHidden = glyph.image == nil
         if let caption {
             showMoreTitle(caption, hovered: moreHover.inside)
@@ -143,7 +146,7 @@ package final class ThreadCardRowFace: ProgrammaticView {
 
     /// Supplies what the app's native row accessibility target reads for a heading.
     package var spokenHeading: String? {
-        title.isHidden ? nil : "\(title.stringValue), \(people.stringValue)"
+        people.isHidden ? nil : "\(title.stringValue), \(people.stringValue)"
     }
 
     /// Mounts the actual editor, its resting target, or an empty card spacer.

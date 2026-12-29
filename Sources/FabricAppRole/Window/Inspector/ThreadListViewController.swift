@@ -52,9 +52,9 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     package static let rowSideInset = ActivityCardGeometry.threadContentInset - TimelineRowMetrics.leadingInset
     /// The height of the field between two cards.
     package static let gapHeight = ActivityCardGeometry.threadGapHeight
-    /// The height of a card's head on the field above it: the conversation's name and the thread's people (C54, Slack's
-    /// Threads view, `threads/028`).
-    package static let headHeight = ActivityCardGeometry.threadHeadHeight
+    /// The room's own tab already has its title in the fixed header. In the
+    /// account-wide list every discussion still identifies its conversation.
+    private var showsConversation: Bool { model?.scope == .participated }
     /// The height of the "Show N more replies" row.
     package static let moreHeight = ActivityCardGeometry.threadMoreHeight
     /// The margin of the field around the cards.
@@ -714,7 +714,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         switch row.part {
         case .top: height = Self.topHeight
         case .bottom: height = Self.bottomHeight
-        case .head: height = Self.headHeight
+        case .head: height = showsConversation ? ActivityCardGeometry.threadHeadHeight : 40
         case .reply: height = replyHeight(of: row.id.root)
         case .gap: height = Self.gapHeight
         case .more: height = Self.moreHeight
@@ -1095,9 +1095,9 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         }
         let title = conversation.name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? services.title()
         let participants = ThreadsTabWords.people(people, withYou: withYou, locale: locale)
-        let status = model?.scope == .participated && conversation.notEncrypted ? L10n.headerNotEncrypted() : ""
+        let status = showsConversation && conversation.notEncrypted ? L10n.headerNotEncrypted() : ""
         let detail = [status, participants].filter { !$0.isEmpty }.joined(separator: "  ·  ")
-        return ThreadsTabHead(title: title, people: detail, mark: conversation.mark)
+        return ThreadsTabHead(title: title, people: detail, mark: conversation.mark, showsConversation: showsConversation)
     }
 
     /// The glyph a card's head draws before a room's name, as Slack's Threads view does, in its 12 pt box: the hash of a
@@ -1687,6 +1687,7 @@ struct ThreadsTabHead: Equatable {
     let people: String
     /// The conversation's mark, which Slack's head draws before its name: a room's hash or padlock.
     var mark: ConversationMark? = nil
+    let showsConversation: Bool
 }
 
 /// A card's head, top, bottom, "more" line or the field between cards.
@@ -1775,7 +1776,9 @@ final class ThreadsTabChromeRow: NSTableRowView {
         } else {
             caption = nil
         }
-        face?.showHeading(head.map { ($0.title, $0.people) }, glyph: head?.mark.flatMap(ThreadListViewController.headGlyph(of:)), more: caption)
+        face?.showHeading(
+            head.map { ($0.title, $0.people) }, glyph: head?.mark.flatMap(ThreadListViewController.headGlyph(of:)),
+            showsConversation: head?.showsConversation == true, more: caption)
     }
 
     /// The table paints the card behind this row.
