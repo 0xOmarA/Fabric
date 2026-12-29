@@ -111,15 +111,8 @@ extension CapabilityApp {
             asked.visual.append(visual)
             chosen(files)
         }
-        let add = surface.attachmentMenu()
-        let menu: NSMenu
-        if photos {
-            guard let more = add.item(withTitle: "More")?.submenu else { throw CapabilityFailure.noForm("More") }
-            menu = more
-        } else {
-            menu = add
-        }
-        let title = photos ? "Photos…" : "Upload"
+        let menu = surface.addMenu()
+        let title = photos ? "Photos and videos…" : "Files…"
         guard let item = menu.items.firstIndex(where: { $0.title == title }) else {
             throw CapabilityFailure.noForm("the Add menu's \(title) (\(menu.items.map(\.title)))")
         }

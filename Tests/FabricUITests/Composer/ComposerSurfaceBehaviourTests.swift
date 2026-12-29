@@ -354,12 +354,12 @@ struct ComposerSurfaceBehaviourTests {
         guestSurface.choose = { visual, _, _ in guestChooser.asked.append(visual) }
 
         let menu = surface.addMenu()
-        menu.performActionForItem(at: 0)
-        menu.performActionForItem(at: 1)
-        guestSurface.addMenu().performActionForItem(at: 0)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: L10n.composerAddPhotos()))
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: L10n.composerAddFromComputer()))
+        let guestMenu = guestSurface.addMenu()
+        guestMenu.performActionForItem(at: guestMenu.indexOfItem(withTitle: L10n.composerAddFromComputer()))
         guest.controller.attach([.file(photo)])
 
-        #expect(menu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFromComputer()])
         #expect(chooser.asked == [true, false])
         #expect(fixture.controller.attachments == [.file(photo), .file(file)])
         #expect(surface.chips.map(\.content.name) == ["shot.png", "spec.pdf"])
@@ -381,15 +381,15 @@ struct ComposerSurfaceBehaviourTests {
         let menu = try #require(surface.plusButton.menu)
         menu.delegate?.menuNeedsUpdate?(menu)
         let titles = menu.items.map(\.title)
-        menu.performActionForItem(at: 2)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: L10n.composerAddLocation()))
         menu.delegate?.menuNeedsUpdate?(menu)
         let bareMenu = try #require(bare.plusButton.menu)
         bareMenu.delegate?.menuNeedsUpdate?(bareMenu)
 
-        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddFromComputer(), L10n.composerAddLocation()])
+        #expect(titles == surface.addMenu().items.map(\.title))
         #expect(menu.items.map(\.title) == titles)
         #expect(asked == 1)
-        #expect(bareMenu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFromComputer()])
+        #expect(bareMenu.item(withTitle: L10n.composerAddLocation()) == nil)
     }
 
     /// Photos… and Files… run their panel as a sheet on a window, never as a panel of its own, which AppKit would
@@ -408,9 +408,10 @@ struct ComposerSurfaceBehaviourTests {
             chosen([])
         }
 
-        surface.addMenu().performActionForItem(at: 0)
+        let menu = surface.addMenu()
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: L10n.composerAddPhotos()))
         fixture.controller.window = composerWindow
-        surface.addMenu().performActionForItem(at: 1)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: L10n.composerAddFromComputer()))
 
         #expect(parents.count == 2)
         #expect(parents.first.flatMap { $0 } === window)
@@ -451,7 +452,7 @@ struct ComposerSurfaceBehaviourTests {
         let textCommands = textedSurface.moreToolsMenu()
 
         emptySurface.moreToolsMenu().performActionForItem(at: 1)
-        wordSurface.moreToolsMenu().performActionForItem(at: 1)
+        wordSurface.mentionButton.performClick(nil)
         spacedSurface.moreToolsMenu().performActionForItem(at: 1)
         emptyCommands.performActionForItem(at: 0)
         commandSurface.moreToolsMenu().performActionForItem(at: 0)

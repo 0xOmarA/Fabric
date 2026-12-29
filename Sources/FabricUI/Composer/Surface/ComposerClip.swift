@@ -1,6 +1,7 @@
 internal import AppKit
 internal import AVKit
 internal import FabricCallMedia
+internal import FabricStrings
 
 /// The system recording controls own start and stop. Only a completed clip becomes an unsent attachment.
 @MainActor
@@ -48,7 +49,7 @@ final class ComposerClip: NSObject, AVCaptureViewDelegate, AVCaptureFileOutputRe
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelClip))
         cancel.keyEquivalent = "\u{1b}"
         cancel.frame = CGRect(x: 368, y: 8, width: 100, height: 32)
-        panel.title = video ? "Record video clip" : "Record audio clip"
+        panel.title = video ? L10n.composerRecordVideo() : L10n.composerRecordAudio()
         panel.setContentSize(CGSize(width: 480, height: capture.frame.maxY))
         panel.contentView?.addSubview(capture)
         panel.contentView?.addSubview(cancel)

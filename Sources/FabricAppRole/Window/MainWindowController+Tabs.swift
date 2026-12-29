@@ -3,6 +3,7 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricRichText
+internal import FabricStore
 internal import FabricSync
 package import FabricUI
 
@@ -229,8 +230,8 @@ extension MainWindowController {
             self?.pane.copyLink(to: root, in: room)
         }
         // A card's reply box is the thread's own composer; the panel showing that thread keeps it (one per thread).
-        threads.makeReplyComposer = { [weak self] root in
-            self?.threadsTabReplyComposer(root, in: room)
+        threads.makeReplyComposer = { [weak self] root, handles in
+            self?.threadsTabReplyComposer(root, in: room, handles: handles)
         }
         threads.replied = { [weak self] root, event in
             self?.markThreadReadAfterCardReply(root, at: event, in: room)
@@ -269,6 +270,20 @@ extension MainWindowController {
         let surface = session.surface
         let account = surface.key
         threads.replyHost = pane
+        threads.prepareReplyPreview = { [weak self, weak session, weak threads] preview in
+            let key = preview.draft.key
+            guard key.account == account, case .thread(let root) = key.thread,
+                !MentionExtractor.mentions(in: preview.draft.document).users.isEmpty else { return }
+            let feed = surface.feed
+            let revision = feed.latestPublished
+            self?.tasks.spawn { [weak preview] in
+                guard let handles = await session?.replyMentionHandles(for: key), !handles.isEmpty,
+                      let preview, feed.latestPublished == revision else { return }
+                if preview.showMentionHandles(handles, whileCurrent: { feed.latestPublished == revision }), threads?.replyingIn != root {
+                    threads?.replyHeightChanged(root)
+                }
+            }
+        }
         threads.showReplyDrafts(session.replyDrafts)
         threads.replySurface.draftDestinations = session.draftDestinations
         threads.replySurface.openDrafts = pane.composerSurface.openDrafts

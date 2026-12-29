@@ -19,31 +19,17 @@ enum ComposerToolMotion {
         layer.add(turn, forKey: "composer.add")
     }
 
-    enum Mark { case list, snippet, send }
-
-    static func icon(_ mark: Mark) -> NSImage {
+    static func sendIcon() -> NSImage {
         let image = NSImage(size: CGSize(width: 20, height: 20), flipped: true) { _ in
             let path = NSBezierPath()
             path.lineWidth = 1.4
             path.lineCapStyle = .round
             path.lineJoinStyle = .round
-            func move(_ x: CGFloat, _ y: CGFloat) { path.move(to: CGPoint(x: x, y: y)) }
-            func line(_ x: CGFloat, _ y: CGFloat) { path.line(to: CGPoint(x: x, y: y)) }
-            switch mark {
-            case .list:
-                path.appendRoundedRect(CGRect(x: 2, y: 2, width: 16, height: 16), xRadius: 3, yRadius: 3)
-                for y: CGFloat in [7, 13] {
-                    move(5, y); line(6, y + 1); line(8, y - 1)
-                    move(10, y); line(15, y)
-                }
-            case .snippet:
-                move(2, 10); line(2, 3); line(8, 3); line(8, 4)
-                move(5, 3); line(5, 10); move(4, 10); line(6, 10)
-                move(11, 4); line(16, 4); line(18, 6); line(18, 15)
-                line(16, 17); line(5, 17); line(3, 15); line(3, 13)
-            case .send:
-                move(10, 15); line(10, 5); move(6, 9); line(10, 5); line(14, 9)
-            }
+            path.move(to: CGPoint(x: 10, y: 15))
+            path.line(to: CGPoint(x: 10, y: 5))
+            path.move(to: CGPoint(x: 6, y: 9))
+            path.line(to: CGPoint(x: 10, y: 5))
+            path.line(to: CGPoint(x: 14, y: 9))
             path.stroke()
             return true
         }

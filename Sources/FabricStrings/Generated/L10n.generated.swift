@@ -875,6 +875,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerLinkRemove
     case composerLinkApply
     case composerAddFromComputer
+    case composerDoubleClickFiles
+    case composerRecordVideo
+    case composerRecordAudio
     case composerLinkSave
     case composerLinkText
     case composerLinkAddress
@@ -3432,7 +3435,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerFormatEditLink: return .literal("Edit Link…")
         case .composerLinkRemove: return .literal("Remove link")
         case .composerLinkApply: return .literal("Add Link")
-        case .composerAddFromComputer: return .literal("Upload from your computer")
+        case .composerAddFromComputer: return .literal("Files…")
+        case .composerDoubleClickFiles: return .literal("Double-click to choose files")
+        case .composerRecordVideo: return .literal("Record video clip")
+        case .composerRecordAudio: return .literal("Record audio clip")
         case .composerLinkSave: return .literal("Save")
         case .composerLinkText: return .literal("Text")
         case .composerLinkAddress: return .literal("Link")
@@ -3489,7 +3495,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerMention: return .literal("Mention someone")
         case .composerCommands: return .literal("Commands")
         case .composerSend: return .literal("Send")
-        case .composerAddPhotos: return .literal("Photos…")
+        case .composerAddPhotos: return .literal("Photos and videos…")
         case .composerAddFiles: return .literal("Files…")
         case .composerDropTitleUnnamed: return .literal("Attach to this conversation")
         case .composerDropDetail: return .literal("Drop here to add files to your draft.")

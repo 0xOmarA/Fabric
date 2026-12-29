@@ -299,12 +299,12 @@ package final class ComposerController: NSObject {
         model.firstMessage(of: textView.document)
     }
 
-    /// Inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
+    /// The trigger needs the same boundary after a word, punctuation or another mention.
     package func insertMentionTrigger() {
         window?.makeFirstResponder(textView)
+        if (window as? ShellWindow)?.returningComposer?.takeMention(in: self) == true { return }
         let caret = textView.selectedRange().location
-        let before = caret > 0 ? (textView.string as NSString).substring(with: NSRange(location: caret - 1, length: 1)) : ""
-        let needsSpace = before.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false
+        let needsSpace = caret > 0 && !AutocompleteTrigger.isSpace((textView.string as NSString).character(at: caret - 1))
         textView.insertText(needsSpace ? " @" : "@", replacementRange: textView.selectedRange())
     }
 

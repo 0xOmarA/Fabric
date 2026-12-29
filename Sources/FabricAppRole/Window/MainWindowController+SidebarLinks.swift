@@ -52,9 +52,9 @@ extension MainWindowController {
             guard let self, let room = threads?.room(of: root) else { return }
             pane.copyLink(to: root, in: room)
         }
-        threads.makeReplyComposer = { [weak session, weak threads] root in
+        threads.makeReplyComposer = { [weak session, weak threads] root, handles in
             guard let session, let room = threads?.room(of: root) else { return nil }
-            return session.makeThread(root: root, in: room)
+            return session.makeThread(root: root, in: room, mentionHandles: handles)
         }
         threads.replied = { [weak self, weak threads] root, event in
             guard let self, let room = threads?.room(of: root) else { return }

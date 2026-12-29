@@ -1149,9 +1149,9 @@ def c3(t: Row) -> None:
     sent_keys = [check_sent(t, app, nio, bob, alice, room, MediaSends_pasted, long_text.encode(), "file", problems)]
 
     # Mac -> nio: pictures carrying a planted location (a PNG with an eXIf chunk, a JPEG with an APP1 Exif block, as a
-    # phone writes one) through Add › Photos…, the same JPEG and a text file through Add › Upload, each answered by the
+    # phone writes one) through Add › Photos and videos…, the same JPEG and a text file through Add › Files…, each answered by the
     # suite's chooser (FABRIC_SUITE_CHOOSE) instead of a panel.
-    # A picture chosen through More › Photos… or Upload goes out as a picture with its location removed (the lead's ruling,
+    # A picture chosen through Photos and videos… or Files… goes out as a picture with its location removed (the lead's ruling,
     # 2026-11-13): Upload is judged as a picture. The original bytes, location and all, may leave only by an explicit
     # Send as File choice on the attachment, which exists today only for long pasted text.
     sends = [(my_picture, steps.ADD_PHOTOS, "picture"), (my_photo, steps.ADD_PHOTOS, "picture")]

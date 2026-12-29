@@ -124,6 +124,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Aa.
     package let formattingButton = IconButton(
         image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
+    package let mentionButton = IconButton(image: IconOutline.mention.image(), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
     package let emojiButton = IconButton(image: IconOutline.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     package var openDrafts: (() -> Void)?
     package var resumeReply: ((TimelineKey) -> Void)?
@@ -391,7 +392,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textScroll.hasVerticalScroller = false
         // Slack's composer tooltips stand above their buttons.
         tooltipPlacement = .above
-        plusButton.slackTooltip = SlackTooltip(L10n.tooltipAttach(), subtitle: "Tip: double click to upload", delay: ComposerToolMotion.tooltipDelay)
+        plusButton.slackTooltip = SlackTooltip(L10n.tooltipAttach(), subtitle: L10n.composerDoubleClickFiles(), delay: ComposerToolMotion.tooltipDelay)
         plusButton.target = self
         plusButton.action = #selector(openAddMenu(_:))
         carriedAddMenu.delegate = self
@@ -406,6 +407,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         emojiButton.hoverChanged = { [weak emojiButton] raised in
             if let emojiButton { ComposerToolMotion.emoji(emojiButton, raised: raised) }
         }
+        mentionButton.slackTooltip = SlackTooltip(L10n.composerMention(), delay: ComposerToolMotion.tooltipDelay)
+        mentionButton.target = self
+        mentionButton.action = #selector(insertMention(_:))
         draftsButton.disabledAlpha = 1
         draftsButton.target = self
         draftsButton.action = #selector(showDrafts)
@@ -433,7 +437,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             in: self,
             accessories: [
                 trustRow, noticeRow, replyRow, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, reviewFiles, plusDisc, plusButton,
-                formattingButton, emojiButton, draftsButton, arrowSendButton, labeledSendButton,
+                formattingButton, emojiButton, mentionButton, draftsButton, arrowSendButton, labeledSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
             clicked: { [weak self] in self?.focusTextAtEnd() })
@@ -1216,7 +1220,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
         layoutUploadPill(glassFrame: glassFrame)
         let tools: [NSView] = [
-            textScroll, plusDisc, plusButton, formattingButton, emojiButton, draftsButton,
+            textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, draftsButton,
             arrowSendButton, labeledSendButton,
         ]
         if let replacement {
@@ -1236,7 +1240,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
             installedFormatting?.isHidden = true
-            [plusDisc, plusButton, formattingButton, emojiButton, draftsButton, toolRule].forEach { $0.isHidden = true }
+            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, draftsButton, toolRule].forEach { $0.isHidden = true }
         }
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
@@ -1245,15 +1249,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Keep Aa in reach for closing, with the formatting tools beside it in either writing direction.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let rtl = userInterfaceLayoutDirection == .rightToLeft
-        let compact = glassWidth < sendButton.intrinsicContentSize.width + 186
-        draftsButton.isHidden = compact
+        let space = glassWidth - sendButton.intrinsicContentSize.width
+        draftsButton.isHidden = space < 186
+        mentionButton.isHidden = space < 218
+        let tools = [plusButton, emojiButton, mentionButton, draftsButton].filter { !$0.isHidden }
         ComposerActionStrip.placeTools(
             in: CGRect(x: 0, y: 0, width: glassWidth, height: glassHeight),
-            leadingTools: compact ? [plusButton, emojiButton] : [plusButton, emojiButton, draftsButton], addDisc: plusDisc,
+            leadingTools: tools, addDisc: plusDisc,
             more: formattingButton, send: sendButton, direction: userInterfaceLayoutDirection,
             sendWidth: sendButton.intrinsicContentSize.width)
         let mark = formattingButton.frame
-        let start = (rtl ? glassWidth - mark.maxX : mark.minX) + (compact ? 9 : 7)
+        let start = (rtl ? glassWidth - mark.maxX : mark.minX) + 7
         let end = rtl ? glassWidth - sendButton.frame.maxX : sendButton.frame.minX
         let rowStart = start + mark.width + 4
         let available = end - rowStart - 4
@@ -1271,7 +1277,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         func rect(_ offset: CGFloat, _ width: CGFloat) -> CGRect {
             CGRect(x: rtl ? glassWidth - offset - width : offset, y: mark.minY, width: width, height: mark.height)
         }
-        if !compact { draftsButton.frame = rect(71, 28) }
         toolRule.isHidden = false
         toolRule.frame = rect(start - 7, 1).insetBy(dx: 0, dy: 4)
         let size = usesLargeText ? ceil(Self.formattingTitle.size().width) + 16 : mark.width
@@ -1563,59 +1568,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         Task { await recorder.show(in: parent) }
     }
 
-    /// Primary attachment actions, with the conversation's other supported tools in More.
-    package func attachmentMenu() -> NSMenu {
+    /// A click, a secondary click and the keyboard open the same set of choices. Picking files
+    /// stages them for review. List and code styles live with the other formatting tools.
+    package func addMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(addItem("File", .doc, #selector(addChosen(_:))))
-        let list = addItem("List", .doc, #selector(startList))
-        list.image = ComposerToolMotion.icon(.list)
-        menu.addItem(list)
-        let snippet = addItem("Text snippet", .doc, #selector(startSnippet))
-        snippet.image = ComposerToolMotion.icon(.snippet)
-        menu.addItem(snippet)
-        let tools = menu.addItem(withTitle: L10n.composerMoreTools(), action: nil, keyEquivalent: "")
-        tools.image = NSImage(systemSymbolName: "bolt", accessibilityDescription: nil)
-        let extras = addMenu(includingFiles: false)
-        extras.addItem(.separator())
-        appendWritingTools(to: extras)
-        tools.submenu = extras
+        appendWritingTools(to: menu, includeMention: mentionButton.isHidden)
         menu.addItem(.separator())
-        let video = addItem("Record video clip", .video, #selector(recordClip(_:)), tag: 1)
-        video.image = ComposerToolMotion.clipIcon(video: true)
-        menu.addItem(video)
-        let audio = addItem("Record audio clip", .micFill, #selector(recordClip(_:)))
-        audio.image = ComposerToolMotion.clipIcon(video: false)
-        menu.addItem(audio)
-        menu.addItem(.separator())
-        menu.addItem(uploadItem(inToolbar: true))
-        return menu
-    }
-
-    @objc private func startList() { composer?.textView.toggleComposerBulletedList(nil) }
-    @objc private func startSnippet() { composer?.textView.toggleComposerCodeBlock(nil) }
-
-    private func uploadItem(inToolbar: Bool) -> NSMenuItem {
-        let files = addItem(inToolbar ? "Upload" : L10n.composerAddFromComputer(), .doc, #selector(addChosen(_:)))
-        files.image = inToolbar ? NSImage(systemSymbolName: "icloud.and.arrow.up", accessibilityDescription: nil)
-            : IconOutline.laptop.image(side: ComposerLayout.addMenuGlyph)
-        if let key = ShortcutBindings.shared.keys(for: ComposerShortcuts.upload).first {
-            files.keyEquivalent = key.key
-            files.keyEquivalentModifierMask = key.modifiers.mask
-        }
-        return files
-    }
-
-    /// The Add menu: Photos… (photos and videos), Stickers where the host sends stickers, the account is offered them
-    /// and the room's rules do not refuse its `m.sticker` (in an encrypted room, its `m.room.encrypted`), Files…, and
-    /// Location where the host sends locations, the account is offered them and the room's rules do not refuse its
-    /// `m.room.message` (DESIGN.md C57's gating; an unknown answer shows an item, and the server decides).
-    package func addMenu(includingFiles: Bool = true) -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(addItem(L10n.composerAddPhotos(), .photoOnRectangle, #selector(addChosen(_:)), tag: 1))
+        let sectionStart = menu.numberOfItems
         if offersStickers {
             menu.addItem(addItem(L10n.composerAddStickers(), .heartSquare, #selector(stickersChosen(_:))))
         }
-        if includingFiles { menu.addItem(uploadItem(inToolbar: false)) }
         if offersLocation, let composer {
             let item = addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:)))
             if composer.isReadingLocation {
@@ -1631,6 +1593,24 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             item.image = FabricSymbol.image(SymbolUse(.chartBarXaxis, 15))
             menu.addItem(item)
         }
+        if menu.numberOfItems > sectionStart { menu.addItem(.separator()) }
+        let video = addItem(L10n.composerRecordVideo(), .video, #selector(recordClip(_:)), tag: 1)
+        video.image = ComposerToolMotion.clipIcon(video: true)
+        menu.addItem(video)
+        let audio = addItem(L10n.composerRecordAudio(), .micFill, #selector(recordClip(_:)))
+        audio.image = ComposerToolMotion.clipIcon(video: false)
+        menu.addItem(audio)
+        // The menu opens upwards. Keep the two file choices nearest the + even when
+        // the available tools change, with Files also one Up Arrow away.
+        menu.addItem(.separator())
+        menu.addItem(addItem(L10n.composerAddPhotos(), .photoOnRectangle, #selector(addChosen(_:)), tag: 1))
+        let files = addItem(L10n.composerAddFromComputer(), .doc, #selector(addChosen(_:)))
+        files.image = IconOutline.laptop.image(side: ComposerLayout.addMenuGlyph)
+        if let key = ShortcutBindings.shared.keys(for: ComposerShortcuts.upload).first {
+            files.keyEquivalent = key.key
+            files.keyEquivalentModifierMask = key.modifiers.mask
+        }
+        menu.addItem(files)
         return menu
     }
 
@@ -1686,7 +1666,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// (DESIGN.md 3.11.7).
     @objc private func openAddMenu(_ sender: Any?) {
         showAddMenuOpen(true)
-        let card = MenuCard.show(attachmentMenu(), from: plusButton, placement: .aboveLeading(ComposerLayout.addMenuLead), least: ComposerLayout.addMenuWidth) {
+        let card = MenuCard.show(addMenu(), from: plusButton, placement: .aboveLeading(ComposerLayout.addMenuLead), least: ComposerLayout.addMenuWidth) {
             [weak self] _ in self?.showAddMenuOpen(false)
         }
         card?.doubleClickTrigger = { [weak self] point in
@@ -1830,24 +1810,27 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
+    /// Mention opens suggestions at the writing position.
     @objc private func insertMention(_ sender: Any?) {
         composer?.insertMentionTrigger()
     }
 
-    /// Commands and mentions are available through More at every width.
+    /// The dedicated writing tools shortcut works even when the toolbar is compact.
     package func moreToolsMenu() -> NSMenu {
         let menu = NSMenu()
-        appendWritingTools(to: menu)
+        appendWritingTools(to: menu, includeMention: true)
         return menu
     }
 
-    private func appendWritingTools(to menu: NSMenu) {
+    private func appendWritingTools(to menu: NSMenu, includeMention: Bool) {
         menu.autoenablesItems = false
         let commands = menu.addItem(withTitle: L10n.composerCommands(), action: #selector(insertCommand(_:)), keyEquivalent: "")
+        commands.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
         commands.target = self
         commands.isEnabled = canInsertCommand
+        guard includeMention else { return }
         let mention = menu.addItem(withTitle: L10n.composerMention(), action: #selector(insertMention(_:)), keyEquivalent: "")
+        mention.image = IconOutline.mention.image(side: ComposerLayout.addMenuGlyph)
         mention.target = self
     }
 
@@ -2180,6 +2163,8 @@ struct ComposerReplyTarget: Equatable {
 /// A resumed reply can take over the field without moving any card below it.
 @MainActor
 package final class ComposerDraftPreview {
+    /// Only the account that checked a pill can decide whether its handle is still current.
+    package private(set) var mentionHandles: () -> [UserId: Bool] = { [:] }
     /// The snapshot represented by this preview, checked again when an action activates the editor.
     package let draft: DraftListing
     /// Read-only formatted text laid out by the same view used for editing.
@@ -2200,6 +2185,15 @@ package final class ComposerDraftPreview {
         view.isEditable = false
         view.isSelectable = false
         view.setAccessibilityElement(false)
+    }
+
+    /// A newly disambiguated name can wrap to another line. Keep the preview and its future editor in sync.
+    package func showMentionHandles(_ handles: [UserId: Bool], whileCurrent current: @escaping () -> Bool) -> Bool {
+        mentionHandles = { current() ? handles : [:] }
+        let needed = Set(handles.compactMap { $1 ? $0 : nil })
+        guard !needed.isEmpty else { return false }
+        view.setDocument(draft.document, handles: needed, position: draft.position)
+        return true
     }
 
     /// Reports the full surface height needed to keep the card still on activation.

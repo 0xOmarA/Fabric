@@ -138,7 +138,7 @@ struct ComposerSlackLookTests {
             CGRect(x: width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
         }
         func tools(_ box: ComposerSurfaceView) -> [CGRect] {
-            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.draftsButton, box.sendButton]
+            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.mentionButton, box.draftsButton, box.sendButton]
             return parts.map(\.frame)
         }
 
@@ -174,10 +174,10 @@ struct ComposerSlackLookTests {
         [16, 8, 0].allSatisfy { abs(((lhs >> $0) & 0xFF) - ((rhs >> $0) & 0xFF)) <= 3 }
     }
 
-    /// More opens the same labeled Commands action at any width and follows whether the editor is empty.
-    @Test func moreShowsCommandsAtEveryWidth() throws {
+    /// The writing shortcut and the Add menu offer the same triggers in a thread and a room.
+    @Test func writingToolsRemainAvailableAtEveryWidth() throws {
         let fixture = ComposerControllerFixture()
-        let narrow = ComposerSurfaceTests.surface(fixture, width: 356)
+        let narrow = ComposerSurfaceTests.surface(fixture, width: 258)
         let edge = ComposerSurfaceTests.surface(ComposerControllerFixture(), width: 40 + 520)
         let wide = ComposerSurfaceTests.surface(ComposerControllerFixture())
 
@@ -188,13 +188,15 @@ struct ComposerSlackLookTests {
         fixture.type("waves")
         let textItem = try #require(narrow.moreToolsMenu().items.first)
 
-        #expect(narrow.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.submenu?.item(withTitle: L10n.composerCommands()) != nil)
+        #expect(narrow.addMenu().item(withTitle: L10n.composerCommands())?.isEnabled == false)
         #expect(emptyMenu.items.count == 2 && emptyItem.title == L10n.composerCommands() && emptyItem.isEnabled)
         #expect(started == "/")
         #expect(!textItem.isEnabled)
-        #expect(narrow.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.title == L10n.composerMoreTools())
+        #expect(narrow.mentionButton.isHidden)
+        #expect(narrow.addMenu().item(withTitle: L10n.composerMention()) != nil)
         for box in [edge, wide] {
-            #expect(box.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.submenu?.item(withTitle: L10n.composerMention()) != nil)
+            #expect(!box.mentionButton.isHidden)
+            #expect(box.addMenu().item(withTitle: L10n.composerMention()) == nil)
             #expect(box.moreToolsMenu().items.first?.title == L10n.composerCommands())
         }
     }

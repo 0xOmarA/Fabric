@@ -11,12 +11,12 @@ import matrix
 
 
 ATTACH = "role=AXButton;exact=Attach"
-ADD_PHOTOS = "More/Photos…"
-ADD_FILE = "Upload"
+ADD_PHOTOS = "Photos and videos…"
+ADD_FILE = "Files…"
 
 
 def choose_attachment(app: kit.App, item: str) -> None:
-    """Use the menu the + button builds on press, including its More submenu."""
+    """Use the menu the + button builds on press."""
     app.in_app_built_menu(ATTACH, item, "the composer Add menu")
 
 

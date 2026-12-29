@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricPlatform
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -74,25 +75,21 @@ struct ComposerToolbarShortcutActionTests {
         #expect(tookFocus && removed && fixture.controller.attachments.isEmpty)
     }
 
-    @Test func attachmentMenuKeepsWritingActionsAndHandlesADoubleClick() throws {
+    @Test func addMenuOffersOneFileChooserAndHandlesADoubleClick() throws {
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture)
         let keys = Self.window(for: surface, fixture: fixture)
         defer { keys.window.close() }
         var requests: [Bool] = []
         surface.choose = { visual, _, _ in requests.append(visual) }
-        let menu = surface.attachmentMenu()
-        #expect(menu.items.map(\.title) == [
-            "File", "List", "Text snippet", "More", "", "Record video clip", "Record audio clip", "", "Upload",
-        ])
-        let more = try checked(3, of: menu.items, "attachment submenu")
-        #expect(more.submenu?.item(withTitle: "Photos…") != nil)
-        #expect(more.submenu?.item(withTitle: "Commands") != nil)
-        menu.performActionForItem(at: 1)
-        #expect(fixture.controller.textView.formatsCoveringSelection().contains(.bulletedList))
-        menu.performActionForItem(at: 2)
-        #expect(fixture.controller.textView.formatsCoveringSelection().contains(.codeBlock))
-        menu.performActionForItem(at: 8)
+        let menu = surface.addMenu()
+        let file = try #require(menu.item(withTitle: L10n.composerAddFromComputer()))
+        #expect(menu.items.filter { $0.action == file.action && $0.tag == file.tag }.count == 1)
+        #expect(!file.keyEquivalent.isEmpty)
+        #expect(menu.item(withTitle: L10n.composerAddPhotos()) != nil)
+        #expect(menu.item(withTitle: L10n.composerRecordAudio()) != nil)
+        #expect(menu.item(withTitle: L10n.composerRecordVideo()) != nil)
+        menu.performActionForItem(at: menu.index(of: file))
         surface.plusButton.performClick(nil)
         let card = try #require(MenuCard.showing(in: keys.window))
         let secondClick = try #require(card.doubleClickTrigger)
@@ -130,7 +127,7 @@ struct ComposerToolbarShortcutActionTests {
         #expect(usedStandIn)
         #expect(expected.allSatisfy { !$0.isEmpty })
         #expect(opened == expected)
-        #expect(addHandled && addTitles == surface.attachmentMenu().items.map(\.title))
+        #expect(addHandled && addTitles == surface.addMenu().items.map(\.title))
     }
 
     /// Poll keys open and close the editor, change its options, remove the focused choice and start the draft.

@@ -539,8 +539,8 @@ def chip(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
 
 
 def attach(t: Row, app: kit.App, item: str, path: Path) -> str:
-    """Makes `path` the chooser stand-in's next answer (`FABRIC_SUITE_CHOOSE`, no system panel), picks `item` (Upload or
-    Photos…) from the composer's Add menu, waits for its chip and sends."""
+    """Makes `path` the chooser stand-in's next answer (`FABRIC_SUITE_CHOOSE`, no system panel), picks `item` (Files… or
+    Photos and videos…) from the composer's Add menu, waits for its chip and sends."""
     t.choose_files(path)
     steps.choose_attachment(app, item)
     shown = t.wait(f"the chip of {path.name} in the composer", lambda: chip(app, path.name), 30)
@@ -837,9 +837,9 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
                    f"query and no byte of the file; served: {'; '.join(served)}; nio's attachment cipher gives the " \
                    f"file back"
         return body
-    parts.run("attachment (Upload)", attachment_case(steps.ADD_FILE, attachment, marker.encode()))
+    parts.run("attachment (Files…)", attachment_case(steps.ADD_FILE, attachment, marker.encode()))
     picture = png(attachment.parent / f"holiday-photo-{tag()}.png")
-    parts.run("attachment (Photos…)", attachment_case(steps.ADD_PHOTOS, picture, picture.read_bytes()[64:96]))
+    parts.run("attachment (Photos and videos…)", attachment_case(steps.ADD_PHOTOS, picture, picture.read_bytes()[64:96]))
 
     def new_member() -> str:
         carol_peer = host.open(carol, device_name="carol's laptop")

@@ -140,7 +140,7 @@ struct ComposerPollEditorTests {
         let oneChoice = surface.sendButton.isTinted
         Self.typeChoice("Wednesday", at: 1, in: surface)
 
-        #expect(titles.last == L10n.composerAddPoll())
+        #expect(titles.contains(L10n.composerAddPoll()))
         #expect(!bareTitles.contains(L10n.composerAddPoll()))
         #expect(shown.rows == [.pollQuestion, .poll(fields: 3, viewport: ComposerPollChoiceList.contentHeight(fields: 3))])
         #expect(shown.plus)

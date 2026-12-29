@@ -171,6 +171,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     var replyDrafts: [TimelineKey: DraftListing] = [:]
     /// Prepared previews kept only while their corresponding drafts remain current.
     private var draftLayouts: [TimelineKey: ComposerDraftPreview] = [:]
+    /// Resolve local names while a draft is on screen, before its editor is requested.
+    var prepareReplyPreview: (ComposerDraftPreview) -> Void = { _ in }
 
     /// Remeasures inactive boxes whose drafts changed without disturbing the live editor.
     func showReplyDrafts(_ drafts: [TimelineKey: DraftListing]) {
@@ -195,6 +197,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         if let kept = draftLayouts[key], kept.draft == draft { return kept }
         let layout = ComposerDraftPreview(draft, typography: ComposerTypography(pointSize: services.textLayout.style.textSize.points))
         draftLayouts[key] = layout
+        prepareReplyPreview(layout)
         return layout
     }
 
@@ -230,7 +233,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         liveReply?.composer
     }
     /// Makes the thread's composer for a card's box; nil when the panel shows that thread (its composer takes the focus).
-    package var makeReplyComposer: (EventId) -> (model: TimelineModel, composer: ComposerController)? = { _ in nil }
+    var makeReplyComposer: (EventId, [UserId: Bool]) -> (model: TimelineModel, composer: ComposerController)? = { _, _ in nil }
     /// A reply went out from the card of the first root; the second is the newest reply the card showed.
     package var replied: (EventId, EventId) -> Void = { _, _ in }
     /// The conversation's hover bar over the hovered card message (`ThreadsTabCardBar.swift`).

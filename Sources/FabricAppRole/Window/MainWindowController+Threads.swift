@@ -701,7 +701,7 @@ extension MainWindowController {
     /// The composer of the thread of `root` for a Threads card's reply box (DESIGN.md C54), the one `makeThread` makes
     /// with the thread's draft; nil when the thread card shows that thread, whose composer takes the focus instead, so a
     /// thread never has two composers on one draft.
-    func threadsTabReplyComposer(_ root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController)? {
+    func threadsTabReplyComposer(_ root: EventId, in room: RoomId, handles: [UserId: Bool]) -> (model: TimelineModel, composer: ComposerController)? {
         if case .thread(let shownRoom, let shown) = inspector.content, shownRoom == room, shown == root, split.isRightCardShown {
             threadCard.focusComposer()
             return nil
@@ -709,7 +709,7 @@ extension MainWindowController {
         guard let session, session.shownRoom == room else {
             return nil
         }
-        return session.makeThread(root: root, in: room)
+        return session.makeThread(root: root, in: room, mentionHandles: handles)
     }
 
     /// A reply went out from a Threads card: the thread is read up to `event`, the newest reply the card showed, as

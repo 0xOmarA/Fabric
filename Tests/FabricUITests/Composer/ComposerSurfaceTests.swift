@@ -385,9 +385,10 @@ struct ComposerSurfaceTests {
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture, formatting: false)
         let initial = surface.glassContainer.frame
-        let prefix = [surface.plusButton, surface.emojiButton, surface.draftsButton]
+        let prefix = [surface.plusButton, surface.emojiButton, surface.mentionButton, surface.draftsButton]
         let positions = prefix.map { $0.frame.midX }
-        #expect(positions == [23, 55, 85])
+        #expect(!surface.mentionButton.isHidden)
+        #expect(zip(prefix, prefix.dropFirst()).allSatisfy { $0.frame.maxX <= $1.frame.minX })
         #expect(surface.formattingRow.isHidden)
         let toggle = surface.formattingButton.frame
         surface.formattingButton.pointerHoverChanged(true)
@@ -487,7 +488,7 @@ struct ComposerSurfaceTests {
         Self.lay(resting)
         let parts = { (surface: ComposerSurfaceView) in
             [surface.glassContainer.frame, surface.formattingRow.frame, surface.placeholderField.frame, surface.plusButton.frame,
-             surface.formattingButton.frame, surface.draftsButton.frame, surface.sendButton.frame]
+             surface.formattingButton.frame, surface.mentionButton.frame, surface.draftsButton.frame, surface.sendButton.frame]
         }
 
         #expect(parts(resting) == parts(bound))

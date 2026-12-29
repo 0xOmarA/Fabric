@@ -81,7 +81,7 @@ nonisolated package enum AutocompleteTrigger {
     }
 
     /// Whether a unit is whitespace.
-    private static func isSpace(_ unit: UInt16) -> Bool {
+    static func isSpace(_ unit: UInt16) -> Bool {
         unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D || unit == 0xA0 || unit == 0x2028 || unit == 0x2029
     }
 }

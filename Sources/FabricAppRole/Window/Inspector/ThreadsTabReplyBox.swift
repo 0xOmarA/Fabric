@@ -48,10 +48,11 @@ extension ThreadListViewController {
         if replyingIn == root, let live = liveReply {
             revealReply(in: root)
             FormKit.window(of: view)?.makeFirstResponder(live.composer.textView)
+            ReturningComposer.waitForDraft(in: live.composer)
             return
         }
         letGoOfReply()
-        guard let made = makeReplyComposer(root) else {
+        guard let made = makeReplyComposer(root, draftLayout(root)?.mentionHandles() ?? [:]) else {
             return
         }
         liveReply = made
@@ -59,6 +60,7 @@ extension ThreadListViewController {
         requestFrame()
         made.composer.host = self
         made.composer.prompts = replyHost
+        made.composer.window = FormKit.window(of: view)
         replySurface.bind(made.composer)
         replyUploads.follow(made.model)
         showReplySubject(of: root)
@@ -73,6 +75,7 @@ extension ThreadListViewController {
             table.layoutSubtreeIfNeeded()
         }
         FormKit.window(of: view)?.makeFirstResponder(made.composer.textView)
+        ReturningComposer.waitForDraft(in: made.composer)
     }
 
     /// Keep a live reply's spoken destination in step with its own card, even
@@ -253,16 +256,24 @@ package final class ThreadsTabRestingBox: ProgrammaticView {
     /// Bind the thread's own editor before passing it the chosen tool.
     var activate: (() -> ComposerSurfaceView?)?
 
+    /// Each of these controls both activates the card and acts on its live editor.
+    private let tools: [(button: NSButton, command: ComposerControlCommand)]
+
     /// A box at rest following the app's formatting bar choice.
     init(formatting: ComposerFormattingPreference) {
-        surface = ComposerSurfaceView(formatting: formatting)
+        let surface = ComposerSurfaceView(formatting: formatting)
+        self.surface = surface
+        tools = [
+            (surface.plusButton, .add), (surface.emojiButton, .emoji),
+            (surface.mentionButton, .mention), (surface.formattingButton, .toggleFormatting),
+        ]
         super.init(frame: .zero)
         surface.sideInset = ThreadListViewController.replyFieldInset
         surface.bottomInset = ComposerFieldMetrics.cardBottomInset
         surface.resting = .threadReply
         surface.resumeRestingDraft = { [weak self] in self?.activate?() }
         addSubview(surface)
-        for button in [surface.emojiButton, surface.plusButton, surface.formattingButton] {
+        for (button, _) in tools {
             button.target = self
             button.action = #selector(openTool(_:))
         }
@@ -278,7 +289,7 @@ package final class ThreadsTabRestingBox: ProgrammaticView {
     /// (including an empty draft's arrow) just focuses this thread.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        if hit === surface.emojiButton || hit === surface.plusButton || hit === surface.formattingButton ||
+        if tools.contains(where: { $0.button === hit }) ||
             (hit === surface.sendButton && surface.sendButton.isTinted) ||
             (hit === surface.draftsButton && surface.draftsButton.isEnabled) { return hit }
         if surface.chips.contains(where: { hit === $0.remove || hit.isDescendant(of: $0) }) { return hit }
@@ -291,10 +302,9 @@ package final class ThreadsTabRestingBox: ProgrammaticView {
     }
 
     @objc private func openTool(_ sender: NSButton) {
-        guard let live = activate?() else { return }
+        guard let tool = tools.first(where: { $0.button === sender }), let live = activate?() else { return }
         live.layoutSubtreeIfNeeded()
-        let button = sender === surface.emojiButton ? live.emojiButton : sender === surface.plusButton ? live.plusButton : live.formattingButton
-        if button.isEnabled, let action = button.action { _ = button.sendAction(action, to: button.target) }
+        live.action(for: tool.command)?()
     }
 
     /// The box exposes its complete controls to VoiceOver once the reply target has been pressed.

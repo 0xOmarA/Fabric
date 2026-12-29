@@ -45,6 +45,7 @@ package final class ReturningComposer {
         case typing(NSEvent)
         case shortcut(NSEvent)
         case selectAll
+        case mention
         case newLine
     }
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
@@ -90,6 +91,15 @@ package final class ReturningComposer {
         window.returningComposer = pending
         pending.resume(in: window, composer: composer)
         return nil
+    }
+
+    /// The @ button may itself be the click that mounted this editor. Its insertion
+    /// needs the restored caret, just like any characters typed immediately after it.
+    func takeMention(in composer: ComposerController) -> Bool {
+        guard reply === composer.textView, composer.draftKey == draft, !composer.draftRestored, !switchingAccounts else { return false }
+        keys.append(.mention)
+        hasTextInput = true
+        return true
     }
 
     private func canTakeInput(in window: ShellWindow) -> Bool {
@@ -198,6 +208,8 @@ package final class ReturningComposer {
             case .text(let words): editor.insertText(words, replacementRange: editor.selectedRange())
             case .typing(let event): editor.keyDown(with: event)
             case .selectAll: editor.selectAll(nil)
+            case .mention:
+                if editor === composer.textView { composer.insertMentionTrigger() }
             case .shortcut(let event):
                 guard editor.performKeyEquivalent(with: event) else { return }
             case .newLine:

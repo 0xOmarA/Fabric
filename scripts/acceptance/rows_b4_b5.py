@@ -294,7 +294,7 @@ def b4(t: Row) -> None:
     def mention(display: str, check: Callable[[Dict[str, Any]], bool], expected: str) -> Callable[[], str]:
         def body() -> str:
             compose(t, app, "")
-            steps.choose_attachment(app, "More/Mention someone")
+            app.press("role=AXButton;exact=Mention someone")
             t.wait("the composer to read “@”", lambda: composer_value(app) == "@", 10)
             # AppKit exposes suggestions as table cells. Their label includes
             # the full account ID or the room mention, even when AXPress is omitted.

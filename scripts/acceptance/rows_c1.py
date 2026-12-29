@@ -8,7 +8,7 @@ what the window exposes through Accessibility.
 
 Files are chosen through the suite bundle's file-panel stand-in (`PANEL_SETTING`), never through AppKit's open panel:
 before each choice the row puts exactly the files to choose into the stand-in's folder, and the app answers the Add
-menu's More › Photos… or Upload with the files in it. A bundle without the stand-in cannot have a file chosen without driving
+menu's Photos and videos… or Files… with the files in it. A bundle without the stand-in cannot have a file chosen without driving
 the real open panel, which no row may do: the row then runs what needs no file (sign-in, the Add menu, a message sent
 while the server is stopped) and stops before anything opens a panel.
 """
@@ -418,7 +418,7 @@ def hook_present(bundle: Path) -> bool:
 
 
 def choose(t: Row, app: Any, item: str, files: List[Path]) -> None:
-    """Makes `files` the next answer, picks `item` (More › Photos… or Upload) from the Add menu and waits for a chip of each
+    """Makes `files` the next answer, picks `item` (Photos and videos… or Files…) from the Add menu and waits for a chip of each
     file in the composer (a group described "<name>, <kind>, <size>"). The previous answer's files are gone from the
     folder by then, so the caller sends what it chose before choosing again."""
     t.choose_files(*files)
@@ -554,7 +554,7 @@ def add_menu(t: Row, app: Any) -> None:
     """Read the context menu without invoking the system chooser on older suite bundles."""
     items = app.in_app_menu_items(steps.ATTACH, "the composer attachment context menu")
     titles = [item["title"] for item in items if item.get("enabled") and not item.get("hidden")]
-    t.check("Photos…" in titles and "Upload from your computer" in titles,
+    t.check(steps.ADD_PHOTOS in titles and steps.ADD_FILE in titles,
             f"attachment context menu offers {', '.join(titles)}")
 
 
@@ -640,7 +640,7 @@ def text_retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix
 
 def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
           files: Dict[str, Path]) -> None:
-    """Photos… takes the image and the video and Upload the text file and the audio, each pair sent with one Send;
+    """Photos and videos… takes both visuals and Files… the text file and the audio, each pair sent with one Send;
     each file is its own event with the right message type and details, and the server holds its bytes."""
     events: Dict[str, Dict[str, Any]] = {}
     for item, pair in ((steps.ADD_PHOTOS, ("image", "video")), (steps.ADD_FILE, ("file", "audio"))):

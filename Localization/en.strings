@@ -3248,8 +3248,17 @@
 /* Button that applies the link address the user entered. */
 "composerLinkApply" = "Add Link";
 
-/* The message box's Add menu item that picks files on this Mac, Slack's wording. */
-"composerAddFromComputer" = "Upload from your computer";
+/* The message box's Add menu item that stages files for review before sending. */
+"composerAddFromComputer" = "Files…";
+
+/* A second click on the + button skips the menu. */
+"composerDoubleClickFiles" = "Double-click to choose files";
+
+/* Opens the video clip recorder from the message box. */
+"composerRecordVideo" = "Record video clip";
+
+/* Opens the audio clip recorder from the message box. */
+"composerRecordAudio" = "Record audio clip";
 
 /* The link prompt's button that applies the address, Slack's Save. */
 "composerLinkSave" = "Save";
@@ -3460,7 +3469,7 @@
 "composerSend" = "Send";
 
 /* The add menu's item that attaches photos and videos. */
-"composerAddPhotos" = "Photos…";
+"composerAddPhotos" = "Photos and videos…";
 
 /* The add menu's item that attaches files. */
 "composerAddFiles" = "Files…";

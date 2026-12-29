@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricRichText
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
@@ -193,27 +194,46 @@ struct ThreadsTabReplyFieldCompositionTests {
     }
 
     /// A tool on an inactive box uses the same click to enter the thread and perform the action.
-    @Test func clickingFormattingOnARestingBoxTogglesItOnce() async throws {
+    @Test(arguments: [false, true])
+    func clickingAToolOnARestingBoxActsInThatThread(mention: Bool) async throws {
         let open = try await ThreadsTabCardsCompositionTests.launch()
+        let window = try #require(open.window.window)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
+        if mention {
+            // This pill needs a local name check on return. The card is already showing the whole sentence.
+            list.reply(in: root)
+            _ = await open.scene.rest()
+            let view = try #require(list.replyComposer?.textView)
+            view.insertText("Ask ", replacementRange: view.selectedRange())
+            view.insertPill(.user(AppScene.alice), displayText: "Alice", replacing: view.selectedRange())
+            view.insertText("first?", replacementRange: view.selectedRange())
+            list.letGoOfReply()
+            _ = await open.scene.rest()
+        }
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         row.layoutSubtreeIfNeeded()
         let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
-        let tool = box.surface.formattingButton
-        let tip = list.replySurface.formatting.shown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting()
+        let tool = mention ? box.surface.mentionButton : box.surface.formattingButton
+        let tip = mention ? L10n.composerMention() : (list.replySurface.formatting.shown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting())
         #expect(tool.slackTooltip?.title == tip)
         let point = tool.convert(CGPoint(x: tool.bounds.midX, y: tool.bounds.midY), to: list.table)
         let original = list.replySurface.formatting.shown
         let hit = try #require(row.hitTest(point) as? NSButton)
         hit.performClick(nil)
+        if mention { window.sendEvent(try ComposerFocusRealWindowTests.key("h", window)) }
+        _ = await open.scene.rest()
+        #expect(list.replyComposer?.window === window)
         let changed = list.replySurface.formatting.shown != original
+        let inserted = list.replyComposer?.textView.string
         let editing = list.replyingIn == root
         list.replySurface.formatting.shown = original
         await open.close()
         #expect(hit === tool)
-        #expect(changed && editing)
+        #expect(editing)
+        #expect(changed == !mention)
+        #expect(inserted == (mention ? "Ask \u{FFFC} first? @h" : ""))
     }
 
     /// The reply row, including its tools, stays visible while typing or searching for an emoji.
