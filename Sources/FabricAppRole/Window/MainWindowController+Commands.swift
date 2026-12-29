@@ -47,7 +47,7 @@ extension MainWindowController: MenuCommandHandling {
         if roomBrowser != nil || showsActivityFeedOnly || (newMessage != nil && pane.view.isHidden) {
             switch command {
             case .findInConversation, .toggleInspector, .roomInfo, .threads, .members, .leaveRoom, .jumpToFirstUnread, .jumpToDate,
-                .markAsRead, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .verifyPerson, .forgetConversation,
+                .markAsRead, .setRead, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .verifyPerson, .forgetConversation,
                 .reply, .replyInThread, .react, .startVoiceCall, .startVideoCall, .shareMyScreen, .togglePin, .toggleLowPriority, .toggleAlerts:
                 return false
             default: break
@@ -80,6 +80,8 @@ extension MainWindowController: MenuCommandHandling {
             session?.shownRoom != nil && lockedSlots.state == .active
         case .jumpToDate:
             canJumpToDate
+        case .setRead(let account, let room, _):
+            session?.surface.key == account && session?.shownRoom == room && canPerformMenuItem(.markAsRead)
         case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
             .forgetConversation:
             canPerformMenuItem(command)
@@ -162,6 +164,10 @@ extension MainWindowController: MenuCommandHandling {
             else { chooseTab(.threads) }
         case .members: showMembers()
         case .roomInfo: openConversationDetails()
+        case .setRead(let account, let room, let read):
+            if let session, session.surface.key == account, session.shownRoom == room {
+                setRead(room, to: read, in: session)
+            }
         case .markAsRead, .unread, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .goToFavourite, .firstAfterFavourites, .verifyPerson,
             .forgetConversation:
             performMenuItem(command)

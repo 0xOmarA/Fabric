@@ -273,6 +273,9 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
                 continue
             }
             guard let gate = gatedItems[ObjectIdentifier(item)] else { continue }
+            if gate.subject == .action(.toggleRead) {
+                item.representedObject = facts?.readMenuCommand
+            }
             let title: String
             switch appearance?(gate.subject) ?? .shown {
             case .absent:
@@ -336,6 +339,8 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
 
 /// Supplies the main window's facts when a menu opens.
 @MainActor package protocol MenuBarFacts: AnyObject {
+    /// Opening the menu fixes both the destination and the direction of the read action.
+    var readMenuCommand: MenuCommand? { get }
     /// The rules for one menu validation. No snapshot lives past that pass.
     func menuAppearance() -> @MainActor (MenuBarItem) -> MenuItemAppearance
     /// The switchable accounts, where the tile would offer an account switch.
@@ -343,6 +348,8 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
 }
 
 extension MenuBarFacts {
+    package var readMenuCommand: MenuCommand? { nil }
+
     /// How one item appears now.
     package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
         menuAppearance()(item)

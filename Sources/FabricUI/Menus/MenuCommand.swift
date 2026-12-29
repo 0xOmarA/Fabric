@@ -1,3 +1,5 @@
+package import FabricCore
+
 /// A command the main window handles, from its menus, shortcuts or controls.
 nonisolated package enum MenuCommand: Sendable, Hashable {
     /// Fabric › Settings….
@@ -70,8 +72,10 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case replyInThread
     /// Conversation › Tapback….
     case react
-    /// Conversation › Mark as Read.
+    /// The keyboard toggle uses the current read state.
     case markAsRead
+    /// The explicit choice shown when a menu opened.
+    case setRead(account: AccountKey, room: RoomId, read: Bool)
     /// The room's settings in the inspector.
     case roomInfo
     /// Conversation › Pin, or Unpin.

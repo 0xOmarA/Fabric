@@ -1,3 +1,4 @@
+import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -75,6 +76,7 @@ struct SuiteAttentionCompositionTests {
         await open.scene.time.advance(by: AttentionFacts.seenDwell * 10)
         _ = await open.scene.rest()
         let idle = Self.receipts(open.scene)
+        #expect(window.shownReadState == .unread)
         window.perform(.markAsRead)
         await open.scene.settle { Self.receipts(open.scene).count == 2 }
         let marked = Self.receipts(open.scene)
@@ -102,6 +104,24 @@ struct SuiteAttentionCompositionTests {
 
         #expect(idle == [])
         #expect(attended == ["m.read $first"])
+    }
+
+    @Test func aMessageArrivingUnderMarkAsUnreadCannotTurnItIntoAReadReceipt() async throws {
+        let standIn = SuiteAttention(.attended)
+        let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
+        let window = try #require(open.composition.window)
+        await open.scene.time.advance(by: AttentionFacts.seenDwell)
+        await open.scene.settle { Self.receipts(open.scene).count == 1 && window.shownReadState == .read }
+        standIn.set(.idle)
+        let menu = try #require(window.headerMenu())
+        let item = try #require(menu.items.first { $0.action == FabricMenuAction.toggleRead.selector })
+        try await Self.deliver("second", from: "s0", to: "s1", open)
+        #expect(window.shownReadState == .unread)
+        window.router.perform(.toggleRead, sender: item)
+        _ = await open.scene.rest()
+        let receipts = Self.receipts(open.scene)
+        await open.quit()
+        #expect(receipts == ["m.read $first"])
     }
 
     /// The receipts the server received, as `<type> <event>`, in arrival order.

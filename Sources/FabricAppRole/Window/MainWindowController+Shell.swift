@@ -56,6 +56,11 @@ extension MainWindowController: MenuBarFacts {
         ConversationMenuRules(facts: menuFacts)
     }
 
+    package var readMenuCommand: MenuCommand? {
+        guard let session, let room = session.shownRoom, case .joined = conversation else { return nil }
+        return .setRead(account: session.surface.key, room: room, read: shownReadState != .read)
+    }
+
     /// The window's facts now.
     package var menuFacts: WindowMenuFacts {
         WindowMenuFacts(
@@ -696,6 +701,7 @@ extension MainWindowController: MenuBarFacts {
             copy.isHidden = item.isHidden
             copy.image = item.image
             copy.tag = item.tag
+            copy.representedObject = item.representedObject
             copy.target = router
             return copy
         }

@@ -109,7 +109,11 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
         case .reply: return .reply
         case .replyInThread: return .replyInThread
         case .tapback: return .react
-        case .toggleRead: return .markAsRead
+        case .toggleRead:
+            if let command = (sender as? NSMenuItem)?.representedObject as? MenuCommand, case .setRead = command {
+                return command
+            }
+            return .markAsRead
         case .toggleAlerts: return .toggleAlerts
         case .togglePin: return .togglePin
         case .toggleLowPriority: return .toggleLowPriority

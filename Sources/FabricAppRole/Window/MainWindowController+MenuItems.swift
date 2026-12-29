@@ -149,6 +149,12 @@ extension MainWindowController {
         guard let session, let room = session.shownRoom, let facts = shownFacts, facts.room == room else {
             return .unknown
         }
+        // A new message can be on screen before the header's count refreshes.
+        // Offer the same action as Escape in that transcript. The room counts
+        // still cover unread threads and an explicit Mark as Unread flag.
+        if let model = timeline.model, model.account == session.surface.key, model.room == room, model.anythingUnread {
+            return .unread
+        }
         return facts.read
     }
 
