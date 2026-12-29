@@ -69,8 +69,8 @@ struct ComposerFieldGalleryTests {
     /// Ready Send paints the measured green face and accepts an accessibility press, then returns to idle.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func sendUsesTheSameFaceForNativeAndAccessibleActivation(appearance: ComponentGalleryAppearance) throws {
-        let send = ComposerSendAction(image: nil, label: "Send") { _, ready, _ in
-            ContentButtonColours(fill: ready ? .green : nil, ink: .white)
+        let send = ComposerSendAction(image: nil, label: "Send") { _, emphasis, _ in
+            ContentButtonColours(fill: emphasis == .idle ? nil : .green, ink: .white)
         }
         let size = send.intrinsicContentSize
 

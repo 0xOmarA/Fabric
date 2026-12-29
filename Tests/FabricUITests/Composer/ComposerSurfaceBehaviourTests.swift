@@ -473,6 +473,8 @@ struct ComposerSurfaceBehaviourTests {
         let window = Self.window()
         fixture.controller.window = window
         let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        #expect(window.makeFirstResponder(fixture.controller.textView))
         fixture.type("hello")
         ComposerSurfaceTests.lay(surface)
         let key = (tinted: surface.sendButton.isTinted, hint: !surface.returnHint.isHidden)

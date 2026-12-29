@@ -264,7 +264,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The text view's change and selection notifications.
     private var textObservers: [NotificationObservation] = []
     /// Whether the text view has the keyboard focus.
-    private var textFocused = false
+    private var textFocused = false {
+        didSet {
+            if textFocused != oldValue { needsLayout = true }
+        }
+    }
     /// The last measure, for the card's width and height it was taken at; any change of the composer's state or text
     /// drops it, so a keystroke measures the draft once.
     private var measured: (width: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?, value: ComposerMeasure)?
@@ -949,6 +953,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Updates the inside outline before the next layout positions its outside halo.
     private func refreshFieldFocus() {
         edge.focus = fieldFocus
+        sendButton.isPrimary = textFocused || composer?.window == nil || composer?.pollDraft != nil
     }
 
     /// The formatting bar's pressed cells for the selection, greyed while the text field lacks the focus, and the box's
@@ -1466,8 +1471,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let typingWidth = min(typingWidth, availableTypingWidth)
         typingLine.frame = CGRect(x: sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
-        // Slack's thread card leaves the key hint out; a reason still shows there.
-        let keyHintFits = (purpose != .threadReply || shownHint?.block != nil) && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
+        // The shortcut describes the editor that will actually receive Return.
+        let keyHintFits = (textFocused || composer?.window == nil) && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         let showsHint = preparing || (sendability.sends && sendability.hasText && (reason || keyHintFits))
         returnHint.isHidden = !showsHint
         returnHint.frame = hintFrame

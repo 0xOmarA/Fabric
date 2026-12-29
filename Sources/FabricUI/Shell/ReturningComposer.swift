@@ -41,6 +41,7 @@ package final class ReturningComposer {
         case text(String)
         case typing(NSEvent)
         case shortcut(NSEvent)
+        case selectAll
         case newLine
     }
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
@@ -109,6 +110,15 @@ package final class ReturningComposer {
                     bindings.keys(for: command).contains { $0.matches(event) }
                 }) { return true }
         }
+        // Select All normally reaches the menu's responder chain. While a reply is
+        // opening that chain still leads to the room draft. Keep the selection with
+        // the text that follows it, without authorizing a send or a deletion.
+        if event.type == .keyDown, !event.modifierFlags.intersection([.command, .control]).isEmpty,
+           (reply?.shortcutBindings ?? .shared).keys(for: WindowShortcuts.selectAll).contains(where: { $0.matches(event) }),
+           canTakeInput(in: window) {
+            if !switchingAccounts { keys.append(.selectAll) }
+            return true
+        }
         // On Back the incoming composer may not exist yet. The outgoing field can identify
         // the shortcut and clipboard without performing the action in the wrong room.
         guard let field = reply ?? window.firstResponder as? ComposerTextView,
@@ -150,6 +160,7 @@ package final class ReturningComposer {
         for key in keys {
             guard window.firstResponder === editor else { break }
             if case .typing(let event) = key { editor.keyDown(with: event) }
+            if case .selectAll = key { editor.selectAll(nil) }
         }
     }
 
@@ -183,6 +194,7 @@ package final class ReturningComposer {
             switch key {
             case .text(let words): editor.insertText(words, replacementRange: editor.selectedRange())
             case .typing(let event): editor.keyDown(with: event)
+            case .selectAll: editor.selectAll(nil)
             case .shortcut(let event):
                 guard editor.performKeyEquivalent(with: event) else { return }
             case .newLine:

@@ -2,9 +2,11 @@ public import AppKit
 
 /// The native Send action follows the editor's sendability and waits for a key window on first click.
 open class ComposerSendAction: ContentButtonView {
+    package enum Emphasis { case idle, secondary, primary }
+
     /// Resolves the app's idle and ready palettes in the current appearance; the face state is hover or press only while
     /// the draft can be sent, so the gray idle face never reacts (B-112, B-121).
-    private let palette: (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours
+    private let palette: (NSAppearance, Emphasis, ButtonFaceState) -> ContentButtonColours
 
     /// The editor currently has content that can be sent.
     package var isTinted = false {
@@ -13,8 +15,15 @@ open class ComposerSendAction: ContentButtonView {
         }
     }
 
+    /// A sendable draft in another editor stays available without looking like the default action.
+    package var isPrimary = true {
+        didSet {
+            if isPrimary != oldValue, isTinted { refresh() }
+        }
+    }
+
     /// Puts the Send control on the shared native content button.
-    package init(image: NSImage?, label: String, titleFont: NSFont? = nil, palette: @escaping (NSAppearance, Bool, ButtonFaceState) -> ContentButtonColours) {
+    package init(image: NSImage?, label: String, titleFont: NSFont? = nil, palette: @escaping (NSAppearance, Emphasis, ButtonFaceState) -> ContentButtonColours) {
         self.palette = palette
         super.init(
             titleFont.map { .title(label, $0) } ?? .icon(image, label),
@@ -23,7 +32,7 @@ open class ComposerSendAction: ContentButtonView {
                 padding: titleFont == nil ? 0 : 10, outlineWidth: 0, fixedWidth: titleFont == nil ? ComposerToolbarMetrics.sendSize.width : nil),
             reach: .shared,
             palette: ContentButtonPalette { appearance, _, _ in
-                palette(appearance, false, .rest)
+                palette(appearance, .idle, .rest)
             }
         )
         setButtonType(.momentaryChange)
@@ -53,10 +62,12 @@ open class ComposerSendAction: ContentButtonView {
     /// Applies the same sendability to the painted state and accessibility.
     private func refresh() {
         let tinted = isTinted
+        let primary = isPrimary
         let palette = palette
         setAccessibilityEnabled(tinted)
         setColours { appearance, state, _ in
-            palette(appearance, tinted, tinted ? state : .rest)
+            let emphasis: Emphasis = !tinted ? .idle : primary || state != .rest ? .primary : .secondary
+            return palette(appearance, emphasis, tinted ? state : .rest)
         }
     }
 }

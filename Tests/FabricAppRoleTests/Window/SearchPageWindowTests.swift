@@ -99,7 +99,6 @@ struct SearchPageWindowTests {
                     #expect(controller.details.panel != nil && controller.split.isRightCardShown, "Profile at \(size)")
                     #expect(search.presenter.item.isCollapsed == (size < 980), "Results at \(size)")
                     #expect(controller.split.conversationItem.isCollapsed, "Previous room at \(size)")
-                    #expect(!controller.conversationCard.headerLent, "Hidden room header at \(size)")
                     let profile = controller.shell.rightCard.card
                     let result = search.presenter.host.card
                     let corners = profile.placement.radii

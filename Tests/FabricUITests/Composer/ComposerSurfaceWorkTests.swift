@@ -226,7 +226,8 @@ struct ComposerSurfaceWorkTests {
     }
 
     /// A composer bound in a window on screen that is not key (the app launched in the background, as a login item) shows
-    /// Send untinted and no Return hint from the first keystroke; the window becoming key tints Send.
+    /// Send untinted and no Return hint. Becoming key enables Send, but the hint
+    /// waits for the editor itself to receive the keyboard.
     @Test func sendStartsUntintedWhenBoundInAWindowThatIsNotKey() {
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
@@ -244,7 +245,7 @@ struct ComposerSurfaceWorkTests {
         window.close()
 
         #expect(!unkeyed.tinted && !unkeyed.hint)
-        #expect(surface.sendButton.isTinted && !surface.returnHint.isHidden)
+        #expect(surface.sendButton.isTinted && !surface.sendButton.isPrimary && surface.returnHint.isHidden)
     }
 
     /// Gate 59 (2026-11-23): in a never-active test copy (whose window reads as key), a sheet took the key status and

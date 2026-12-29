@@ -38,6 +38,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package let room: NSTextField
     /// The opening message, only while it is above the visible replies.
     package let subject = detailsLabel("", font: FabricFont.font(.headerTopic))
+    private let divider = ConversationHeaderChrome()
     private let privacy = PrivacyBadgeStyle.make()
     private var notEncrypted = false
     /// The back button's leading inset, the conversation header's.
@@ -70,7 +71,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
 
     /// An empty header.
     package init() {
-        let title = detailsLabel(L10n.threadCardTitle(), font: FabricFont.font(.threadTitle))
+        let title = detailsLabel(L10n.threadCardTitle(), font: FabricFont.font(.headerTitle))
         let more = IconButton(image: ConversationHeaderView.verticalEllipsis(), tint: .headerIconGlyph, label: L10n.threadCardMore())
         let close = IconButton(
             image: FabricSymbol.image(SymbolUse(.xmark, ThreadHeaderTokens.threadCloseGlyph)), tint: .headerIconGlyph, label: L10n.threadCardClose())
@@ -89,7 +90,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         title.setVoiceOverHeading()
         room.lineBreakMode = .byTruncatingTail
         room.hideFromVoiceOver()
-        for view in [back, room, privacy, subject, latest] as [NSView] {
+        for view in [back, room, privacy, subject, latest, divider] as [NSView] {
             view.isHidden = true
             addSubview(view)
         }
@@ -160,7 +161,12 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         }
         var end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
         subject.isHidden = subject.stringValue.isEmpty || title.isHidden
-        if !subject.isHidden {
+        divider.isHidden = subject.isHidden
+        divider.frame = CGRect(x: 0, y: Self.titleRow - 1, width: bounds.width, height: 1)
+        // Keep the title and actions stationary as the root scrolls past. In a full-pane
+        // thread the room name and encryption status already occupy the rest of this row.
+        let secondLine = !subject.isHidden && (stacked || !privacy.isHidden)
+        if secondLine {
             let line = subject.fittingSize.height
             title.frame.origin.y = ((Self.titleRow - title.frame.height - line) / 2).rounded(.down)
             subject.frame = CGRect(x: title.frame.minX, y: title.frame.maxY, width: max(0, end - title.frame.minX), height: line)
@@ -168,9 +174,16 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         if !latest.isHidden {
             let width = max(Self.buttonSide, latest.intrinsicContentSize.width + 4)
             let y = max(0, (title.frame.midY - Self.buttonSide / 2).rounded())
-            let height = subject.isHidden ? Self.buttonSide : min(Self.buttonSide, subject.frame.minY - y)
+            let height = secondLine ? min(Self.buttonSide, subject.frame.minY - y) : Self.buttonSide
             latest.frame = CGRect(x: end - width, y: y, width: width, height: height)
             end = latest.frame.minX - Self.roomGap
+        }
+        if !subject.isHidden && !secondLine {
+            let x = title.frame.maxX + ConversationHeaderChrome.titleGap
+            let baseline = title.frame.minY + title.firstBaselineOffsetFromTop
+            subject.frame = CGRect(
+                x: x, y: (baseline - subject.firstBaselineOffsetFromTop).rounded(.down),
+                width: max(0, end - x), height: subject.fittingSize.height)
         }
         guard stacked || !privacy.isHidden else { return }
         let size = room.isHidden ? CGSize.zero : room.fittingSize
@@ -198,6 +211,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
             title.textColor = FabricColor.color(.bodyText)
             room.textColor = FabricColor.color(.threadStackedRoom)
             subject.textColor = room.textColor
+            divider.show(FabricColor.color(.hairline))
         }
     }
 

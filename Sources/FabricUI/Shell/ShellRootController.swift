@@ -152,8 +152,7 @@ package final class ShellRootController: ProgrammaticViewController {
         field.needsLayout = true
         viewIfLoaded?.needsLayout = true
     }
-    /// Whether the right card docks full height as its own card after a gap, the conversation header narrowed to the
-    /// conversation card, as Slack's Keyboard Shortcuts pane does.
+    /// Whether the right card stands apart after a gap, as Keyboard Shortcuts does.
     package var rightCardDocks = false {
         didSet {
             guard rightCardDocks != oldValue else {
@@ -188,14 +187,6 @@ package final class ShellRootController: ProgrammaticViewController {
         rail.attach(options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()
-        }
-        (conversation as? ConversationCardSlotsController)?.headerShownChanged = { [weak self] in
-            self?.viewIfLoaded?.needsLayout = true
-        }
-        for host in [conversationCard, rightCard] {
-            host.cardPlaced = { [weak self] in
-                self?.frameLentHeader()
-            }
         }
     }
 
@@ -293,8 +284,8 @@ package final class ShellRootController: ProgrammaticViewController {
         rightCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: neighbour == .field, isTrailingPane: true, follows: neighbour, standsApart: apart,
             activityDetail: activityDetail && stacked)
-        let sharesHeader = rightShown && !stacked && !docked && !split.conversationItem.isCollapsed
-        placeConversationHeader(besideRightCard: sharesHeader, top: activityHeaderHeight)
+        let beside = rightShown && !stacked && !docked && !split.conversationItem.isCollapsed
+        placeRightContent(besideConversation: beside, top: activityHeaderHeight)
         placeSidebarDivider(shown: listShown, top: activityHeaderHeight)
     }
 
@@ -327,44 +318,13 @@ package final class ShellRootController: ProgrammaticViewController {
     /// How far Slack's thread pane runs on under the container's trailing rim.
     private static let paneUnderRim: CGFloat = 2
 
-    /// Beside the right card, the conversation's header reaches over it as Slack's channel header and tabs reach over
-    /// its thread pane: the header is lent to the field above both cards, and the right card's content and divider start
-    /// under it. The content also starts after the divider column a card after another draws.
-    private func placeConversationHeader(besideRightCard beside: Bool, top: CGFloat) {
+    /// The room and its side panel each own their heading. Only Activity has a shared title.
+    private func placeRightContent(besideConversation beside: Bool, top: CGFloat) {
         let card = rightCard.card
         let separation = card.placement.separation(in: card.designAppearance)
         let seam = separation == .rimAfterCard || separation == .leadingHairline ? ShellCardMetrics.overlayLineWidth : 0
-        // Slack's pane box runs on under the container's trailing rim, so what it aligns to its end sits that much nearer.
-        let under = beside ? Self.paneUnderRim : 0
-        guard let slots = conversationCard.content as? ConversationCardSlotsController, beside, slots.drawsHeader, let header = slots.headerView else {
-            (conversationCard.content as? ConversationCardSlotsController)?.lendHeader(to: nil)
-            rightCard.contentInset = CardContentInset(leading: seam, top: top, underTrailingRim: under)
-            card.seamTop = top
-            return
-        }
-        let height = ConversationHeaderView.height
-        let rim = card.bounds.height - card.contentView.frame.maxY
-        rightCard.contentInset = CardContentInset(leading: seam, top: height, underTrailingRim: under)
-        card.seamTop = rim + height
-        slots.lendHeader(to: field, below: sidebarDivider)
-        frameLentHeader(header)
-    }
-
-    /// Frames the lent header from the conversation card's leading edge to the right card's trailing edge, inside their
-    /// rims, wherever the cards are now.
-    private func frameLentHeader(_ given: NSView? = nil) {
-        guard let slots = conversationCard.content as? ConversationCardSlotsController, slots.headerLent, let header = given ?? slots.headerView else {
-            return
-        }
-        let height = ConversationHeaderView.height
-        let conversation = conversationCard.card.contentView.convert(conversationCard.card.contentView.bounds, to: field)
-        let right = rightCard.card.contentView.convert(rightCard.card.contentView.bounds, to: field)
-        let minX = min(conversation.minX, right.minX)
-        let top = field.isFlipped ? conversation.minY : conversation.maxY - height
-        let frame = CGRect(x: minX, y: top, width: max(conversation.maxX, right.maxX) - minX, height: height)
-        if header.frame != frame {
-            header.frame = frame
-        }
+        rightCard.contentInset = CardContentInset(leading: seam, top: top, underTrailingRim: beside ? Self.paneUnderRim : 0)
+        card.seamTop = top
     }
 
     /// Places the focus stop over the existing drag gutter, without changing its hit testing.
@@ -423,9 +383,6 @@ package final class CardHostController: ProgrammaticViewController {
         }
     }
 
-    /// Called after the card was framed, so what lies over it follows.
-    package var cardPlaced: () -> Void = {}
-
     /// A card holding `content`, following `options`, whose surface names itself with `identifier`.
     package init(content: NSViewController, options: DisplayOptionsSource, identifier: NSUserInterfaceItemIdentifier) {
         self.content = content
@@ -457,7 +414,6 @@ package final class CardHostController: ProgrammaticViewController {
         let rightToLeft = view.userInterfaceLayoutDirection == .rightToLeft
         card.frame = SideCardFrame.cardBounds(in: view.bounds, leading: insets.leading, trailing: insets.trailing, rightToLeft: rightToLeft)
         content.view.frame = contentInset.frame(in: card.contentView.bounds, rightToLeft: rightToLeft, flipped: card.contentView.isFlipped)
-        cardPlaced()
     }
 }
 

@@ -79,11 +79,18 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
 
     /// Registers the shared Send face with the host window's input policy.
     package init(labeled: Bool = false) {
-        super.init(image: Self.sendArrow, label: L10n.composerSend(), titleFont: labeled ? ContentButtonStyle.outlined.font : nil) { appearance, ready, state in
+        super.init(image: Self.sendArrow, label: L10n.composerSend(), titleFont: labeled ? ContentButtonStyle.outlined.font : nil) { appearance, emphasis, state in
             let design = DesignAppearance(appearance)
-            return ContentButtonColours(
-                fill: ready ? Self.fill(in: ContentButtonState(state), appearance: design) : nil,
-                ink: FabricColor.resolved(ready ? .onPrimary : labeled ? .composerPlaceholder : .composerGlyphIdle, in: design).color)
+            switch emphasis {
+            case .idle:
+                return ContentButtonColours(fill: nil, ink: FabricColor.resolved(labeled ? .composerPlaceholder : .composerGlyphIdle, in: design).color)
+            case .secondary:
+                let ink = FabricColor.resolved(design.isDark ? .presenceOnline : .primaryGreen, in: design).color
+                return ContentButtonColours(fill: ink.withAlphaComponent(0.10), ink: ink)
+            case .primary:
+                return ContentButtonColours(
+                    fill: Self.fill(in: ContentButtonState(state), appearance: design), ink: FabricColor.resolved(.onPrimary, in: design).color)
+            }
         }
         keyboardNavigation = { [weak self] in
             guard let self else { return false }

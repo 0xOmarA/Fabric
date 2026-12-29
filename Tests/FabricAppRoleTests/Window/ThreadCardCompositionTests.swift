@@ -213,6 +213,55 @@ struct ThreadCardCompositionTests {
         #expect(response == (changed ? "" : "paper"))
     }
 
+    @Test func closingAThreadResumesTheInterruptedSentenceAtItsInsertionPoint() async throws {
+        let open = try await Self.launch()
+        let controller = open.window
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let shell = try #require(controller.window as? ShellWindow)
+        let field = try #require(controller.pane.composer?.textView)
+        try #require(shell.makeFirstResponder(field))
+        field.insertText("Theblue one", replacementRange: field.selectedRange())
+        field.setSelectedRange(NSRange(location: 3, length: 0))
+        let key = TimelineKey(account: open.session.surface.key, room: room, thread: .main)
+        controller.openThread(Self.root, in: key)
+        await open.scene.settle { Self.cardIsOpen(open) }
+        try #require(shell.firstResponder === controller.threadCard.composer?.textView)
+
+        controller.closeThread()
+        shell.sendEvent(try ComposerFocusRealWindowTests.key(" ", shell, code: 49))
+        let resumed = field.string
+        await open.close()
+        #expect(resumed == "The blue one")
+    }
+
+    @Test func selectAllAndImmediateTypingReplaceOnlyTheOpeningReply() async throws {
+        let open = try await Self.launch()
+        try await Self.openFromRepliesBar(open)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let room = try #require(open.window.pane.composer?.textView)
+        let reply = try #require(open.window.threadCard.composer)
+        let key = try #require(reply.draftKey)
+        await open.scene.settle { reply.draftRestored }
+        reply.textView.insertText("first", replacementRange: reply.textView.selectedRange())
+        try #require(shell.makeFirstResponder(room))
+        room.insertText("keep", replacementRange: room.selectedRange())
+        let caret = room.selectedRange()
+        let handoff = ReturningComposer(navigation: 1, draft: key, reply: reply.textView)
+        shell.returningComposer = handoff
+
+        let select = try ComposerFocusRealWindowTests.key("a", shell, modifiers: .command, code: 0)
+        let held = shell.performKeyEquivalent(with: select)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("2", shell, code: 19))
+        try #require(shell.makeFirstResponder(reply.textView))
+        handoff.resume(in: shell, composer: reply)
+        let kept = room.string == "keep" && room.selectedRange() == caret
+        let replacement = reply.textView.string
+        await open.close()
+        #expect(held && kept)
+        #expect(replacement == "2")
+    }
+
     /// The replies bar opens the card with focus in its composer and the root above the reply; Escape in the composer
     /// gives focus to the card's timeline, Escape there closes the card, and focus returns to the conversation.
     @Test func repliesBarOpensTheCardAndEscapeClosesIt() async throws {
@@ -223,6 +272,13 @@ struct ThreadCardCompositionTests {
         let opened = Self.cardIsOpen(open)
         let focusInComposer = window.window?.firstResponder === card.composer?.textView
         let rows = card.timeline.displayed.map(\.id)
+        window.window?.layoutIfNeeded()
+        if !window.split.rightCardStacked {
+            let room = window.header.convert(window.header.bounds, to: nil)
+            let reply = card.header.convert(card.header.bounds, to: nil)
+            #expect(abs(room.maxY - reply.maxY) <= 1)
+            #expect(!room.intersects(reply))
+        }
 
         card.composer?.textView.doCommand(by: Self.cancel)
         let focusAfterFirstEscape = window.window?.firstResponder === card.timeline.table
@@ -452,12 +508,12 @@ struct ThreadCardCompositionTests {
         let header = open.window.threadCard.header
         header.layoutSubtreeIfNeeded()
         let subject = header.subject.isHidden ? nil : header.subject.stringValue
-        let actions = [header.more.frame, header.close.frame]
+        let actions = [header.title.frame, header.more.frame, header.close.frame]
         let menu = open.window.threadRootMenu()
         card.table.scrollRowToVisible(0)
         header.layoutSubtreeIfNeeded()
         let repeatsVisibleRoot = !header.subject.isHidden
-        let actionsAtTop = [header.more.frame, header.close.frame]
+        let actionsAtTop = [header.title.frame, header.more.frame, header.close.frame]
         await open.close()
 
         #expect(!rootVisible)

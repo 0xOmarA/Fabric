@@ -29,7 +29,6 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
                 return
             }
             viewIfLoaded?.needsLayout = true
-            headerShownChanged()
         }
     }
     /// Where the overlay lies: under the header (the photo grid), or over the whole card in the header's place, the
@@ -41,55 +40,7 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
                 return
             }
             viewIfLoaded?.needsLayout = true
-            headerShownChanged()
         }
-    }
-
-    /// Whether the header is lent to a view outside the card that frames it (the shell, while it reaches over the
-    /// card after this one, as Slack's channel header reaches over its thread pane); the card still keeps its height.
-    package fileprivate(set) var headerLent = false
-    /// Called when whether the header shows changes, so a borrower can place it again.
-    package var headerShownChanged: () -> Void = {}
-
-    /// Whether the header slot shows now: a conversation shows and no overlay takes its place.
-    package var drawsHeader: Bool {
-        guard showsHeader, slots.controller(in: .header) != nil else {
-            return false
-        }
-        if case .inPlaceOfHeader = overlayReach, slots.controller(in: .overlay) != nil {
-            return false
-        }
-        return true
-    }
-
-    /// The header's view, while the slot holds one.
-    package var headerView: NSView? {
-        slots.controller(in: .header)?.view
-    }
-
-    /// Lends the header to `host`, which frames it from then on, or takes it back into the card (nil).
-    package func lendHeader(to host: NSView?, below sibling: NSView? = nil) {
-        guard let header = headerView else {
-            headerLent = false
-            return
-        }
-        if let host {
-            if !headerLent {
-                if let sibling {
-                    host.addSubview(header, positioned: .below, relativeTo: sibling)
-                } else {
-                    host.addSubview(header)
-                }
-            }
-            headerLent = true
-            return
-        }
-        guard headerLent else {
-            return
-        }
-        headerLent = false
-        view.addSubview(header, positioned: .below, relativeTo: pane.view)
-        view.needsLayout = true
     }
 
     package init(pane: NSViewController, headerHeight: CGFloat) {
@@ -123,9 +74,7 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
         if let header = slots.controller(in: .header) {
             header.view.isHidden = !showsHeader || replacedHeader != nil
             if replacedHeader == nil, showsHeader {
-                if !headerLent {
-                    header.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
-                }
+                header.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
                 top = headerHeight
             }
         }
@@ -148,9 +97,6 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
 
     /// Adds a slot's controller and its view.
     fileprivate func install(_ controller: NSViewController, above: Bool) {
-        if !above {
-            headerLent = false
-        }
         addChild(controller)
         view.addSubview(controller.view, positioned: above ? .above : .below, relativeTo: above ? nil : pane.view)
         view.needsLayout = true
@@ -161,11 +107,6 @@ open class ConversationCardSlotsController: ProgrammaticViewController {
         controller.view.removeFromSuperview()
         controller.removeFromParent()
         view.needsLayout = true
-    }
-
-    /// The header slot was filled or emptied.
-    fileprivate func headerSlotChanged() {
-        headerShownChanged()
     }
 }
 
@@ -196,9 +137,6 @@ package final class ContentPaneSlots {
         clear(slot)
         filled[slot] = controller
         card.install(controller, above: slot != .header)
-        if slot == .header || slot == .overlay {
-            card.headerSlotChanged()
-        }
     }
 
     /// Empties `slot`.
@@ -206,13 +144,7 @@ package final class ContentPaneSlots {
         guard let controller = filled.removeValue(forKey: slot) else {
             return
         }
-        if slot == .header {
-            card.headerLent = false
-        }
         card.uninstall(controller)
-        if slot == .header || slot == .overlay {
-            card.headerSlotChanged()
-        }
     }
 }
 

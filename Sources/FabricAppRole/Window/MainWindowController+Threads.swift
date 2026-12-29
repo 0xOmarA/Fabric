@@ -624,6 +624,9 @@ extension MainWindowController {
     private func showThread(_ opening: ThreadCardOpening, rootItem: TimelineItem, session: AccountSession) {
         opening.model.contentApplied = {}
         threadCardOpening = nil
+        if let editor = pane.composer, window?.firstResponder === editor.textView {
+            interruptedRoomEditor = editor.textView.string.isEmpty ? nil : editor
+        }
         saveThreadDraft()
         yieldProfilePanel()
         let timeline = opening.conversation
@@ -754,12 +757,18 @@ extension MainWindowController {
 
     /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
     /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
-    /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
+    /// it came from. A reply that interrupted an edit returns to that editor, with its selection intact.
     package func closeThread(returningToActivity: Bool = true) {
         cancelThreadOpening()
         guard case .thread = inspector.content else {
             return
         }
+        let editor: ComposerController? = switch focusedRegion {
+        case .composer: pane.composer
+        case .rightCard: interruptedRoomEditor
+        default: nil
+        }
+        interruptedRoomEditor = nil
         saveThreadDraft()
         timeline.changingPane { split.showRightCard(false) }
         sideCard.slots.clear(.header)
@@ -767,13 +776,18 @@ extension MainWindowController {
         threadCard.clear()
         timeline.openThreadRoot = nil
         if returningToActivity, returnFromActivityDetail() { return }
-        releaseRightCardFocus(otherwise: timeline.table)
+        if let editor, editor === pane.composer, !editor.textView.isHiddenOrHasHiddenAncestor {
+            releaseRightCardFocus(otherwise: editor.textView)
+        } else {
+            releaseRightCardFocus(otherwise: timeline.table)
+        }
     }
 
     /// Lets go of the thread before the right card shows something else: its header leaves the slot and its timeline and
     /// composer their thread, the composer's draft saved at once, so the thread opened again shows what was typed.
     func releaseThreadForOtherContent() {
         cancelThreadOpening()
+        interruptedRoomEditor = nil
         guard case .thread = inspector.content else {
             return
         }

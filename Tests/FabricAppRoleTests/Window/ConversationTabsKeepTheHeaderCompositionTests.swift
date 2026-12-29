@@ -94,7 +94,7 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         zip(header.tabs, HeaderTab.allCases).first { button, _ in (button.accessibilityValue() as? Bool) == true }?.1
     }
 
-    /// Captures the rendered window including all siblings, even when the header spans two cards.
+    /// Captures the rendered window including all siblings.
     static func pixels(of view: NSView, in rect: CGRect) throws -> Data {
         let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: rect))
         view.cacheDisplay(in: rect, to: bitmap)

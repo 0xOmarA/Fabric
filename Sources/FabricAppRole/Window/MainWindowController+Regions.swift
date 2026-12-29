@@ -97,9 +97,6 @@ extension MainWindowController {
             return nil
         }
         if focused === shell.sidebarDivider { return .sidebarDivider }
-        // The floating header can sit above the card in the shell. Its controls still belong
-        // to the conversation when cycling sections, including the star reached by F6.
-        if focused.isDescendant(of: header) { return .conversation }
         if focused.isDescendant(of: pane.composerSurface) {
             return .composer
         }
@@ -122,9 +119,6 @@ extension MainWindowController {
             if item === split.listItem {
                 parts += item.bottomAlignedAccessoryViewControllers.map(\.view)
             } else if item === split.conversationItem {
-                // The header spans both cards in the split layout. It still comes before the
-                // transcript, even when it no longer sits under the conversation's root.
-                if conversationCard.headerLent { parts.insert(header, at: 0) }
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {
                 parts += Self.composerParts(text: threadCard.composer?.textView, box: threadCard.composerSurface)

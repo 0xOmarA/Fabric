@@ -29,9 +29,8 @@ struct SideHeaderTests {
         }
     }
 
-    /// Whatever the thread's room, the header draws "Thread" alone before its buttons, in 15 pt as Slack's thread pane
-    /// header does, and nothing under the title row: Slack's thread pane has no rule there. The room is the header's
-    /// VoiceOver value, and none while its name is not read.
+    /// The thread and conversation are peers. The room is the header's VoiceOver value
+    /// and is omitted while its name is unknown.
     @Test(arguments: [ThreadRoomKind.channel, .privateRoom, .directMessage, .unknown])
     func threadHeaderDrawsTheTitleAloneWithNoRule(kind: ThreadRoomKind) throws {
         let leading = FabricMetric.headerLeading
@@ -41,7 +40,7 @@ struct SideHeaderTests {
         let (unnamed, _) = try Self.thread(kind, name: "")
 
         #expect(runs.count == 1 && runs.allSatisfy { $0.upperBound <= header.title.frame.maxX + 0.5 }, "\(runs) \(header.title.frame)")
-        #expect(header.title.font?.pointSize == 15)
+        #expect(header.title.font == FabricFont.font(.headerTitle))
         #expect(header.accessibilityValue() as? String == "design-review")
         #expect(unnamed.accessibilityValue() == nil)
         #expect(Self.markedRowsUnderTheTitle(grid).isEmpty, "a rule under the title row")
