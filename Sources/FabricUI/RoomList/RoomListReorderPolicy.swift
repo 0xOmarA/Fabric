@@ -6,8 +6,8 @@ package import FabricPresentation
 /// While the list or one of its rows holds keyboard focus (reached only by the keyboard: a click never focuses the
 /// list) or accessibility focus, moves are frozen: inserts, removals and badge updates apply in place, and moves wait
 /// until focus leaves or the user asks for a refresh. While only the pointer is over the list, a pending reorder
-/// waits up to 2 s from the moment it became pending and then applies even if the pointer stays. A mouse user who
-/// clicks a room and reads it therefore never freezes the list.
+/// waits for the pointer to leave or rest for 2 s. Active scanning keeps its
+/// targets in place, and a parked pointer never freezes the list.
 ///
 /// ```swift
 /// var policy = RoomListReorderPolicy()

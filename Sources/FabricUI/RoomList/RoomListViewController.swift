@@ -372,6 +372,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         hover.pointerMoved = { [weak self] row in
             guard let self else { return }
             if case .room(let room, _) = row {
+                // A message may have arrived long before the pointer reached its
+                // next target. Only real movement renews the hold, never a layout
+                // change or another message. The existing timer checks it again.
+                if case .held = pending { pending = .held(since: environment.clock.now()) }
                 roomUnderPointerChanged(room)
             } else {
                 roomUnderPointerChanged(nil)

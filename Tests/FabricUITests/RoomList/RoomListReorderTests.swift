@@ -197,6 +197,31 @@ struct RoomListReorderTests {
         await store.release()
     }
 
+    @Test func reachingForAnotherConversationRenewsTheHoldButAStationaryPointerDoesNot() async throws {
+        let store = try await ListsStore.make()
+        let window = try await Self.datedConversations(in: store)
+        let list = window.list
+        let order = window.shownRooms
+        let table = list.table
+        var point = table.convert(NSPoint(x: 60, y: table.rect(ofRow: 1).midY), to: nil)
+        list.hover.pointerSource = { point }
+        list.hover.recompute(.move)
+        try await store.sync([Self.message("$arrived", in: Self.rooms[0], at: 1_000)])
+        await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
+        await window.time.advance(by: .milliseconds(1_900))
+        point = table.convert(NSPoint(x: 80, y: table.rect(ofRow: 2).midY), to: nil)
+        list.hover.recompute(.move)
+        await window.time.advance(by: .milliseconds(200))
+        await window.run { window.scheduler.state == .paused }
+        #expect(window.shownRooms == order)
+        list.hover.recompute()
+        await window.time.advance(by: .seconds(2))
+        await window.run { window.shownRooms == window.modelRooms }
+        #expect(window.shownRooms.first == Self.rooms[0])
+        window.close()
+        await store.release()
+    }
+
     /// The list can appear under a stationary pointer without first receiving mouseEntered.
     /// A visible menu button still belongs to its row until the pointer leaves or the hold expires.
     @Test func aHoveredRowHoldsItsPlaceWithoutAnEntryEvent() async throws {
