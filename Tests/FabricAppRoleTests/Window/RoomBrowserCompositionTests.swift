@@ -110,6 +110,41 @@ struct RoomBrowserCompositionTests {
         #expect(back && restored.count == first.count && redrawn)
     }
 
+    @Test func longAddressesRemainVisuallyDistinctTogetherAndAfterFiltering() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 470, height: 480))
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        await open.scene.settle { !directory.people.people.isEmpty }
+        _ = await open.scene.rest()
+        let grid = directory.people
+        let document = try #require(grid.scroll.documentView)
+        let people = try ["digital", "print"].map { suffix in
+            SearchPerson(user: try UserId("@operations.team.communication.international.publications.regional.office.\(suffix):example.org"), name: "Jules Jackson")
+        }
+        // Compare only the first card's address line. Portraits and the
+        // accessibility labels could differ even when the visible IDs did not.
+        func firstLine(in choices: [SearchPerson]) throws -> Data {
+            grid.show(choices, own: AppScene.me, presence: { _ in nil })
+            window.layoutIfNeeded()
+            document.layoutSubtreeIfNeeded()
+            let first = try #require(choices.first)
+            let card = try #require(document.subviews.first { $0.accessibilityLabel()?.contains(first.user.rawValue) == true })
+            let line = NSRect(x: 76, y: card.bounds.midY, width: card.bounds.width - 92, height: 22)
+            let rep = try #require(card.bitmapImageRepForCachingDisplay(in: line))
+            card.cacheDisplay(in: line, to: rep)
+            return try #require(rep.tiffRepresentation)
+        }
+        let together = try firstLine(in: people)
+        let reversed = try firstLine(in: Array(people.reversed()))
+        let digital = try firstLine(in: [people[0]])
+        let printTeam = try firstLine(in: [people[1]])
+        await open.close()
+        #expect(together != reversed)
+        #expect(digital != printTeam)
+    }
+
     @Test func peopleKeysFollowThePersonAcrossReorderingAndReturnToSearch() async throws {
         let open = try await Self.launch(crowdedIn: [0])
         let window = try #require(open.window.window)

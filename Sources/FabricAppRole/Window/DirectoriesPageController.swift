@@ -1603,12 +1603,15 @@ private final class DirectoriesPageView: FlippedProgrammaticView {
 /// Text drawn on a baseline, as the page's rows and cards draw their words.
 @MainActor
 private enum DirectoriesText {
-    /// Draws `text` in `font` and `ink` from `x` on `baseline`, at most `width` wide, its tail cut; answers the width drawn.
+    /// Draws one line and returns the width it used. When drawing a full
+    /// address, keep its leading characters and its domain in view.
     @discardableResult
-    static func draw(_ text: String, font: NSFont, ink: NSColor, x: CGFloat, baseline: CGFloat, width: CGFloat) -> CGFloat {
+    static func draw(
+        _ text: String, font: NSFont, ink: NSColor, x: CGFloat, baseline: CGFloat, width: CGFloat, address: Bool = false
+    ) -> CGFloat {
         guard width > 0, !text.isEmpty else { return 0 }
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.lineBreakMode = address ? .byTruncatingMiddle : .byTruncatingTail
         let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
         // AppKit's emoji fallback draws larger than Slack's at the same size, so emoji take a smaller face.
         if let emoji = NSFont(name: "AppleColorEmoji", size: font.pointSize * 0.83) {
@@ -1985,9 +1988,11 @@ private final class DirectoriesPeopleGridView: NSView {
             cards.append(card)
             addSubview(card)
         }
+        // Derive distinguishing handles from the current results. A card may
+        // still represent the same person after their namesake comes or goes.
+        let handles = RoomListItem.addressLabels(Dictionary(people.lazy.map { ($0.user, $0.user.rawValue) }, uniquingKeysWith: { first, _ in first }))
         for (card, person) in zip(cards, people) {
-            let handle = person.name == person.user.rawValue ? nil : person.user.rawValue
-            card.show(person, own: person.user == own, presence: presence(person.user)?.presence, photos: photos, handle: handle)
+            card.show(person, own: person.user == own, presence: presence(person.user)?.presence, photos: photos, compact: handles[person.user]?.compact)
             card.onPress = { open(person) }
         }
     }
@@ -2085,7 +2090,7 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
     /// The keyboard can move to a result before it scrolls into view.
     private var focused = false
     private(set) var person: SearchPerson?
-    private var handle: String?
+    private var compactHandle: String?
     private var own = false
     private var presence: DetailsPresence?
     /// The pictures' source.
@@ -2127,14 +2132,15 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
     }
 
     /// Shows `person`; `own` marks the account's own card.
-    func show(_ person: SearchPerson, own: Bool, presence: DetailsPresence?, photos: (any RoomAvatarImages)?, handle: String?) {
+    func show(_ person: SearchPerson, own: Bool, presence: DetailsPresence?, photos: (any RoomAvatarImages)?, compact: String?) {
         showPresence(presence)
-        guard person != self.person || own != self.own || photos !== self.photos || handle != self.handle else { return }
-        self.handle = handle
+        guard person != self.person || own != self.own || photos !== self.photos || compact != compactHandle else { return }
+        compactHandle = compact
         self.person = person
         self.own = own
         self.photos = photos
         let title = own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name
+        let handle = person.name == person.user.rawValue ? nil : person.user.rawValue
         toolTip = [title, handle].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityLabel([title, handle].compactMap { $0 }.joined(separator: ", "))
         if let art { updatePhoto(in: art) }
@@ -2184,8 +2190,10 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
 
     /// Column changes move the same fixed-size thumbnail without fetching a larger version.
     private func updatePhoto(in art: DirectoriesPersonArt) {
-        guard let person else { return }
         let card = cardFrame
+        // The first visible cards may attach before the grid's first layout.
+        // Insetting zero bounds gives a null rect with infinite coordinates.
+        guard let person, !card.isEmpty else { return }
         let side = DirectoriesPeopleGridView.portraitSide
         art.ring.frame = bounds
         art.picture.frame = CGRect(x: card.minX + DirectoriesPeopleGridView.inset, y: card.midY - side / 2, width: side, height: side)
@@ -2199,14 +2207,25 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         guard let person else { return }
         let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
         let ink = FabricColor.color(.bodyText)
-        let lineTop = card.midY - (handle == nil ? 11 : 21)
+        let named = person.name != person.user.rawValue
+        let lineTop = card.midY - (named ? 21 : 11)
         let baseline = lineTop + 16.555
         let you = own ? L10n.directoriesPageYou() : ""
         let youWidth = you.isEmpty ? 0 : ceil(NSAttributedString(string: you, attributes: [.font: bold]).size().width * 2) / 2 + 4
         let dot: CGFloat = presence == nil ? 0 : 20
         let x = card.minX + DirectoriesPeopleGridView.textStart
         let available = card.maxX - x - DirectoriesPeopleGridView.inset
-        var end = x + DirectoriesText.draw(person.name, font: bold, ink: ink, x: x, baseline: baseline, width: available - youWidth - dot)
+        let titleWidth = available - youWidth - dot
+        let addressFont = named ? FormKit.metaFont : bold
+        let full = person.user.rawValue
+        let address = if let compactHandle, compactHandle != full,
+                         (full as NSString).size(withAttributes: [.font: addressFont]).width > (named ? available : titleWidth) {
+            compactHandle
+        } else {
+            full
+        }
+        var end = x + DirectoriesText.draw(
+            named ? person.name : address, font: bold, ink: ink, x: x, baseline: baseline, width: titleWidth, address: !named && address == full)
         if !you.isEmpty {
             end += 4
             end += DirectoriesText.draw(you, font: bold, ink: ink, x: end, baseline: baseline, width: youWidth)
@@ -2214,9 +2233,9 @@ private final class DirectoriesPersonCardView: KeyboardFocusScopeView, PointerHo
         if let presence {
             drawPresence(presence, centre: NSPoint(x: end + 10, y: lineTop + 11.38))
         }
-        if let handle {
+        if named {
             DirectoriesText.draw(
-                handle, font: FormKit.metaFont, ink: FabricColor.color(.directoryDetail), x: x, baseline: baseline + 19, width: available)
+                address, font: addressFont, ink: FabricColor.color(.directoryDetail), x: x, baseline: baseline + 19, width: available, address: address == full)
         }
     }
 
