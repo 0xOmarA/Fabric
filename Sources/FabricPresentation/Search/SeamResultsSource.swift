@@ -360,7 +360,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             let file = SearchAttachment(name: record.text, kind: hit.kinds.contains(.image) ? .visual : .document)
             return .file(SearchFileHit(
                 event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent,
-                matches: matches, roomAddress: room.address))
+                matches: matches, roomAddress: room.address, thread: record.thread))
         case .messages, .conversations, .people:
             let context = room.context(inThread: threadRoot != nil)
             return .message(
@@ -489,7 +489,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         var items: [SearchResultItem] = []
         for person in local ?? [] where person.user != own && seen.insert(person.user).inserted {
             if counting { continue }
-            let name = person.displayNames.first?.revealForDisplay() ?? Self.localPart(of: person.user)
+            let name = person.displayName(matching: text) ?? Self.localPart(of: person.user)
             items.append(.person(SearchPersonHit(user: person.user, name: name, matches: Self.beginnings(of: words, in: name))))
         }
         let full = seen.count >= Self.directoryLimit
@@ -497,7 +497,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         if !terms.isEmpty, counting || request.cursor == nil {
             var suggestions: [SearchPerson]
             if let local, text == terms {
-                suggestions = local.prefix(AccountSearchPeople.limit).filter { !seen.contains($0.user) }.map(\.searchPerson)
+                suggestions = local.prefix(AccountSearchPeople.limit).filter { !seen.contains($0.user) }.map { $0.searchPerson(matching: text) }
             } else {
                 suggestions = await people.known(matching: terms)
             }

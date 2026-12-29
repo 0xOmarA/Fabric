@@ -1,12 +1,20 @@
 import FabricCore
-import FabricPresentation
-import FabricSearch
 import FabricTestScratchTesting
 import Testing
+
+@testable import FabricPresentation
+@testable import FabricSearch
 
 /// The homeserver's people as search lists them (M17, M26). Each test names the mistake it fails on.
 @Suite(.scratchDirectory)
 struct SearchPeopleDirectoryTests {
+    @Test func aResultShowsTheRoomNameThatMatchedTheSearch() throws {
+        let user = try UserId("@editor:example.org")
+        let person = LocalPerson(user: user, displayNames: [UserText("Evening crew"), UserText("Nadia Martínez")])
+        #expect(person.searchPerson(matching: "martin NAD") == SearchPerson(user: user, name: "Nadia Martínez"))
+        #expect(person.searchPerson(matching: "crew") == SearchPerson(user: user, name: "Evening crew"))
+    }
+
     /// Mistake: listing whoever the homeserver's directory answered. It matches anywhere in the whole user ID, its
     /// server name included, so on `localhost` "c" answered Bob Jarvis (row H5 on the rebuilt UI, 2026-11-23): people
     /// are listed only when a word of their name, or of their user ID's local part, begins with each typed word.

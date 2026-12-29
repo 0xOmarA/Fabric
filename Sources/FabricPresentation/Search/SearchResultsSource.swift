@@ -325,6 +325,7 @@ nonisolated package struct SearchFileHit: Sendable, Equatable {
     package let event: EventId
     /// Its room.
     package let room: RoomId
+    package let thread: ThreadSelection
     /// The file.
     package let file: SearchAttachment
     /// The sender.
@@ -339,11 +340,12 @@ nonisolated package struct SearchFileHit: Sendable, Equatable {
 
     package init(
         event: EventId, room: RoomId, file: SearchAttachment, sender: SearchSender, roomName: String, sent: Date, matches: [SearchMatchSpan],
-        roomAddress: String? = nil
+        roomAddress: String? = nil, thread: ThreadSelection = .main
     ) {
         self.event = event
         self.room = room
         self.file = file
+        self.thread = thread
         self.sender = sender
         self.roomName = roomName
         self.roomAddress = roomAddress

@@ -3,8 +3,22 @@ package import FabricSearch
 internal import Foundation
 
 extension LocalPerson {
-    nonisolated var searchPerson: SearchPerson {
-        SearchPerson(user: user, name: displayNames.first?.revealForDisplay() ?? user.rawValue)
+    /// The same account can be named differently in different rooms. Prefer
+    /// a name that explains this match, preserving the directory's order for ties.
+    nonisolated func displayName(matching text: String) -> String? {
+        let first = displayNames.first?.revealForDisplay()
+        guard displayNames.count > 1 else { return first }
+        let terms = SearchPanelRules.fold(text).split(whereSeparator: \.isWhitespace)
+        for candidate in displayNames {
+            let name = candidate.revealForDisplay()
+            let folded = SearchPanelRules.fold(name)
+            if terms.allSatisfy({ folded.contains($0) }) { return name }
+        }
+        return first
+    }
+
+    nonisolated func searchPerson(matching text: String) -> SearchPerson {
+        SearchPerson(user: user, name: displayName(matching: text) ?? user.rawValue)
     }
 }
 
@@ -41,10 +55,10 @@ nonisolated package struct AccountSearchPeople: SearchPeopleSource {
         self.server = server
     }
 
-    /// The local people matching `text`, named by their first display name.
+    /// The local people matching `text`, named as the matching rooms know them.
     package func known(matching text: String) async -> [SearchPerson] {
         let found = (try? await local.people(matching: UserText(text), limit: Self.limit)) ?? []
-        return found.map(\.searchPerson)
+        return found.map { $0.searchPerson(matching: text) }
     }
 
     /// The homeserver's people matching `text`, with the directory's pictures: only those a word of whose name, or of
