@@ -155,10 +155,10 @@ extension TimelineViewController {
         case .jumpLatest:
             return { self.jumpToLatestRows(nil) }
         case .jumpUnread:
-            guard !unreadBar.isHidden || jumpPills[.unreadAbove]?.isHidden == false else { return nil }
+            guard !unreadBar.isHidden || abovePills.unread != nil else { return nil }
             return { self.jumpToNewLine(nil) }
         case .jumpMention:
-            guard jumpPills[.mentionsAbove]?.isHidden == false else { return nil }
+            guard !abovePills.mentions.isEmpty else { return nil }
             return { self.jumpToMention(nil) }
         case .retryJump:
             guard let status = loadedJumpStatus, !status.isHidden, !status.retry.isHidden else { return nil }

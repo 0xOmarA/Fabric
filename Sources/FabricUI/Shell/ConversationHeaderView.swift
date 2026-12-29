@@ -496,30 +496,68 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// An older page can end hundreds of messages short of the live edge. Give it a
     /// visible way back that never floats over the lines being read.
-    private var offersLatest = false
+    private var latestCount: Int?
+    private var offersLatest: Bool { latestCount != nil }
     package var onLatest: () -> Void = {}
     private let latest = FormButton(title: L10n.menuJumpToLatest(), style: .plain, font: FormKit.helpFont, ink: .link)
     private let latestIcon = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
+    private let unread = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
+    private let unreadIcon = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
+    private let mention = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
+    private var unreadCount: Int?
+    private var mentionCount = 0
+    package var onUnread: () -> Void = {}
+    package var onMention: () -> Void = {}
+
+    /// Keep the destination above the transcript, even when the first visible
+    /// message is a photo or a sender line that takes the whole width.
+    package func offerEarlier(unread count: Int?, mentions: Int) {
+        guard count != unreadCount || mentions != mentionCount else { return }
+        unreadCount = count
+        mentionCount = mentions
+        if let count {
+            let kind = JumpPillKind.unreadAbove
+            let label = kind.label(count)
+            unread.title = L10n.a11yUnreadCount(count: count.formatted())
+            if let arrow = FabricSymbol.image(kind.symbol) { unread.leadingGlyph = (arrow, 12, 3) }
+            unread.setVoiceOverLabel(label)
+            unread.setVoiceOverHelp(kind.destination)
+            unread.toolTip = kind.destination
+            Self.configureCompactJump(unreadIcon, kind: kind, count: count, label: label)
+        }
+        if mentions > 0 {
+            Self.configureCompactJump(mention, kind: .mentionsAbove, count: mentions, label: JumpPillKind.mentionsAbove.label(mentions))
+        }
+        needsLayout = true
+    }
 
     package func offerLatest(onEarlierPage earlier: Bool, newMessages count: Int) {
-        let offered = earlier || count > 0
+        let next = earlier || count > 0 ? count : nil
+        guard next != latestCount else { return }
+        latestCount = next
         let title = count > 0 ? FloatingJump.newMessages(count: count).label : L10n.menuJumpToLatest()
-        guard offered != offersLatest || latest.title != title else { return }
-        offersLatest = offered
-        latest.title = title
+        latest.title = count > 0 ? L10n.unreadsGroupCount(count: count) : title
+        if count > 0, let arrow = FabricSymbol.image(JumpPillKind.newBelow.symbol) {
+            latest.leadingGlyph = (arrow, 12, 3)
+        } else {
+            latest.leadingGlyph = nil
+        }
         latest.setVoiceOverLabel(title)
-        Self.configureLatestJump(latestIcon, count: count, label: title)
+        latest.setVoiceOverHelp(count > 0 ? L10n.menuJumpToLatest() : nil)
+        latest.toolTip = L10n.menuJumpToLatest()
+        Self.configureCompactJump(latestIcon, kind: .newBelow, count: count, label: title)
         needsLayout = true
     }
 
     /// The compact jump in both the channel and thread headers keeps the exact count in its spoken label.
-    static func configureLatestJump(_ button: FormButton, count: Int, label: String) {
+    static func configureCompactJump(_ button: FormButton, kind: JumpPillKind, count: Int, label: String) {
         button.title = count > 0 ? (count > 99 ? "99+" : String(count)) : ""
-        if let arrow = FabricSymbol.image(SymbolUse(.arrowDown, 12, .semibold)) {
+        if let arrow = FabricSymbol.image(kind.symbol) {
             button.leadingGlyph = (arrow, 12, count > 0 ? 3 : 0)
         }
         button.setVoiceOverLabel(label)
-        button.toolTip = L10n.menuJumpToLatest()
+        button.setVoiceOverHelp(kind.destination)
+        button.toolTip = kind.destination
     }
 
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
@@ -762,10 +800,13 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             }
             addSubview(button)
         }
-        for button: NSButton in [latest, latestIcon] {
+        for (button, action) in [
+            (latest, #selector(latestPressed)), (latestIcon, #selector(latestPressed)),
+            (unread, #selector(unreadPressed)), (unreadIcon, #selector(unreadPressed)), (mention, #selector(mentionPressed)),
+        ] {
             button.isHidden = true
             button.target = self
-            button.action = #selector(latestPressed)
+            button.action = action
             addSubview(button)
         }
         tabHover.isHidden = true
@@ -818,7 +859,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
         [star, titleHover, kindGlyph, kindMark, kindAvatar, name, audience, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl,
-         underline, latest, latestIcon] + tabs
+         underline, latest, latestIcon, unread, unreadIcon, mention] + tabs
     }
 
     /// The close glyph's point size, whose ink matches Slack's 16 pt close box.
@@ -1309,33 +1350,48 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             button.isHidden = !shows(tab)
             guard !button.isHidden else { continue }
             (button as? HeaderTabButton)?.glyph = tab.glyph(selected: tab == markedTab)
-            (button.cell as? HeaderTabCell)?.symbolOnly = false
+            (button.cell as? HeaderTabCell)?.style = .standard
             button.sizeToFit()
             ink += button.frame.width.rounded(.up)
             visible += 1
         }
-        // Keep space for the down arrow and up to "99+" even before a
-        // message arrives. Use the same positions on all tabs.
-        let reserve: CGFloat = content.tabs == .messagesOnly ? Self.underlineOverhang : 64
+        // Reserve the down arrow even before the first arrival so that it
+        // cannot replace a tab the pointer is about to press.
+        let jumps: [(icon: FormButton, full: FormButton?, offered: Bool)] = [
+            (latestIcon, latest, offersLatest), (mention, nil, mentionCount > 0), (unreadIcon, unread, unreadCount != nil),
+        ]
+        func span(_ button: FormButton, compact: Bool) -> CGFloat {
+            max(Self.buttonSide, button.intrinsicContentSize.width + (compact ? 4 : 12))
+        }
+        let offered = jumps.filter { $0.offered }
+        let earlier = (unreadCount == nil ? 0 : 1) + (mentionCount > 0 ? 1 : 0)
+        let reserve = content.tabs == .messagesOnly ? Self.underlineOverhang : 64 + CGFloat(earlier) * 48
         let end = width - reserve
         let spaces = CGFloat(max(0, visible - 1))
+        if earlier > 0, 14 + ink + 10 * spaces > end {
+            ink = 0
+            for button in tabs where !button.isHidden {
+                (button.cell as? HeaderTabCell)?.style = .words
+                button.sizeToFit()
+                ink += button.frame.width.rounded(.up)
+            }
+        }
         let tight = Self.firstTabInk + ink + Self.tabPitchGap * spaces > end
         var x = tight ? 14 : Self.firstTabInk
-        let gap = min(Self.tabPitchGap, max(10, ((end - x - ink) / max(1, spaces)).rounded(.down)))
-        let shortfall = x + ink + gap * spaces - end
-        let files = tabs.last.flatMap { $0.isHidden ? nil : $0 }
-        let compact = shortfall > 0 && shortfall > (files?.frame.width ?? 0) - Self.buttonSide
+        let gap = min(Self.tabPitchGap, max(earlier > 0 ? 8 : 10, ((end - x - ink) / max(1, spaces)).rounded(.down)))
+        var shortfall = x + ink + gap * spaces - end
+        for button in tabs.reversed() where !button.isHidden && shortfall > 0 {
+            let before = button.frame.width.rounded(.up)
+            (button.cell as? HeaderTabCell)?.style = .symbol
+            button.sizeToFit()
+            shortfall -= before - button.frame.width.rounded(.up)
+        }
         for (button, tab) in zip(tabs, HeaderTab.allCases) {
             guard !button.isHidden else {
                 continue
             }
             let selected = tab == markedTab
-            let symbolOnly = compact || (tab == .files && shortfall > 0)
-            if symbolOnly {
-                (button.cell as? HeaderTabCell)?.symbolOnly = true
-                button.sizeToFit()
-            }
-            button.toolTip = symbolOnly ? tab.label : nil
+            button.toolTip = (button.cell as? HeaderTabCell)?.style == .symbol ? tab.label : nil
             // The tab takes clicks over the row's whole height, its ink centred where it was (B-29, B-115: a click 6 pt
             // above or below the label chose nothing, the target being the ink's 16 to 18 pt).
             let tall = 2 * Self.tabCentreAboveHairline
@@ -1352,16 +1408,29 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             x = (button.frame.maxX + gap).rounded(.up)
         }
         underline.isHidden = !underlined
-        let room = width - (x - gap) - 20
-        let show = offersLatest && content.tabs != .messagesOnly && markedTab == .messages && room >= Self.buttonSide
-        let full = show && room >= latest.intrinsicContentSize.width + 12
-        latest.isHidden = !full
-        latestIcon.isHidden = !show || full
-        if show {
-            let button: NSButton = full ? latest : latestIcon
-            let span = full ? latest.intrinsicContentSize.width + 12 : min(room, max(Self.buttonSide, latestIcon.intrinsicContentSize.width + 4))
-            button.frame = CGRect(x: width - span - 12, y: labelCentre - 15, width: span, height: 30)
+        let expandedWidth = offered.reduce(CGFloat(16)) { $0 + span($1.full ?? $1.icon, compact: $1.full == nil) + 4 }
+        let expanded = expandedWidth <= width - (x - gap)
+        var trailing = width - 12
+        for (icon, full, active) in jumps {
+            let show = active && content.tabs != .messagesOnly && markedTab == .messages
+            let compact = !expanded || full == nil
+            full?.isHidden = !show || compact
+            icon.isHidden = !show || !compact
+            guard show else { continue }
+            let button = compact ? icon : (full ?? icon)
+            let size = span(button, compact: compact)
+            trailing -= size
+            button.frame = CGRect(x: trailing, y: labelCentre - 15, width: size, height: 30)
+            trailing -= 4
         }
+    }
+
+    @objc private func unreadPressed() {
+        if unreadCount != nil, markedTab == .messages { onUnread() }
+    }
+
+    @objc private func mentionPressed() {
+        if mentionCount > 0, markedTab == .messages { onMention() }
     }
 
     @objc private func latestPressed() {
@@ -1840,8 +1909,9 @@ final class HeaderTabCell: NSButtonCell {
     /// The symbol's ink to the label's ink.
     static let gap: CGFloat = 6
 
-    /// The compact row uses symbols and gives the pointer the whole icon box.
-    var symbolOnly = false
+    /// Keep labels in a compact row when several jump actions share it.
+    enum Style { case standard, words, symbol }
+    var style = Style.standard
 
     /// The symbol's ink, which the button sets with the symbol.
     var ink = InkSpan(start: 0, width: 0)
@@ -1871,7 +1941,11 @@ final class HeaderTabCell: NSButtonCell {
     /// The symbol's ink, the gap and the label's ink, and the taller of the symbol and the label.
     override var cellSize: NSSize {
         /// The symbol alone, or the symbol, the gap and the label.
-        let width = symbolOnly ? ConversationHeaderChrome.compactTabSide : ink.width + Self.gap + labelInk.width
+        let width = switch style {
+        case .standard: ink.width + Self.gap + labelInk.width
+        case .words: max(ConversationHeaderChrome.compactTabSide, labelInk.width)
+        case .symbol: ConversationHeaderChrome.compactTabSide
+        }
         return NSSize(width: width, height: max(image?.size.height ?? 0, attributedTitle.size().height).rounded(.up))
     }
 
@@ -1884,30 +1958,32 @@ final class HeaderTabCell: NSButtonCell {
 
     /// The symbol, its ink at the leading edge, centred on the height.
     override func imageRect(forBounds rect: NSRect) -> NSRect {
-        guard let image else {
+        guard style != .words, let image else {
             return .zero
         }
         return NSRect(
-            x: boxX(inkAt: symbolOnly ? (rect.width - ink.width) / 2 : 0, ink, in: rect), y: rect.minY + ((rect.height - image.size.height) / 2).rounded(), width: image.size.width,
+            x: boxX(inkAt: style == .symbol ? (rect.width - ink.width) / 2 : 0, ink, in: rect), y: rect.minY + ((rect.height - image.size.height) / 2).rounded(), width: image.size.width,
             height: image.size.height)
     }
 
     /// The label, its ink the gap after the symbol's ink, centred on the height.
     override func titleRect(forBounds rect: NSRect) -> NSRect {
         let size = attributedTitle.size()
+        let label = labelInk
+        let offset = style == .words ? (rect.width - label.width) / 2 : ink.width + Self.gap
         return NSRect(
-            x: boxX(inkAt: ink.width + Self.gap, labelInk, in: rect), y: rect.minY + ((rect.height - size.height) / 2).rounded(), width: size.width,
+            x: boxX(inkAt: offset, label, in: rect), y: rect.minY + ((rect.height - size.height) / 2).rounded(), width: size.width,
             height: size.height)
     }
 
     /// The symbol and the title in the tab's ink: its tint, or the hover ink while the pointer is over it.
     override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
         let tab = controlView as? HeaderTabButton
-        if let image {
+        if style != .words, let image {
             let tint = tab?.drawnInk ?? (controlView as? NSButton)?.contentTintColor ?? FabricColor.color(.nameText)
             BandSearchField.tinted(image, tint).draw(in: imageRect(forBounds: cellFrame), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        guard !symbolOnly else { return }
+        guard style != .symbol else { return }
         var title = attributedTitle
         if let tab, tab.isHovered, let ink = tab.hoverInk {
             let recoloured = NSMutableAttributedString(attributedString: title)

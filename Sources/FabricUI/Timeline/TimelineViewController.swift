@@ -420,6 +420,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// The main conversation keeps its jump and count clear of the transcript.
     /// An embedded thread has no tab row and uses its own capsule.
     package var offerLatest: ((_ earlierPage: Bool, _ newMessages: Int) -> Void)?
+    /// The main transcript can also use that row for unread messages and mentions above.
+    package var offerEarlier: ((_ unread: Int?, _ mentions: Int) -> Void)?
     package var willJumpToLatest: (TimelineKey) -> Void = { _ in }
     /// Records a local quote jump before scrolling changes the reading position.
     package var willFollowOriginal: (EventId, TimelineKey) -> Void = { _, _ in }
@@ -962,6 +964,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         replyJumpScroll = nil
         keyboardLanding = nil
         offerLatest?(false, 0)
+        abovePills = .none
+        offerEarlier?(nil, 0)
         originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
@@ -1853,8 +1857,13 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     func showAbovePills(_ pills: AbovePills, animated: Bool = true) {
         abovePills = pills
         // The bar says what the unread pill would, and scrolls to the same place.
-        show(.unreadAbove, count: unreadBar.isHidden ? pills.unread : nil, animated: animated)
-        show(.mentionsAbove, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
+        let unread = unreadBar.isHidden ? pills.unread : nil
+        if let offerEarlier {
+            offerEarlier(unread, pills.mentions.count)
+        } else {
+            show(.unreadAbove, count: unread, animated: animated)
+            show(.mentionsAbove, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
+        }
         layoutJumpPill()
     }
 
@@ -2025,7 +2034,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// The count the unread-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var unreadAbovePillCount: Int? {
-        jumpPills[.unreadAbove]?.isOffered == true ? abovePills.unread : nil
+        unreadBar.isHidden ? abovePills.unread : nil
     }
 
     /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing

@@ -523,6 +523,9 @@ package final class MainWindowController: NSWindowController {
         pane.hostWindow = window
         timeline.offerLatest = { [weak self] earlier, count in self?.header.offerLatest(onEarlierPage: earlier, newMessages: count) }
         header.onLatest = { [weak self] in self?.timeline.jumpToLatestRows(nil) }
+        timeline.offerEarlier = { [weak self] count, mentions in self?.header.offerEarlier(unread: count, mentions: mentions) }
+        header.onUnread = { [weak self] in self?.timeline.jumpToNewLine(nil) }
+        header.onMention = { [weak self] in self?.timeline.jumpToMention(nil) }
         timeline.willJumpToLatest = { [weak self] key in self?.keepSearchLanding(beforeLeaving: key) }
         timeline.onDatePillJump = { [weak self] jump, model in
             self?.handleDatePillJump(jump, in: model)

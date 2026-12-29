@@ -241,6 +241,55 @@ struct ConversationHeaderViewTests {
         }
     }
 
+    @Test(arguments: [395, 400, 425, 470, 545, 721, 1_040])
+    func earlierMessagesMentionsAndLatestKeepDistinctTargets(width: Int) throws {
+        let header = Self.header(showing: Self.room("!room"))
+        header.frame.size.width = CGFloat(width)
+        var actions: [String] = []
+        header.onUnread = { actions.append("unread") }
+        header.onMention = { actions.append("mention") }
+        header.onLatest = { actions.append("latest") }
+        for direction in [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft] {
+            header.userInterfaceLayoutDirection = direction
+            header.pinCount = 123
+            header.select(.messages)
+            header.offerEarlier(unread: 180, mentions: 101)
+            header.offerLatest(onEarlierPage: true, newMessages: 111)
+            header.layoutSubtreeIfNeeded()
+            let targets = try [L10n.menuJumpToFirstUnread(), L10n.designJumpToMention(), L10n.menuJumpToLatest()].map { title in
+                try #require(header.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.toolTip == title })
+            }
+            actions.removeAll()
+            for (button, count) in zip(targets, ["180", "101", "111"]) {
+                #expect(button.accessibilityLabel()?.contains(count) == true)
+                #expect(button.cell?.accessibilityHelp() == button.toolTip)
+                #expect(header.bounds.contains(button.frame))
+                #expect(button.frame.width >= button.intrinsicContentSize.width)
+                #expect(!header.tabs.contains { $0.frame.intersects(button.frame) })
+                #expect(!targets.contains { $0 !== button && $0.frame.intersects(button.frame) })
+                button.performClick(nil)
+            }
+            #expect(actions == ["unread", "mention", "latest"])
+            header.select(.files)
+            header.layoutSubtreeIfNeeded()
+            #expect(targets.allSatisfy { $0.isHidden })
+        }
+    }
+
+    @Test(arguments: [400, 425, 470, 545, 721])
+    func anArrivalDoesNotTakeTheFilesTabFromUnderThePointer(width: Int) {
+        let header = Self.header(showing: Self.room("!room"))
+        header.frame.size.width = CGFloat(width)
+        header.offerEarlier(unread: 9, mentions: 1)
+        header.layoutSubtreeIfNeeded()
+        let tabs = header.tabs.map(\.frame)
+        header.offerEarlier(unread: 11, mentions: 1)
+        header.offerLatest(onEarlierPage: false, newMessages: 2)
+        header.layoutSubtreeIfNeeded()
+        #expect(header.tabs.map(\.frame) == tabs)
+        #expect(header.tabs.allSatisfy { $0.toolTip == nil })
+    }
+
     @Test func aPendingInvitationHasNoJumpToLatestAction() throws {
         let header = Self.header(showing: Self.room("!first"))
         header.offerLatest(onEarlierPage: true, newMessages: 0)

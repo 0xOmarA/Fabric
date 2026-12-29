@@ -129,7 +129,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         latest.isHidden = next == nil
         if let next {
             let label = next > 0 ? L10n.actionsNewReplies(count: next) : L10n.menuJumpToLatest()
-            ConversationHeaderView.configureLatestJump(latest, count: next, label: label)
+            ConversationHeaderView.configureCompactJump(latest, kind: .newBelow, count: next, label: label)
         }
         needsLayout = true
     }
