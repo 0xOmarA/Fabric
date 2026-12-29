@@ -17,8 +17,6 @@ package enum InviteResultRowLayout {
     package static let hintGap: CGFloat = 2
     /// The distance from a trailing status glyph to its label.
     package static let statusGap: CGFloat = 4
-    /// The distance from a refusal to its action.
-    package static let retryGap: CGFloat = 8
 
     /// Aligns the measured picture, text and result while reserving the trailing action's full intrinsic width.
     package static func install(in row: NSView, picture: NSView, text: NSView, status: NSView) {

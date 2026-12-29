@@ -903,6 +903,7 @@ package final class SettingsEditSheet: FormSheetController {
 
     package let model: RoomSettingsModel
     package let kind: Kind
+    private let roomAddress: String?
     /// The settings as the sheet opened, with its section as edited; only that section is saved (`edited`).
     package private(set) var draft: RoomSettings
     /// The settings as the sheet opened: a section whose draft still equals them was not edited, so Save sends the value
@@ -959,9 +960,10 @@ package final class SettingsEditSheet: FormSheetController {
     private var submission: FormFollower?
 
     /// A sheet editing `kind` of `model`'s settings.
-    package init(model: RoomSettingsModel, kind: Kind) {
+    package init(model: RoomSettingsModel, kind: Kind, roomAddress: String? = nil) {
         self.model = model
         self.kind = kind
+        self.roomAddress = roomAddress
         draft = model.settingsShown
         opened = model.settingsShown
         joinRules = model.pickableJoinRules(current: model.settingsShown.joinRule)
@@ -1033,7 +1035,17 @@ package final class SettingsEditSheet: FormSheetController {
             let words = FormsCopy.topicHelp(name: draft.name)
             let help = FormKit.label(parts: [(words.before, font, .metaText), (words.name, bold, .metaText), (words.after, font, .metaText)], lines: 0)
             let viewport = AppKitFormViewport(spacing: 12, contents: .fields)
-            viewport.show([field, help], parentHeight: AppKitFormViewport.defaultParentHeight)
+            let notes: NSView
+            if let roomAddress {
+                let address = FormKit.label(roomAddress, font: font, ink: .metaText, lines: 0)
+                address.lineBreakMode = .byCharWrapping
+                let column = FormKit.column([help, address], spacing: 2)
+                FormKit.fillWidth(column)
+                notes = column
+            } else {
+                notes = help
+            }
+            viewport.show([field, notes], parentHeight: AppKitFormViewport.defaultParentHeight)
             topicViewport = viewport
             body = [viewport]
         case .joinRule:

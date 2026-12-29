@@ -193,9 +193,8 @@ package enum FormKit {
     /// title's baseline (`channel-management/005`, 66 px at 2x).
     package static let titleGap: CGFloat = 24
 
-    /// Add People's space between its title and the field: Slack's "Add people to" dialog puts the field's edge 35 pt under
-    /// the title's baseline (`channel-management/016`, 70 px at 2x), farther than a labelled dialog's first label.
-    package static let addPeopleTitleGap: CGFloat = 30
+    /// Room between the destination and the invitation field's focus halo.
+    package static let addPeopleTitleGap: CGFloat = 14
 
     /// A label over `field`, `labelGap` apart and as wide as the column, with `after` under the field `spacing` apart. A
     /// text box under the label reads the label's words ("Name"), not its example placeholder ("e.g. Design Review"),
@@ -869,12 +868,12 @@ package final class FormSheetView: FormSurfaceView {
     /// The width rule installed by the shared form layout.
     private var widthConstraint: NSLayoutConstraint?
 
-    /// A sheet `width` wide titled `title` (made of `titleParts` when given), with an optional `subtitle` view, the
+    /// A sheet `width` wide titled `title`, with an optional `subtitle` view, the
     /// `body` views `titleGap` under the title, the footer's `step` and `buttons`, and an optional `notice` above the
     /// footer. `modal` lays it out in Slack's modal anatomy instead, the body `titleGap` from the header's foot;
     /// `dialog` in Slack's dialog anatomy, its title and close as the modal's.
     package init(
-        width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
+        width: CGFloat, title: String, subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
         buttons: [FormButton], status: NSTextField? = nil, notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
         height: CGFloat? = nil, modal: Bool = false, dialog: Bool = false
     ) {
@@ -893,26 +892,14 @@ package final class FormSheetView: FormSurfaceView {
         self.notice = notice
         preferredWidth = width
         super.init(fill: .cardBackground, edge: nil, radius: 0)
-        let titleRow: NSView
-        if titleParts.isEmpty {
-            titleRow = titleLabel
-        } else {
-            // A title of parts ("Add People to", the glyph, the name) reads as one heading: the whole title, its parts
-            // hidden (3.32.4).
-            titleRow = FormKit.row(titleParts, spacing: 6)
-            titleParts.forEach { $0.hideTreeFromVoiceOver() }
-            titleRow.setAccessibilityElement(true)
-            titleRow.setAccessibilityRole(VoiceOverHeading.role)
-            titleRow.setAccessibilityLabel(title)
-        }
         if modal {
             widthConstraint = AppKitFormLayout.installModal(
-                in: self, width: width, title: titleRow, titleLine: Self.modalTitleLine, subtitle: subtitle, subtitleLine: Self.modalSubtitleLine,
+                in: self, width: width, title: titleLabel, titleLine: Self.modalTitleLine, subtitle: subtitle, subtitleLine: Self.modalSubtitleLine,
                 close: close, body: body, bodyOffset: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
             )
         } else {
             widthConstraint = AppKitFormLayout.installSheet(
-                in: self, width: width, inset: FabricMetric.sheetPadding, title: titleRow, subtitle: subtitle, close: close,
+                in: self, width: width, inset: FabricMetric.sheetPadding, title: titleLabel, subtitle: subtitle, close: close,
                 body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height, dialog: dialog
             )
         }
@@ -1053,9 +1040,11 @@ package class FormSheetController: ProgrammaticViewController {
 
     /// Names the window showing the sheet by the shown sheet's title, while both exist.
     private func nameWindow() {
-        guard let title = sheet?.titleLabel.stringValue, !title.isEmpty, let window = hostWindow else {
+        guard let heading = sheet?.titleLabel, let window = hostWindow else {
             return
         }
+        let title = heading.accessibilityLabel() ?? heading.stringValue
+        guard !title.isEmpty else { return }
         SheetWindow.name(window, title)
     }
 

@@ -250,6 +250,35 @@ struct RoomFormSheetsTests {
         #expect(gateways.asked == ["invite @ava:example.org"])
     }
 
+    @Test func aNarrowInvitationNamesItsDestinationAndKeepsTheActionVisible() throws {
+        let gateways = ScriptedRoomGateways()
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let title = InviteTitle(name: "Opening week · gallery and print schedule · Saturday morning workshops",
+                                glyph: .lock, address: "#prints-friday:example.org")
+        let controller = InviteSheetController(model: model, title: title) {}
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 480), styleMask: .titled, backing: .buffered, defer: true)
+        parent.isReleasedWhenClosed = false
+        let dialog = SheetWindow(fitting: controller)
+        dialog.isReleasedWhenClosed = false
+        defer { dialog.close(); parent.close() }
+        dialog.centeredSize = dialog.frame.size
+        dialog.beginCentered(on: parent, orderFront: false)
+        dialog.layoutIfNeeded()
+        let sheet = try #require(controller.sheet)
+        #expect(parent.frame.contains(dialog.frame))
+        #expect(sheet.titleLabel.stringValue == FormsCopy.addPeople)
+        #expect(sheet.titleLabel.accessibilityLabel() == title.heading)
+        let labels = TestViews.all(NSTextField.self, in: sheet)
+        for text in [FormsCopy.addPeople, title.name, try #require(title.address)] {
+            let label = try #require(labels.first { $0.stringValue == text })
+            let frame = label.convert(label.bounds, to: sheet)
+            #expect(!label.isHiddenOrHasHiddenAncestor && frame.width > 80 && frame.height > 10)
+            #expect(!frame.intersects(sheet.close.convert(sheet.close.bounds, to: sheet)))
+            #expect(frame.maxX <= sheet.bounds.maxX && frame.minX >= 0)
+            if text == title.name { #expect(frame.height > 25) }
+        }
+    }
+
     /// Add People's footer is an outlined Cancel, then Add in green, as the neighbouring creation sheets' footers (DESIGN
     /// 3.17.3; C-84: Add stood alone, the title's × the only way out by pointer); Cancel closes the sheet and invites
     /// nobody. Fails if Cancel is missing, comes after Add, is not outlined, or invites someone or leaves the sheet open.

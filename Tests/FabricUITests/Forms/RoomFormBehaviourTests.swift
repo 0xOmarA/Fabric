@@ -209,8 +209,7 @@ struct RoomFormBehaviourTests {
         #expect(model.state == .finished([InviteResult(user: Self.ava, outcome: .invited), InviteResult(user: Self.carol, outcome: .invited)]))
     }
 
-    /// Two invitations fail; the Try Again on Carol's row invites Carol alone: Bob's row still says it failed and keeps
-    /// its own Try Again, and the rows keep the order the people were typed in (C-83).
+    /// Two people share a display name. Their failures, retries and results stay with their Matrix IDs.
     @Test func tryAgainOnOneRowInvitesOnlyThatPerson() async throws {
         let tries = Captured<UserId>()
         var script = ScriptedRoomGateways.Script()
@@ -224,23 +223,29 @@ struct RoomFormBehaviourTests {
         let gateways = ScriptedRoomGateways(script)
         let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let sheet = InviteSheetController(model: model, title: InviteTitle(name: "lobby", glyph: .number)) {}
-        _ = NSWindow(contentViewController: sheet)
-        sheet.prefill([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.bob, name: "Bob"), PersonToken(user: Self.carol, name: "Carol")])
+        let window = NSWindow(contentViewController: sheet)
+        defer { window.close() }
+        let name = "Jules Jackson · Global Communications and Publications"
+        sheet.prefill([PersonToken(user: Self.ava, name: "Ava"), PersonToken(user: Self.bob, name: name), PersonToken(user: Self.carol, name: name)])
         sheet.add()
         await model.settled()
         Self.apply(sheet)
-        let carolRow = try #require(sheet.resultRows.first { $0.accessibilityLabel()?.hasPrefix("Carol") == true })
+        let carolRow = try #require(sheet.resultRows.first { $0.accessibilityLabel()?.contains(Self.carol.rawValue) == true })
         let carolRetry = try #require(TestViews.descendants(NSButton.self, of: carolRow).first { $0.title == FormsCopy.tryAgain })
 
         carolRetry.performClick(nil)
         await model.settled()
         Self.apply(sheet)
-        let order = sheet.resultRows.map { String(($0.accessibilityLabel() ?? "").prefix(while: { $0 != "," })) }
-        let bobRow = sheet.resultRows.first { $0.accessibilityLabel()?.hasPrefix("Bob") == true }
+        let order = sheet.resultRows.map { $0.accessibilityLabel() ?? "" }
+        let bobRow = sheet.resultRows.first { $0.accessibilityLabel()?.contains(Self.bob.rawValue) == true }
         let bobRetries = bobRow.map { TestViews.descendants(NSButton.self, of: $0).filter { $0.title == FormsCopy.tryAgain }.count } ?? 0
 
         #expect(gateways.asked == ["invite @ava:example.org", "invite @bob:example.org", "invite @carol:example.org", "invite @carol:example.org"])
-        #expect(order == ["Ava", "Bob", "Carol"], "\(order)")
+        try #require(order.count == 3)
+        #expect(order[0] == "Ava" && order[1].contains(Self.bob.rawValue) && order[2].contains(Self.carol.rawValue))
+        let result = try #require(sheet.resultRows.last)
+        let status = try #require(TestViews.all(NSTextField.self, in: result).first { $0.stringValue == FormsCopy.invited })
+        #expect(status.frame.width >= status.fittingSize.width - 1)
         #expect(bobRetries == 1, "Bob's failed row lost its Try Again")
         #expect(model.state == .finished([
             InviteResult(user: Self.ava, outcome: .invited), InviteResult(user: Self.bob, outcome: .failed(.storage)),

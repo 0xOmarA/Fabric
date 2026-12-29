@@ -31,7 +31,7 @@ extension MainWindowController {
             let model = RoomSettingsModel(
                 room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities,
                 server: session.surface.account.userId.server.rawValue, time: self.parts.time)
-            let editor = SettingsEditSheet(model: model, kind: .topic)
+            let editor = SettingsEditSheet(model: model, kind: .topic, roomAddress: self.formAddress(of: room, in: session))
             editor.onCancel = { [weak self, weak editor] in
                 guard let self, let editor, self.form?.window.contentViewController === editor else { return }
                 self.closeForm()
@@ -55,7 +55,7 @@ extension MainWindowController {
         let title = inviteTitle(of: room, in: session)
         let photos = SuggestionPhotoSource(images: session.avatars)
         present(
-            .invite(model), titled: title.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, in: session.ui,
+            .invite(model), titled: title?.heading ?? FormsCopy.addPeople, in: session.ui,
             controller: FormHosting.invite(model, title: title, server: server.rawValue, photos: photos, avatars: session.avatars) { [weak self] in self?.closeForm() })
     }
 
@@ -124,9 +124,13 @@ extension MainWindowController {
         }
     }
 
-    /// What Add People's title names for `room`: a space's name from the rail; a room's name as the header names it, with
-    /// the glyph of its join rule as the header read it (`lock` until then), or the list's row; nil when neither knows
-    /// the room, and the sheet reads "Add People".
+    /// Preserve the header's identifying address through the final action.
+    private func formAddress(of room: RoomId, in session: AccountSession) -> String? {
+        if let shown = header.content, shown.conversation == room.rawValue, let address = shown.addressLabel { return address.full }
+        return session.list.displayed.first { $0.id == room }?.addressLabel?.full
+    }
+
+    /// Prefer the room being shown, falling back to the sidebar when needed.
     func inviteTitle(of room: RoomId, in session: AccountSession) -> InviteTitle? {
         if let name = spaceName(of: room, in: session) {
             return InviteTitle(name: name, glyph: nil)
@@ -134,12 +138,12 @@ extension MainWindowController {
         let facts = shownFacts?.room == room ? shownFacts : nil
         let glyph: SymbolName = facts?.header?.access == .publicRoom ? .number : .lock
         if let facts {
-            return InviteTitle(name: conversationName(of: room, facts: facts, in: session), glyph: glyph)
+            return InviteTitle(name: conversationName(of: room, facts: facts, in: session), glyph: glyph, address: formAddress(of: room, in: session))
         }
         guard let item = session.list.displayed.first(where: { $0.id == room }) else {
             return nil
         }
-        return InviteTitle(name: RoomListText.title(item.title, locale: parts.locale), glyph: glyph)
+        return InviteTitle(name: RoomListText.title(item.title, locale: parts.locale), glyph: glyph, address: item.addressLabel?.full)
     }
 
     /// The rail's name of the space `room`, nil when the rail shows no such space.

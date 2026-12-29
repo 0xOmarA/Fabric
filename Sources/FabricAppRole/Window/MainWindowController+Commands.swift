@@ -841,6 +841,9 @@ extension MainWindowController: MenuCommandHandling {
             sheet.centeredSize = size
             sheet.usesSlackOverlay = true
         }
+        if controller is InviteSheetController {
+            sheet.centeredSize = size
+        }
         if let editor = controller as? SettingsEditSheet {
             sheet.centeredSize = size
             sheet.canClose = { [weak editor] in editor?.sheet?.close.isEnabled != false }

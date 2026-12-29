@@ -12,10 +12,17 @@ nonisolated package struct InviteTitle: Sendable, Equatable {
     package let name: String
     /// The join-rule glyph, nil for a space.
     package let glyph: SymbolName?
+    /// The full distinguishing address for namesakes.
+    package let address: String?
 
-    package init(name: String, glyph: SymbolName?) {
+    package init(name: String, glyph: SymbolName?, address: String? = nil) {
         self.name = name
         self.glyph = glyph
+        self.address = address
+    }
+
+    package var heading: String {
+        FormsCopy.addPeopleTo + " " + (address.map { name + " · " + $0 } ?? name)
     }
 }
 
@@ -115,21 +122,34 @@ package final class InviteSheetController: FormSheetController {
         }
     }
 
-    /// The title row: "Add People to", the glyph and the name, all in 22 pt Bold.
-    private func titleParts() -> [NSView] {
-        let font = FabricFont.font(.sheetTitle)
-        guard let roomTitle else {
-            return [FormKit.label(FormsCopy.addPeople, font: font, ink: .nameText)]
+    /// Keep both the action and the destination in view while choosing people and reading results.
+    private func inviteSheet(viewport: AppKitFormViewport, buttons: [FormButton], notice: NSView? = nil) -> FormSheetView {
+        let destination = roomTitle.map { title -> NSView in
+            let name = FormKit.label(title.name, font: FormKit.bodyFont, ink: .bodyText, lines: 3)
+            name.toolTip = title.name
+            var lines = [name]
+            if let address = title.address {
+                let line = FormKit.label(address, font: FormKit.metaFont, ink: .metaText)
+                line.lineBreakMode = .byTruncatingMiddle
+                line.toolTip = address
+                lines.append(line)
+            }
+            let words = FormKit.column(lines, spacing: 2)
+            guard let glyph = title.glyph else { return words }
+            let mark = FormKit.symbol(glyph == .lock ? .lockFill : glyph, size: 14, weight: .semibold, ink: .metaText)
+            let row = FormKit.row([FormKit.column([FormKit.gap(4), mark], spacing: 0), words], spacing: 5)
+            row.alignment = .top
+            return row
         }
-        var parts: [NSView] = [FormKit.label(FormsCopy.addPeopleTo, font: font, ink: .nameText)]
-        if let glyph = roomTitle.glyph {
-            // The join rule's glyph is drawn, not read: the name after it says which room.
-            let mark = FormKit.symbol(glyph == .lock ? .lockFill : glyph, size: 18, weight: .bold, ink: .bodyText)
-            mark.hideFromVoiceOver()
-            parts.append(mark)
+        let sheet = FormSheetView(
+            width: SheetShellSize.standard.width, title: FormsCopy.addPeople, subtitle: destination, body: [viewport],
+            buttons: buttons, notice: notice, titleGap: FormKit.addPeopleTitleGap)
+        if let roomTitle {
+            sheet.titleLabel.setVoiceOverLabel(roomTitle.heading)
+            destination?.hideTreeFromVoiceOver()
         }
-        parts.append(FormKit.label(roomTitle.name, font: font, ink: .nameText))
-        return parts
+        viewport.sheetChromeHeight = sheet.fittingSize.height
+        return sheet
     }
 
     /// The field with the chips kept, then the footer's outlined Cancel and green Add (DESIGN 3.17.3, C-84), as the
@@ -159,10 +179,7 @@ package final class InviteSheetController: FormSheetController {
         cancel.action = #selector(cancelPressed)
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
         let viewport = AppKitFormViewport(spacing: AppKitFormLayout.fieldBodyGap, contents: .fields)
-        let sheet = FormSheetView(
-            width: SheetShellSize.standard.width, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
-            body: [viewport], buttons: [cancel, add], notice: notice, titleGap: FormKit.addPeopleTitleGap)
-        viewport.sheetChromeHeight = sheet.fittingSize.height
+        let sheet = inviteSheet(viewport: viewport, buttons: [cancel, add], notice: notice)
         viewport.show([box, picker.panel, hints], parentHeight: availableParentHeight)
         editingViewport = viewport
         show(sheet, firstResponder: box.tokens.input)
@@ -191,10 +208,7 @@ package final class InviteSheetController: FormSheetController {
         done.isEnabled = remaining == 0
         doneButton = done
         let viewport = AppKitFormViewport()
-        let sheet = FormSheetView(
-            width: SheetShellSize.standard.width, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople,
-            titleParts: titleParts(), body: [viewport], spacing: 0, buttons: [done])
-        viewport.sheetChromeHeight = sheet.fittingSize.height
+        let sheet = inviteSheet(viewport: viewport, buttons: [done])
         viewport.show(rows, parentHeight: availableParentHeight)
         resultViewport = viewport
         show(sheet)
@@ -203,8 +217,9 @@ package final class InviteSheetController: FormSheetController {
     /// Uses the same view again when a different person's result arrives.
     private func row(for invitee: Invitee, state: DisplayedRow.State) -> InviteResultRow {
         if let existing = displayed[invitee], state == existing.state { return existing.view }
-        let name = invitee.user.flatMap(name(of:))
-        let avatar = photo(of: invitee)
+        let token = invitee.user.flatMap { user in chosen.first { $0.user == user } }
+        let name = token.flatMap { $0.name == invitee.text ? nil : $0.name }
+        let avatar = token?.photo
         let row: InviteResultRow
         switch state {
         case .result(let result):
@@ -215,6 +230,11 @@ package final class InviteSheetController: FormSheetController {
             ) { model.retryFailed(invitee) }
         case .pending(let active):
             row = InviteResultRow(pending: invitee, active: active, name: name, photo: avatar, avatars: avatars, room: model.room)
+        }
+        if let name, let user = invitee.user, token?.distinguishesPerson == true || chosen.contains(where: {
+            $0.user != nil && $0.user != user && DisplayNames.key($0.name) == DisplayNames.key(name)
+        }) {
+            row.setAccessibilityLabel(L10n.peopleSuggestionSpoken(name: UserText(name), userID: user.rawValue))
         }
         displayed[invitee] = DisplayedRow(state: state, view: row)
         return row
@@ -245,19 +265,6 @@ package final class InviteSheetController: FormSheetController {
     /// Uses the attached parent when available, including when this form is stacked on another sheet.
     private var availableParentHeight: CGFloat {
         resultParentHeight ?? hostWindow?.sheetParent?.contentLayoutRect.height ?? AppKitFormViewport.defaultParentHeight
-    }
-
-    /// The photo that the directory attached to the chosen chip.
-    private func photo(of invitee: Invitee) -> MxcUri? {
-        guard let user = invitee.user else {
-            return nil
-        }
-        return chosen.first { $0.user == user }?.photo
-    }
-
-    /// The name a chip gave `user`, nil when no chip named them.
-    private func name(of user: UserId) -> String? {
-        chosen.first { $0.user == user }.flatMap { $0.name == user.rawValue ? nil : $0.name }
     }
 
     /// The chips changed: Add follows them, and a guest sees the hint under each person of another server.
@@ -332,6 +339,7 @@ private final class InviteResultRow: ProgrammaticView {
         self.openPage = openPage
         super.init(frame: .zero)
         var trailing: [NSView] = []
+        var explanation: String?
         switch result.outcome {
         case .invited?:
             trailing = [FormKit.symbol(.checkmark, size: 11, weight: .bold, ink: .primaryGreen), FormKit.label(FormsCopy.invited, font: FormKit.metaFont, ink: .metaText)]
@@ -345,13 +353,14 @@ private final class InviteResultRow: ProgrammaticView {
             button.refusesFirstClick = true
             button.target = self
             button.action = #selector(retryRow)
-            trailing = [FormKit.label(RoomCopy.emailRefusal(refusal), font: FormKit.metaFont, ink: .metaText, lines: 2), button]
+            explanation = RoomCopy.emailRefusal(refusal)
+            trailing = [button]
         case .alreadyMember?:
             trailing = [FormKit.label(FormsCopy.alreadyMember, font: FormKit.metaFont, ink: .metaText)]
         case .failed(let failure)? where RoomAdminCopy.accountLimit(failure, server: server) != nil:
             // An account limit would be met again: its line alone, naming the server, no Try Again (DESIGN 3.21.3, C-303).
             let limit = RoomAdminCopy.accountLimit(failure, server: server) ?? RoomAdminCopy.failure(failure)
-            trailing = [FormKit.label(limit, font: FormKit.metaFont, ink: .metaText, lines: 2)]
+            explanation = limit
             limitPage = RoomAdminCopy.limitPage(failure)
             if limitPage != nil {
                 let button = FormKit.button(FormsCopy.learnMore, style: .smallOutlined, height: InviteResultRowLayout.retryHeight)
@@ -364,14 +373,15 @@ private final class InviteResultRow: ProgrammaticView {
             button.refusesFirstClick = true
             button.target = self
             button.action = #selector(retryRow)
-            trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText), button]
+            explanation = RoomAdminCopy.failure(failure)
+            trailing = [button]
         case nil:
             /* Not answered in time: the invitation is still queued and may still arrive, so nothing offers to send it
                again (one press invites once). */
-            trailing = [FormKit.label(FormsCopy.inviteStillOnItsWay, font: FormKit.metaFont, ink: .metaText, lines: 2)]
+            explanation = FormsCopy.inviteStillOnItsWay
         }
         build(
-            invitee: result.invitee, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil,
+            invitee: result.invitee, name: name, trailing: trailing, explanation: explanation, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil,
             photo: photo, avatars: avatars, room: room)
     }
 
@@ -398,7 +408,7 @@ private final class InviteResultRow: ProgrammaticView {
     }
 
     /// Lays the row out.
-    private func build(invitee: Invitee, name: String?, trailing: [NSView], hint: String?, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
+    private func build(invitee: Invitee, name: String?, trailing: [NSView], explanation: String? = nil, hint: String?, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
         translatesAutoresizingMaskIntoConstraints = false
         let avatar: NSView
         switch invitee {
@@ -411,13 +421,19 @@ private final class InviteResultRow: ProgrammaticView {
         }
         avatar.translatesAutoresizingMaskIntoConstraints = false
         let title = FormKit.label(name ?? invitee.text, font: FabricFont.font(size: InviteResultRowLayout.nameSize, weight: .semibold, design: .standard), ink: .bodyText)
+        title.toolTip = name ?? invitee.text
+        if name == nil { title.lineBreakMode = .byTruncatingMiddle }
         let identity = name.flatMap { $0 == invitee.text ? nil : invitee.text }
         let canonical = identity.map { FormKit.label($0, font: FormKit.metaFont, ink: .metaText, lines: 0) }
         canonical?.lineBreakMode = .byCharWrapping
-        let text = FormKit.column(
-            [title] + [canonical, hint.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 2) }].compactMap { $0 },
-            spacing: InviteResultRowLayout.hintGap)
-        let end = FormKit.row(trailing, spacing: trailing.last is FormButton ? InviteResultRowLayout.retryGap : InviteResultRowLayout.statusGap)
+        let notes = [explanation, hint].compactMap { $0 }.map { FormKit.label($0, font: FormKit.helpFont, ink: .metaText, lines: 0) }
+        let text = FormKit.column([title] + [canonical].compactMap { $0 } + notes, spacing: InviteResultRowLayout.hintGap)
+        // The stack alone has no intrinsic width. Keep its actual status
+        // and retry control legible even beside a very long Matrix ID.
+        for control in trailing {
+            control.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        let end = FormKit.row(trailing, spacing: InviteResultRowLayout.statusGap)
         InviteResultRowLayout.install(in: self, picture: avatar, text: text, status: end)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)

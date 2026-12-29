@@ -540,7 +540,7 @@ package final class PeopleFieldBox: RecipientFieldChrome {
             input: tokens, minimumHeight: FormTextBox.sheetHeight,
             palette: { focused in (FabricColor.color(.cardBackground), FabricColor.color(focused ? .link : .controlEdge)) },
             haloInk: { FabricColor.color(.link).withAlphaComponent(SlackFocus.haloOpacity) })
-        tokens.onEditing = { [weak self] editing in self?.showEditingLook(editing) }
+        tokens.input.keyboardChanged = { [weak self] focused in self?.showEditingLook(focused) }
     }
 
     /// Draws the box as being edited (the `link` edge in its halo) while no suggestions show under it.
