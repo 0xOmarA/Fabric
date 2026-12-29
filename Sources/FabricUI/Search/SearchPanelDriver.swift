@@ -26,6 +26,8 @@ package struct SearchPanelFeeds {
     package var recentRooms: () -> [RoomId] = { [] }
     /// Only a main conversation draft will be in the editor when a jump lands.
     package var hasDraft: (RoomId) -> Bool = { _ in false }
+    /// A message begun after Return, interrupted before its local lookup finished.
+    package var keepMessage: (RoomId?, UserText) -> Void = { _, _ in }
     /// The switcher can prepare the highlighted local conversation before Return confirms it.
     package var prepareJump: (RoomId) -> Void = { _ in }
     /// Now, which date values count from and R12 weighs openings at.
@@ -58,6 +60,7 @@ package final class SearchPanelDriver {
         didSet {
             tasks.cancelAll()
             askNumber &+= 1
+            reversedMessages.removeAll()
             confirmJumpOnAnswer = nil
             confirmedConversation = nil
             searchAbilities = []
@@ -99,6 +102,7 @@ package final class SearchPanelDriver {
     private var searchAbilities: SearchAbilities = []
     /// The last complete local answer. The people lookup can finish before or after it.
     private var answeredNumber: UInt64 = 0
+    private var reversedMessages: [UInt64: UserText] = [:]
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
     private var confirmJumpOnAnswer: UInt64? {
@@ -178,6 +182,21 @@ package final class SearchPanelDriver {
         field.editor.editingHistory?.removeAllActions()
         field.stringValue = ""
         choosingForDraft = false
+    }
+
+    /// The pending lookup can still identify the room of text entered after
+    /// Return, but dismissal gives the keyboard back immediately.
+    private func keepInterruptedMessage() {
+        if choosingForDraft, !field.currentText.isEmpty {
+            feeds.keepMessage(nil, UserText(field.currentText))
+        } else if confirmJumpOnAnswer == askNumber {
+            let current = queryInField().text
+            if current.hasPrefix(reading.text), current != reading.text {
+                let words = UserText(String(current.dropFirst(reading.text.count)))
+                if jumpOffset == 0 { reversedMessages[askNumber] = words }
+                else { feeds.keepMessage(nil, words) }
+            }
+        }
     }
 
     /// The submitted query behind a temporary conversation switcher, including its active filters.
@@ -262,6 +281,7 @@ package final class SearchPanelDriver {
     /// submitting a new search hides the suggestions directly and keeps the new destination instead.
     func dismissSuggestions() {
         let restore = interrupted
+        if restore != nil { keepInterruptedMessage() }
         hide()
         if let restore {
             field.editor.breakUndoCoalescing()
@@ -324,14 +344,23 @@ package final class SearchPanelDriver {
             inputs.people = []
             return
         }
-        if startingFromEmpty {
-            inputs.conversations = inputs.recentConversations.map { SearchPanelConversation($0, alias: nil) }
+        if startingFromEmpty || jumpsToConversations {
+            if startingFromEmpty { inputs.conversations.removeAll(keepingCapacity: true) }
+            // Backspacing or replacing the name can bring a recent room
+            // straight back without waiting for another store read.
+            var known = Set(inputs.conversations.map(\.conversation.room))
+            for room in inputs.recentConversations where known.insert(room.room).inserted {
+                inputs.conversations.append(SearchPanelConversation(room, alias: nil))
+            }
             if let open = feeds.open()?.conversation, !inputs.conversations.contains(where: { $0.conversation.room == open.conversation.room }) {
                 inputs.conversations.append(open)
             }
         }
         inputs.conversations = inputs.conversations.filter { candidate in
             terms.allSatisfy { SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0) }
+        }
+        if jumpsToConversations {
+            inputs.conversations = SearchNameOrder.ordered(inputs.conversations, query: reading.trimmed, name: \.conversation.name)
         }
         inputs.people = inputs.people.filter { person in
             terms.allSatisfy { SearchPanelRules.beginsAWord(of: person.name, with: $0) }
@@ -402,9 +431,17 @@ package final class SearchPanelDriver {
         }
         tasks.spawn { [weak self] in
             let answer = await Self.answer(for: reading, feeds: sources, remembers: remembers, rooms: rooms)
-            guard let self, self.askNumber == number else {
+            guard let self else { return }
+            if let message = self.reversedMessages.removeValue(forKey: number) {
+                let choices = answer.conversations.map(\.conversation)
+                let exact = choices.filter { $0.name.localizedCaseInsensitiveCompare(reading.trimmed) == .orderedSame }
+                let matches = choices.count == 1 ? choices : exact
+                let destination = matches.count == 1 ? matches.first : nil
+                let room = destination?.membership == .joined && destination?.mark != .space ? destination?.room : nil
+                self.feeds.keepMessage(room, message)
                 return
             }
+            guard self.askNumber == number else { return }
             self.answered(answer)
         }
     }
@@ -1073,7 +1110,9 @@ package final class SearchPanelDriver {
         guard !text.isEmpty, caret(in: text) == (text as NSString).length else {
             return nil
         }
-        if case .query = panel.content.rows[index] { return L10n.searchFieldCompletionSearch() }
+        if case .query = panel.content.rows[index] {
+            return awaitingJumpMatches ? nil : L10n.searchFieldCompletionSearch()
+        }
         guard let match = selectedCompletion else { return nil }
         return panel.rowViews.indices.contains(index) && panel.rowViews[index].hasDraft
             ? L10n.searchFieldCompletionDraft(rest: UserText(match.suffix))

@@ -74,6 +74,19 @@ struct SearchPanelRulesTests {
         #expect(closed.sections.isEmpty)
     }
 
+    @Test func theSwitcherStartsWithWhereIWasWhileSearchKeepsMyPastQueriesFirst() {
+        var inputs = SearchPanelInputs(open: Self.open)
+        let previous = Self.conversation("museum")
+        inputs.recentSearches = ["late train"]
+        inputs.recentConversations = [Self.open.conversation.conversation, previous, Self.conversation("former", membership: .other)]
+        let search = Self.content("", inputs)
+        inputs.leadsWithConversation = true
+        let jump = Self.content("", inputs)
+        #expect(search.rows.first == .recentSearch("late train"))
+        #expect(jump.rows == [.recentConversation(previous), .recentSearch("late train")])
+        #expect(Self.action("", jump, row: 0) == .openConversation(previous))
+    }
+
     /// Typing lists the query, matching conversations, people and recent searches in stable order.
     /// In Jump to Conversation, Down steps through every visible room before reaching a search.
     @Test func typingListsRowsInStableOrder() {

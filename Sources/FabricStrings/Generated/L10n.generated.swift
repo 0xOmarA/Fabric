@@ -1597,6 +1597,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case designToastCopied
     case designToastJoinRequestWithdrawn
     case designToastInvitationDeclined
+    case designToastResumeInNewMessage
     case designLockedHeadline
     case designContactServerSupport
     case designStoreHeadline
@@ -4166,6 +4167,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .designToastCopied: return .literal("Code copied")
         case .designToastJoinRequestWithdrawn: return .literal("Join request withdrawn")
         case .designToastInvitationDeclined: return .literal("Invitation declined")
+        case .designToastResumeInNewMessage: return .literal("Resume your draft in New message")
         case .designLockedHeadline: return .literal("Your Account Is Locked")
         case .designContactServerSupport: return .literal("Contact Server Support…")
         case .designStoreHeadline: return .literal("Fabric Can't Read This Account")

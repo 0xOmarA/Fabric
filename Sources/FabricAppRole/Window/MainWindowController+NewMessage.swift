@@ -172,7 +172,7 @@ extension MainWindowController {
             offerUnaddressedDraft(in: session)
             if resumeDraft { newMessage?.draftOwner = session }
         }
-        if newMessage?.draftOwner?.interruptedFirstMessage != nil { shown.offerResume() }
+        if newMessage?.draftOwner?.interruptedFirstMessages.isEmpty == false { shown.offerResume() }
         conversationCard.view.layoutSubtreeIfNeeded()
         shown.focus(suggesting: choosingPeople)
         refreshWindowTitle()
@@ -303,8 +303,7 @@ extension MainWindowController {
         case .resumeDraft:
             guard let shown = newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
                 shown.pane.field.tokens.isEmpty, !shown.resolving, let editor = shown.unaddressed?.composer,
-                let interrupted = session.interruptedFirstMessage else { return }
-            session.interruptedFirstMessage = nil
+                let interrupted = session.interruptedFirstMessages.popLast() else { return }
             editor.resumeFirstDraft(interrupted.message)
             if !interrupted.recipients.isEmpty { shown.pane.field.add(interrupted.recipients) }
             shown.pane.field.text = interrupted.unfinishedName
@@ -823,8 +822,8 @@ extension MainWindowController {
             let editor = shown.composerUnder ?? shown.unaddressed?.composer ?? shown.transferring,
             let draft = editor.interruptedFirstDraft
         {
-            owner.interruptedFirstMessage = NewMessagePresence.Draft(
-                message: draft, recipients: shown.pane.field.tokens, unfinishedName: shown.pane.field.text)
+            owner.interruptedFirstMessages.append(NewMessagePresence.Draft(
+                message: draft, recipients: shown.pane.field.tokens, unfinishedName: shown.pane.field.text))
         }
         defer {
             refreshWindowTitle()

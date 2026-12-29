@@ -490,6 +490,19 @@ package final class ComposerController: NSObject {
         fileprivate let document: RichDocument
         fileprivate let position: DraftEditingPosition?
         fileprivate let attachments: [ComposerAttachment]
+
+        /// Recovery for an interrupted jump whose recipient was never established.
+        package static func unaddressed(_ text: UserText) -> Self {
+            let lines = text.revealForDisplay().components(separatedBy: .newlines)
+            return Self(document: RichDocument(blocks: lines.map { .paragraph([.text($0)]) }), position: nil, attachments: [])
+        }
+
+        /// Never overwrite an unsent, attached or possibly already recorded draft.
+        package func keepIfEmpty(in keeper: DraftKeeper, key: TimelineKey, opening: DraftKeeper.Opening, time: TimeSource) -> Bool {
+            guard let value = keeper.current(opening, for: key), case .none = value.read, keeper.files(for: key) == nil else { return false }
+            keeper.hold(document, position: nil, for: key, retryingOn: time)
+            return true
+        }
     }
 
     package var interruptedFirstDraft: FirstDraft? {

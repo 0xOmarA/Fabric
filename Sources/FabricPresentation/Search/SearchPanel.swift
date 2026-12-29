@@ -559,13 +559,20 @@ nonisolated package enum SearchPanelRules {
     /// Focused and empty: recent searches and conversations.
     static func focusedEmpty(inputs: SearchPanelInputs) -> SearchPanelContent {
         var sections: [SearchPanelSection] = []
-        let recents = Array(inputs.recentSearches.prefix(recentSearchLimit))
-        if !recents.isEmpty {
-            sections.append(SearchPanelSection(header: .recentSearches, rows: recents.map(SearchPanelRow.recentSearch)))
+        // The switcher offers a different place first. Keep its first
+        // destination where typed matches appear, even as results change.
+        var rooms = inputs.recentConversations.filter { $0.membership != .other }
+        if inputs.leadsWithConversation, rooms.count > 1, let open = inputs.open {
+            rooms.removeAll { $0.room == open.conversation.conversation.room }
         }
-        let conversations = inputs.recentConversations.filter { $0.membership != .other }.prefix(recentConversationLimit)
-        if !conversations.isEmpty {
-            sections.append(SearchPanelSection(header: .recentConversations, rows: conversations.map(SearchPanelRow.recentConversation)))
+        if !rooms.isEmpty {
+            let rows = rooms.prefix(recentConversationLimit).map(SearchPanelRow.recentConversation)
+            sections.append(SearchPanelSection(header: inputs.leadsWithConversation ? nil : .recentConversations, rows: rows))
+        }
+        let recents = inputs.recentSearches.prefix(recentSearchLimit)
+        if !recents.isEmpty {
+            let searches = SearchPanelSection(header: .recentSearches, rows: recents.map(SearchPanelRow.recentSearch))
+            sections.insert(searches, at: inputs.leadsWithConversation ? sections.count : 0)
         }
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }

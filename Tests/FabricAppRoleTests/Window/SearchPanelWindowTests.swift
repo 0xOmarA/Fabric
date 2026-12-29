@@ -461,6 +461,64 @@ struct SearchPanelWindowTests {
         #expect(showingLast)
     }
 
+    /// The switcher is one temporary step. An immediate Back must not
+    /// consume the conversation before the one that opened it.
+    @Test func reversingAJumpBeforeTheResultArrivesKeepsTheCurrentConversation() async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[1])
+        let current = try #require(open.window.pane.composer)
+        await open.scene.settle { current.draftRestored }
+        try #require(shell.makeFirstResponder(current.textView))
+        current.textView.insertText("There at six", replacementRange: current.textView.selectedRange())
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.insertText("Room 2", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        open.window.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("!", shell, code: 18))
+        await field.driver.settled()
+        await open.commandsSettled()
+
+        #expect(open.session.shownRoom == open.rooms[1])
+        #expect(shell.firstResponder === current.textView)
+        #expect(current.textView.string == "There at six!")
+        #expect(field.driver.panel.isHidden)
+        open.window.perform(.back)
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
+    @Test func backDuringTypeAheadKeepsOnlyTheNewMessageInTheIntendedRoom() async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let keeper = try #require(open.window.draftKeeper)
+        try await open.showRoomWithRows(open.rooms[1])
+        let writer = try #require(open.window.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        try #require(shell.makeFirstResponder(writer.textView))
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.insertText("Room 2", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        editor.insertText("The flyers are ready.", replacementRange: editor.selectedRange())
+        open.window.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("a", shell, code: 0))
+        await field.driver.settled()
+        await open.commandsSettled()
+        await open.scene.settled {}
+
+        #expect(open.session.shownRoom == open.rooms[1])
+        #expect(writer.textView.string == "a")
+        let listed = try await keeper.drafts(of: open.account.key)
+        #expect(listed.contains { $0.key.room == open.rooms[2] })
+        try await open.showRoomWithRows(open.rooms[2])
+        await open.scene.settle { open.window.pane.composer?.draftRestored == true }
+        #expect(open.window.pane.composer?.textView.string == "The flyers are ready.")
+        await open.close()
+    }
+
     /// A commit between the last letter and Return invalidates the suggested page.
     @Test func aMessageArrivingUnderTheSwitcherIsInTheFirstConversationPage() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)

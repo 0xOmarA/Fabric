@@ -365,7 +365,28 @@ extension MainWindowController {
         }
         feeds.now = { TimeFormatter.date(of: echo.now()) }
         feeds.recentRooms = { [weak self] in
-            self?.recentRooms(of: key) ?? []
+            self?.histories[key]?.recent ?? []
+        }
+        feeds.keepMessage = { [weak self, weak session] room, words in
+            guard let self, let session, self.session === session, session.ui.isLive else { return }
+            let draft = ComposerController.FirstDraft.unaddressed(words)
+            session.ui.spawn { [weak session, weak self] _ in
+                guard let session, session.ui.isLive else { return }
+                if let room, let keeper = self?.draftKeeper {
+                    let target = TimelineKey(account: key, room: room, thread: .main)
+                    if let opening = await keeper.opening(for: target), session.ui.isLive, room != session.shownRoom,
+                       draft.keepIfEmpty(in: keeper, key: target, opening: opening, time: session.surface.time) { return }
+                }
+                guard session.ui.isLive else { return }
+                session.interruptedFirstMessages.append(.init(message: draft, recipients: [], unfinishedName: ""))
+                guard let self, self.session === session else { return }
+                if let shown = self.newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
+                    shown.pane.field.tokens.isEmpty, shown.pane.field.text.isEmpty, !shown.resolving {
+                    shown.pane.offerResume()
+                } else {
+                    self.showToast(.resumeInNewMessage)
+                }
+            }
         }
         feeds.hasDraft = { [weak session] room in
             session?.draftDestinations.contains(TimelineKey(account: key, room: room, thread: .main)) == true
@@ -1125,17 +1146,6 @@ extension MainWindowController {
             return
         }
         searchField.find(in: SearchOpenConversation(panelConversation(of: room, in: session)))
-    }
-
-    /// The account's most recently opened conversations, newest first.
-    private func recentRooms(of account: AccountKey) -> [RoomId] {
-        var seen: Set<RoomId> = []
-        var rooms: [RoomId] = []
-        for entry in history.entries.reversed() where entry.isRoomVisit && entry.account == account && !seen.contains(entry.room) {
-            seen.insert(entry.room)
-            rooms.append(entry.room)
-        }
-        return rooms
     }
 }
 

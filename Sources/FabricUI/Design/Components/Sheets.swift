@@ -58,6 +58,8 @@ nonisolated package enum Toast: Sendable, Hashable {
     case joinRequestWithdrawn
     /// A declined invitation the server took, after its room leaves the window.
     case invitationDeclined
+    /// Text typed during a jump could not safely go into a room.
+    case resumeInNewMessage
     /// The target changed while a reaction picker was open.
     case reactionTargetGone
     case reactionTargetChanged
@@ -70,6 +72,7 @@ nonisolated package enum Toast: Sendable, Hashable {
         case .forwarded(let destination): L10n.designToastForwarded(destination: destination)
         case .joinRequestWithdrawn: L10n.designToastJoinRequestWithdrawn()
         case .invitationDeclined: L10n.designToastInvitationDeclined()
+        case .resumeInNewMessage: L10n.designToastResumeInNewMessage()
         case .reactionTargetGone: L10n.reactionTargetGone()
         case .reactionTargetChanged: L10n.reactionTargetChanged()
         }
@@ -80,6 +83,7 @@ nonisolated package enum Toast: Sendable, Hashable {
         case .linkCopied: .link
         case .codeCopied: .docOnDoc
         case .forwarded: .arrowshapeTurnUpRight
+        case .resumeInNewMessage: .squareAndPencil
         case .joinRequestWithdrawn, .invitationDeclined: .checkmark
         case .reactionTargetGone, .reactionTargetChanged: .infoCircle
         }

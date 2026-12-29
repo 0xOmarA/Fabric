@@ -92,7 +92,7 @@ extension MainWindowController: MenuCommandHandling {
         case .actualSize:
             MediaViewer.showing(in: window).map(\.canShowActualSize) ?? (textLayout.style.textSize != .standard)
         case .back:
-            lockedSlots.state == .active && (newMessage != nil || activitySourceShown || roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
+            lockedSlots.state == .active && (searchField.driver.jumpsToConversations || newMessage != nil || activitySourceShown || roomBrowser != nil || searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
         case .forward:
             lockedSlots.state == .active && (searchCanStep(.forward) || (!searchHoldsHistory && history.canStep(.forward)))
         case .previousRoom:
@@ -192,6 +192,11 @@ extension MainWindowController: MenuCommandHandling {
             } else {
                 applyTextSize(.standard)
             }
+        case .back where searchField.driver.jumpsToConversations:
+            // Cancel the topmost visit, even if Return is still waiting for
+            // its first local match. Leave the conversation history untouched.
+            if !searchField.field.editor.hasMarkedText() { _ = searchField.driver.escape() }
+            refreshNavigation()
         case .back where newMessage != nil && !searchHoldsHistory: closeNewMessage(restoring: true, keepFirstDraft: true)
         case .back where leaveRoomBrowserPage(): break
         case .back where stepSearch(.back): break

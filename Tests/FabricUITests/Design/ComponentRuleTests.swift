@@ -180,7 +180,7 @@ struct ComponentRuleTests {
     @Test func toastsOnlyForTheListedActions() {
         let toasts: [Toast] = [
             .linkCopied, .codeCopied, .forwarded(destination: "design-review"), .joinRequestWithdrawn, .invitationDeclined,
-            .reactionTargetGone, .reactionTargetChanged,
+            .reactionTargetGone, .reactionTargetChanged, .resumeInNewMessage,
         ]
 
         let views = toasts.flatMap { toast in
@@ -195,6 +195,7 @@ struct ComponentRuleTests {
             case .forwarded: ("Forwarded to \u{2068}design-review\u{2069}", .arrowshapeTurnUpRight)
             case .joinRequestWithdrawn: ("Join request withdrawn", .checkmark)
             case .invitationDeclined: ("Invitation declined", .checkmark)
+            case .resumeInNewMessage: ("Resume your draft in New message", .squareAndPencil)
             case .reactionTargetGone: ("Message removed. Reaction not sent.", .infoCircle)
             case .reactionTargetChanged: ("Message edited. Reaction not sent.", .infoCircle)
             }
