@@ -57,6 +57,8 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package let title = NSTextField(labelWithString: "")
     /// "Time – file name".
     package let subtitle = NSTextField(labelWithString: "")
+    /// Show the same position the image already announces to VoiceOver.
+    package let positionLabel = NSTextField(labelWithString: "")
     /// Save….
     package let saveButton: ActionButtonView
     package let copyButton: ActionButtonView
@@ -64,7 +66,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package let moreButton: ActionButtonView
     package let closeButton: ActionButtonView
     /// The arrows: region `media-viewer-paging`.
-    package let paging: NSGlassEffectContainerView = PassThroughGlassContainer()
+    package let paging = PassThroughView()
     /// The older picture.
     package let previousButton: ActionButtonView
     /// The newer picture.
@@ -78,8 +80,6 @@ open class MediaViewerPane: FlippedProgrammaticView {
     /// The continuous zoom between the fitted size and the largest.
     package let zoomSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let magnification = NSTextField(labelWithString: "")
-    /// Backdrop for the displayed image, independent of foreground zoom or rotation.
-    private var backing: MediaViewerBacking?
     package let zoomOutButton: ActionButtonView
     /// Actual Size or Zoom to Fit.
     package let fitButton: ActionButtonView
@@ -102,6 +102,16 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package var onAnimationToggle: () -> Void = {}
     /// The loading bar over the viewer's backdrop.
     package let progressBar = MediaViewerProgressBar()
+    /// With a preview in hand the host can wait out a fast local read.
+    /// Incoming fractions still update the bar before it becomes visible.
+    package var defersPreviewProgress = false {
+        didSet {
+            guard case .loading = displayState, showsPicture, content?.isImage == true else { return }
+            progressBar.isHidden = defersPreviewProgress
+            loadingLabel.isHidden = defersPreviewProgress
+            progressBar.refreshAnimation()
+        }
+    }
     /// The visible name of the progress shown while the preview is retained.
     private let loadingLabel = NSTextField(labelWithString: "")
     /// The indicator while there is nothing to show yet.
@@ -134,8 +144,12 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package private(set) var showsOriginal = false
     /// Hears every control.
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
-    /// The place among the pictures, for VoiceOver: position and count.
-    private var place: (Int, Int) = (1, 1)
+    private var place: (Int, Int) = (1, 1) {
+        didSet {
+            positionLabel.stringValue = place.1 > 1 ? content?.placeLabel(place.0, place.1) ?? "" : ""
+            needsLayout = true
+        }
+    }
     /// Fades an image replacing its preview where motion is allowed.
     package var fadeOriginal: (NSView) -> Void = { _ in }
     /// Posts the localized paging announcement while assistive technology is active.
@@ -164,15 +178,9 @@ open class MediaViewerPane: FlippedProgrammaticView {
     package var increasesContrast = false {
         didSet { needsLayout = true }
     }
-    /// Reduce Transparency, read on each picture shown: when enabled every glass control is an opaque shape in
-    /// `floatingPillOpaque`'s dark value with a 1 pt `hairline` edge, the same frame and the same button (DESIGN.md
-    /// 2.9.9), since the controls sit over a picture or a video that moves.
+    /// Changes the paging controls' fill without changing their hit targets.
     package var reducesTransparency = false {
-        didSet {
-            if reducesTransparency != oldValue {
-                applyTransparency()
-            }
-        }
+        didSet { if reducesTransparency != oldValue { needsLayout = true } }
     }
 
     /// A viewer with nothing shown.
@@ -198,8 +206,8 @@ open class MediaViewerPane: FlippedProgrammaticView {
         shareButton = Self.button(makeButton(), IconOutline.shareMessage.image(side: side), controlTitle(.share))
         moreButton = Self.button(makeButton(), IconOutline.ellipsisHorizontal.image(side: side), controlTitle(.more))
         closeButton = Self.button(makeButton(), IconOutline.close.image(side: side), controlTitle(.close))
-        previousButton = Self.button(makeButton(), symbol("chevron.left", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.previous), glass: .extraLarge)
-        nextButton = Self.button(makeButton(), symbol("chevron.right", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.next), glass: .extraLarge)
+        previousButton = Self.button(makeButton(), symbol("chevron.left", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.previous))
+        nextButton = Self.button(makeButton(), symbol("chevron.right", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.next))
         rotateButton = Self.button(makeButton(), symbol("arrow.clockwise", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.rotate))
         zoomOutButton = Self.button(makeButton(), IconOutline.viewerMinus.image(side: side), controlTitle(.zoomOut))
         actualSizeImage = symbol("arrow.up.left.and.arrow.down.right", MediaViewerMetrics.controlGlyph, .regular)
@@ -265,7 +273,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         return CGRect(x: inset, y: top, width: max(0, bounds.width - 2 * inset), height: max(0, bounds.height - top - inset))
     }
 
-    /// Draws the panel with its softly shaded picture, header and footer bands and ring.
+    /// A neutral surround stays still when comparing light and dark pictures.
     override public func draw(_ dirtyRect: NSRect) {
         let colours = palette(viewerAppearance, increasesContrast)
         let panel = panelFrame
@@ -275,31 +283,8 @@ open class MediaViewerPane: FlippedProgrammaticView {
         let ring = NSBezierPath(roundedRect: panel.insetBy(dx: -0.5, dy: -0.5), xRadius: radius + 0.5, yRadius: radius + 0.5)
         ring.lineWidth = 1
         ring.stroke()
-        NSGraphicsContext.saveGraphicsState()
-        shape.addClip()
-        colours.panel.setFill()
-        panel.fill()
-        let bleed = MediaViewerMetrics.backingBleed
-        let cover = panel.insetBy(dx: -bleed, dy: -bleed)
-        if let image = backing?.image(covering: cover.size) {
-            NSGraphicsContext.current?.imageInterpolation = .high
-            image.draw(in: cover, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-            colours.backingDim.setFill()
-            panel.fill(using: .sourceOver)
-        }
-        let band = MediaViewerMetrics.band
-        let shade = colours.shade
-        NSGradient(starting: shade, ending: shade.withAlphaComponent(0))?
-            .draw(in: CGRect(x: panel.minX, y: panel.minY, width: panel.width, height: band), angle: 90)
-        NSGradient(starting: shade.withAlphaComponent(0), ending: shade)?
-            .draw(in: CGRect(x: panel.minX, y: panel.maxY - band, width: panel.width, height: band), angle: 90)
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
-    /// Takes the shown picture's backing.
-    private func showBacking(of image: CGImage?) {
-        backing = image.map(MediaViewerBacking.init)
-        needsDisplay = true
+        colours.backdrop.setFill()
+        shape.fill()
     }
 
     /// Tracks the same click across the outside scrim and the blank clip around the picture.
@@ -323,7 +308,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         if hit === self || hit === picture.contentView || hit === picture || hit.isDescendant(of: avatar) {
             return true
         }
-        return hit === title || hit === subtitle || hit === zoomGroup || hit === toolbar || (!showsPicture && hit === picture.imageView)
+        return hit === title || hit === subtitle || hit === positionLabel || hit === zoomGroup || hit === toolbar || (!showsPicture && hit === picture.imageView)
     }
 
     /// The view at a window-coordinate point in this overlay.
@@ -352,8 +337,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         place = (position, count)
         title.stringValue = content.heading ?? content.name
         showSubtitle()
-        previousButton.isHidden = !hasPrevious
-        nextButton.isHidden = !hasNext
+        updateArrows(hasPrevious: hasPrevious, hasNext: hasNext)
         saveButton.isHidden = !content.actions.contains(.save)
         copyButton.isHidden = !content.actions.contains(.copy)
         shareButton.isHidden = !content.actions.contains(.share)
@@ -367,15 +351,23 @@ open class MediaViewerPane: FlippedProgrammaticView {
         if let preview, let size {
             let image = NSImage(cgImage: preview, size: size)
             picture.show(image, size: size, keepingScale: false, pixels: preview)
-            showBacking(of: preview)
             showsPicture = true
         } else {
             picture.show(nil, size: size ?? .zero, keepingScale: false)
-            showBacking(of: nil)
             showsPicture = false
         }
         setAccessibilityLabel(content.accessibilityLabel)
         display(.loading(nil))
+    }
+
+    /// A second click at the end of a set must land on the same button,
+    /// never the backdrop that dismisses the viewer.
+    private func updateArrows(hasPrevious: Bool, hasNext: Bool) {
+        let single = !hasPrevious && !hasNext
+        previousButton.isHidden = single
+        nextButton.isHidden = single
+        previousButton.isEnabled = hasPrevious
+        nextButton.isEnabled = hasNext
     }
 
     /// Places the ready native player in the picture viewport and keeps it fitted on resize.
@@ -394,8 +386,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
     /// VoiceOver's place follow; the picture stays as it is.
     package func updatePlace(position: Int, count: Int, hasPrevious: Bool, hasNext: Bool) {
         place = (position, count)
-        previousButton.isHidden = !hasPrevious
-        nextButton.isHidden = !hasNext
+        updateArrows(hasPrevious: hasPrevious, hasNext: hasNext)
         updatePictureAccessibility()
     }
 
@@ -409,7 +400,6 @@ open class MediaViewerPane: FlippedProgrammaticView {
         // The item is already open. A late thumbnail can arrive after the reader
         // returned to a detail of this picture.
         picture.show(image, size: size, keepingScale: true, pixels: preview)
-        showBacking(of: preview)
         showsPicture = true
         display(displayState, saveWithoutPreview: saveWithoutPreview)
         needsLayout = true
@@ -427,9 +417,6 @@ open class MediaViewerPane: FlippedProgrammaticView {
         originalLoops = animation?.value(forProperty: .loopCount) as? Int ?? 0
         autoplays = nil
         picture.show(image, size: size, keepingScale: true, pixels: pixels)
-        // Keep the existing blur while the original sharpens. This avoids a
-        // second full-size decode on the draw path, including animated images.
-        if backing == nil { showBacking(of: pixels) }
         applyAnimationAutoplay(autoplay)
         if wasShowing, !reducesMotion {
             fadeOriginal(picture.imageView)
@@ -446,7 +433,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         switch phase {
         case .loading(let progress):
             let showBar = showsPicture && content?.isImage == true
-            progressBar.isHidden = !showBar
+            progressBar.isHidden = !showBar || defersPreviewProgress
             progressBar.progress = progress
             spinner.isHidden = showBar
             if showBar {
@@ -548,11 +535,11 @@ open class MediaViewerPane: FlippedProgrammaticView {
     /// Places every part as Slack's viewer: the header and tools in the panel's bands, the picture between them.
     override public func layout() {
         super.layout()
-        // The symbols take the viewer's own text colour, resolved, so a glass bezel draws them in every render.
         let colours = palette(viewerAppearance, increasesContrast)
         let ink = colours.text
         title.textColor = ink
-        subtitle.textColor = ink
+        subtitle.textColor = colours.secondaryText
+        positionLabel.textColor = colours.secondaryText
         showSubtitle()
         failureTitle.textColor = ink
         failureReason.textColor = colours.secondaryText
@@ -577,7 +564,13 @@ open class MediaViewerPane: FlippedProgrammaticView {
         let tool = metrics.toolSide
         closeButton.frame = CGRect(x: panel.maxX - metrics.closeInset - tool, y: panel.minY + metrics.closeInset, width: tool, height: tool)
         let textX = avatar.frame.maxX + metrics.avatarGap
-        let textWidth = max(0, closeButton.frame.minX - metrics.headerInset - textX)
+        let right = closeButton.frame.minX - metrics.headerInset
+        let available = max(0, right - textX)
+        let positionWidth = ceil(positionLabel.intrinsicContentSize.width)
+        positionLabel.isHidden = positionLabel.stringValue.isEmpty || positionWidth > available / 3
+        positionLabel.frame = CGRect(x: right - positionWidth, y: closeButton.frame.midY - metrics.titleLine / 2,
+                                     width: positionWidth, height: metrics.titleLine)
+        let textWidth = max(0, available - (positionLabel.isHidden ? 0 : positionWidth + metrics.headerInset))
         title.frame = CGRect(x: textX, y: panel.minY + metrics.titleTop, width: textWidth, height: metrics.titleLine)
         subtitle.frame = CGRect(x: textX, y: title.frame.maxY, width: textWidth, height: metrics.subtitleLine)
 
@@ -639,7 +632,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         let spinnerSide = MediaViewerMetrics.spinnerSide
         spinner.frame = CGRect(x: area.midX - spinnerSide / 2, y: area.midY - spinnerSide / 2, width: spinnerSide, height: spinnerSide)
         placeFailure(in: area)
-        placeOpaqueShapes(colours)
+        styleControls(colours)
     }
 
     /// Gives Try Again the viewer's text colour, its words as well as its tint: its title is words, not a symbol, and
@@ -693,45 +686,18 @@ open class MediaViewerPane: FlippedProgrammaticView {
         return max(MediaViewerMetrics.retryMinWidth, button.fittingSize.width + MediaViewerMetrics.retryHorizontalPadding)
     }
 
-    // MARK: Reduce Transparency (DESIGN.md 2.9.9)
-
-    /// The four glass buttons and two capsule contents take an opaque fill under Reduce Transparency.
-    /// Retry always has this fill so it stays legible over the underlying image.
-    private var glassShapes: [NSView] {
-        [previousButton, nextButton, retryButton]
-    }
-
-    /// The buttons whose bezel is glass, with the shape it takes.
-    private var glassButtons: [(ActionButtonView, NSControl.BorderShape)] {
-        [(previousButton, .circle), (nextButton, .circle)]
-    }
-
-    /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
-    private func applyTransparency() {
-        let reduced = reducesTransparency
-        for (button, shape) in glassButtons {
-            button.isBordered = !reduced
-            if !reduced {
-                button.bezelStyle = .glass
-                button.borderShape = shape
-            }
-        }
-        needsLayout = true
-    }
-
-    /// Resolves each opaque glass substitute at its current measured frame.
-    private func placeOpaqueShapes(_ colours: MediaViewerPalette) {
-        let reduced = reducesTransparency
-        for view in glassShapes {
-            view.wantsLayer = true
-            guard let layer = view.layer else {
-                continue
-            }
-            let radius = min(view.bounds.width, view.bounds.height) / 2
-            let opaque = reduced || view === retryButton
-            layer.backgroundColor = opaque ? colours.opaqueGlass.cgColor : nil
-            layer.cornerRadius = opaque ? radius : 0
-            placeEdge(view, radius, opaque ? colours.glassEdge : nil)
+    /// Paging and Retry have a visible boundary even before the pointer arrives.
+    private func styleControls(_ colours: MediaViewerPalette) {
+        for button in [previousButton, nextButton, retryButton] {
+            button.wantsLayer = true
+            guard let layer = button.layer else { continue }
+            let radius = min(button.bounds.width, button.bounds.height) / 2
+            let opaque = reducesTransparency || button === retryButton
+            let tint = colours.text.withAlphaComponent(button.isEnabled ? 0.10 : 0.04)
+            layer.backgroundColor = (opaque ? colours.opaqueGlass : tint).cgColor
+            layer.cornerRadius = radius
+            layer.masksToBounds = true
+            placeEdge(button, radius, opaque || increasesContrast ? colours.glassEdge : nil)
         }
     }
 
@@ -817,10 +783,10 @@ open class MediaViewerPane: FlippedProgrammaticView {
             }
             offered.append((controlTitle(.rotate), .rotate))
         }
-        if !previousButton.isHidden {
+        if previousButton.isEnabled {
             offered.append((controlTitle(.previous), .previous))
         }
-        if !nextButton.isHidden {
+        if nextButton.isEnabled {
             offered.append((controlTitle(.next), .next))
         }
         return offered.map { name, command in
@@ -884,13 +850,15 @@ open class MediaViewerPane: FlippedProgrammaticView {
         title.lineBreakMode = .byTruncatingMiddle
         subtitle.font = fonts.secondary
         subtitle.lineBreakMode = .byTruncatingTail
+        positionLabel.font = NSFont.monospacedDigitSystemFont(ofSize: fonts.secondary.pointSize, weight: .medium)
+        positionLabel.setAccessibilityElement(false)
         avatar.setAccessibilityElement(false)
-        for view in [avatar, title, subtitle] {
+        for view in [avatar, title, subtitle, positionLabel] {
             addSubview(view)
         }
     }
 
-    /// Close at the top, the actions at the lower right, the zoom group and Fit at the lower left, and the glass arrows.
+    /// Close at the top, the actions at the lower right, the zoom group and Fit at the lower left, and the paging arrows.
     private func buildControls(zoomTitle: String) {
         toolbar.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-controls")
         for button in [saveButton, copyButton, shareButton, moreButton] {
@@ -901,11 +869,8 @@ open class MediaViewerPane: FlippedProgrammaticView {
         }
 
         paging.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-paging")
-        paging.spacing = 0
-        let arrows = PassThroughView()
-        arrows.addSubview(previousButton)
-        arrows.addSubview(nextButton)
-        paging.contentView = arrows
+        paging.addSubview(previousButton)
+        paging.addSubview(nextButton)
 
         zoomGroup.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-zoom")
         zoomSlider.cell = MediaViewerSliderCell()
@@ -1039,16 +1004,9 @@ open class MediaViewerPane: FlippedProgrammaticView {
         control.cell?.setAccessibilityLabel(title)
     }
 
-    /// Configures a native button for a symbol inside the capsule or for a separate glass circle.
-    private static func button(
-        _ button: ActionButtonView, _ image: NSImage?, _ title: String, glass: NSControl.ControlSize? = nil
-    ) -> ActionButtonView {
-        button.isBordered = glass != nil
-        if let glass {
-            button.bezelStyle = .glass
-            button.borderShape = .circle
-            button.controlSize = glass
-        }
+    /// The viewer tools share one native button and press treatment.
+    private static func button(_ button: ActionButtonView, _ image: NSImage?, _ title: String) -> ActionButtonView {
+        button.isBordered = false
         button.image = image
         button.imagePosition = .imageOnly
         button.title = ""
@@ -1174,16 +1132,5 @@ package final class PassThroughView: NSView {
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
-    }
-}
-
-/// A glass container whose own area takes no clicks: the arrows' container spans the viewer's width, and a click
-/// between the arrows reaches the picture or the backdrop.
-@MainActor
-final class PassThroughGlassContainer: NSGlassEffectContainerView {
-    /// Only the arrows take clicks.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self || hit === contentView ? nil : hit
     }
 }

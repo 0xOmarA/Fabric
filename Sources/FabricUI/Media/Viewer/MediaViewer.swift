@@ -154,6 +154,7 @@ package final class MediaViewer {
     private let tasks = ModelTasks()
     /// The fetch of the shown picture's original.
     private var loading: ModelTask?
+    private var progressDelay: ModelTask?
     /// Hears each original that arrived or failed, and each late one let go (tests wait on it).
     package var onArrival: @MainActor () -> Void = {}
     /// Counts loads, so a late answer for a picture no longer shown is dropped.
@@ -547,6 +548,8 @@ package final class MediaViewer {
 
     private func cancelLoad() {
         dismissTrackedMenu()
+        progressDelay?.cancel()
+        progressDelay = nil
         loading?.cancel()
         loading = nil
         generation += 1
@@ -558,9 +561,19 @@ package final class MediaViewer {
         cancelLoad()
         let current = generation
         let item = sequence.current
+        view.defersPreviewProgress = item.kind == .image
         view.update(.loading(.waiting))
         guard let source else {
             return
+        }
+        if view.defersPreviewProgress {
+            let clock = animationClock
+            let deadline = clock.now.advanced(by: MotionToken.loadingDelay.duration)
+            progressDelay = tasks.spawnCancellable(tracked: source.animationTime.activity, "viewer.progress") { [weak self] in
+                do { try await clock.sleep(until: deadline) } catch { return }
+                guard !Task.isCancelled, let self, self.generation == current else { return }
+                self.view.defersPreviewProgress = false
+            }
         }
         loading = tasks.spawnCancellable { [weak self] in
             let result = await source.original(of: item) { [weak self] progress in
@@ -600,6 +613,7 @@ package final class MediaViewer {
         }
         switch result {
         case .failure(let failure):
+            progressDelay?.cancel()
             view.update(.failed(reason: failure.explanation, canRetry: failure.mayHelpToRetry))
         case .success(let file):
             switch item.kind {
@@ -652,6 +666,7 @@ package final class MediaViewer {
         guard generation == load, isShown else {
             return
         }
+        progressDelay?.cancel()
         switch result {
         case .success(let picture):
             animationDuration = animated == nil ? nil : duration

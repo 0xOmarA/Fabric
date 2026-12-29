@@ -158,7 +158,7 @@ package final class MediaViewerView: MediaViewerPane {
     }
 }
 
-/// Give the flat viewer tools the shell's reachable hover. Glass arrows keep their native feedback.
+/// Consistent press and hover feedback on the arrows and toolbar.
 @MainActor
 private final class ViewerToolButton: KeyStopButton, PointerHoverable {
     /// Tracks the visible portion of this tool as the viewer resizes.
@@ -169,7 +169,7 @@ private final class ViewerToolButton: KeyStopButton, PointerHoverable {
     /// Keeps the hover region aligned with the current button frame.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if !isBordered { pointer.install(on: self) }
+        pointer.install(on: self)
     }
 
     /// Updates the tool’s appearance when the pointer crosses its edge.
@@ -180,7 +180,7 @@ private final class ViewerToolButton: KeyStopButton, PointerHoverable {
 
     /// Draws interaction feedback behind the tool icon.
     override func draw(_ dirtyRect: NSRect) {
-        if isEnabled && !isBordered && (hovered || isHighlighted) {
+        if isEnabled && (hovered || isHighlighted) {
             let radius = MediaViewerMetrics.zoomRadius
             (contentTintColor ?? .white).withAlphaComponent(isHighlighted ? 0.22 : 0.13).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()

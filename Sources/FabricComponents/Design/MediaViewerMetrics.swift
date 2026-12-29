@@ -30,10 +30,6 @@ nonisolated package enum MediaViewerMetrics {
     package static let panelInset: CGFloat = 28
     /// The panel's corner radius.
     static let panelRadius: CGFloat = 8
-    /// How far the blurred backing reaches past the panel.
-    static let backingBleed: CGFloat = 100
-    /// The standard deviation of the viewer's background blur, in points.
-    static let backingBlur: CGFloat = 40
     /// Height of the header and footer bands the picture stays clear of.
     package static let band: CGFloat = 85
     /// The portrait's inset from the panel's top-leading corner.
@@ -61,7 +57,7 @@ nonisolated package enum MediaViewerMetrics {
     /// Side of a header or zoom control.
     package static let controlSide: CGFloat = 28
     /// Side of a paging arrow.
-    package static let arrowSide: CGFloat = 36
+    package static let arrowSide: CGFloat = 40
     /// Separation between the action capsule and More.
     static let actionGap: CGFloat = 8
     /// Title and failure heading size.
@@ -77,7 +73,7 @@ nonisolated package enum MediaViewerMetrics {
     /// Small glass control glyph size.
     static let controlGlyph: CGFloat = 15
     /// Paging arrow glyph size.
-    static let arrowGlyph: CGFloat = 17
+    static let arrowGlyph: CGFloat = 18
     /// Side of the animation replay control.
     static let playSide: CGFloat = 24
     /// Inset of Play from the picture's trailing and bottom edges.

@@ -27,8 +27,6 @@ package final class MediaBoxView: ProgrammaticView {
     package var onOpen: (() -> Void)?
     /// The hand where a click opens the box, and the click on release.
     package let click = RowClickTarget()
-    /// Shared preparation of the viewer backdrop while the first image click is held.
-    private static var viewerPreparation: ModelTasks?
     package private(set) var shown = MediaTileShown.placeholder
     /// The picture, at its own size at the box's leading top, with the radius and edge the box has otherwise.
     private let picture = CALayer()
@@ -128,11 +126,6 @@ package final class MediaBoxView: ProgrammaticView {
         guard click.acts() else {
             super.mouseDown(with: event)
             return
-        }
-        if Self.viewerPreparation == nil {
-            let tasks = ModelTasks()
-            Self.viewerPreparation = tasks
-            tasks.spawn { await MediaViewerBacking.prepare() }
         }
         click.press(event, in: self)
     }

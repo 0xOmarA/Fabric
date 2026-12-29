@@ -49,12 +49,16 @@ struct InWindowMediaViewerTests {
     @Test func opensWithThePreviewBeforeTheOriginal() async throws {
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let clock = ManualTimeSource()
+        source.animationTime = clock.timeSource
 
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.wait(atLeast: 1)
         let opened = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.phase, viewer.view.progressBar.isHidden)
         source.progress(.downloading(0.5))
+        await clock.advance(by: .milliseconds(151))
+        #expect(!viewer.view.progressBar.isHidden)
         let half = viewer.view.progressBar.progress
         source.answer(.success(try Self.file(png: 400)))
         await arrivals.wait(atLeast: 1)
@@ -62,7 +66,7 @@ struct InWindowMediaViewerTests {
         viewer.close()
 
         #expect(opened.0 && !opened.1)
-        #expect(opened.2 == .loading(.waiting) && !opened.3)
+        #expect(opened.2 == .loading(.waiting) && opened.3)
         #expect(half == 0.5)
         #expect(arrived.0 == .shown && arrived.1)
     }
@@ -175,7 +179,25 @@ struct InWindowMediaViewerTests {
 
     // MARK: Paging
 
-    /// The arrows show only toward a picture that exists; → and ← move between pictures and ask for each original, and an
+    @Test func aRepeatClickAtTheLastPictureCannotDismissTheViewer() throws {
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
+        defer { viewer.close() }
+        let view = viewer.view
+        view.layoutSubtreeIfNeeded()
+        let button = view.nextButton
+        let location = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: stage.window.contentView)
+        #expect(button.isEnabled && !button.isHidden)
+        viewer.perform(.next)
+        view.layoutSubtreeIfNeeded()
+        let target = view.hitTest(location)
+        #expect(target === button)
+        #expect(!button.isEnabled)
+        #expect(view.positionLabel.stringValue == L10n.mediaViewerPosition(position: 2, count: 2))
+    }
+
+    /// Only the arrows toward an available picture are enabled; → and ← move between pictures and ask for each original, and an
     /// original that arrives for a picture no longer shown is let go.
     @Test func arrowsPageAndALateOriginalIsLetGo() async throws {
         let stage = try Stage()
@@ -183,7 +205,7 @@ struct InWindowMediaViewerTests {
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 0), in: stage.window, source: source))
         let arrivals = Self.arrivals(of: viewer)
         await source.asked.wait(atLeast: 1)
-        let atFirst = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
+        let atFirst = (viewer.view.previousButton.isEnabled, viewer.view.nextButton.isEnabled)
 
         #expect(viewer.key(try Self.key(NSRightArrowFunctionKey)))
         await source.asked.wait(atLeast: 2)
@@ -193,14 +215,14 @@ struct InWindowMediaViewerTests {
         let lateKept = FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false))
         let lateShown = (viewer.view.showsOriginal, viewer.view.phase)
         viewer.perform(.next)
-        let atLast = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden, viewer.sequence.index)
+        let atLast = (viewer.view.previousButton.isEnabled, viewer.view.nextButton.isEnabled, viewer.sequence.index)
         viewer.perform(.next)
         let stillLast = viewer.sequence.index
         viewer.close()
 
-        #expect(atFirst == (true, false))
+        #expect(atFirst == (false, true))
         #expect(!lateShown.0 && lateShown.1 == .loading(.waiting) && !lateKept)
-        #expect(atLast == (false, true, 2))
+        #expect(atLast == (true, false, 2))
         #expect(stillLast == 2)
     }
 
@@ -804,98 +826,33 @@ struct InWindowMediaViewerTests {
         #expect(bare.layer == nil, "a view without a layer gets none")
     }
 
-    // MARK: Reduce Transparency
-
-    /// With Reduce Transparency every glass control of the viewer is an opaque `floatingPillOpaque` shape (its dark
-    /// value) with a 1 pt `hairline` edge, at the frame its glass had; with it off, each is glass again and nothing is
-    /// filled. Every glass button and glass capsule under the viewer is read, so a control added later is held too.
-    @Test func reduceTransparencyMakesEveryGlassControlOpaque() async throws {
+    @Test func pagingTargetsStayInPlaceAndRespectContrastAndTransparency() throws {
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
-        var forms: [Bool: [GlassForm]] = [:]
-        var frames: [Bool: [CGRect]] = [:]
-        var retryFills: [CGColor] = []
-
-        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
-        for reduced in [true, false] {
-            source.reducesTransparency = reduced
-            viewer.perform(reduced ? .next : .previous)
-            viewer.view.layoutSubtreeIfNeeded()
-            forms[reduced] = Self.glassForms(in: viewer.view)
-            frames[reduced] = forms[reduced]?.map(\.frame)
-            retryFills.append(try #require(viewer.view.retryButton.layer?.backgroundColor))
-        }
-        viewer.close()
-
+        let sequence = try Self.sequence([.image, .image, .image], index: 1)
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
+        defer { viewer.close() }
+        let view = viewer.view
+        view.layoutSubtreeIfNeeded()
+        let arrows = [view.previousButton, view.nextButton]
+        let frames = arrows.map(\.frame)
         let opaque = FabricColor.resolved(.floatingPillOpaque, in: .dark).color.cgColor
-        let reducedForms = try #require(forms[true])
-        #expect(retryFills == [opaque, opaque], "Recovery stays legible over any image")
-        #expect(reducedForms.count == 2, "the two paging arrows, the only glass left in Slack's toolbar: \(reducedForms.map(\.name))")
-        for form in reducedForms {
-            #expect(!form.glass, "\(form.name) still draws glass under Reduce Transparency")
-            #expect(form.fill.map { $0 == opaque && $0.alpha == 1 } == true, "\(form.name) is filled \(String(describing: form.fill)), not opaque floatingPillOpaque")
-            #expect(form.edge, "\(form.name) has no 1 pt hairline edge")
-        }
-        for form in try #require(forms[false]) {
-            #expect(form.glass, "\(form.name) is not glass with Reduce Transparency off")
-            #expect(form.fill == nil && !form.edge, "\(form.name) keeps an opaque shape with Reduce Transparency off")
-        }
-        #expect(frames[true] == frames[false], "the opaque shapes take the glass's frames")
-    }
-
-    /// Under Increase Contrast the opaque shapes keep their fill and take `hairline`'s stronger high-contrast edge; with
-    /// Increase Contrast alone the controls stay the system's glass.
-    @Test func increaseContrastGivesTheOpaqueShapesTheirStrongerEdge() async throws {
-        let stage = try Stage()
-        let source = ScriptedViewerSource(preview: nil)
-        var edges: [String: [CGColor?]] = [:]
-        var glass: [Bool] = []
-
-        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
-        for (name, transparency, contrast, move) in [("standard", true, false, MediaViewerCommand.next), ("increased", true, true, .previous), ("glass", false, true, .next)] {
-            source.reducesTransparency = transparency
+        for (reduced, contrast, move) in [(true, false, MediaViewerCommand.next), (true, true, .previous), (false, true, .next)] {
+            source.reducesTransparency = reduced
             source.increasesContrast = contrast
             viewer.perform(move)
-            viewer.view.layoutSubtreeIfNeeded()
-            let forms = Self.glassForms(in: viewer.view)
-            edges[name] = forms.map(\.edgeColour)
-            if name == "glass" {
-                glass = forms.map(\.glass)
+            view.layoutSubtreeIfNeeded()
+            #expect(arrows.map(\.frame) == frames)
+            #expect(view.retryButton.layer?.backgroundColor?.alpha == 1)
+            for button in arrows {
+                let layer = try #require(button.layer)
+                let fill = try #require(layer.backgroundColor)
+                if reduced { #expect(fill == opaque && fill.alpha == 1) }
+                let edge = try #require(layer.sublayers?.compactMap { $0 as? InsideEdgeLayer }.first { !$0.isHidden && $0.lineWidth == 1 })
+                let expected = FabricColor.resolved(.hairline, in: contrast ? .highContrastDark : .dark).color.cgColor
+                #expect(edge.strokeColor == expected)
             }
         }
-        viewer.close()
-
-        let standard = FabricColor.resolved(.hairline, in: .dark).color.cgColor
-        let increased = FabricColor.resolved(.hairline, in: .highContrastDark).color.cgColor
-        #expect(standard != increased)
-        #expect(edges["standard"]?.count == 2 && edges["standard"]?.allSatisfy { $0 == standard } == true, "\(String(describing: edges["standard"]))")
-        #expect(edges["increased"]?.count == 2 && edges["increased"]?.allSatisfy { $0 == increased } == true, "\(String(describing: edges["increased"]))")
-        #expect(glass.count == 2 && glass.allSatisfy { $0 }, "Increase Contrast alone leaves the system's glass")
-    }
-
-    /// Each glass control under `view`: a button with a glass bezel (glass while bordered) or a glass capsule (glass
-    /// while its content is unfilled), its fill, whether its edge shows, and its frame in `view`.
-    static func glassForms(in view: NSView) -> [GlassForm] {
-        var found: [GlassForm] = []
-        var pending: [NSView] = [view]
-        while let next = pending.popLast() {
-            pending += next.subviews
-            let shape: NSView
-            let glass: Bool
-            if let button = next as? NSButton, button.bezelStyle == .glass {
-                shape = button
-                glass = button.isBordered
-            } else if let capsule = next as? NSGlassEffectView, let content = capsule.contentView {
-                shape = content
-                glass = content.layer?.backgroundColor == nil
-            } else {
-                continue
-            }
-            let line = shape.layer?.sublayers?.lazy.compactMap { $0 as? InsideEdgeLayer }.first { !$0.isHidden && $0.lineWidth == 1 }
-            let name = (next as? NSButton)?.toolTip ?? (next as? NSButton)?.title ?? String(describing: type(of: next))
-            found.append(GlassForm(name: name, glass: glass, fill: shape.layer?.backgroundColor, edge: line != nil, edgeColour: line?.strokeColor, frame: next.convert(next.bounds, to: view)))
-        }
-        return found
     }
 
     // MARK: Fixtures
@@ -1174,22 +1131,6 @@ final class QuietScreenReader: ScreenReaderStatus {
     var state: ScreenReaderState {
         .notRunning
     }
-}
-
-/// A glass control of the viewer as a test reads it: its name, whether it draws glass, its fill, whether its 1 pt edge
-/// shows and in what colour, and its frame in the viewer.
-struct GlassForm {
-    /// Its tooltip, title or type.
-    let name: String
-    /// Whether it draws glass.
-    let glass: Bool
-    /// Its layer's fill.
-    let fill: CGColor?
-    /// Whether a 1 pt inside edge shows.
-    let edge: Bool
-    let edgeColour: CGColor?
-    /// Its frame in the viewer.
-    let frame: CGRect
 }
 
 /// A video player that records play and pause, with its sound on, and plays nothing.

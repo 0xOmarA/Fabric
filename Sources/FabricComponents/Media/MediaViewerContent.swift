@@ -111,14 +111,8 @@ package struct MediaViewerPalette {
     let glassEdge: NSColor
     /// The veil preserving contrast over a bright failed preview.
     let failureVeil: NSColor
-    /// The panel's fill under the picture.
-    let panel: NSColor
     /// The panel's edge.
     let ring: NSColor
-    /// The dimming over the blurred backing.
-    let backingDim: NSColor
-    /// The header and footer gradients' darkest end.
-    let shade: NSColor
     /// The tools' glyphs.
     let tool: NSColor
     /// The zoom group's edge.
@@ -130,18 +124,12 @@ package struct MediaViewerPalette {
     package init(
         backdrop: NSColor, text: NSColor, secondaryText: NSColor, progressTrack: NSColor, playFill: NSColor,
         opaqueGlass: NSColor, glassEdge: NSColor, increasedContrast: Bool = false,
-        panel: NSColor = NSColor(srgbRed: 26 / 255, green: 29 / 255, blue: 33 / 255, alpha: 1),
         ring: NSColor = NSColor(srgbRed: 209 / 255, green: 210 / 255, blue: 211 / 255, alpha: 0.1),
-        backingDim: NSColor = NSColor.black.withAlphaComponent(0.6),
-        shade: NSColor = NSColor(srgbRed: 29 / 255, green: 28 / 255, blue: 29 / 255, alpha: 0.6),
         tool: NSColor = NSColor(srgbRed: 185 / 255, green: 186 / 255, blue: 189 / 255, alpha: 1),
         toolEdge: NSColor = NSColor(srgbRed: 64 / 255, green: 64 / 255, blue: 64 / 255, alpha: 0.68),
-        scrim: NSColor = NSColor.black.withAlphaComponent(0.4)
+        scrim: NSColor = NSColor.black.withAlphaComponent(0.64)
     ) {
-        self.panel = panel
         self.ring = ring
-        self.backingDim = backingDim
-        self.shade = shade
         self.tool = tool
         self.toolEdge = toolEdge
         self.scrim = scrim
