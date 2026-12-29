@@ -105,6 +105,54 @@ struct DraftSentTests {
         #expect(restored.attachments == [relaunch ? .missing("plan.pdf") : file])
     }
 
+    @Test func aMissingFileCanWaitWhileAnsweringAnotherQuestion() async throws {
+        let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey())
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let prior = Self.composer(drafts: DraftKeeper(store: store), sender: sender, sent: NoSentTransactions())
+        await prior.restoreDraft()
+        prior.textView.insertText("The budget can wait.", replacementRange: prior.textView.selectedRange())
+        prior.attach([.missing("Route list.csv")])
+        await prior.saveDraft()
+
+        let keeper = DraftKeeper(store: store)
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        surface.frame = CGRect(x: 0, y: 0, width: 830, height: 200)
+        surface.bind(writer)
+        await writer.restoreDraft()
+        ComposerSurfaceTests.lay(surface)
+        #expect(!surface.setAsideButton.isHidden && !surface.sendButton.isEnabled)
+        surface.setAsideButton.performClick(nil)
+        ComposerSurfaceTests.lay(surface)
+        #expect(writer.attachments.isEmpty && writer.textView.string.isEmpty)
+        #expect(surface.setAsideButton.isHidden && surface.sendButton.isEnabled)
+        surface.draftRetry.performClick(nil)
+        ComposerSurfaceTests.lay(surface)
+        #expect(!surface.setAsideButton.isHidden && !surface.sendButton.isEnabled)
+        surface.setAsideButton.performClick(nil)
+        writer.textView.insertText("Go ahead with printing.", replacementRange: writer.textView.selectedRange())
+        writer.send()
+        await writer.sendsSettled()
+        #expect(sender.sent.count == 1)
+        let returned = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await returned.restoreDraft()
+        #expect(returned.textView.string == "The budget can wait.")
+        #expect(returned.attachments == [.missing("Route list.csv")])
+    }
+
+    @Test func aNewMessageDoesNotGainADraftShortcutOnTheFirstLetter() async throws {
+        let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey())
+        let writer = Self.composer(drafts: store, sender: GatedSender(failing: nil, gate: Self.openGate()), sent: NoSentTransactions())
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        surface.frame = CGRect(x: 0, y: 0, width: 830, height: 200)
+        surface.bind(writer)
+        await writer.restoreDraft()
+        writer.textView.insertText("Hello!", replacementRange: writer.textView.selectedRange())
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.setAsideButton.isHidden)
+        #expect(surface.draftsButton.isEnabled)
+    }
+
     @Test func aThirdThoughtCannotSendOrReplaceUnseenText() async throws {
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()

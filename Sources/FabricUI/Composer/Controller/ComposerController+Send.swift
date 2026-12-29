@@ -369,16 +369,17 @@ extension ComposerController {
         window?.makeFirstResponder(textView)
     }
 
-    var draftToSetAside: EarlierMessage? {
-        guard draftKey?.thread == .main, model.mode == model.restingMode, draftRestored, !draftSendCheckPending,
-              !textView.hasMarkedText(), earlierMessage == nil, !startingPoll, !holdsSave, !needsDraftReview,
-              notice == nil, sendsInFlight == 0, heldSend == nil else { return nil }
-        return EarlierMessage(textView.document, position: draftPosition)
+    /// Availability during layout must not serialize the document or its selection.
+    var canSetDraftAside: Bool {
+        draftKey?.thread == .main && model.mode == model.restingMode && draftRestored && !draftSendCheckPending &&
+            !textView.hasMarkedText() && earlierMessage == nil && !startingPoll && !holdsSave && !needsDraftReview &&
+            notice == nil && sendsInFlight == 0 && heldSend == nil &&
+            (!textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil)
     }
 
     @discardableResult
     func setDraftAside() -> Bool {
-        guard let previous = draftToSetAside else { return false }
+        guard canSetDraftAside, let previous = EarlierMessage(textView.document, position: draftPosition) else { return false }
         if let draftKey { (drafts as? DraftKeeper)?.keepEarlierFiles(previous, for: draftKey) }
         earlierMessage = previous
         _ = takeAttachments()

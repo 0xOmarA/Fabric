@@ -3211,6 +3211,16 @@
 /* Write a separate message without replacing the unfinished one. */
 "composerSetDraftAside" = "Set draft aside";
 
+/* The pencil in the composer counts drafts in the open conversation, including threads. */
+"composerSingleDraft" = "1 draft in this conversation";
+
+/* The draft count includes replies in other threads. */
+/* @args count:int */
+"composerSeveralDrafts" = "%1$d drafts in this conversation";
+
+/* The original message stays in the editor if there isn't room for another. */
+"composerDraftTooLongToSetAside" = "This draft is too long to set aside. Your message is still here.";
+
 /* Place the earlier message above the new one for editing, without sending either. */
 "composerJoinEarlierDraft" = "Insert above";
 

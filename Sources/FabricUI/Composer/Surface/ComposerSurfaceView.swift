@@ -134,6 +134,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var resumeReply: ((TimelineKey) -> Void)?
     package let draftsButton = IconButton(image: IconOutline.draftPencil.image(), tint: .composerFormatQuietGlyph,
                                          label: "Drafts", shape: .composer)
+    package let setAsideButton = ContentLinkButton(title: L10n.composerSetDraftAside(), font: FabricFont.font(.composerFillQuote))
+    /// A returned draft keeps its shortcut until the box empties. Writing a
+    /// fresh message shouldn't introduce a new control on the first letter.
+    private var resumedDraft = false
     /// The sidebar already reads this account's drafts. A pointer visit must
     /// neither load their contents again nor decide whether this button works.
     package var draftDestinations: Set<TimelineKey> = [] {
@@ -414,6 +418,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         draftsButton.disabledAlpha = 1
         draftsButton.target = self
         draftsButton.action = #selector(showDrafts)
+        setAsideButton.target = self
+        setAsideButton.action = #selector(setAside(_:))
         emojiButton.target = self
         emojiButton.action = #selector(openEmoji(_:))
         for button in [arrowSendButton, labeledSendButton] {
@@ -438,7 +444,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             in: self,
             accessories: [
                 trustRow, noticeRow, replyRow, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, reviewFiles, plusDisc, plusButton,
-                formattingButton, emojiButton, mentionButton, draftsButton, arrowSendButton, labeledSendButton,
+                formattingButton, emojiButton, mentionButton, draftsButton, setAsideButton, arrowSendButton, labeledSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
             clicked: { [weak self] in self?.focusTextAtEnd() })
@@ -463,6 +469,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
             endSelectionOffer()
+            resumedDraft = false
             installedPoll?.lastAnswer = nil
             self.composer?.clip?.cancelClip()
             showingSubmittedFiles = false
@@ -828,6 +835,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             chooseAttachments()
         } else if offeringEarlierMessage {
             composer?.joinEarlierMessage()
+            resumedDraft = composer?.earlierMessage == nil
         } else if composer?.notice == nil, composer?.needsDraftReview == true {
             composer?.approveDraft()
         } else {
@@ -1258,6 +1266,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         ]
         if let replacement {
             installedFormatting?.isHidden = true
+            setAsideButton.isHidden = true
             (tools + [trustRow, noticeRow, replyRow, toolRule, placeholderField, chipScroll, reviewFiles]).forEach { $0.isHidden = true }
             installedPoll?.isHidden = true
             replacement.isHidden = false
@@ -1283,6 +1292,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         if showsReplyPrompt {
+            setAsideButton.isHidden = true
             if compactFormatting {
                 compactFormatting = false
                 refreshFormattingButton()
@@ -1339,6 +1349,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             row.frame = rect(rowStart, width)
             row.isHidden = !inline
         }
+        // Keep this with the editing tools and away from Send. When the strip
+        // is full, the same action remains available through the pencil.
+        let leading = (inline ? rowStart + width : start + size) + 12
+        let title = resumedDraft ? ceil(setAsideButton.intrinsicContentSize.width) : 0
+        let offer = resumedDraft && composer?.canSetDraftAside == true && composer?.pollDraft == nil && leading + title + 20 <= end
+        setAsideButton.isHidden = !offer
+        if offer { setAsideButton.frame = rect(leading, title) }
     }
 
     private static var formattingTitle: NSAttributedString {
@@ -1832,6 +1849,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
         let hasDraft = composer?.pollForDraft != nil || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty)
+        resumedDraft = hasDraft && composer?.earlierMessage == nil && (resumedDraft || composer?.changedByPerson == false)
         let inThisBox = (hasDraft ? 1 : 0) + (composer?.earlierMessage == nil ? 0 : 1)
         let count = hasRoom ? otherDrafts.count + inThisBox : (restingDraft == nil ? 0 : 1)
         let reply = count == 1 && resumeReply != nil && composer?.draftKey?.thread == .main ? otherDrafts.first : nil
@@ -1841,7 +1859,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : (reply == nil ? .iconButtonGlyph : .link)
         draftsButton.ignoresHover = count == 0
         draftsButton.isEnabled = count > 0
-        let draftCount = hasRoom ? (count == 1 ? "1 draft in this channel" : "\(count) drafts in this channel") : L10n.draftsPageTabDrafts()
+        let draftCount = hasRoom ? (count == 1 ? L10n.composerSingleDraft() : L10n.composerSeveralDrafts(count: count)) : L10n.draftsPageTabDrafts()
         let label = reply == nil ? draftCount : L10n.newMessageResumeDraft()
         draftsButton.slackTooltip = SlackTooltip(label, delay: ComposerToolMotion.tooltipDelay)
         draftsButton.setVoiceOverLabel(label)
@@ -1851,7 +1869,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         guard draftsButton.isEnabled else { return }
         if let replyToResume, let resumeReply {
             resumeReply(replyToResume)
-        } else if let composer, composer.draftToSetAside != nil {
+        } else if let composer, composer.canSetDraftAside {
             let menu = NSMenu()
             let separate = menu.addItem(withTitle: L10n.composerSetDraftAside(), action: #selector(setAside(_:)), keyEquivalent: "")
             separate.target = self
@@ -1866,9 +1884,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    @objc private func setAside(_ sender: NSMenuItem) {
-        guard let source = sender.representedObject as? ComposerController, source === composer else { return }
-        source.setDraftAside()
+    @objc private func setAside(_ sender: AnyObject) {
+        guard let source = composer, source.canSetDraftAside else { return }
+        if let item = sender as? NSMenuItem, item.representedObject as? ComposerController !== source { return }
+        if !source.setDraftAside() { source.setNotice(.draftTooLongToSetAside) }
         source.window?.makeFirstResponder(source.textView)
     }
 

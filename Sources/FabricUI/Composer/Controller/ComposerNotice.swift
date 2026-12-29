@@ -27,6 +27,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case conversationNotStarted(String)
     /// The draft could not be saved on this Mac: the text stays in the box and Fabric keeps trying to save it.
     case draftNotSaved
+    case draftTooLongToSetAside
     /// A user-requested repeat of the local draft read is in progress.
     case draftReading
     /// The local draft read failed and can be tried again.
@@ -61,6 +62,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .forwardChanged: L10n.composerForwardChanged()
         case .conversationNotStarted(let sentence): sentence
         case .draftNotSaved: L10n.composerDraftNotSaved()
+        case .draftTooLongToSetAside: L10n.composerDraftTooLongToSetAside()
         case .draftReading: L10n.composerDraftReading()
         case .draftReadUnavailable: L10n.composerDraftReadUnavailable()
         case .draftCheckingSend: L10n.composerDraftCheckingSend()

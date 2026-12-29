@@ -861,6 +861,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerCheckDraft
     case composerKeepTogether
     case composerSetDraftAside
+    case composerSingleDraft
+    case composerDraftTooLongToSetAside
     case composerJoinEarlierDraft
     case composerDraftNotSaved
     case composerDraftReading
@@ -3438,6 +3440,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerCheckDraft: return .literal("This message includes text from a saved draft. Check it before sending.")
         case .composerKeepTogether: return .literal("Keep together")
         case .composerSetDraftAside: return .literal("Set draft aside")
+        case .composerSingleDraft: return .literal("1 draft in this conversation")
+        case .composerDraftTooLongToSetAside: return .literal("This draft is too long to set aside. Your message is still here.")
         case .composerJoinEarlierDraft: return .literal("Insert above")
         case .composerDraftNotSaved: return .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
         case .composerDraftReading: return .literal("Reading your saved draft…")
@@ -5313,6 +5317,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case joinLinkJoiningAs
     case knockLinkAskingAs
     case composerEarlierDraft
+    case composerSeveralDrafts
     case forwardFailureWithDestination
     case composerLinkDestination
     case menuSpace
@@ -6679,6 +6684,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .literal("Earlier draft  ·  "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerSeveralDrafts:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" drafts in this conversation"),
             ])
         case .forwardFailureWithDestination:
             return L10nTemplate(segments: [
@@ -10710,6 +10720,11 @@ extension L10n {
     /// The earlier message remains a private draft when someone began a second note before the conversation appeared.
     package static func composerEarlierDraft(quote: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerEarlierDraft, arguments: [.user(quote)])
+    }
+
+    /// The draft count includes replies in other threads.
+    package static func composerSeveralDrafts(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.composerSeveralDrafts, arguments: [.integer(count)])
     }
 
     /// The existing explanation and the confirmed destination of a failed forward in the sidebar.
