@@ -39,6 +39,42 @@ struct ForwardCommentTests {
         }
     }
 
+    /// No wait after choosing Forward. The original responder must not
+    /// inherit a recipient's name or the Return that chose it.
+    @Test(arguments: [false, true])
+    func typingBeforeTheListArrivesNeverSendsOrEditsTheMessage(ambiguous: Bool) throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 990, height: 790), styleMask: [.titled], backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let writer = NSTextView(frame: NSRect(x: 20, y: 20, width: 500, height: 80))
+        writer.string = "Which entrance?"
+        window.contentView?.addSubview(writer)
+        try #require(window.makeFirstResponder(writer))
+        let comment = ComposerControllerFixture().controller.makeComment()
+        let subject = ForwardSubject(
+            preview: MessagePreview(sender: "Jun", senderID: "", time: "", text: "Proof"), room: nil, avatars: nil,
+            comment: (comment, ComposerFormattingPreference()))
+        var answers = 0
+        let modal = try #require(ForwardMessageModal.show([], subject: subject, in: window) { _ in answers += 1 })
+        let card = modal.card
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.insertText("design", replacementRange: editor.selectedRange())
+        _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        let typing = try #require(window.firstResponder as? NSTextView)
+        typing.insertText("At six", replacementRange: typing.selectedRange())
+        var rooms = [ForwardRecipient(room: Self.destination, name: "Design", face: .room(.open))]
+        if ambiguous {
+            rooms.append(ForwardRecipient(room: try RoomId("!design-studio:example.org"), name: "Design studio", face: .room(.closed)))
+        }
+        card.offer(rooms, message: subject)
+        #expect(writer.string == "Which entrance?" && answers == 0)
+        #expect(window.firstResponder === comment.textView && comment.textView.string == "At six")
+        #expect(card.chosen?.room == (ambiguous ? nil : Self.destination))
+        #expect(card.forwardButton.isEnabled == !ambiguous)
+        #expect(card.search.stringValue == (ambiguous ? "design" : ""))
+        modal.close(.cancelled)
+        #expect(window.firstResponder === writer)
+    }
+
     /// A long directory still has a complete keyboard path without loading every avatar.
     @Test func upImmediatelyAfterTypingRevealsTheLastRecipient() throws {
         let people = try (0..<1_000).map { index in

@@ -49,11 +49,10 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
     @discardableResult
     func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
-    /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) under the message it is
-    /// about, when given, and calls `answer` once with the one chosen.
+    /// Focuses the editor for Forward… immediately. The account supplies eligible rooms and the checked original together.
     @discardableResult
     func chooseConversation(
-        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        _ request: ForwardRequest, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
@@ -266,18 +265,23 @@ extension WindowPrompting {
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
-        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        _ request: ForwardRequest, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
         answer(.cancelled)
         return .gone
     }
 
-    /// Offers `choices` with no message shown above them.
-    @discardableResult
-    package func chooseConversation(
-        from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
-    ) -> ShownPrompt {
-        chooseConversation(from: choices, about: nil, on: window, answer: answer)
+}
+
+/// The recipient field owns the keyboard before either store read completes.
+/// The account only publishes into this request while its prompt is still open.
+@MainActor
+package final class ForwardRequest {
+    let initial: ForwardSubject
+    package var ready: ([ConversationChoice], ForwardSubject) -> Void = { _, _ in }
+
+    init(_ initial: ForwardSubject) {
+        self.initial = initial
     }
 }
 
@@ -662,28 +666,16 @@ package final class SheetPrompts: WindowPrompting {
     /// cancels it.
     @discardableResult
     package func chooseConversation(
-        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        _ request: ForwardRequest, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
-        guard let window, !choices.isEmpty else {
+        guard let window else {
             answer(.cancelled)
             return .gone
         }
         windows.bringForward(toAskOn: window)
-        let names = ConversationChoice.display(choices)
-        // Resolve common prefixes before filtering. Selecting or narrowing to
-        // one result must not hide the part that distinguishes its address.
-        var identities: [RoomId: String] = [:]
-        for index in choices.indices { identities[choices[index].room] = names[index].identity }
-        let labels = RoomListItem.addressLabels(identities, own: message?.own)
-        let recipients = choices.indices.map { index in
-            ForwardRecipient(
-                room: choices[index].room, name: names[index].title, face: choices[index].face, identity: labels[choices[index].room],
-                own: choices[index].own, presence: choices[index].presence, addresses: choices[index].addresses)
-        }
-        let subject = message ?? ForwardSubject(preview: MessagePreview(sender: "", senderID: "", time: "", text: ""), room: nil, avatars: nil)
         let slot = PromptSlot()
         guard
-            let modal = ForwardMessageModal.show(recipients, subject: subject, in: window, answer: { result in
+            let modal = ForwardMessageModal.show([], subject: request.initial, in: window, answer: { result in
                 slot.shown?.answered()
                 switch result {
                 case .forward(let room, .some(let comment)): answer(.chosenWithComment(room, comment: comment))
@@ -695,11 +687,29 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
+        request.ready = { [weak modal] choices, message in
+            guard let modal, modal.isShown else { return }
+            modal.card.offer(Self.recipients(choices, about: message), message: message)
+        }
         let shown = ShownPrompt { [weak modal] in
             modal?.close(.cancelled)
         }
         slot.shown = shown
         return shown
+    }
+
+    private static func recipients(_ choices: [ConversationChoice], about message: ForwardSubject) -> [ForwardRecipient] {
+        let names = ConversationChoice.display(choices)
+        // Resolve common prefixes before filtering. Selecting or narrowing to
+        // one result must not hide the part that distinguishes its address.
+        var identities: [RoomId: String] = [:]
+        for index in choices.indices { identities[choices[index].room] = names[index].identity }
+        let labels = RoomListItem.addressLabels(identities, own: message.own)
+        return choices.indices.map { index in
+            ForwardRecipient(
+                room: choices[index].room, name: names[index].title, face: choices[index].face, identity: labels[choices[index].room],
+                own: choices[index].own, presence: choices[index].presence, addresses: choices[index].addresses)
+        }
     }
 
     /// The restriction alert as Slack's one-button alert: Contact Server Support… before OK when the alert offers it.

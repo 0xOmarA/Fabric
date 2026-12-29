@@ -1,5 +1,5 @@
 import AppKit
-import FabricAppRole
+@testable import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPlatform
@@ -210,7 +210,9 @@ struct AccountSheetEndingTests {
         let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans"),
                        ConversationChoice(room: try RoomId("!notes:fabric.test"), name: "Notes")]
 
-        let shown = prompts.chooseConversation(from: choices, on: window) { _ in }
+        let request = ForwardRequest(ForwardSubject(preview: MessagePreview(sender: "", senderID: "", time: "", text: ""), room: nil, avatars: nil))
+        let shown = prompts.chooseConversation(request, on: window) { _ in }
+        request.ready(choices, request.initial)
         let modal = try #require(ForwardMessageModal.showing(in: window))
         let enabled = modal.card.forwardButton.isEnabled
         #expect(!modal.card.list.isHidden)
@@ -241,7 +243,9 @@ struct AccountSheetEndingTests {
         let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
         let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:fabric.test", time: "9:23 AM", text: "Travel plans for Tuesday")
 
-        let shown = prompts.chooseConversation(from: choices, about: ForwardSubject(preview: preview, room: nil, avatars: nil), on: window) { _ in }
+        let request = ForwardRequest(ForwardSubject(preview: preview, room: nil, avatars: nil))
+        let shown = prompts.chooseConversation(request, on: window) { _ in }
+        request.ready(choices, request.initial)
         let modal = try #require(ForwardMessageModal.showing(in: window))
         let label = modal.card.preview.accessibilityLabel()
         shown.dismiss()

@@ -182,7 +182,10 @@ nonisolated enum ForwardModalLayout {
 @MainActor
 package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextFieldDelegate {
     /// The conversations offered.
-    package let recipients: [ForwardRecipient]
+    package private(set) var recipients: [ForwardRecipient]
+    /// A Return before any names were shown may choose one unambiguous
+    /// match. It never forwards and editing the query cancels it.
+    private var chooseWhenReady = false
     /// The message forwarded.
     package private(set) var subject: ForwardSubject
     /// The conversation chosen.
@@ -226,6 +229,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         list = ForwardRecipientList(avatars: subject.avatars)
         comment = subject.comment.map { ForwardCommentBox(composer: $0.composer, formatting: $0.formatting) }
         preview = ForwardPreviewCard(subject: subject)
+        preview.isHidden = recipients.isEmpty && subject.body == nil
         copyLinkButton = SlackModalButton(title: L10n.forwardModalCopyLink(), style: .outlined)
         forwardButton = SlackModalButton(title: L10n.forwardModalConfirm(), style: .primary)
         super.init(frame: NSRect(x: 0, y: 0, width: ForwardModalLayout.width, height: ForwardModalLayout.tallest))
@@ -291,15 +295,19 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         copyLinkButton.isHidden = subject.copyLink == nil
         closeButton.target = self
         closeButton.action = #selector(cancel(_:))
-        let loop: [NSView] = [search, comment?.composer.textView, copyLinkButton, forwardButton, closeButton].compactMap(\.self).filter { !$0.isHidden }
-        for (index, view) in loop.enumerated() {
-            KeyViewLinkIsland.link(view, to: loop[(index + 1) % loop.count])
-        }
+        linkControls()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilitySubrole(.dialog)
         setAccessibilityLabel(title)
         setAccessibilityModal(true)
+    }
+
+    private func linkControls() {
+        let loop: [NSView] = [search, comment?.composer.textView, copyLinkButton, forwardButton, closeButton].compactMap(\.self).filter { !$0.isHidden }
+        for (index, view) in loop.enumerated() {
+            KeyViewLinkIsland.link(view, to: loop[(index + 1) % loop.count])
+        }
     }
 
     /// The heading: Slack's private wording for a direct or invite-only conversation.
@@ -317,9 +325,29 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         }
     }
 
-    /// Replace only the message. A correction never takes the recipient, the
-    /// comment or its selection away, and a press already underway cannot send it.
-    package func refreshMessage(_ updated: ForwardSubject?) {
+    /// Populate the original field in place. Never replace the editor or
+    /// re-focus it when the user has already moved on to the comment.
+    package func offer(_ choices: [ForwardRecipient], message: ForwardSubject) {
+        guard recipients.isEmpty, !choices.isEmpty else { return }
+        recipients = choices
+        if let before = subject.body, let after = message.body, !before.showsSameCopy(as: after) {
+            refreshMessage(message)
+        } else {
+            replacePreview(message)
+        }
+        setAccessibilityLabel(title)
+        needsDisplay = true
+        if chooseWhenReady {
+            let matches = ForwardRecipientSearch.matching(search.stringValue, in: choices)
+            if matches.count == 1 { choose(matches[0]) }
+            else if search.currentEditor() != nil { openList() }
+        } else if search.currentEditor() != nil { openList() }
+        chooseWhenReady = false
+        needsLayout = true
+        onHeightChange()
+    }
+
+    private func replacePreview(_ updated: ForwardSubject?) {
         preview.removeFromSuperview()
         if let updated {
             subject = updated
@@ -329,13 +357,20 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         } else {
             preview.isHidden = true
         }
+        copyLinkButton.isHidden = updated?.copyLink == nil
+        linkControls()
+        updateAction()
+    }
+
+    /// Replace only the message. A correction never takes the recipient, the
+    /// comment or its selection away, and a press already underway cannot send it.
+    package func refreshMessage(_ updated: ForwardSubject?) {
+        replacePreview(updated)
         needsReview = updated != nil
         let text = needsReview ? L10n.forwardModalChanged() : L10n.forwardModalUnavailable()
         notice.stringValue = text
         notice.textColor = FabricColor.color(.bodyText)
-        copyLinkButton.isHidden = updated?.copyLink == nil
         forwardButton.title = needsReview ? L10n.forwardModalReview() : L10n.forwardModalConfirm()
-        updateAction()
         needsLayout = true
         onHeightChange()
         SystemAccessibilityPoster().announce(text, priority: .medium, from: notice)
@@ -357,6 +392,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
 
     /// The card's height within `room`: its content's, no taller than Slack's.
     package func fittedHeight(within room: CGFloat, width: CGFloat) -> CGFloat {
+        if recipients.isEmpty, preview.isHidden { return min(ForwardModalLayout.tallest, room) }
         let inner = ForwardModalLayout.contentWidth(in: width)
         let bands = headerHeight(for: inner) + ForwardModalLayout.recipientHeight + ForwardModalLayout.footer
         let natural = bands + contentHeight(for: inner)
@@ -456,6 +492,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
 
     /// Reopening the picker starts on the chosen conversation. A new query starts at its first match.
     fileprivate func openList() {
+        guard !recipients.isEmpty else { return }
         let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
         let selection = search.stringValue.isEmpty ? chosen?.room : nil
         list.show(found, keeping: selection)
@@ -481,11 +518,16 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         search.stringValue = ""
         if recipient == nil { openList() } else { closeList() }
         updateAction()
-        FormKit.window(of: self)?.makeFirstResponder(search)
+        if recipient != nil, let comment {
+            FormKit.window(of: self)?.makeFirstResponder(comment.composer.textView)
+        } else {
+            FormKit.window(of: self)?.makeFirstResponder(search)
+        }
     }
 
     /// The search text changed: the results follow it.
     package func controlTextDidChange(_ obj: Notification) {
+        chooseWhenReady = false
         openList()
     }
 
@@ -500,7 +542,10 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
             if !list.isHidden { list.moveHighlight(-1) }
             return true
         case #selector(NSResponder.insertNewline(_:)):
-            if !list.isHidden {
+            if recipients.isEmpty {
+                chooseWhenReady = !search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !textView.hasMarkedText()
+                if chooseWhenReady, let comment { FormKit.window(of: self)?.makeFirstResponder(comment.composer.textView) }
+            } else if !list.isHidden {
                 if let current = list.current { choose(current) }
             } else if !search.stringValue.isEmpty {
                 openList()
@@ -522,7 +567,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
 
     /// Forward was pressed.
     @objc func forward(_ sender: Any?) {
-        guard !preview.isHidden else { return }
+        guard !recipients.isEmpty, !preview.isHidden else { return }
         // A partial recipient search cannot silently send to the previously selected room.
         guard let chosen, search.stringValue.isEmpty else {
             FormKit.window(of: self)?.makeFirstResponder(search)
@@ -1418,8 +1463,23 @@ package final class ForwardPreviewBody: FlippedProgrammaticView, TimelineRowHand
     /// Hears the body's height change once its text is measured.
     var onHeightChange: (() -> Void)?
 
+    /// A provisional preview may reuse an existing thumbnail but must not
+    /// request a file before checking the original.
+    private let cachedOnly: Bool
+
+    fileprivate func showsSameCopy(as other: ForwardPreviewBody) -> Bool {
+        switch (item.content, other.item.content) {
+        case (.message(let left), .message(let right)):
+            left.document == right.document && left.mentions == right.mentions && left.style == right.style
+        case (.media(let left), .media(let right)):
+            left.media == right.media && left.body == right.body && left.caption == right.caption
+        default: item.content == other.item.content
+        }
+    }
+
     /// The body of `item`, drawn with `rows`.
-    package init(item: TimelineItem, rows: PinsTabRows) {
+    package init(item: TimelineItem, rows: PinsTabRows, cachedOnly: Bool = false) {
+        self.cachedOnly = cachedOnly
         var continuation = item.withoutThreadMark
         continuation.placement.run = .continuation
         self.item = continuation
@@ -1464,7 +1524,7 @@ package final class ForwardPreviewBody: FlippedProgrammaticView, TimelineRowHand
             let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: layout.mentionNames, locale: rows.locale)
             row.configure(TimelineRowConfiguration(
                 item: item, prepared: prepared, textHeight: text, image: rows.media.image(for: item.id), context: context, handler: self,
-                photos: rows.people?.images ?? [:], mediaBox: Self.mediaBox))
+                photos: rows.people?.images ?? [:], tile: rows.media.shownTile(for: item), mediaBox: Self.mediaBox))
             let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: width, locale: rows.locale, mediaBox: Self.mediaBox)
             row.setMeasurement(measurement)
             rowHeight = measurement.height
@@ -1500,7 +1560,7 @@ package final class ForwardPreviewBody: FlippedProgrammaticView, TimelineRowHand
         row.frame = NSRect(
             x: -TimelineRowMetrics.textLeading, y: -TimelineRowMetrics.continuationTop,
             width: TimelineRowMetrics.textLeading + width + TimelineRowMetrics.trailingInset, height: rowHeight)
-        if unsafe window != nil, case .media = item.content {
+        if !cachedOnly, unsafe window != nil, case .media = item.content {
             rows.media.viewportChanged(frames: [RowFrame(item: item, rect: bounds)], viewport: bounds)
         }
     }

@@ -270,15 +270,20 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// Records the choices and picks `conversation` among them, or cancels.
     func chooseConversation(
-        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        _ request: ForwardRequest, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
-        conversationChoices.append(choices)
-        if let conversation, choices.contains(where: { $0.room == conversation }) {
-            answer(.chosen(conversation))
-        } else {
-            answer(.cancelled)
+        let prompt = ShownPrompt { answer(.cancelled) }
+        request.ready = { [weak self, weak prompt] choices, message in
+            guard let self, let prompt, prompt.isShown else { return }
+            self.conversationChoices.append(choices)
+            prompt.answered()
+            if let conversation = self.conversation, choices.contains(where: { $0.room == conversation }) {
+                answer(.chosen(conversation))
+            } else {
+                answer(.cancelled)
+            }
         }
-        return .gone
+        return prompt
     }
 
     /// Records the question and picks `optionTitle` among its options.

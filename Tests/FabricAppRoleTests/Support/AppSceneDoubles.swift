@@ -1145,21 +1145,22 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// Records the offer and answers with `conversation`.
     func chooseConversation(
-        from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
+        _ request: ForwardRequest, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
     ) -> ShownPrompt {
-        conversationChoices.append(choices)
-        forwardedMessages.append(message?.preview)
-        if let holdConversation {
-            let prompt = ShownPrompt { answer(.cancelled) }
-            holdConversation { result in
+        let prompt = ShownPrompt { answer(.cancelled) }
+        request.ready = { [weak self, weak prompt] choices, message in
+            guard let self, let prompt, prompt.isShown else { return }
+            self.conversationChoices.append(choices)
+            self.forwardedMessages.append(message.preview)
+            let choose: @MainActor (ConversationAnswer) -> Void = { result in
                 guard prompt.isShown else { return }
                 prompt.answered()
                 answer(result)
             }
-            return prompt
+            if let hold = self.holdConversation { hold(choose) }
+            else { choose(self.conversation.map(ConversationAnswer.chosen) ?? .cancelled) }
         }
-        answer(conversation.map(ConversationAnswer.chosen) ?? .cancelled)
-        return .gone
+        return prompt
     }
 
     /// Records the restriction alert and answers it with `alertAnswer`.
