@@ -87,7 +87,7 @@ package final class SearchSuggestionChipRow<Filter: Equatable>: FlippedProgramma
 /// One quick-filter chip as Slack draws it (`search/008`): 28 pt tall, a 12 pt symbol, 6 pt, the words in 12.5 pt
 /// regular, on a 1 pt `hairline` outline, radius 6; "More" is a 28 pt square with `plus`. The keyboard's chip is the
 /// selected bar's blue with white ink.
-package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
+package final class SearchSuggestionChip<Filter>: SearchSuggestionControl {
     /// Quick-filter size and spacing from the suggestions panel.
     private enum Geometry {
         /// The quick filter's height and symbol-only width.
@@ -112,8 +112,6 @@ package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
     private let symbolOnly: Bool
     /// The search roles for the current appearance.
     private let palette: @MainActor () -> SearchSuggestionPalette
-    /// Called when clicked.
-    package var pressed: () -> Void = {}
     /// An applied clause survives pointer exit and keyboard navigation.
     package var applied = false {
         didSet {
@@ -173,13 +171,18 @@ package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
     }
 
     /// The outline, fill and ink.
-    private func refreshColours() {
+    override func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
             layer?.borderColor = selected ? colors.link.cgColor : applied ? CGColor.clear : colors.edge.cgColor
-            let fill = applied ? colors.selection : hovered || selected ? colors.tile : .clear
+            let fill: NSColor
+            if held {
+                fill = colors.selection.blended(withFraction: 0.18, of: colors.body) ?? colors.selection
+            } else {
+                fill = applied ? colors.selection : hovered || selected ? colors.tile : .clear
+            }
             layer?.backgroundColor = fill.cgColor
-            let ink = applied ? colors.selectedInk : colors.body
+            let ink = held || applied ? colors.selectedInk : colors.body
             glyph.contentTintColor = ink
             words.textColor = ink
         }
@@ -195,16 +198,4 @@ package final class SearchSuggestionChip<Filter>: FlippedProgrammaticView {
     override package func hitTest(_ point: NSPoint) -> NSView? {
         super.hitTest(point) == nil ? nil : self
     }
-
-    /// A click writes the chip's clause.
-    override package func mouseDown(with event: NSEvent) {
-        pressed()
-    }
-
-    /// An Accessibility press acts as a click does.
-    override package func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
-    }
 }
-

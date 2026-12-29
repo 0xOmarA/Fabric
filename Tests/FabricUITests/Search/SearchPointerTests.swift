@@ -31,6 +31,33 @@ struct SearchPointerTests {
         return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.query("noor")] + conversations)], footer: false)
     }
 
+    @Test func aSuggestionWaitsForReleaseAndNeverOpensAReplacementRow() throws {
+        let bench = try PanelBench()
+        defer { bench.close() }
+        bench.panel.show(try Self.typed(3), selection: .row(0))
+        bench.layout()
+        var chosen: [Int] = []
+        bench.panel.rowClicked = { chosen.append($0) }
+        let row = try #require(bench.rows.last)
+        let centre = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let down = try SearchRecentCrossTests.event(.leftMouseDown, at: centre, in: bench.window)
+        let up = try SearchRecentCrossTests.event(.leftMouseUp, at: centre, in: bench.window)
+        row.mouseDown(with: down)
+        let held = chosen
+        row.mouseDragged(with: try SearchRecentCrossTests.event(.leftMouseDragged, at: .zero, in: bench.window))
+        row.mouseUp(with: up)
+        let cancelled = chosen
+        row.mouseDown(with: down)
+        row.mouseUp(with: up)
+        row.mouseDown(with: down)
+        bench.panel.show(SearchRecentCrossTests.recents, selection: .row(0))
+        bench.layout()
+        row.mouseUp(with: up)
+
+        #expect(held.isEmpty && cancelled.isEmpty)
+        #expect(chosen == [2])
+    }
+
     /// The pointer over a row selects it (Slack's `search/007`), so Return acts on what it chose; moving on selects the
     /// next one; leaving keeps the keyboard's selection and takes the hand away; rows rebuilt under a resting pointer
     /// (typing) keep the keyboard's selection; a scroll under a resting pointer selects the row now under it.

@@ -2,12 +2,10 @@ package import AppKit
 
 /// A link of the panel ("Clear"): 12 pt Semibold `link`, a plain view, so the first click that only brings Fabric
 /// forward never clears anything.
-package final class SearchSuggestionLink: ProgrammaticView {
+package final class SearchSuggestionLink: SearchSuggestionControl {
     private let words: NSTextField
     /// The search roles for the current appearance.
     private let palette: @MainActor () -> SearchSuggestionPalette
-    /// Called when clicked.
-    package var pressed: () -> Void = {}
 
     /// A link reading `title`.
     package init(title: String, font: NSFont, palette: @escaping @MainActor () -> SearchSuggestionPalette) {
@@ -35,10 +33,10 @@ package final class SearchSuggestionLink: ProgrammaticView {
     }
 
     /// The link's ink.
-    private func refreshColours() {
+    override func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
-            words.textColor = colors.link
+            words.textColor = held ? colors.body : colors.link
         }
     }
 
@@ -56,16 +54,5 @@ package final class SearchSuggestionLink: ProgrammaticView {
     /// The hand over the link.
     override package func resetCursorRects() {
         addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    /// A click acts.
-    override package func mouseDown(with event: NSEvent) {
-        pressed()
-    }
-
-    /// An Accessibility press acts as a click does.
-    override package func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
     }
 }

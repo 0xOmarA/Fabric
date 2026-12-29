@@ -29,9 +29,43 @@ private enum SuggestionRowMetrics {
     static let removeHoverOpacity: CGFloat = 0.22
 }
 
+/// The suggestions panel stays open until the pointer is released over the
+/// same choice. Dragging away or removing that choice cancels the press.
+open class SearchSuggestionControl: FlippedProgrammaticView {
+    package var pressed: () -> Void = {}
+    private lazy var gesture = PressGesture(face: { [weak self] _ in self?.refreshColours() }) { [weak self] in self?.pressed() }
+
+    var held: Bool { gesture.isPressed }
+    func refreshColours() {}
+
+    func cancelPress() { gesture.cancel() }
+
+    override public func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { cancelPress() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override public func mouseDown(with event: NSEvent) {
+        gesture.mouseDown(event, in: self)
+    }
+
+    override public func mouseDragged(with event: NSEvent) {
+        gesture.mouseDragged(event, in: self)
+    }
+
+    override public func mouseUp(with event: NSEvent) {
+        gesture.up(inside: !isHiddenOrHasHiddenAncestor && visibleRect.contains(convert(event.locationInWindow, from: nil)))
+    }
+
+    override public func accessibilityPerformPress() -> Bool {
+        gesture.perform()
+        return true
+    }
+}
+
 /// One selectable row of the new panel: a symbol, an avatar or a glyph on a tile, the words, and what trails them (a
 /// clause, a user ID, or the selected recent search's remove button).
-open class SearchSuggestionRow: FlippedProgrammaticView {
+open class SearchSuggestionRow: SearchSuggestionControl {
     /// The leading symbol or portrait side in a standard suggestion.
     package static let leadingSide = SuggestionRowMetrics.leadSide
     /// A standalone glyph's side.
@@ -60,11 +94,8 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
     private var tiled = false
     /// Whether the leading part is an avatar.
     private var showsAvatar = false
-    /// Called when the row is clicked.
-    package var pressed: () -> Void = {}
     private var standalone = false
     private var hovered = false
-    private var press = ClickRelease()
 
     /// On the full results page there is no enclosing suggestion list to
     /// handle pointer feedback. Its keyboard selection stays put on hover.
@@ -160,6 +191,7 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
         symbol: NSImage?, tiled: Bool, showsPortrait: Bool, inlineSubtitle: Bool, removable: Bool,
         accessibilityKind: String, accessibilityTitle: String
     ) {
+        cancelPress()
         text = title
         trailing.stringValue = subtitle
         glyph.image = symbol
@@ -211,10 +243,10 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
     }
 
     /// The selected fill and the inks: the selection is Slack's fill with every word in its ink.
-    private func refreshColours() {
+    override func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
-            let selected = press.pressed || (self.selected && !soft)
+            let selected = held || (self.selected && !soft)
             let fill: NSColor = selected ? colors.selection : self.selected || hovered ? colors.soft : .clear
             layer?.backgroundColor = fill.cgColor
             if standalone {
@@ -258,13 +290,6 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
         return hit === remove && !remove.isHidden ? remove : self
     }
 
-    /// A click acts on the row; the cross takes its own presses (`hitTest(_:)`) and removes on their release.
-    override public func mouseDown(with event: NSEvent) {
-        guard standalone else { pressed(); return }
-        press.press(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
-        refreshColours()
-    }
-
     override public func mouseEntered(with event: NSEvent) {
         guard standalone else { super.mouseEntered(with: event); return }
         hovered = true
@@ -274,28 +299,7 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
     override public func mouseExited(with event: NSEvent) {
         guard standalone else { super.mouseExited(with: event); return }
         hovered = false
-        press.press(inside: false)
+        cancelPress()
         refreshColours()
-    }
-
-    override public func mouseDragged(with event: NSEvent) {
-        guard standalone else { super.mouseDragged(with: event); return }
-        if press.pressed && !bounds.contains(convert(event.locationInWindow, from: nil)) {
-            press.press(inside: false)
-            refreshColours()
-        }
-    }
-
-    override public func mouseUp(with event: NSEvent) {
-        guard standalone else { super.mouseUp(with: event); return }
-        let activate = press.release(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
-        refreshColours()
-        if activate { pressed() }
-    }
-
-    /// An Accessibility press acts on the row as a click does.
-    override public func accessibilityPerformPress() -> Bool {
-        pressed()
-        return true
     }
 }
