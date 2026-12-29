@@ -13,7 +13,7 @@ nonisolated package enum RailPeekTarget: Sendable, Hashable {
 }
 
 /// Slack's peek card beside a rail tab: once the pointer has been on a tab that is not the shown page for
-/// `railPeekDelay`, the app gives the tab's list (`content`) and it shows in a card right of the rail that takes clicks
+/// `previewDelay`, the app gives the tab's list (`content`) and it shows in a card right of the rail that takes clicks
 /// without taking the keyboard. In a narrow window, pressing the tab opens the same list for keyboard or pointer
 /// selection. Only hover cards disappear when the pointer leaves.
 @MainActor
@@ -98,7 +98,7 @@ package final class RailPeek {
             self.item = item
         }
         let number = turn
-        schedule(MotionToken.railPeekDelay.seconds) { [weak self] in
+        schedule(MotionToken.previewDelay.seconds) { [weak self] in
             guard let self, self.target == target, self.turn == number, self.popover == nil else { return }
             self.show(target)
         }

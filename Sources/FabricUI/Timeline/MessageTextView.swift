@@ -138,7 +138,20 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
 
     /// The pointer moved over the text, onto or off a link.
     package override func mouseMoved(with event: NSEvent) {
-        follow(event.locationInWindow)
+        let point = event.locationInWindow
+        follow(point)
+        // A link can arrive under the pointer while reading or typing. Only
+        // movement within the text asks for an interactive preview.
+        guard let onMentionHover, let index = hoveredLink, let region = prepared?.interactiveRegions[index],
+            case .mention(let target, _) = region.target else { return }
+        switch target {
+        case .user, .room:
+            let local = convert(point, from: nil)
+            let anchor = region.rects.lazy.map(\.cgRect).first { $0.contains(local) }
+            onMentionHover(self, anchor.map { (target, $0) })
+        case .event, .roomNotification:
+            break
+        }
     }
 
     /// The pointer left the text.
@@ -160,7 +173,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         if !codeCopies.contains(where: { !$0.button.isHidden && $0.button.frame.contains(convert(point, from: nil)) }) {
             pointerCursor.follow(region == nil ? .arrow : .pointingHand)
         }
-        followRegion(region, at: point)
+        underline(region.flatMap(linkIndex(of:)))
     }
 
     /// Shows the copy button of the code block under `point` (window coordinates) and hides the others.
@@ -212,30 +225,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
     /// two links' rectangles and nothing else, and nothing is laid out again.
     package func pointerIsAt(_ point: CGPoint?) {
         showCodeCopy(at: point)
-        followRegion(point.flatMap(reachableRegion(at:)), at: point)
-    }
-
-    private func followRegion(_ index: Int?, at point: CGPoint?) {
-        if case .selecting = press {
-            underline(nil)
-            onMentionHover?(self, nil)
-            return
-        }
-        underline(index.flatMap(linkIndex(of:)))
-        guard let onMentionHover else { return }
-        guard let point, let index, let region = prepared?.interactiveRegions[index],
-            case .mention(let target, _) = region.target else {
-            onMentionHover(self, nil)
-            return
-        }
-        switch target {
-        case .user, .room:
-            let local = convert(point, from: nil)
-            let anchor = region.rects.lazy.map(\.cgRect).first { $0.contains(local) }
-            onMentionHover(self, anchor.map { (target, $0) })
-        case .event, .roomNotification:
-            onMentionHover(self, nil)
-        }
+        underline(point.flatMap(reachableRegion(at:)).flatMap(linkIndex(of:)))
     }
 
     /// The rows moved under a pointer that may not have (a scroll, the rows changing): `text`, the message text under
@@ -294,6 +284,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         guard next != hoveredLink else {
             return
         }
+        if hoveredLink != nil { onMentionHover?(self, nil) }
         let before = underlineFrames
         hoveredLink = next
         for rect in before + underlineFrames {

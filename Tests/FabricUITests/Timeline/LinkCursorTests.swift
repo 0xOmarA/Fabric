@@ -21,6 +21,34 @@ struct LinkCursorTests {
     static let rich =
         #"{"msgtype":"m.text","body":"Bob #room long link","format":"org.matrix.custom.html","formatted_body":"<a href='https://matrix.to/#/@bob:example.org'>Bob</a> and <a href='https://matrix.to/#/#room:example.org'>#room</a> then <a href='https://example.org/long'>a long link whose words run on and on across the text column until it has wrapped onto several lines of the message so that its last line lies at the bottom</a>"}"#
 
+    /// Changing conversations or scrolling can move the document below a resting pointer.
+    /// Passive light follows the new target without covering the conversation.
+    @Test func aStationaryPointerDoesNotAskForAPreview() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, contents: [0: Self.rich])
+        let row = try #require(scene.row(scene.upper))
+        let name = row.senderNameTarget
+        let text = row.textView
+        let pointer = PointerPath(window: scene.window.window)
+        var people: [UserId] = []
+        var mentions: [MentionTarget] = []
+        name.onRest = { _, person in if let person { people.append(person) } }
+        text.onMentionHover = { _, mention in if let mention { mentions.append(mention.target) } }
+
+        let sender = name.convert(CGPoint(x: name.bounds.midX, y: name.bounds.midY), to: nil)
+        name.pointerIsAt(sender)
+        #expect(name.isHovered && people.isEmpty)
+        pointer.move(to: sender)
+        #expect(people.first == name.sender && !people.isEmpty)
+
+        let pill = try #require(text.regionFrames.first?.rects.first)
+        let point = text.convert(CGPoint(x: pill.midX, y: pill.midY), to: nil)
+        text.pointerIsAt(point)
+        #expect(text.underlinedLink != nil && mentions.isEmpty)
+        pointer.move(to: point)
+        #expect(mentions.count == 1)
+        await scene.close()
+    }
+
     /// Over each link and pill the text declares the hand, over plain text the arrow; under the Delete modal's scrim
     /// every point declares the arrow; and the shapes set while the pointer walks plain text, a pill, the link and plain
     /// text again are the arrow, the hand and the arrow, set once each.

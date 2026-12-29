@@ -70,7 +70,7 @@ package final class TimelineHoverPreview {
         let pending = Request(target: target, timeline: timeline, anchor: anchor, leading: alignLeading, id: turn)
         request = pending
         listen()
-        schedule(MotionToken.tooltipDelay.seconds) { [weak self, weak view] in
+        schedule(MotionToken.previewDelay.seconds) { [weak self, weak view] in
             guard let self, let view, self.wants(pending, over: view), self.popover == nil else { return }
             self.reveal?(pending, view)
         }

@@ -35,10 +35,17 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// (`ListPointerLight`). A picture target shows no underline and never lights. `hit` is the window's hit at `point`
     /// when the caller has it.
     package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
+        follow(point, hit: hit, moved: false)
+    }
+
+    private func follow(_ point: CGPoint?, hit: WindowHit?, moved: Bool) {
         let reached = point.map { point in
             sender != nil && !isHiddenOrHasHiddenAncestor && bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
         } ?? false
-        onRest?(self, reached ? sender : nil)
+        // Layout may put a different author under a stationary pointer. Keep
+        // the underline accurate, but only a move onto the author asks for a card.
+        if moved { pointerCursor.follow(reached ? .pointingHand : .arrow) }
+        if moved || !reached { onRest?(self, reached ? sender : nil) }
         let lit = if case .name = part { reached } else { false }
         guard lit != isHovered else {
             return
@@ -83,9 +90,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     package override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         let point = event.locationInWindow
-        let hit = windowHit(at: point)
-        pointerCursor.follow(sender != nil && receivesClick(at: point, given: hit) ? .pointingHand : .arrow)
-        pointerIsAt(point, hit: hit)
+        follow(point, hit: windowHit(at: point), moved: true)
     }
 
     /// The pointer left it: the underline goes, and a hand it set goes back to the arrow.

@@ -25,8 +25,9 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     case tooltipDelay
     /// 1 s: Slack's tooltip over a message's time shows this long after the pointer stops on it.
     case timeTooltipDelay
-    /// 0.5 s: Slack's peek card beside a rail tab shows this long after the pointer comes onto the tab.
-    case railPeekDelay
+    /// Interactive cards can cover nearby actions. Allow more time to cross
+    /// a name, mention or rail tab than a small tooltip needs.
+    case previewDelay
     /// 0.15 s: nothing is drawn, then skeletons.
     case loadingDelay
     /// 0.5 s: a thread opened beside the conversation waits at most this long for the replies its root counts, then
@@ -48,7 +49,7 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
         case .jumpFlash, .newLineLinger, .timeTooltipDelay: 1
         case .datePillLinger: 1.5
         case .hoverBarLinger: 0.1
-        case .threadRepliesWait, .railPeekDelay: 0.5
+        case .threadRepliesWait, .previewDelay: 0.5
         case .pendingDelay: 2
         case .offlineDelay, .controlsHide: 3
         }

@@ -5,7 +5,7 @@ import FabricRichText
 import FabricUI
 import Testing
 
-/// Slack's member hover card over a message's picture (`TimelineHoverPreview`): resting on the picture for the tooltip
+/// The member hover card over a message's picture (`TimelineHoverPreview`): resting on the picture for the preview
 /// delay asks the app for the card, leaving first asks for nothing, and the card's buttons follow whose it is.
 ///
 /// The delays are the injected `schedule`, so no test waits on a clock.
