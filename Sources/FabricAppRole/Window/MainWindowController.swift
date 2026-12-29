@@ -647,6 +647,7 @@ package final class MainWindowController: NSWindowController {
             timeline.pauseReadingHover()
             threadCard.timeline.pauseReadingHover()
             session?.list.hover.recompute()
+            filesTab?.hover.recompute()
             session?.activityPage?.pauseReadingHover()
         }
         window.typing = { [weak self] event in

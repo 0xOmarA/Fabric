@@ -233,6 +233,9 @@ extension MainWindowController {
             if landing != .select, timeline.model?.key == key, self.session === session, lockedSlots.state == .active, isSignedIn(account),
                timeline.jumpRow(of: target) != nil {
                 let leaving = readingPlaces()
+                // Keep spatial context when following a link in view. A tab or a
+                // separate page has no visible scroll position to travel from.
+                let animate = source == nil && !timeline.view.isHiddenOrHasHiddenAncestor
                 showMessagesTab()
                 if timeline.jumpRow(of: target) != nil {
                     visit(HistoryEntry(account: account, room: room, target: .message(target)), leaving: leaving)
@@ -240,7 +243,7 @@ extension MainWindowController {
                     if landing == .edit {
                         timeline.editOriginal(target)
                     } else {
-                        timeline.jumpToLoadedMessage(target) { [recording = parts.recording] in
+                        timeline.jumpToLoadedMessage(target, animated: animate) { [recording = parts.recording] in
                             recording.record(.eventShown(room: room, event: target))
                         }
                     }

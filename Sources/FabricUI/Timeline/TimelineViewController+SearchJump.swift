@@ -21,9 +21,9 @@ internal import FabricSync
 extension TimelineViewController {
     /// Uses the reply jump for a link whose target is already in this transcript, including a settled outgoing echo.
     @discardableResult
-    package func jumpToLoadedMessage(_ event: EventId, landed: @escaping () -> Void = {}) -> Bool {
+    package func jumpToLoadedMessage(_ event: EventId, animated: Bool = true, landed: @escaping () -> Void = {}) -> Bool {
         guard let row = jumpRow(of: event) else { return false }
-        jumpToReplyOriginal(event, row: row, select: false, landed: landed)
+        jumpToReplyOriginal(event, row: row, select: false, animated: animated, landed: landed)
         return true
     }
 
@@ -46,7 +46,7 @@ extension TimelineViewController {
     }
 
     /// Brings a reply's original to the middle of this transcript and flashes it on arrival.
-    func jumpToReplyOriginal(_ event: EventId, row: Int, select: Bool, landed: @escaping () -> Void = {}) {
+    func jumpToReplyOriginal(_ event: EventId, row: Int, select: Bool, animated: Bool = true, landed: @escaping () -> Void = {}) {
         let viewport = scrollView.contentView.bounds
         let destination = replyJumpDestination(row: row)
         replyJumpScroll = nil
@@ -55,7 +55,7 @@ extension TimelineViewController {
             landReplyJump(event, row: row, select: select, landed: landed)
             return
         }
-        if environment.options.options.motion == .reduced {
+        if !animated || environment.options.options.motion == .reduced {
             scroll(toY: destination)
             landReplyJump(event, row: row, select: select, landed: landed)
             return

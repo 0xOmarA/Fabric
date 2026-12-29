@@ -63,6 +63,9 @@ package final class HoverTracker<Element: Hashable> {
 
     /// Layout and scrolling can change the target without any pointer event.
     package func recompute(_ event: HoverEvent? = nil) {
+        // A collection can install its tracking area in loadView, before it has
+        // a window, or move between hosts without installing a new area.
+        if let view { observe(FormKit.window(of: view)) }
         var point = event == .exit ? nil : pointerLocation()
         if let location = point, (observedWindow as? ShellWindow)?.pointerIsParked(at: location) == true { point = nil }
         if event == .exit || (event == .move && point != parkedPointer) { parkedPointer = nil }

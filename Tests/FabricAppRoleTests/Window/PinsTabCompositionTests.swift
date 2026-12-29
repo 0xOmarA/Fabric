@@ -209,8 +209,8 @@ struct PinsTabCompositionTests {
         #expect(sentWhileShown == sentBefore)
     }
 
-    /// If the pin is already loaded but offscreen, flashing early must not cancel its scroll.
-    @Test func aPinOutsideTheViewportLandsBeforeItFlashes() async throws {
+    /// A tab reveals the pin immediately, without first showing a different part of the conversation.
+    @Test func aPinOutsideTheViewportLandsOnTheFirstFrame() async throws {
         let newer = (0..<32).map { index in
             SceneMessage.text("$later\(index):fabric.test", in: Self.room, body: "Later \(index)", at: 1_700_000_300_000 + Int64(index))
         }
@@ -224,9 +224,9 @@ struct PinsTabCompositionTests {
         await open.scene.settle { window.pinsTab?.shownCards.count == 1 }
         let pin = try #require(window.pinsTab?.shownCards.first)
         #expect(pin.target.accessibilityPerformPress())
-        await open.scene.settle { window.shownTab == .messages && (timeline.isAnimatingMessageLanding || timeline.searchJump?.event == event) }
-        await open.scene.time.advance(by: MotionToken.standard.duration)
-        await open.scene.settle { timeline.searchJump?.event == event && !timeline.isAnimatingMessageLanding }
+        await open.scene.settle { window.shownTab == .messages }
+        #expect(!timeline.isAnimatingMessageLanding)
+        #expect(timeline.searchJump?.event == event)
         let landed = try #require(timeline.jumpRow(of: event))
         let visible = timeline.table.rect(ofRow: landed).intersects(timeline.scrollView.contentView.documentVisibleRect)
         await open.close()
