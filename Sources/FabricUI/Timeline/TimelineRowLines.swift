@@ -73,8 +73,7 @@ nonisolated package struct NotEncryptedMark: Equatable {
     package let help: String
 }
 
-/// The direct conversation intro's View Profile button (Slack's, `owner/02`): whose profile it opens and its frame; the
-/// row draws its outline and title, and a transparent button over them takes the click and VoiceOver.
+/// The direct conversation's portrait, name and profile link are one accessible button.
 nonisolated package struct IntroProfileButton: Equatable {
     /// The person whose profile it opens.
     package let person: UserId
@@ -111,7 +110,7 @@ nonisolated package struct IntroAvatar: Equatable {
     /// The person's picture, which replaces `content` once decoded (C28).
     package var photo: MxcUri? = nil
     package let frame: NSRect
-    /// Whether it is an invitation's 72 pt portrait rather than the 100 pt intro avatar.
+    /// Whether the portrait belongs to an invitation.
     package var invitation = false
 }
 
@@ -1182,9 +1181,8 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// The conversation intro at the top of history (DESIGN 3.8.1): a direct conversation's is Slack's DM intro
-    /// (`directIntro`), an invitation's says who invited the account (`invitationIntro`), and a room's is Slack's
-    /// channel foreword (`roomIntro`).
+    /// The conversation intro at the top of history identifies the other participant,
+    /// the person who invited the account, or the room.
     private static func introRow(textWidth: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         guard case .known(let intro) = context.intro else {
@@ -1367,86 +1365,71 @@ nonisolated package enum TimelineRowLines {
         return y + inset.bottom
     }
 
-    /// A direct conversation's intro as Slack draws it (`owner/02`, measured at its 1x scale, where its 15 pt body and
-    /// subtitle match Lato 15 to the pixel; `messages/052`): the person's 100 pt avatar; 12 pt after it the person's name
-    /// in 18 pt Bold `bodyText` over their name in the room in the body's 15 pt and colour, where Slack puts the display
-    /// name ("The colleague" under "The colleague"), 23.5 pt between the baselines, the two lines' block centred on the
-    /// avatar (the title alone centred while the person or their name is unknown); 14 pt under the avatar
-    /// the sentence on a 22 pt line, "@name" as a mention pill, in `introSentenceText`; the encryption line; then, 17 pt
-    /// under the text, the 36 pt View Profile button: a 1 pt `controlEdge` outline with 8 pt corners around 15 pt Bold
-    /// `nameText`, 13 pt either side. The person's presence follows the name as Slack's does (`owner/02`'s "The
-    /// colleague ○"): a 10 pt ring (away) or dot (online), 9 pt after the name, centred on its capitals; none while they
-    /// are offline or their presence is not known (C29).
-    private static func directIntro(_ intro: TranscriptIntro, title: String, presence: PresenceMark?, textWidth: CGFloat, into drawing: inout RowDrawing) {
+    /// Keep the person and the one action together above the first message.
+    /// Only a conversation with a separate title needs a second name.
+    @discardableResult
+    private static func directIntro(
+        _ intro: TranscriptIntro, title: String, presence: PresenceMark?, textWidth: CGFloat, into drawing: inout RowDrawing
+    ) -> CGFloat {
         let leading = TimelineRowMetrics.introInset
         let side = TimelineRowMetrics.introAvatarSide
-        let avatarTop = TimelineRowMetrics.introAvatarTop
-        drawing.introAvatar = IntroAvatar(
-            content: intro.person.map { .defaultAvatar(userID: $0) } ?? .personNotKnown, photo: intro.personAvatar,
-            frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
-        let titleX = leading + side + 12
+        let label = L10n.timelineIntroViewProfile()
+        let buttonFont = RowLineStyle.link.font
+        let buttonWidth = ceil(measure(label, font: buttonFont)) + 1
+        let buttonHeight = ceil(buttonFont.ascender - buttonFont.descender) + 1
+        let indent = side + 14
+        let beside = width >= indent + buttonWidth
+        let textX = leading + (beside ? indent : 0)
+        let available = width - (beside ? indent : 0)
+        let person = intro.personName?.revealForDisplay()
+        let subtitle = intro.person != nil && person?.trimmingCharacters(in: .whitespacesAndNewlines) != title ? person : nil
         let titleFont = RowLineStyle.introPersonTitle.font
-        let subtitleGap: CGFloat = 23.5
-        let personName = intro.personName?.revealForDisplay()
-        let normalized = personName?.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
-        let subtitle = intro.person == nil || normalized == title.precomposedStringWithCanonicalMapping ? nil : intro.personName
-        let block = subtitle == nil ? titleFont.ascender - titleFont.descender : titleFont.ascender + subtitleGap - bodyFont.descender
-        let titleBaseline = avatarTop + (side - block) / 2 + titleFont.ascender
-        let titleRoom = max(width - side - 12, 0)
+        let nameHeight = ceil(titleFont.ascender - titleFont.descender) + 1
+        let subtitleHeight = subtitle == nil ? 0 : ceil(bodyFont.ascender - bodyFont.descender) + 3
+        let block = nameHeight + subtitleHeight + (intro.person == nil ? 0 : 4 + buttonHeight)
+        let start: CGFloat = 20
+        let avatarTop = start + (beside ? max(0, (block - side) / 2) : 0)
+        let portrait = NSRect(x: leading, y: avatarTop, width: side, height: side)
+        drawing.introAvatar = IntroAvatar(
+            content: intro.person.map { .defaultAvatar(userID: $0) } ?? .personNotKnown, photo: intro.personAvatar, frame: portrait)
+
+        var y = beside ? start + max(0, (side - block) / 2) : portrait.maxY + 10
         let presenceRoom = presence == nil ? 0 : introPresenceGap + introPresenceSide
-        let titleWidth = presence == nil ? titleRoom : min(ceil(measure(title, font: titleFont)) + 1, max(titleRoom - presenceRoom, 0))
-        drawing.lines.append(
-            RowLine(
-                text: title,
-                frame: NSRect(
-                    x: titleX, y: top(of: titleFont, onBaseline: titleBaseline), width: titleWidth, height: ceil(titleFont.ascender - titleFont.descender) + 1),
-                style: .introPersonTitle))
+        let titleWidth = min(ceil(measure(title, font: titleFont)) + 1, max(available - presenceRoom, 0))
+        drawing.lines.append(RowLine(text: title, frame: NSRect(x: textX, y: y, width: titleWidth, height: nameHeight), style: .introPersonTitle))
         if let presence {
-            let centre = titleBaseline - titleFont.capHeight / 2
-            let dot = NSRect(x: titleX + titleWidth - 1 + introPresenceGap, y: centre - introPresenceSide / 2, width: introPresenceSide, height: introPresenceSide)
-            let shape: RowMark.Shape =
-                switch presence {
-                case .online: .rounded(radius: introPresenceSide / 2, fill: .presenceOnline, edge: nil)
-                case .away: .ring(width: introPresenceRing, colour: .presenceAway)
-                }
+            let centre = y + titleFont.ascender - titleFont.capHeight / 2
+            let dot = NSRect(x: textX + titleWidth - 1 + introPresenceGap, y: centre - introPresenceSide / 2, width: introPresenceSide, height: introPresenceSide)
+            let shape: RowMark.Shape = switch presence {
+            case .online: .rounded(radius: introPresenceSide / 2, fill: .presenceOnline, edge: nil)
+            case .away: .ring(width: introPresenceRing, colour: .presenceAway)
+            }
             drawing.marks.append(RowMark(frame: dot, shape: shape))
         }
+        y += nameHeight
+        var textExtent = titleWidth + presenceRoom
         if let subtitle {
-            drawing.lines.append(
-                RowLine(
-                    text: subtitle.revealForDisplay(),
-                    frame: NSRect(
-                        x: titleX, y: top(of: bodyFont, onBaseline: titleBaseline + subtitleGap), width: max(width - side - 12, 0),
-                        height: ceil(bodyFont.ascender - bodyFont.descender) + 1),
-                    style: .notice))
+            let width = min(available, ceil(measure(subtitle, font: bodyFont)) + 1)
+            textExtent = max(textExtent, width)
+            drawing.lines.append(RowLine(
+                text: subtitle, frame: NSRect(x: textX, y: y + 2, width: width, height: subtitleHeight - 2), style: .notice))
+            y += subtitleHeight
         }
-        let sentenceLine = avatarTop + side + TimelineRowMetrics.introSentenceGap
-        let sentenceTop = top(of: bodyFont, onBaseline: sentenceLine + baseline(inLineOf: 22, font: bodyFont))
-        let lines = introSentence(naming: title, x: leading, top: sentenceTop, width: width, into: &drawing)
-        var below = sentenceLine + CGFloat(lines) * 22
-        // The direct conversation header already names a lack of encryption.
-        // Keep the affirmative explanation when the conversation is encrypted.
+        if let person = intro.person {
+            let frame = NSRect(x: textX, y: y + 4, width: min(buttonWidth, available), height: buttonHeight)
+            drawing.lines.append(RowLine(text: label, frame: frame, style: .link))
+            y = frame.maxY
+            let text = NSRect(x: textX, y: y - block, width: max(textExtent, frame.width), height: block)
+            drawing.profileButton = IntroProfileButton(person: person, frame: portrait.union(text).insetBy(dx: -6, dy: -6))
+        }
+        y = max(y, portrait.maxY)
+        // The header names a lack of encryption. Keep the affirmative statement in the transcript.
         if intro.encryption == .encrypted {
-            encryptionLine(intro.encryption, x: leading, top: below + 6, width: width, into: &drawing)
-            below += 6 + 18
+            encryptionLine(intro.encryption, x: leading, top: y + 10, width: width, into: &drawing)
+            y += 28
         }
-        guard let person = intro.person else {
-            return
-        }
-        let buttonFont = RowLineStyle.introButton.font
-        let label = L10n.timelineIntroViewProfile()
-        let labelWidth = ceil(measure(label, font: buttonFont))
-        let frame = NSRect(
-            x: leading, y: below + TimelineRowMetrics.introButtonGap, width: labelWidth + 2 * 13, height: TimelineRowMetrics.introButtonHeight)
-        drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: 8, fill: nil, edge: .controlEdge)))
-        let labelBaseline = frame.midY + buttonFont.capHeight / 2
-        drawing.lines.append(
-            RowLine(
-                text: label,
-                frame: NSRect(x: frame.minX + 13, y: top(of: buttonFont, onBaseline: labelBaseline), width: labelWidth + 1, height: ceil(buttonFont.ascender - buttonFont.descender) + 1),
-                style: .introButton))
-        drawing.profileButton = IntroProfileButton(person: person, frame: frame)
+        return y + 18
     }
 
     /// The direct intro's presence mark (`owner/02`: a 10 pt ring of 1.5 pt).
@@ -1475,49 +1458,6 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// A direct conversation's intro sentence as Slack writes it (`owner/02`, `messages/052`): "This conversation is just
-    /// between @The colleague and you. Check out their profile to learn more about them.", the person named as a mention
-    /// pill, in link blue on the blue pill fill, the words around it in `introSentenceText`, from `x` with its first line's
-    /// text at `top`. Every word wraps at its spaces onto 22 pt lines, the words before the name as those after it, and
-    /// the pill moves to the next line whole when it does not fit, so a narrow column never squeezes it (`InlineFlow`).
-    /// Returns how many lines it took.
-    @discardableResult
-    private static func introSentence(naming person: String, x: CGFloat, top: CGFloat, width: CGFloat, into drawing: inout RowDrawing) -> Int {
-        let parts = introSentenceParts(naming: person)
-        let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
-        var pieces: [InlineFlow.Piece] = [.words(parts.before, .introSentence)]
-        if !parts.name.isEmpty {
-            let gap = parts.before.isEmpty || parts.before.hasSuffix(" ") ? measure(" ", font: bodyFont) : 0
-            pieces.append(.unbroken(parts.name, .mention, gap: gap))
-        }
-        pieces.append(.words(parts.after, .introSentence))
-        let laid = InlineFlow(pieces: pieces).lines(width: width)
-        for run in laid.runs {
-            let lineTop = top + CGFloat(run.line) * 22
-            if run.unbroken {
-                // Slack's pill: 2 pt of fill either side of the name, its 3 pt corners, from the line's ascender to its descender.
-                let inset = RoomIntroTokens.mentionInset
-                drawing.marks.append(
-                    RowMark(
-                        frame: NSRect(x: x + run.x - inset, y: lineTop, width: run.width + 2 * inset, height: ceil(bodyFont.ascender - bodyFont.descender)),
-                        shape: .rounded(radius: RoomIntroTokens.mentionCorner, fill: .mentionOtherFill, edge: nil)))
-            }
-            drawing.lines.append(RowLine(text: run.text, frame: NSRect(x: x + run.x, y: lineTop, width: run.width + 1, height: height), style: run.style))
-        }
-        return laid.count
-    }
-
-    /// The sentence's words before the person's name, the name as a mention, and the words after it; the whole sentence
-    /// after an empty name when a translation leaves the name out.
-    private static func introSentenceParts(naming person: String) -> (before: String, name: String, after: String) {
-        let name = "@" + person
-        let sentence = L10n.timelineIntroDirect(person: UserText(name))
-        guard let range = sentence.range(of: name) else {
-            return ("", "", sentence)
-        }
-        return (String(sentence[..<range.lowerBound]), name, String(sentence[range.upperBound...]))
-    }
-
     /// The height of the introduction and the space it keeps above the first day divider.
     package static func introHeight(of state: TranscriptIntroState, textWidth: CGFloat, locale: Locale, today: TranscriptToday) -> CGFloat {
         guard case .known(let intro) = state else { return TimelineRowMetrics.introHeight }
@@ -1528,16 +1468,7 @@ nonisolated package enum TimelineRowLines {
         if !intro.isOneToOne {
             return roomIntro(intro, title: introTitle(intro.title, locale: locale), today: today, locale: locale, textWidth: textWidth, into: &drawing)
         }
-        let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
-        let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
-        var height = TimelineRowMetrics.introAvatarTop + TimelineRowMetrics.introAvatarSide + TimelineRowMetrics.introSentenceGap + CGFloat(lines) * 22
-        if intro.encryption == .encrypted {
-            height += 6 + 18
-        }
-        if intro.person != nil {
-            height += TimelineRowMetrics.introButtonGap + TimelineRowMetrics.introButtonHeight
-        }
-        return height + TimelineRowMetrics.directIntroBottom
+        return directIntro(intro, title: introTitle(intro.title, locale: locale), presence: nil, textWidth: textWidth, into: &drawing)
     }
 
     /// The intro's title: the room's name, or the names the list joins for it.

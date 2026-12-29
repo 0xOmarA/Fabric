@@ -5380,7 +5380,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case timelineIntroCreatedToday
     case timelineIntroCreatedYesterday
     case timelineIntroCreatedOn
-    case timelineIntroDirect
     case timelineFileRunsKind
     case timelineFileTypeDiffersKind
     case typingOne
@@ -7268,12 +7267,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal(" created this room on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                 .literal("."),
-            ])
-        case .timelineIntroDirect:
-            return L10nTemplate(segments: [
-                .literal("This conversation is just between "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" and you. Check out their profile to learn more about them."),
             ])
         case .timelineFileRunsKind:
             return L10nTemplate(segments: [
@@ -11194,11 +11187,6 @@ extension L10n {
     /// The sentence a room's intro starts with when someone else created the room on an earlier day, as Slack's channel foreword writes it; the arguments are that person's name as a mention and the day ("December 4th", with its year when it is another year's).
     package static func timelineIntroCreatedOn(person: UserText, day: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.timelineIntroCreatedOn, arguments: [.user(person), .plain(day)])
-    }
-
-    /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention.
-    package static func timelineIntroDirect(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.timelineIntroDirect, arguments: [.user(person)])
     }
 
     /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).

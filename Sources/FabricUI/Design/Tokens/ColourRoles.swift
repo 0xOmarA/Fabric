@@ -32,9 +32,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.6; used by C35's topic and C54's room name after "Thread": Slack's secondary grey (channel-header/005,
     /// threads/009 #616061)
     case headerSecondary
-    /// 2.6.6; used by C39 the direct conversation intro's sentence (Slack's `owner/02`: the body's colour in light, the
-    /// metadata's in dark)
-    case introSentenceText
     /// A room intro's sentence and the room's name and glyph in it: Slack's `--dt_color-content-pry`, the foreword
     /// description's colour (the reference Slack, 2026-12-05: #F8F8F8 in dark)
     case roomIntroText
@@ -834,7 +831,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .metaText: .init(.hex(0x616061), .hex(0xABABAD), .hex(0x47424C), .hex(0xC4C5C7))
         case .headerGlyph: .init(.hex(0x454545), .hex(0xABABAD), .hex(0x2E2E2E), .hex(0xC4C5C7))
         case .headerSecondary: .init(.hex(0x616061), .hex(0xABABAD), .hex(0x454245), .hex(0xC4C5C7))
-        case .introSentenceText: .init(.hex(0x1D1C1D), .hex(0xABABAD), .hex(0x000000), .hex(0xC4C5C7))
         case .roomIntroText: .init(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .newMessageRule: .init(.hex(0x1D1C1D, alpha: 0.13), .hex(0x393A3E), .role(.hairline), .role(.hairline))
         case .composerCodeFill: .init(.hex(0x1D1C1D, alpha: 0.04), .hex(0x222529), .role(.codeBlockFill), .role(.codeBlockFill))

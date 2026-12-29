@@ -88,10 +88,6 @@ nonisolated package enum RowLineStyle: Equatable {
     case introTitle
     /// A direct conversation intro's name (Slack's 18 pt Bold, `owner/02`).
     case introPersonTitle
-    /// A direct conversation intro's sentence, in the body's size and `introSentenceText`.
-    case introSentence
-    /// The direct conversation intro's View Profile title.
-    case introButton
     /// A room intro's name after its glyph, in 28 pt Black `bodyText` (Slack's channel foreword title).
     case roomIntroTitle
     /// A room intro's sentence (Slack's foreword description).
@@ -139,8 +135,6 @@ nonisolated package enum RowLineStyle: Equatable {
         case .failure: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
         case .introPersonTitle: FabricFont.font(.introPersonTitle)
-        case .introSentence: FabricFont.font(.messageBody)
-        case .introButton: FabricFont.font(.introButton)
         case .roomIntroTitle: FabricFont.font(.roomIntroTitle)
         case .roomIntroSentence, .roomIntroMention: FabricFont.font(.roomIntroSentence)
         case .fileTitle: FabricFont.font(.fileCardTitle)
@@ -161,8 +155,6 @@ nonisolated package enum RowLineStyle: Equatable {
         switch self {
         case .sender: FabricColor.color(.nameText)
         case .notice, .introPersonTitle: FabricColor.color(.bodyText)
-        case .introSentence: FabricColor.color(.introSentenceText)
-        case .introButton: FabricColor.color(.nameText)
         case .roomIntroTitle: FabricColor.color(.bodyText)
         case .roomIntroSentence: FabricColor.color(.roomIntroText)
         case .separator: FabricColor.color(.bodyText)

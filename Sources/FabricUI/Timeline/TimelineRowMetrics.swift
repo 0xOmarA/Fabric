@@ -68,13 +68,12 @@ nonisolated package enum TimelineRowMetrics {
     /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
     /// so the row is the rule's 1 pt and its label overhangs it.
     package static let readMarkerHeight: CGFloat = 1
-    /// The conversation intro at the top of history: Slack's (`owner/02`, `messages/052`), 24 pt above the 100 pt avatar,
-    /// 20 pt on the sentence line, 6 pt on the encryption line and 20 pt below.
+    /// Space reserved until the conversation intro is known.
     package static let introHeight: CGFloat = 210
     /// The intro's sides: Slack's foreword is padded 20 pt, 4 pt inside the messages' 16 pt gutter.
     package static let introInset: CGFloat = 20
-    /// The intro's avatar (Slack's 100 pt).
-    package static let introAvatarSide: CGFloat = 100
+    /// A direct conversation's portrait beside its name and action.
+    package static let introAvatarSide: CGFloat = 64
     /// An invitation's intro portrait (DESIGN 3.15.2, C39's room intro: 72 pt).
     package static let invitationAvatarSide: CGFloat = 72
     /// An invitation's intro: the row's top to the portrait, and the encryption line (or the invited line) to the row's
@@ -82,17 +81,6 @@ nonisolated package enum TimelineRowMetrics {
     package static let invitationInsets: (top: CGFloat, bottom: CGFloat) = (top: 20, bottom: 12)
     /// An invitation's intro: portrait to title 12, title to the invited line 4, that line to the encryption line 6 (C39).
     package static let invitationGaps: (title: CGFloat, body: CGFloat, encryption: CGFloat) = (title: 12, body: 4, encryption: 6)
-    package static let introAvatarTop: CGFloat = 24
-    /// A direct conversation intro's avatar to its sentence's 22 pt line (`owner/02`: the sentence's baseline 31 pt under
-    /// the avatar).
-    package static let introSentenceGap: CGFloat = 14
-    /// A direct conversation intro's text to its View Profile button (`owner/02`: 22.5 pt from the sentence's baseline).
-    package static let introButtonGap: CGFloat = 17
-    /// The View Profile button (`owner/02`: 36 pt).
-    package static let introButtonHeight: CGFloat = 36
-    /// Space under a direct conversation intro's last part (`owner/02`: the button's bottom 60 pt over the day divider's
-    /// hairline, which sits 20 pt into its band).
-    package static let directIntroBottom: CGFloat = 40
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 

@@ -4662,10 +4662,6 @@
 /* @args person:user, day:text */
 "timelineIntroCreatedOn" = "%1$@ created this room on %2$@.";
 
-/* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention. */
-/* @args person:user */
-"timelineIntroDirect" = "This conversation is just between %1$@ and you. Check out their profile to learn more about them.";
-
 /* The button under a one-to-one conversation's intro that opens the other person's profile, as Slack's DM intro offers. */
 "timelineIntroViewProfile" = "View Profile";
 

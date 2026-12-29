@@ -112,14 +112,9 @@ struct SlackTranscriptTests {
         #expect(abs(glyph.frame.midY - (baseline - sentence.font.xHeight / 2)) < 0.5)
     }
 
-    /// A direct conversation's intro is Slack's (`owner/02`): beside the 100 pt avatar, 12 pt after it, the person's name
-    /// in 18 pt Bold over the name again in the body's 15 pt, where Slack shows the display name ("The colleague" under
-    /// "The colleague"), never their user ID; the block centred on the avatar (the title alone centred while the person
-    /// or their name is unknown); the sentence's 22 pt line 14 pt under the avatar, wrapping under itself in a narrow
-    /// column; then the encryption line and, 17 pt under it, the 36 pt View Profile button, whose press opens the
-    /// person's profile as a pill of them does (pressed as VoiceOver does, through the button's cell, the element the row
-    /// lists for it). The row's height holds every part and 40 pt under the button.
-    @Test func directIntroIsSlacksWithItsViewProfileButton() throws {
+    /// Opening a DM names its participant once. A distinct conversation title
+    /// keeps both names. The profile button opens the exact person through its accessible cell.
+    @Test func directIntroKeepsTheProfileAndEncryptionWithThePerson() throws {
         let person = try UserId("@colleague:fabric.test")
         let room = try RoomId("!dm:fabric.test")
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
@@ -142,49 +137,30 @@ struct SlackTranscriptTests {
         let titled = drawing(state(person, title: "Weekly plans"))
         let unknown = drawing(state(nil, .unknown))
         let nameless = drawing(state(person, .unknown, named: false))
-        let narrow = drawing(state(person), width: 360)
-        let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
-        let heights = [state(person), state(nil, .unknown)].map { TimelineRowLines.introHeight(of: $0, textWidth: textWidth, locale: TranscriptRowTests.locale, today: .unknown) }
-        let narrowHeight = TimelineRowLines.introHeight(of: state(person), textWidth: TimelineRowMetrics.textWidth(inTableOf: 360), locale: TranscriptRowTests.locale, today: .unknown)
         row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context(state(person)), handler: handler))
         row.layoutSubtreeIfNeeded()
         let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? NSButtonCell }.first { $0.accessibilityLabel() == L10n.timelineIntroViewProfile() })
         _ = button.accessibilityPerformPress()
 
-        let named = try #require(known.lines.first { $0.style == .introPersonTitle })
-        let title = try #require(titled.lines.first { $0.style == .introPersonTitle })
-        let subtitle = try #require(titled.lines.first { $0.style == .notice })
-        let titleFont = RowLineStyle.introPersonTitle.font
-        let bodyFont = RowLineStyle.notice.font
-        #expect(titleFont.pointSize == 18 && named.text == "The colleague" && named.frame.minX == 132)
-        #expect(!known.lines.contains { $0.style == .notice }, "A65: a title that is the person's name is not repeated under it")
-        #expect(abs(named.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
-        #expect(title.text == "Weekly plans" && subtitle.text == "The colleague" && subtitle.frame.minX == 132)
+        #expect(known.lines.filter { $0.text == "The colleague" }.count == 1)
         #expect(!known.lines.contains { $0.text.contains(person.rawValue) })
-        let titleBaseline = title.frame.minY + titleFont.ascender
-        let subtitleBaseline = subtitle.frame.minY + bodyFont.ascender
-        #expect(abs(subtitleBaseline - titleBaseline - 23.5) < 0.01)
-        #expect(abs((titleBaseline - titleFont.ascender + subtitleBaseline - bodyFont.descender) / 2 - 74) < 0.01)
-        let lone = try #require(unknown.lines.first { $0.style == .introPersonTitle })
-        #expect(abs(lone.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
-        #expect(!unknown.lines.contains { $0.style == .notice || $0.style == .introButton } && unknown.profileButton == nil)
-        let alone = try #require(nameless.lines.first { $0.style == .introPersonTitle })
-        #expect(alone.text == person.rawValue && abs(alone.frame.minY + (titleFont.ascender - titleFont.descender) / 2 - 74) < 0.01)
-        #expect(!nameless.lines.contains { $0.style == .notice } && nameless.profileButton?.person == person)
-        let sentence = known.lines.filter { $0.style == .introSentence || $0.style == .mention }
-        #expect(abs(sentence[0].frame.minY + bodyFont.ascender - (138 + (22 - bodyFont.ascender + bodyFont.descender) / 2 + bodyFont.ascender)) < 0.01)
-        let profile = try #require(known.profileButton)
-        #expect(profile.person == person && profile.frame.height == 36 && profile.frame.minX == 20)
-        #expect(abs(profile.frame.minY - (138 + 22 + 6 + 18 + 17)) < 0.01)
-        let label = try #require(known.lines.first { $0.style == .introButton })
-        #expect(label.text == L10n.timelineIntroViewProfile() && abs(label.frame.minX - profile.frame.minX - 13) < 0.01)
-        #expect(known.marks.contains { $0.frame == profile.frame && $0.shape == .rounded(radius: 8, fill: nil, edge: .controlEdge) })
-        #expect(abs(heights[0] - (profile.frame.maxY + 40)) < 0.01 && heights[1] == 138 + 22 + 40)
-        let narrowLines = narrow.lines.filter { $0.style == .introSentence }
-        let narrowWidth = TimelineRowMetrics.textWidth(inTableOf: 360) + 44
-        #expect(Set(narrowLines.map(\.frame.minY)).count >= 3)
-        #expect(narrowLines.allSatisfy { ($0.text as NSString).size(withAttributes: [.font: bodyFont]).width <= 20 + narrowWidth - $0.frame.minX + 0.5 })
-        #expect(abs(narrowHeight - (heights[0] + CGFloat(Set(narrowLines.map(\.frame.minY)).count - 1) * 22)) < 0.01)
+        #expect(titled.lines.contains { $0.style == .introPersonTitle && $0.text == "Weekly plans" })
+        #expect(titled.lines.contains { $0.style == .notice && $0.text == "The colleague" })
+        #expect(unknown.profileButton == nil)
+        #expect(nameless.lines.contains { $0.text == person.rawValue } && nameless.profileButton?.person == person)
+        for width: CGFloat in [330, Self.width] {
+            let content = drawing(state(person), width: width)
+            let height = TimelineRowLines.introHeight(
+                of: state(person), textWidth: TimelineRowMetrics.textWidth(inTableOf: width), locale: TranscriptRowTests.locale, today: .unknown)
+            let avatar = try #require(content.introAvatar?.frame)
+            let action = try #require(content.profileButton)
+            let notice = try #require(content.lines.first { $0.text == L10n.timelineIntroEncrypted() })
+            #expect(action.person == person && action.frame.contains(avatar))
+            let caption = try #require(content.lines.first { $0.text == L10n.timelineIntroViewProfile() })
+            #expect(action.frame.contains(caption.frame) && action.frame.maxX <= width)
+            #expect(notice.frame.minY >= max(action.frame.maxY, avatar.maxY))
+            #expect(notice.frame.maxY <= height)
+        }
         #expect(handler.opened == [.mention(.user(person))])
     }
 

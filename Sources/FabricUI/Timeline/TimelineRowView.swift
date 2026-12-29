@@ -97,8 +97,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var introAvatar: AvatarView?
     /// An invitation's 72 pt intro portrait (DESIGN 3.15.2).
     private var invitationAvatar: AvatarView?
-    /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
-    /// hover, pressed and focus states itself (`IntroProfileButtonView`).
+    /// A single focus and pointer target over the portrait, name and profile link.
     private var profileButton: IntroProfileButtonView?
     /// Created only for the single introduction row that needs them.
     private var setupButtons: [IntroSetupButton] = []

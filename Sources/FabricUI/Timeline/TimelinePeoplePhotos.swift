@@ -20,7 +20,7 @@ package final class TimelinePeoplePhotos {
     /// The pixels a row's 36 pt avatar, a replier's 24 pt face and a Seen by row's 20 pt face are decoded for: the 36 pt
     /// side at 2x.
     package static let rowPixels = 72
-    /// The pixels the intro's 100 pt avatar is decoded for, at 2x.
+    /// Shared decode size for the call portrait and the smaller conversation and invitation portraits.
     package static let introPixels = 200
 
     /// Where pictures are subscribed from: the window's source, which sends them to the shown account.

@@ -1,21 +1,19 @@
 public import AppKit
 
-/// The View Profile action adds native press, hover and focus feedback over the transcript's outlined label.
+/// The View Profile action adds native press, hover and focus feedback over the portrait and text.
 open class MessageProfileAction: ActionButtonView {
     /// The native action's visible state.
     package enum Look: Sendable, Equatable {
         /// Leaves the underlying label clear.
         case resting
-        /// Highlights the outline's interior.
+        /// Highlights the participant.
         case hovered
         /// Deepens the highlight while the native button tracks a press.
         case pressed
     }
 
-    /// The outline that the message and its action share.
+    /// The hover and keyboard focus shape.
     package static let cornerRadius: CGFloat = 8
-    /// The width of the outline beneath the action.
-    private static let outline: CGFloat = 1
     /// Resolves the translucent input feedback in the effective appearance.
     private let fill: () -> NSColor
     /// Whether the pointer can reach the action.
@@ -58,19 +56,17 @@ open class MessageProfileAction: ActionButtonView {
         }
     }
 
-    /// Paints the hover or held fill inside the existing stroke.
+    /// The whole identity responds to a hover or a press.
     override public final func draw(_ dirtyRect: NSRect) {
         let look = look
         guard look != .resting else { return }
-        let inset = Self.outline
-        let radius = Self.cornerRadius - inset
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: radius, yRadius: radius)
+        let shape = NSBezierPath(roundedRect: bounds, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius)
         fill().setFill()
         shape.fill()
         if look == .pressed { shape.fill() }
     }
 
-    /// The native focus ring follows the outside of the outline.
+    /// Keyboard focus follows the same shape.
     override public final func drawFocusRingMask() {
         NSBezierPath(roundedRect: bounds, xRadius: Self.cornerRadius, yRadius: Self.cornerRadius).fill()
     }

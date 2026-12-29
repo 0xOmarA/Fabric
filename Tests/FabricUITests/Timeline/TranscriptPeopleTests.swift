@@ -130,28 +130,6 @@ struct TranscriptPeopleTests {
         #expect(button.focusRingType == .exterior && button.focusRingMaskBounds == button.bounds)
     }
 
-    /// In a narrow column the intro sentence wraps its words before the name too, and the name's pill moves to a line of
-    /// its own whole rather than being squeezed: its width is the name's.
-    @Test func narrowIntroSentenceKeepsTheNamePillWhole() throws {
-        let room = try RoomId("!dm:fabric.test")
-        let name = "Bartholomew Featherstonehaugh"
-        let intro = TranscriptIntro(room: room, title: .plain(UserText(name)), direct: true, encryption: .encrypted, person: Self.alice)
-        let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
-        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), intro: .known(intro))
-
-        let drawing = TimelineRowLines.drawing(for: item, width: 330, height: 400, context: context, reveal: .resting)
-
-        let font = RowLineStyle.mention.font
-        let pill = try #require(drawing.lines.first { $0.style == .mention })
-        let nameWidth = ceil(("@" + name as NSString).size(withAttributes: [.font: font]).width)
-        #expect(pill.frame.width >= nameWidth)
-        let sentence = drawing.lines.filter { $0.style == .introSentence }
-        let column = TimelineRowMetrics.textWidth(inTableOf: 330) + TimelineRowMetrics.textLeading - TimelineRowMetrics.leadingInset
-        #expect(sentence.allSatisfy { $0.frame.maxX <= TimelineRowMetrics.leadingInset + column + 1 })
-        #expect(Set(sentence.map(\.frame.minY)).count >= 3)
-        #expect(sentence.first?.text.hasPrefix("This") == true && sentence.first.map { $0.frame.minY < pill.frame.minY } == true)
-    }
-
     /// A direct conversation with two other members draws a room's intro, the same lines at the same height, never the
     /// one-to-one intro naming everyone in one pill: no View Profile, no mention pill.
     @Test func groupDirectConversationDrawsARoomsIntro() throws {
