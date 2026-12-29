@@ -339,6 +339,7 @@ final class ActivityInboxController: ProgrammaticViewController {
     }
 
     func searchFeed() { feed.focusSearch() }
+    func pauseReadingHover() { feed.pauseReadingHover() }
 
     /// True while the feed's native control, rather than the source conversation, owns the keyboard.
     var ownsKeyboardFocus: Bool {

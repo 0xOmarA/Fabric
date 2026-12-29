@@ -698,6 +698,11 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         onDismissActions(hoverBar)
     }
 
+    /// A keyboard selection owns its actions until the next pointer movement.
+    package func pauseReadingHover() {
+        if !keyboardActions { clearActionHover() }
+    }
+
     package func clearActionHover() {
         keyboardActions = false
         scrollRest?.cancel()

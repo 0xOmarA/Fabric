@@ -14,6 +14,31 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
+    @Test func typingClearsIncidentalActionsButKeepsAButtonAlreadyUnderThePointer() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight)
+        let timeline = scene.window.timeline
+        let pointer = PointerPath(window: scene.window.window)
+        var point = scene.inLowerRowAwayFromBar
+        timeline.pointerSource = { point }
+        pointer.move(to: point)
+        try #require(timeline.hoveredItem == scene.lower.id)
+        timeline.pauseReadingHover()
+        timeline.pointerRested()
+        #expect(timeline.hoverBar.isHidden && timeline.hoveredItem == nil)
+
+        point.x += 2
+        pointer.move(to: point)
+        let reply = try scene.cellFrame(.reply)
+        point = CGPoint(x: reply.midX, y: reply.midY)
+        pointer.move(to: point)
+        timeline.pauseReadingHover()
+        #expect(scene.hitCell(at: point) == .reply)
+        _ = pointer.press(at: point)
+        let action = scene.window.actions.performed.last
+        await scene.close()
+        #expect(action == PerformedAction(action: .reply, row: scene.lower.id))
+    }
+
     @Test(arguments: [false, true])
     func removingAMessageCannotTransferReplyToAnotherSender(removesTarget: Bool) async throws {
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)

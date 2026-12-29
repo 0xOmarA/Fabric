@@ -639,6 +639,13 @@ package final class MainWindowController: NSWindowController {
             }
         }
         let typingFocus = focus
+        window.keyboardInputBegan = { [weak self] in
+            guard let self else { return }
+            timeline.pauseReadingHover()
+            threadCard.timeline.pauseReadingHover()
+            session?.list.hover.recompute()
+            session?.activityPage?.pauseReadingHover()
+        }
         window.typing = { [weak self] event in
             guard self?.roomBrowser == nil else { return .notHandled }
             self?.session?.finishOpeningForTyping()

@@ -63,7 +63,8 @@ package final class HoverTracker<Element: Hashable> {
 
     /// Layout and scrolling can change the target without any pointer event.
     package func recompute(_ event: HoverEvent? = nil) {
-        let point = event == .exit ? nil : pointerLocation()
+        var point = event == .exit ? nil : pointerLocation()
+        if let location = point, (observedWindow as? ShellWindow)?.pointerIsParked(at: location) == true { point = nil }
         if event == .exit || (event == .move && point != parkedPointer) { parkedPointer = nil }
         let next = parkedPointer == nil ? point.flatMap { point in inside(point) ? element(point) : nil } : nil
         let didMove = pointerMoved != nil && event == .move && point != nil && point != lastPoint

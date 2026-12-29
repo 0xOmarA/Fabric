@@ -30,6 +30,26 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
     /// picks a conversation by name or is lost. `.handled` when the composer took it.
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// A keyboard destination can appear under a stationary pointer. Let the next
+    /// deliberate move choose the actions there, even if the list was rebuilt.
+    private var keyboardPointer: CGPoint?
+    package var keyboardInputBegan: () -> Void = {}
+
+    /// Tracking areas can report movement before the window gets a mouse-moved event.
+    /// Once the pointer leaves, returning to the same spot is a fresh hover.
+    func pointerIsParked(at point: CGPoint) -> Bool {
+        guard let keyboardPointer else { return false }
+        if keyboardPointer == point { return true }
+        self.keyboardPointer = nil
+        return false
+    }
+
+    private func takeKeyboardInput() {
+        let point = mouseLocationOutsideOfEventStream
+        guard keyboardPointer != point else { return }
+        keyboardPointer = point
+        keyboardInputBegan()
+    }
     /// A local navigation or a thread click can precede its destination editor by several keys.
     package var returningComposer: ReturningComposer?
 
@@ -364,6 +384,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Offers each event to registered commands before AppKit sends it to the focused view.
     override package func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .keyDown: takeKeyboardInput()
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: keyboardPointer = nil
+        case .mouseMoved where event.locationInWindow != keyboardPointer: keyboardPointer = nil
+        default: break
+        }
         if returningComposer != nil {
             switch event.type {
             case .leftMouseDown, .rightMouseDown, .otherMouseDown:
@@ -455,6 +481,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Gives scoped commands the first answer before the window's older menu callbacks.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown { takeKeyboardInput() }
         if returningComposer?.takeShortcut(event, in: self) == true { return true }
         focusDraftAfterEdit(for: event)
         if isComposing {

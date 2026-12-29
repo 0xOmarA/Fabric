@@ -78,10 +78,12 @@ extension TimelineViewController {
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing?, at point: CGPoint) {
         guard displacedActionPoint != point else { return }
+        if pointerReport == nil, (FormKit.window(of: view) as? ShellWindow)?.pointerIsParked(at: point) == true { return }
         displacedActionPoint = nil
         let previous = pointerReport?.point
         pointerReport = PointerReport(point: point, crossing: crossing)
         guard scrollHoverRest == nil else { return }
+        if !hoverBar.isHidden, nearActions(point) { hoverBar.finishReveal() }
         defer { resumeAfterAction(at: point) }
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: crossing, reach: reach)
@@ -96,6 +98,24 @@ extension TimelineViewController {
         if menuItem == nil {
             applyPointer(place, lingers: reach != .elsewhere)
         }
+    }
+
+    /// Typing in either composer leaves the transcript free of incidental controls.
+    /// Preserve a keyboard selection, menu or button under the pointer. The thread
+    /// link itself stays clickable when its hover treatment goes away.
+    package func pauseReadingHover() {
+        guard pointerOver != nil, menuItem == nil, !selectionDragging,
+            table.keyboardFocus != .focused || table.selectedRow < 0 else { return }
+        if let link = hoveredRow?.repliesBar, link.hovered {
+            link.setHovered(false)
+        } else if actionUnderPointer() != nil {
+            return
+        }
+        cancelApproach()
+        pointerReport = nil
+        pointerOver = nil
+        applyPointer(.nothing, lingers: false)
+        resumeAfterAction()
     }
 
     /// The upper part of the bar projects into the preceding message. On a diagonal path the
@@ -618,8 +638,15 @@ extension TimelineViewController {
         if hoverBar.frame != frame || hoverBar.cells != wanted.cells { dismissBarTooltip() }
         hoverBar.show(wanted.cells, disabled: wanted.disabled, selected: HoverBarCells.given(wanted.cells, on: item))
         hoverBar.frame = frame
-        hoverBar.reveal(fade: 0)
+        let reading = pointerOver == .row(hoveredItem) && menuItem == nil && table.selectedRow != index &&
+            environment.options.options.motion != .reduced && pointerReport.map { !nearActions($0.point) } == true
+        hoverBar.reveal(fade: reading ? MotionToken.quick.seconds : 0)
         followPointerInBar()
+    }
+
+    /// Start showing the full toolbar before the pointer reaches the first button.
+    private func nearActions(_ point: CGPoint) -> Bool {
+        hoverBar.frame.insetBy(dx: -80, dy: -36).contains(view.convert(point, from: nil))
     }
 
     /// A continuation starts with text where a first message usually has a short header.

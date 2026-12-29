@@ -254,23 +254,36 @@ package final class TimelineHoverBar: ProgrammaticView {
         }
     }
 
-    /// Shows the strip and fades its first appearance using the host's motion duration.
+    private static let arrival = "fabric.message-actions.appear"
+
+    /// Only the ink arrives progressively. The controls already belong to this
+    /// message, including the part of the strip over the previous one.
     package func reveal(fade: TimeInterval) {
         let wasHidden = isHidden
         isHidden = false
-        guard wasHidden, fade > 0 else { return }
+        guard fade > 0 else {
+            finishReveal()
+            return
+        }
+        guard wasHidden else { return }
         wantsLayer = true
-        let transition = CABasicAnimation(keyPath: "opacity")
-        transition.fromValue = 0
-        transition.toValue = 1
+        let transition = CAKeyframeAnimation(keyPath: "opacity")
+        transition.values = [0, 0, 1]
+        transition.keyTimes = [0, 0.5, 1]
         transition.duration = fade
-        transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        transition.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(name: .easeOut)]
         ReachableHover.holdFirstFrame(transition)
-        layer?.add(transition, forKey: "fabric.message-actions.appear")
+        layer?.add(transition, forKey: Self.arrival)
+    }
+
+    /// Approaching the strip or opening its menu should expose the actions in full immediately.
+    package func finishReveal() {
+        layer?.removeAnimation(forKey: Self.arrival)
     }
 
     /// Draws More pressed while its message menu shows, as Slack keeps its ⋮ pressed (`message-actions/015`).
     package func pressMore(_ pressed: Bool) {
+        if pressed { finishReveal() }
         button(for: .more)?.isOn = pressed
     }
 
