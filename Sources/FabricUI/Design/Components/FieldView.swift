@@ -322,10 +322,15 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
     package let state: FieldState
     /// The window's field, whose coordinates the wash evaluates in.
     package weak var field: FieldView?
-    /// The pane's corners, as the leading pane takes them (2.4): the two leading corners in Slack's container, the top
-    /// leading corner only edge to edge.
-    package var corners: PaneCorners = .floating {
-        didSet { if corners != oldValue { needsDisplay = true } }
+    /// Only the floating container draws a rim. Its outline also applies at compact widths.
+    package var showsContainerRim = true {
+        didSet { if showsContainerRim != oldValue { needsDisplay = true } }
+    }
+
+    /// Clip the background and every child to the same shape against the rail.
+    package static func outline(in rect: CGRect, leftToRight: Bool) -> CGPath {
+        let leading = CardPlacement(isLeadingPane: true, isTrailingPane: false, follows: .field)
+        return FloatingCardSurface.path(in: rect, radii: leading.radii, flipped: true, leftToRight: leftToRight)
     }
 
     /// A wash drawing from `state` over `field`.
@@ -366,7 +371,7 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         let leftToRight = userInterfaceLayoutDirection == .leftToRight
         washLayer.frame = bounds
         washClip.frame = pane
-        washClip.path = corners.path(in: pane, leftToRight: leftToRight)
+        washClip.path = Self.outline(in: pane, leftToRight: leftToRight)
         tintLayer.frame = pane
         tintLayer.startPoint = CGPoint(x: 0.5, y: 0)
         tintLayer.endPoint = CGPoint(x: 0.5, y: 1)
@@ -449,7 +454,7 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         return WindowFieldArtwork(
             background: painter.draw(in:rect:),
             pane: WindowFieldPane(
-                frame: pane, clip: corners.path(in: pane, leftToRight: leftToRight),
+                frame: pane, clip: Self.outline(in: pane, leftToRight: leftToRight),
                 rim: rim(leftToRight: leftToRight), paint: paintWash))
     }
 
@@ -472,7 +477,7 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
     /// that follows it included (that card leaves its leading rim open).
     private func rim(leftToRight: Bool) -> WindowFieldRim? {
         let appearance = DesignAppearance(effectiveAppearance, contrast: state.options.contrast)
-        guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.containerRim, in: appearance),
+        guard showsContainerRim, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.containerRim, in: appearance),
             let width = ColourRole.containerRim.strokeWidth(in: appearance)
         else {
             return nil
@@ -480,27 +485,5 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         return WindowFieldRim(
             leftToRight: leftToRight, radius: FabricMetric.cardRadius, width: width,
             colour: FabricColor.resolved(.containerRim, in: appearance).color.cgColor)
-    }
-}
-
-/// The list pane's corner shape (2.4, 2.9.12).
-nonisolated package enum PaneCorners: Sendable, Hashable, CaseIterable {
-    /// Slack's container: `cardRadius` at the two leading corners; the trailing side meets the conversation card.
-    case floating
-    /// Edge to edge: `cardRadius` at the top leading corner, every other corner square.
-    case edgeToEdge
-
-    /// The pane's outline in `rect` (top-left coordinates), its leading corners on the left, or on the right when not
-    /// `leftToRight`.
-    package func path(in rect: CGRect, leftToRight: Bool = true) -> CGPath {
-        let radius = FabricMetric.cardRadius
-        switch self {
-        case .floating:
-            return FloatingCardSurface.path(
-                in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: radius, bottomTrailing: 0), flipped: true, leftToRight: leftToRight)
-        case .edgeToEdge:
-            return FloatingCardSurface.path(
-                in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0), flipped: true, leftToRight: leftToRight)
-        }
     }
 }

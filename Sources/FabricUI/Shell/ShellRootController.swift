@@ -275,7 +275,7 @@ package final class ShellRootController: ProgrammaticViewController {
         let activityHeaderHeight = placeActivityHeader(shown: activityDetail && listShown, gutter: gutter)
         // Docked in Slack's container, the right card floats alone after the gutter, and the conversation card closes.
         let apart = docked && floating
-        listPane.corners = floating ? .floating : .edgeToEdge
+        listPane.wash.showsContainerRim = floating
         conversationCard.insets = CardInsets(leading: shared, trailing: rightShown && !apart ? shared : gutter)
         conversationCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown || apart,
@@ -494,14 +494,6 @@ package final class ListPaneController: ProgrammaticViewController {
     package let wash: ListWashView
     /// The content's clip, in the pane's corner shape.
     package let clip = SidebarFrameClip()
-    /// The pane's corners: floating or edge to edge.
-    package var corners: PaneCorners {
-        get { wash.corners }
-        set {
-            wash.corners = newValue
-            clipToPane(newValue)
-        }
-    }
 
     /// A pane holding `content` over the wash of `state` on `field`.
     package init(content: NSViewController, state: FieldState, field: FieldView) {
@@ -509,12 +501,7 @@ package final class ListPaneController: ProgrammaticViewController {
         wash = ListWashView(state: state, field: field, frame: CGRect(x: 0, y: 0, width: MainSplitViewController.listWidth, height: 600))
         wash.identifier = ShellIdentifier.listPane
         super.init()
-        clipToPane(wash.corners)
-    }
-
-    /// Shares the backing pane's leading-edge outline with the view that clips its content.
-    private func clipToPane(_ corners: PaneCorners) {
-        clip.outline = { bounds, leftToRight in corners.path(in: bounds, leftToRight: leftToRight) }
+        clip.outline = ListWashView.outline(in:leftToRight:)
     }
 
     /// The wash with the clipped content over it.

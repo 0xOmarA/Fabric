@@ -1064,11 +1064,9 @@ struct RailGeometryTests {
 }
 
 /// The list pane clips its content to its corners (2.4), so the selected first row's fill never draws square over the
-/// field at the pane's leading corners: the two leading ones in Slack's container (its trailing side meets the
-/// conversation), the top leading one alone edge to edge.
+/// field at either leading corner. The trailing side meets the conversation.
 @MainActor
 struct ListPaneClipTests {
-    /// The clip follows the two leading corners, then keeps only the top curve edge to edge.
     @Test func listPaneClipsItsContentToItsCorners() throws {
         let options = DisplayOptionsSource.shared
         let state = FieldState(options: options)
@@ -1082,13 +1080,10 @@ struct ListPaneClipTests {
         let nearTop = CGPoint(x: 1, y: 399)
         let nearBottom = CGPoint(x: 1, y: 1)
 
-        let floating = try #require(mask.path)
-        pane.corners = .edgeToEdge
-        let edgeToEdge = try #require(mask.path)
+        let outline = try #require(mask.path)
 
         #expect(content.view.isDescendant(of: pane.clip))
-        #expect(!floating.contains(nearTop) && !floating.contains(nearBottom))
-        #expect(!edgeToEdge.contains(nearTop) && edgeToEdge.contains(nearBottom))
-        #expect(edgeToEdge.contains(CGPoint(x: 259, y: 399)))
+        #expect(!outline.contains(nearTop) && !outline.contains(nearBottom))
+        #expect(outline.contains(CGPoint(x: 259, y: 399)) && outline.contains(CGPoint(x: 259, y: 1)))
     }
 }

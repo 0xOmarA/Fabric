@@ -88,6 +88,7 @@ struct SearchPageWindowTests {
             try Self.checkToolbar(in: window)
             #expect(controller.details.panel != nil && controller.split.isRightCardShown, "Opened at \(width)")
             #expect(search.presenter.item.isCollapsed == (width < 980), "Opened at \(width)")
+            if search.presenter.item.isCollapsed { try Self.checkLeadingCorners(of: controller.shell.rightCard.card, in: window) }
             #expect(controller.split.conversationItem.isCollapsed)
             #expect(!controller.searchField.focused)
             if width == 1_040 {
@@ -104,7 +105,8 @@ struct SearchPageWindowTests {
                     let corners = profile.placement.radii
                     if search.presenter.item.isCollapsed {
                         #expect(corners.topLeading == corners.topTrailing && corners.topLeading > 0, "Exposed profile at \(size)")
-                        #expect(corners.bottomLeading == corners.bottomTrailing)
+                        #expect(corners.bottomLeading == corners.topLeading && corners.bottomLeading > 0)
+                        try Self.checkLeadingCorners(of: profile, in: window)
                     } else {
                         let left = result.convert(result.bounds, to: nil)
                         let right = profile.convert(profile.bounds, to: nil)
@@ -127,6 +129,26 @@ struct SearchPageWindowTests {
             #expect(window.firstResponder === page.document && page.selectedPerson == AppScene.alice)
         }
         await open.close()
+    }
+
+    /// Sample the composited window. At both ends of the rail, a pixel just
+    /// inside the profile's frame must still show the field through the curve.
+    private static func checkLeadingCorners(of profile: NSView, in window: NSWindow) throws {
+        let frame = try #require((window as? ShellWindow)?.frameView)
+        let rect = profile.convert(profile.bounds, to: frame)
+        let strip = CGRect(x: rect.minX - 6, y: rect.minY, width: 24, height: rect.height)
+        let image = try #require(frame.bitmapImageRepForCachingDisplay(in: strip))
+        frame.cacheDisplay(in: strip, to: image)
+        let scale = CGFloat(image.pixelsWide) / strip.width
+        for y in [Int(scale), image.pixelsHigh - Int(scale) - 1] {
+            func brightness(_ x: CGFloat) throws -> CGFloat {
+                try #require(image.colorAt(x: Int(x * scale), y: y)?.usingColorSpace(.sRGB)).brightnessComponent
+            }
+            let field = try brightness(4)
+            let corner = try brightness(7)
+            let inside = try brightness(20)
+            #expect(abs(corner - field) < abs(corner - inside), "Profile at \(window.frame.width) pt, pixel row \(y)")
+        }
     }
 
     /// Sample the same clear strip of the window above and below the toolbar.

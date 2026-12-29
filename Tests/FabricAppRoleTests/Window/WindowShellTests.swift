@@ -188,7 +188,7 @@ struct WindowShellTests {
         #expect(closedRadii == outside)
         #expect(openRadii == CornerRadii(uniform: 0))
         #expect(rightRadii == outside)
-        #expect(controller.shell.listPane.corners == .floating)
+        #expect(controller.shell.listPane.wash.showsContainerRim)
     }
 
     /// The split measures its proportional default on the actual card. The trailing gutter is outside that width.
@@ -208,7 +208,7 @@ struct WindowShellTests {
     }
 
     /// Below 980 pt the shell goes edge to edge: no bottom gutter, the conversation card meets the list pane and the
-    /// trailing edge, and the list pane takes the edge-to-edge corners; at 980 pt it floats.
+    /// trailing edge, and the list pane drops its rim. At 980 pt it floats.
     @Test func shellGoesEdgeToEdgeBelowTheThreshold() throws {
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
@@ -220,7 +220,7 @@ struct WindowShellTests {
         let narrowLayout = controller.shell.layout
         let narrowSplit = controller.split.view.frame
         let narrowField = controller.shell.field.bounds
-        let narrowCorners = controller.shell.listPane.corners
+        let narrowRim = controller.shell.listPane.wash.showsContainerRim
         let narrowCard = controller.shell.conversationCard.card.frame
         window.setContentSize(NSSize(width: 980, height: 720))
         window.layoutIfNeeded()
@@ -228,7 +228,7 @@ struct WindowShellTests {
 
         #expect(narrowLayout == .edgeToEdge)
         #expect(narrowSplit.height == narrowField.height - 40, "\(narrowSplit) in \(narrowField)")
-        #expect(narrowCorners == .edgeToEdge)
+        #expect(!narrowRim && controller.shell.listPane.wash.showsContainerRim)
         #expect(narrowCard.minX == 0)
         #expect(wideLayout == .floating)
     }

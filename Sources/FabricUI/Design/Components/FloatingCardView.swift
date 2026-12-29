@@ -71,23 +71,14 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
         }
     }
 
-    /// The radii 2.4 gives the card here. Above the narrow width and in full screen every outer corner of the container
-    /// takes `cardRadius`, Slack's: the leading pane's leading corners and the trailing card's trailing corners,
-    /// and a corner shared with a neighbour is square. Edge to edge, only the exposed top corners take `cardRadius`.
-    /// The card fills the lower corner so macOS can clip it with the window's own outline.
+    /// The rail runs past both leading corners at every width. Shared dividers
+    /// stay square. Only the bottom trailing corner meets the physical window
+    /// corner edge to edge, where AppKit supplies the clip.
     package var radii: CornerRadii {
-        let card = FabricMetric.cardRadius
-        let square: CGFloat = 0
-        switch layout {
-        case .floating, .fullScreen:
-            return CornerRadii(
-                topLeading: isLeadingPane ? card : square, topTrailing: isTrailingPane ? card : square, bottomLeading: isLeadingPane ? card : square,
-                bottomTrailing: isTrailingPane ? card : square)
-        case .edgeToEdge:
-            return CornerRadii(
-                topLeading: isLeadingPane ? card : square,
-                topTrailing: isTrailingPane ? card : square, bottomLeading: square, bottomTrailing: square)
-        }
+        let leading = isLeadingPane ? FabricMetric.cardRadius : 0
+        let trailing = isTrailingPane ? FabricMetric.cardRadius : 0
+        return CornerRadii(
+            topLeading: leading, topTrailing: trailing, bottomLeading: leading, bottomTrailing: layout == .edgeToEdge ? 0 : trailing)
     }
 }
 
