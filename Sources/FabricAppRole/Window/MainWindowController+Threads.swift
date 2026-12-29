@@ -216,9 +216,13 @@ extension MainWindowController {
         // A tab change can supersede this request without starting a navigation.
         var prepared: PreparedTimelineOpening?
         if let source {
-            if case .main(let target) = placement,
-                timeline.model?.room != room || timeline.jumpRow(of: target) == nil {
-                prepared = await session.prepareOpening(of: room, at: .around(target))
+            if case .main(let target) = placement {
+                let key = TimelineKey(account: account, room: room, thread: .main)
+                if timeline.model?.key == key, timeline.jumpRow(of: target) != nil {
+                    await timeline.prepareLanding(at: target)
+                } else {
+                    prepared = await session.prepareOpening(of: room, at: .around(target))
+                }
             }
             guard isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active, isSignedIn(account),
                 (draftsPage === source && draftsPage?.tab == .sent) || threadsPage === source

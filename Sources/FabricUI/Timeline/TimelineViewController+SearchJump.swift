@@ -19,6 +19,21 @@ internal import FabricSync
 /// timeline.flashSearchResult(event, marks: ["glass"])
 /// ```
 extension TimelineViewController {
+    /// A covered transcript may have measured a distant row without typesetting
+    /// its neighbours. Fill the destination while the source page is still visible.
+    package func prepareLanding(at event: EventId) async {
+        guard let model, let width = layoutWidth, let row = jumpRow(of: event),
+              table.numberOfRows == displayed.count else { return }
+        var screen = scrollView.contentView.bounds
+        guard !screen.isEmpty else { return }
+        screen.origin.y = replyJumpDestination(row: row)
+        let rows = table.rows(in: screen)
+        guard rows.length > 0 else { return }
+        let items = Array(displayed[rows.lowerBound..<rows.upperBound])
+        let layout = environment.textLayout
+        await layout.prepare(layout.unprepared(items, in: model.key, width: width), in: model.key)
+    }
+
     /// Uses the reply jump for a link whose target is already in this transcript, including a settled outgoing echo.
     @discardableResult
     package func jumpToLoadedMessage(_ event: EventId, animated: Bool = true, landed: @escaping () -> Void = {}) -> Bool {
