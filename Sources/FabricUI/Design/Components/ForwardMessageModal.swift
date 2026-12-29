@@ -796,14 +796,6 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     var onChoose: (ForwardRecipient) -> Void = { _ in }
     /// Keep a failed recipient search distinct from a closed menu.
     private let empty = FormKit.label(L10n.searchNoResults(), font: FabricFont.font(.messageBody), ink: .metaText)
-    /// Find a DM can still search the account's message history on a miss.
-    var emptyAction: NSButton? {
-        didSet {
-            oldValue?.removeFromSuperview()
-            if let emptyAction { addSubview(emptyAction) }
-            needsLayout = true
-        }
-    }
     private let scroll = NSScrollView()
     private let rowColumn = FlippedContainerView()
     /// Where the people's pictures come from.
@@ -837,15 +829,6 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         ) { [weak self] in
             self?.displayRows()
         }
-    }
-
-    /// A live inbox update can move a conversation to the top while its picker is open.
-    /// Keep existing targets in place, update their details and append fresh matches.
-    func refresh(_ matches: [ForwardRecipient]) {
-        guard matches != shown else { return }
-        let positions = Dictionary(uniqueKeysWithValues: shown.enumerated().map { ($0.element.room, $0.offset) })
-        let stable = matches.sorted { positions[$0.room, default: Int.max] < positions[$1.room, default: Int.max] }
-        if stable != shown { show(stable, keeping: current?.room) }
     }
 
     /// Each new query starts at the first match. A refresh keeps the current conversation.
@@ -931,13 +914,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     package override func layout() {
         super.layout()
         let textHeight = empty.intrinsicContentSize.height
-        var emptyWidth = max(bounds.width - 32, 0)
-        if let action = emptyAction {
-            action.isHidden = !shown.isEmpty
-            let width = min(action.intrinsicContentSize.width, max(0, emptyWidth - empty.intrinsicContentSize.width - 8))
-            action.frame = NSRect(x: bounds.width - 16 - width, y: ((bounds.height - 28) / 2).rounded(), width: width, height: 28)
-            emptyWidth -= width + 8
-        }
+        let emptyWidth = max(bounds.width - 32, 0)
         empty.frame = NSRect(x: 16, y: ((bounds.height - textHeight) / 2).rounded(), width: max(0, emptyWidth), height: textHeight)
         scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top - Self.bottom, 0))
         rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(shown.count) * Self.rowHeight)

@@ -3948,7 +3948,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .listFindByName: return .literal("Find by name…")
         case .listFindDirectMessage: return .literal("Find a DM…")
         case .listFindClear: return .literal("Clear text")
-        case .listFindNothing: return .literal("No conversations to show…")
+        case .listFindNothing: return .literal("No matching conversations")
         case .a11yUnreadOnly: return .literal("Unread only")
         case .a11yAllConversations: return .literal("All conversations")
         case .spaceMenuBrowse: return .literal("Browse Conversations")
@@ -7913,7 +7913,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             ])
         case .listFindSearch:
             return L10nTemplate(segments: [
-                .literal("Search "),
+                .literal("Search messages in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yListSectionExpanded:
@@ -11802,7 +11802,7 @@ extension L10n {
         resolver.render(key: L10nFormat.listFilterOn, arguments: [.plain(filter)])
     }
 
-    /// Button under the list's empty find result that searches the account's messages for the words typed, as Slack's ("Search matrix.org").
+    /// From a name search in the sidebar, look for the same words in messages across this account.
     package static func listFindSearch(scope: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.listFindSearch, arguments: [.plain(scope)])
     }

@@ -26,6 +26,7 @@ extension RoomListRowView {
     /// take their own.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
+        if hit != nil, let findControl { return findControl }
         if let hit, let actions = swipeActionsView, hit !== actions, hit.isDescendant(of: actions) {
             return hit
         }

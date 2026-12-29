@@ -9,6 +9,15 @@ internal import FabricStrings
 package import FabricSync
 internal import FabricTextLayout
 
+/// In Find, the result acts on release and can be cancelled by dragging off it.
+private final class DirectMatchButton: SearchSuggestionControl {
+    override func draw(_ dirtyRect: NSRect) {
+        guard held else { return }
+        FabricColor.color(.suggestionPressed).setFill()
+        bounds.fill()
+    }
+}
+
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
 /// accessibility element reading "name, counts, state, preview".
 ///
@@ -103,6 +112,29 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
     /// Whether accessibility focus sits on the row.
     private var accessibilityFocus = RowFocus.unfocused
+    /// Find uses the same single accessibility target and the same preview as
+    /// the inbox. A pointer press can be withdrawn before opening the DM.
+    private var choice: DirectMatchButton?
+    var findControl: NSView? { choice }
+    var findResult: Bool {
+        get { choice != nil }
+        set {
+            guard newValue != findResult else { return }
+            if newValue {
+                let button = DirectMatchButton(frame: bounds)
+                button.identifier = Self.actionsIdentifier
+                button.autoresizingMask = [.width, .height]
+                button.hideFromVoiceOver()
+                button.pressed = { [weak self] in _ = self?.onPress() }
+                addSubview(button)
+                choice = button
+            } else {
+                choice?.removeFromSuperview()
+                choice = nil
+            }
+        }
+    }
+
     /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
     package func showHover(_ hovered: Bool) {
         guard hovered != self.hovered else {
@@ -908,7 +940,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Increase Contrast: every name and preview in the primary ink, read or unread; the open conversation marked by a
     /// faint fill, the theme's hover, that leaves its words and marks as they are; no fill under the pointer.
     private func drawsDarkPreviewList(in appearance: DesignAppearance) -> Bool {
-        density == .standard && appearance.isDark && !appearance.isHighContrast
+        density == .standard && !findResult && appearance.isDark && !appearance.isHighContrast
     }
 
     /// The state the row's colours follow: its own, or a plain row's on Slack's dark list with previews.
@@ -1434,6 +1466,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         memberStack?.first.releasePhoto()
         memberStack?.second.releasePhoto()
         memberStack?.isHidden = true
+        findResult = false
         item = nil
         invitationDeclineStatus = nil
         hovered = false

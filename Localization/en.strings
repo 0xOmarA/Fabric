@@ -5634,12 +5634,12 @@
 /* VoiceOver label of the button at the end of the list's find field that clears the words typed, as Slack's. */
 "listFindClear" = "Clear text";
 
-/* The list's line when no conversation's name matches the words typed in its find field, as Slack's. */
-"listFindNothing" = "No conversations to show…";
+/* All local conversation names have been checked. */
+"listFindNothing" = "No matching conversations";
 
-/* Button under the list's empty find result that searches the account's messages for the words typed, as Slack's ("Search matrix.org"). */
+/* From a name search in the sidebar, look for the same words in messages across this account. */
 /* @args scope:text */
-"listFindSearch" = "Search %1$@";
+"listFindSearch" = "Search messages in %1$@";
 
 /* VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded"). */
 /* @args section:text, count:int */

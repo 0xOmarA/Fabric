@@ -10,7 +10,7 @@ import Testing
 
 /// The sidebar's find field (C32), as Slack's sidebar find behaves on the reference Slack (2026-12-05): the words match
 /// a conversation's name at a word's start, whatever their case, accents or width; the list narrows to the matches
-/// with every section open; no match shows "No conversations to show…" and Slack's button that searches the account;
+/// with every section open; no match offers to search the account's messages instead;
 /// Escape clears the words and keeps the field, Down takes the keyboard into the list, and another view forgets them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -222,13 +222,11 @@ struct SidebarFindTests {
 
         Self.find("train", in: list)
         window.window.contentView?.layoutSubtreeIfNeeded()
-        let picker = try #require(list.directMatches)
-
-        #expect(picker.frame.maxY <= list.findField.frame.minY)
-        #expect(picker.shown.isEmpty && !Self.drawn(list).isEmpty)
+        #expect(Self.drawn(list).isEmpty)
+        #expect(list.directMatch == nil && Self.nothingFound(list) != nil)
         #expect(list.findField.openMatch())
         #expect(submitted == ["train"] && window.opened.isEmpty)
-        #expect(list.directMatches == nil && list.findField.stringValue.isEmpty)
+        #expect(Self.drawn(list) == [Self.id("ava")] && list.findField.stringValue.isEmpty)
         window.close()
         await store.release()
     }
@@ -288,12 +286,21 @@ struct SidebarFindTests {
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         if direct {
             #expect(list.table.hasKeyboardFocus == false)
-            #expect(list.directMatches?.shown.map(\.room) == [ava])
-            #expect(list.directMatches?.highlighted == 0)
-            #expect(Self.drawn(list).count == 2)
+            #expect(list.directMatch == ava)
+            #expect(Self.drawn(list) == [ava])
+            window.window.layoutIfNeeded()
+            let row = try #require(list.table.rowView(atRow: 0, makeIfNecessary: true) as? RoomListRowView)
+            let point = row.convert(NSPoint(x: 100, y: row.bounds.midY), to: nil)
+            let hit = try #require(window.window.contentView?.hitTest(point))
+            #expect(hit is SearchSuggestionControl)
+            #expect(row.pressTarget.accessibilityLabel()?.contains("Ava") == true)
+            let down = try SearchRecentCrossTests.event(.leftMouseDown, at: point, in: window.window)
+            #expect(list.table.validateProposedFirstResponder(hit, for: down))
+            hit.mouseDown(with: down)
+            hit.mouseUp(with: try SearchRecentCrossTests.event(.leftMouseUp, at: .zero, in: window.window))
             #expect(window.opened.isEmpty)
             editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            #expect(list.directMatches == nil && field.stringValue.isEmpty)
+            #expect(Self.drawn(list).count == 2 && field.stringValue.isEmpty)
             editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
             #expect(list.table.hasKeyboardFocus)
             list.stepShortcutCursor(.down)

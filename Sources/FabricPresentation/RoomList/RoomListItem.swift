@@ -93,6 +93,14 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
             self.compact = compact ?? self.text
         }
     }
+
+    /// A handle that matched in Find explains a result whose visible name did not match.
+    package func showingAddress(of peer: UserId) -> Self {
+        var result = self
+        if addressLabel == nil { result.addressLabel = AddressLabel(full: peer.rawValue) }
+        return result
+    }
+
     /// Whether it is the account's own conversation, which Slack names "(you)" after the account's name.
     package let ownConversation: Bool
 

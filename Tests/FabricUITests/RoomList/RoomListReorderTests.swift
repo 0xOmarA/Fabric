@@ -141,7 +141,7 @@ struct RoomListReorderTests {
         await store.release()
     }
 
-    /// A new message may reorder the inbox underneath an open picker, but must not move its click targets.
+    /// Fresh previews still arrive, but do not move targets while someone is choosing a matching DM.
     @Test func findingADirectMessageKeepsTargetsStableWhileTheInboxReorders() async throws {
         let store = try await ListsStore.make()
         let window = try await Self.datedConversations(in: store)
@@ -149,21 +149,20 @@ struct RoomListReorderTests {
         _ = window.window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView)
         editor.insertText("Room", replacementRange: NSRange(location: NSNotFound, length: 0))
-        let picker = try #require(window.list.directMatches)
-        let original = picker.shown.map(\.room)
+        let original = window.list.rows.compactMap(\.item).map(\.id)
         #expect(original == window.shownRooms)
         editor.doCommand(by: #selector(NSResponder.moveUp(_:)))
-        #expect(picker.rows[9]?.isHighlighted == true)
+        #expect(window.list.directMatch == original[9])
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
-        #expect(picker.highlighted == 1)
+        #expect(window.list.directMatch == original[1])
 
         try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
         await window.run { window.shownRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
-        #expect(picker.shown.map(\.room) == original)
+        #expect(window.list.rows.compactMap(\.item).map(\.id) == original)
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(window.opened.map(\.room) == [Self.rooms[8]])
-        #expect(window.list.directMatches == nil)
+        #expect(window.list.directMatch == nil && window.list.rows.first?.item?.id == Self.rooms[0])
         window.close()
         await store.release()
     }

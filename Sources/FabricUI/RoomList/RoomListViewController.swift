@@ -70,11 +70,11 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     package private(set) var density: RoomListDensity
     /// The list header.
     package let header = ListHeaderView()
-    /// The find field filters Home and spaces in place. DMs shows a picker over the inbox.
+    /// Find narrows the conversation rows themselves, including the DM previews.
     package let findField = SidebarFindField.sidebar()
-    /// Keep the DM inbox intact behind its search results, including its current scroll position.
-    package private(set) var directMatches: ForwardRecipientList?
-    private var findOutsideClick: Any?
+    /// Up and Down in Find preview a choice without reading it.
+    package private(set) var directMatch: RoomId?
+    private var findingDirect: Bool { scope == .directMessages && !findText.isEmpty }
     /// Whether the list fills a rail peek card: over DMs, Slack's peek header with a rule under it and no find field.
     package var isPeek = false {
         didSet {
@@ -337,7 +337,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Gives back the observation on the account window's display settings.
     isolated deinit {
         mentionsDisplay?.cancel()
-        if let findOutsideClick { NSEvent.removeMonitor(findOutsideClick) }
     }
 
     /// The footer boundary, drawn in the sidebar's palette, or the workspace one once the list is gone.
@@ -376,6 +375,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 // next target. Only real movement renews the hold, never a layout
                 // change or another message. The existing timer checks it again.
                 if case .held = pending { pending = .held(since: environment.clock.now()) }
+                if findingDirect { highlightMatch(room) }
                 prepareConversation(room)
             }
         }
@@ -476,18 +476,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         findField.changed = { [weak self] typed in self?.findChanged(typed) }
         findField.leaveDown = { [weak self] in self?.enterListFromFind() ?? false }
-        findField.moveMatch = { [weak self] step in
-            guard let self, let matches = self.directMatches else { return false }
-            matches.moveHighlight(step)
-            if let target = matches.current { self.prepareConversation(target.room) }
-            if let row = matches.rows[matches.highlighted] {
-                self.environment.poster.post(.focusedUIElementChanged, for: row)
-            }
-            return true
-        }
+        findField.moveMatch = { [weak self] step in self?.moveDirectMatch(step) ?? false }
         findField.leftField = { [weak self] in
             self?.awaitingFindMatch = false
-            if self?.directMatches != nil { self?.clearFind() }
+            if self?.findingDirect == true { self?.finishDirectFind() }
         }
         findField.openMatch = { [weak self] in self?.openFindMatch() ?? false }
         showFindScope()
@@ -635,7 +627,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         findField.isHidden = header.peeks
         placePeekRule(under: layout.header)
         findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY - SidebarFindFieldMetrics.above(findField.variant), minX: content.minX, maxX: content.maxX)
-        positionDirectMatches()
         heldStrip.frame = layout.held
         var scrollFrame = layout.listFrame
         listFoot = scrollFrame.minY
@@ -881,31 +872,31 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         // AppKit can send the same field action again on Return.
         guard query != findText else { return }
         awaitingFindMatch = false
-        findText = query
         if scope == .directMessages {
-            if query.isEmpty {
-                closeDirectMatches()
-            } else {
-                showDirectMatches(newQuery: true)
-                loadMoreIfNeeded()
-            }
-            return
+            if findText.isEmpty { rememberSidebarPosition() }
+            // The person under the pointer can change when a query ends.
+            if query.isEmpty { hover.pauseUntilPointerMoves() }
         }
+        findText = query
+        directMatch = nil
         // Find replaces the result set and starts at its top. An AppKit batch update of
         // hundreds of rows can take a frame or more before the typed character appears.
         reloadRows(rebuildTable: true)
-        let clip = scrollView.contentView
-        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: .zero, size: clip.bounds.size)).origin)
-        scrollView.reflectScrolledClipView(clip)
-        if query.isEmpty { revealSelectedRow() }
-        else if let first = rows.lazy.compactMap(\.item).first { prepareConversation(first.id) }
+        if scope == .directMessages, query.isEmpty {
+            restoreSidebarPosition()
+            returningSelection = nil
+        } else {
+            scrollList(to: 0)
+            if query.isEmpty { revealSelectedRow() }
+            else if let first = rows.lazy.compactMap(\.item).first { prepareConversation(first.id) }
+        }
         updateEmptyList()
     }
 
     /// Another view's rows are coming: the field and the list forget the words typed for this one.
     private func clearFind() {
         awaitingFindMatch = false
-        closeDirectMatches()
+        directMatch = nil
         findField.stringValue = ""
         findText = ""
     }
@@ -913,9 +904,9 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Search messages only after a complete read actually found no conversations.
     private func openFindMatch() -> Bool {
         guard !findText.isEmpty else { return false }
-        if let current = directMatches?.current {
-            chooseDirectMatch(current)
-        } else if directMatches == nil, let first = rows.lazy.compactMap(\.item).first {
+        if let directMatch {
+            chooseDirectMatch(directMatch)
+        } else if let first = rows.lazy.compactMap(\.item).first {
             environment.open(first.id, .keyboard)
         } else if let model {
             switch model.content {
@@ -925,94 +916,47 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 awaitingFindMatch = true
                 loadMoreIfNeeded()
             case .loaded:
-                guard searchAccount != nil else { return directMatches != nil }
+                guard searchAccount != nil else { return findingDirect }
                 searchForFind(nil)
             case .failed, .failedKeeping: break
             }
         } else if searchAccount != nil {
             searchForFind(nil)
         } else {
-            return directMatches != nil
+            return findingDirect
         }
         return true
     }
 
-    /// The DMs field has a compact picker. The real list keeps receiving live updates underneath.
-    private func showDirectMatches(newQuery: Bool = false) {
-        guard scope == .directMessages, !findText.isEmpty else { return }
-        let panel: ForwardRecipientList
-        if let directMatches {
-            panel = directMatches
-        } else {
-            panel = ForwardRecipientList(avatars: environment.avatars)
-            panel.onChoose = { [weak self] in self?.chooseDirectMatch($0) }
-            if searchAccount != nil {
-                let button = SidebarOutlinedButton(title: L10n.listFindSearch(scope: workspaceName ?? L10n.railHome()))
-                button.target = self
-                button.action = #selector(searchForFind(_:))
-                panel.emptyAction = button
-            }
-            directMatches = panel
-            view.addSubview(panel)
-            findOutsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-                MainActor.assumeIsolated {
-                    guard let self, let panel = self.directMatches else { return }
-                    let point = self.view.convert(event.locationInWindow, from: nil)
-                    if event.windowNumber != FormKit.window(of: self.view)?.windowNumber
-                        || (!panel.frame.contains(point) && !self.findField.frame.contains(point)) {
-                        self.clearFind()
-                    }
-                }
-                return event
-            }
+    private func moveDirectMatch(_ step: Int) -> Bool {
+        guard findingDirect else { return false }
+        guard let directMatch, let index = row(of: directMatch) else { return true }
+        let target = (index + step + rows.count) % rows.count
+        guard let room = rows[target].item?.id else { return true }
+        highlightMatch(room)
+        prepareConversation(room)
+        table.scrollRowToVisible(target)
+        if let view = table.rowView(atRow: target, makeIfNecessary: true) as? RoomListRowView {
+            environment.poster.post(.focusedUIElementChanged, for: view.pressTarget)
         }
-        let candidates = displayed.compactMap { item -> ForwardRecipient? in
-            let name = RoomListText.title(item.title, locale: environment.locale)
-            let byName = SidebarFind.matches(name, query: findText, locale: environment.locale)
-            let handle = item.directPeer?.rawValue
-            guard byName || handle?.localizedCaseInsensitiveContains(findText) == true else { return nil }
-            let identity = handle.flatMap { value -> RoomListItem.AddressLabel? in
-                guard value != name else { return nil }
-                return item.addressLabel ?? (byName ? nil : .init(full: value))
-            }
-            let face: ForwardRecipient.Face
-            switch item.face {
-            case .person(let user): face = .person(user, photo: item.personAvatar)
-            case .group(let lead, _): face = .person(lead, photo: item.personAvatar)
-            case .personNotKnown, .room: face = .room(item.access)
-            }
-            return ForwardRecipient(
-                room: item.id, name: name, face: face, identity: identity, own: item.ownConversation,
-                presence: RoomListRowView.presenceMark(item.directPeer.flatMap(presence)))
-        }
-        if newQuery {
-            panel.show(candidates)
-            if let first = panel.current { prepareConversation(first.room) }
-        } else {
-            panel.refresh(candidates)
-        }
-        positionDirectMatches()
+        return true
     }
 
-    private func positionDirectMatches() {
-        guard let panel = directMatches else { return }
-        // Leave the field's full focus ring and the bottom of the clear button visible.
-        let top = findField.frame.minY
-        let height = panel.panelHeight(available: top)
-        panel.frame = CGRect(x: 0, y: top - height, width: view.bounds.width, height: height)
+    private func highlightMatch(_ room: RoomId) {
+        guard directMatch != room else { return }
+        directMatch = room
+        applyHeldSelectionLook()
     }
 
-    private func chooseDirectMatch(_ recipient: ForwardRecipient) {
-        guard directMatches?.shown.contains(where: { $0.room == recipient.room }) == true else { return }
-        clearFind()
-        environment.open(recipient.room, .keyboard)
+    private func finishDirectFind() {
+        findField.stringValue = ""
+        findChanged("")
     }
 
-    private func closeDirectMatches() {
-        directMatches?.removeFromSuperview()
-        directMatches = nil
-        if let findOutsideClick { NSEvent.removeMonitor(findOutsideClick) }
-        findOutsideClick = nil
+    private func chooseDirectMatch(_ room: RoomId) {
+        guard findingDirect, row(of: room) != nil else { return }
+        finishDirectFind()
+        environment.open(room, .keyboard)
     }
 
     /// Down enters the results on the first match. Keep an unfiltered list's usual
@@ -1132,6 +1076,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// The draft takes precedence over the selection used by a room transition.
     private func heldSelection(for row: SidebarRowID) -> Bool? {
+        if findingDirect, case .room(let room, _) = row { return room == directMatch }
         if selectionCovered { return false }
         return heldSelectionLook.map { $0 == row }
     }
@@ -1539,7 +1484,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             return
         }
         let appearance = sidebarPalette.appearance(view.effectiveAppearance)
-        if !findText.isEmpty, scope != .directMessages {
+        if !findText.isEmpty {
             showFindNothing(appearance: appearance)
             return
         }
@@ -1579,8 +1524,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         showEmptyView(status, as: kind)
     }
 
-    /// Slack's empty find: "No conversations to show…" and, when the window can search, Slack's outlined button that
-    /// searches the account's messages for the words typed.
+    /// A name search with no matches can continue in the account's messages.
     private func showFindNothing(appearance: DesignAppearance) {
         let title = searchAccount == nil ? nil : L10n.listFindSearch(scope: workspaceName ?? L10n.railHome())
         let kind = EmptyListState.find(actionTitle: title)
@@ -1859,7 +1803,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Applies `list` in one update, keeping the selected room selected.
     private func apply(_ list: [RoomListItem], replacingScope: Bool = false) {
         displayed = list
-        if directMatches != nil { showDirectMatches() }
         if replacingScope {
             let previousCount = rows.count
             rows = layoutRows()
@@ -1912,7 +1855,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         restoringSelection = .restoring
         // Slack's sidebar folds and unfolds a section's rows at once; only its caret turns.
         RowHeightChange.commit {
-            if rebuildTable, !plan.batches.isEmpty {
+            if rebuildTable, scope == .directMessages || !plan.batches.isEmpty {
                 // Also used at the size boundary, where inserting an offscreen hint during
                 // layout can leave a reused row halfway over its neighbour.
                 table.reloadData()
@@ -2201,7 +2144,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Applies the hover highlight to the row under the pointer.
     private func showHover() {
         table.enumerateAvailableRowViews { view, index in
-            (view as? any HoverLook)?.showHover(rows.indices.contains(index) && rows[index].id == hover.current)
+            (view as? any HoverLook)?.showHover(!findingDirect && rows.indices.contains(index) && rows[index].id == hover.current)
         }
     }
 
@@ -2218,7 +2161,26 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         // While the find field holds words, the list shows only the conversations whose names match, every section open,
         // the open conversation too only when it matches, as Slack's sidebar find.
         let collapsed = findText.isEmpty ? collapsed : []
-        let items = scope == .directMessages ? displayed : SidebarFind.matching(displayed, query: findText, locale: environment.locale)
+        if findingDirect {
+            // Keep the same results under the pointer as new messages
+            // arrive. Show fresh previews and append new matches below.
+            var matches = displayed.compactMap { item -> RoomListItem? in
+                let name = RoomListText.title(item.title, locale: environment.locale)
+                if SidebarFind.matches(name, query: findText, locale: environment.locale) { return item }
+                guard let peer = item.directPeer, peer.rawValue.localizedCaseInsensitiveContains(findText) else { return nil }
+                return item.showingAddress(of: peer)
+            }
+            if let directMatch {
+                let byRoom = Dictionary(matches.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let old = rows.compactMap { $0.item.flatMap { byRoom[$0.id] } }
+                let known = Set(old.map(\.id))
+                matches = old + matches.filter { !known.contains($0.id) }
+                if byRoom[directMatch] == nil { self.directMatch = nil }
+            }
+            if directMatch == nil { directMatch = matches.first?.id }
+            return matches.map { .room($0, in: .directMessages) }
+        }
+        let items = SidebarFind.matching(displayed, query: findText, locale: environment.locale)
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
                 ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter, keepingOrder: self.pending.since != nil)
@@ -2362,6 +2324,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// What the capsule points at: the rows with an unread mention while one is out of view, else every unread row
     /// while one is out of view, as Slack's sidebar offers "Unread messages" (C-421); nil when every one is in view.
     private var capsuleTarget: (rows: [Int], direction: UnreadMentionsDirection, mentions: Bool)? {
+        guard !findingDirect else { return nil }
         let nativeViewport = scrollView.contentView.documentVisibleRect
         // At the start the top capsule must get out of the way of the first rows it just covered.
         let visible = rows(in: nativeViewport.minY <= 0.5 ? nativeViewport : listVisibleRect)
@@ -2529,6 +2492,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         view.windowKey = windowKey
         view.sidebarPalette = sidebarPalette
+        view.findResult = findingDirect
         let room = item.id
         view.onNameLines = density == .standard ? { [weak self] lines, width in self?.noteNameLines(lines, of: room, at: width) } : nil
         view.readAction = density == .standard ? readAction(for: rows[index]) : nil
@@ -2605,7 +2569,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// The presence the account holds changed: the shown one-to-one rows take their person's again.
     package func presenceChanged() {
-        if directMatches != nil { showDirectMatches() }
         table.enumerateAvailableRowViews { view, _ in
             guard let row = view as? RoomListRowView, let peer = row.item?.directPeer else {
                 return
@@ -2677,6 +2640,11 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// the list's rows, and an element released while its press is still running answers the press as failed although
     /// the conversation opens.
     private func press(_ room: RoomId) -> Bool {
+        if findingDirect {
+            guard row(of: room) != nil else { return false }
+            chooseDirectMatch(room)
+            return true
+        }
         guard row(of: room) != nil else {
             return false
         }
@@ -2907,7 +2875,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 guard let self, let view else { return false }
                 return self.showRowCard(rowID, from: view, placement: .belowLeading)
             }
-            view.showHover(rows[row].id == hover.current)
+            view.showHover(!findingDirect && rows[row].id == hover.current)
             view.keyboardFocused = holdsKeyboardCursor(row)
             view.alphaValue = dragAlpha(of: rows[row])
             return view
@@ -3092,7 +3060,10 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             if rowDensity == .compact, item.section == .invites {
                 return RoomListRowView.invitationHeight(environment.listSize)
             }
-            return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0,
+            // Keep one line for the latest message throughout Find. An incoming
+            // sentence must not move a different match under the pointer.
+            let lines = findingDirect ? 1 : previewLines.lines(of: item.id) ?? 0
+            return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: lines,
                 nameLines: previewLines.nameLines(of: item.id) ?? 1)
         case .add:
             return heights.height(of: .add, density: rowDensity, listSize: environment.listSize)
