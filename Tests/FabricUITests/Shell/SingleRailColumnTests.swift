@@ -3,51 +3,6 @@ import FabricComponents
 import FabricUI
 import Testing
 
-/// Each clipped edge of the rail fades across half the gap between tiles and takes no clicks.
-@MainActor
-struct RailFadeTests {
-    /// A rail 860 pt tall (the window's 900 minus the band), hosting a region whose document is `documentHeight` tall.
-    static func rail(documentHeight: CGFloat) -> (RailView, NSScrollView) {
-        let rail = RailView()
-        rail.frame = CGRect(x: 0, y: 0, width: 72, height: 860)
-        let region = NSScrollView()
-        region.hasVerticalScroller = false
-        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 72, height: documentHeight))
-        rail.hasSpaces = true
-        rail.showSpaces(region)
-        rail.layoutSubtreeIfNeeded()
-        rail.spaceRegion.layoutSubtreeIfNeeded()
-        return (rail, region)
-    }
-
-    /// Overflowing tiles show the bottom fade at rest, both fades scrolled to the middle and the top fade alone at the
-    /// end; a region whose tiles fit shows neither.
-    @Test func railFadesItsClippedSpaceEdges() {
-        let (rail, region) = Self.rail(documentHeight: 1_500)
-        let (fitting, _) = Self.rail(documentHeight: 100)
-        let halfGap = (FabricMetric.railSpacePitch - FabricMetric.railSpaceTile) / 2
-
-        let atRest = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
-        let regionFrame = region.frame
-        let bottomFrame = rail.bottomFade.frame
-        let topFrame = rail.topFade.frame
-        region.contentView.scroll(to: NSPoint(x: 0, y: 200))
-        let middle = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
-        let end = 1_500 - region.contentView.bounds.height
-        region.contentView.scroll(to: NSPoint(x: 0, y: end))
-        let atEnd = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
-
-        #expect(atRest == (top: true, bottom: false))
-        #expect(middle == (top: false, bottom: false))
-        #expect(atEnd == (top: false, bottom: true))
-        #expect(fitting.topFade.isHidden && fitting.bottomFade.isHidden)
-        #expect(rail.showsSpaces)
-        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - halfGap, width: 72, height: halfGap))
-        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 72, height: halfGap))
-        #expect(rail.bottomFade.hitTest(NSPoint(x: 36, y: bottomFrame.midY)) == nil)
-    }
-}
-
 /// One column (the owner's word of 2026-11-13, DESIGN.md 3.3.4, C31): the account's spaces are tiles in the rail under
 /// Mentions, after a 24 pt hairline, scrolling under the fixed tabs; no view lies left of the rail, with or without
 /// spaces, in either direction of writing.

@@ -107,21 +107,23 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             }
             // VoiceOver says which tile is selected: a space tile as a tab tile does (`RailView.choose(_:)`).
             switch kind {
-            case .space, .create: setVoiceOverValue(isChosen)
+            case .space:
+                setVoiceOverValue(isChosen)
+                needsLayout = true
+            case .create: setVoiceOverValue(isChosen)
             default: break
             }
             refresh()
         }
     }
     /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
-    /// `railTileSelected` square, a space tile's `railSpaceRing` ring. A tile pressed draws the hover fill, not the
+    /// `railTileSelected` square, a space tile's outline. A tile pressed draws the hover fill, not the
     /// chosen square (DECISIONS.md, Motion).
     package var drawsChosen: Bool {
         var selected = false
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
             let isSpace = if case .space = kind { true } else { false }
-            let chosen = isSpace ? FabricColor.resolved(.railSpaceRing, in: appearance).color : roleColour(.railTileSelected)
+            let chosen = isSpace ? roleColour(.railLabel) : roleColour(.railTileSelected)
             selected = decoration.drawsChosen(chosen.cgColor)
         }
         return selected
@@ -149,7 +151,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     private var letter: NSTextField { decoration.initials }
     /// A space tile's mention count, at its top trailing corner.
     private var markPill: CountPillView?
-    /// The part of the space viewport clear of clipping and fades, in tile coordinates. Nil for standalone tiles.
+    /// The part of the space viewport clear of clipping, in tile coordinates. Nil for standalone tiles.
     var spaceBadgeArea: CGRect? {
         didSet {
             if spaceBadgeArea != oldValue {
@@ -535,7 +537,9 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
         guard hasUnreadDot else { return nil }
-        return visibleBadgeFrame(decoration.dotFrame)
+        // Keep the unread dot separate from the chosen space's outline.
+        let offset: CGFloat = if case .space = kind, isChosen { 5 } else { 0 }
+        return visibleBadgeFrame(decoration.dotFrame.offsetBy(dx: offset, dy: 0))
     }
 
     /// Whether the tile has an unread dot, before clipping its position.
@@ -615,8 +619,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         placeCountBadge()
     }
 
-    /// Keeps the highest visible badge below the top fade. A tile coming in from the bottom can show its
-    /// count once the full badge fits above the bottom fade.
+    /// Show the count only where it fits in full.
     private func placeCountBadge() {
         guard let markPill, !markPill.isHidden else { return }
         let preferred = decoration.badgeFrame(size: markPill.fittingSize)
@@ -672,7 +675,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
                     account: roleColour(.accountTile), initials: roleColour(.accountTileText), dot: roleColour(.railDot),
                     create: roleColour(.railCreateFill), selectedEdge: edge,
                     accountEdge: FabricColor.draws(.railAccountEdge, in: appearance) ? FabricColor.resolved(.railAccountEdge, in: appearance).color.cgColor : nil,
-                    spaceRing: FabricColor.resolved(.railSpaceRing, in: appearance).color),
+                    spaceRing: roleColour(.railLabel)),
                 image: glyph)
         }
     }
@@ -798,7 +801,7 @@ nonisolated package enum SpaceTileInitials {
 ///
 /// ```swift
 /// let rail = RailView()
-/// rail.attach(field: field, options: options)
+/// rail.attach(options: options)
 /// rail.show(account: RailAccount(user: "@noor:example.org", server: "example.org", displayName: "Noor", locale: .current))
 /// rail.showSpaces(spaces)
 /// rail.onTab = { tab in list.show(tab) }
@@ -822,12 +825,15 @@ package final class RailView: FlippedProgrammaticView {
         measure: RailSpaceLayout.measure, frame: CGRect(x: 0, y: 0, width: FabricMetric.railWidth, height: 600))
     /// The 24 pt hairline between Mentions and the first space, shown while the account has spaces.
     package let spaceHairline = WindowFieldSurface.RailColumn.rule()
+    private static let scrollButtonHeight: CGFloat = 18
+    private let spacesUp = IconButton(symbol: SymbolUse(.chevronUp, 11, .bold), label: L10n.spacesScrollUp(), shape: .sectionHeading)
+    private let spacesDown = IconButton(symbol: SymbolUse(.chevronDown, 11, .bold), label: L10n.spacesScrollDown(), shape: .sectionHeading)
     /// The window's measured rail placements.
     private let column = WindowFieldSurface.RailColumn(
         tile: FabricMetric.railTile, accountTop: 8, tabTop: 25.5,
         tabPitch: 68, labelGap: 3,
         createFromBottom: 112, avatarFromBottom: 60,
-        fadeSpace: FabricMetric.railSpaceFade)
+        spaceClearance: RailView.scrollButtonHeight)
     private let updateTile = RailUpdateButton()
 
     package func followUpdates(_ updates: UpdateCoordinator?, settings: @escaping () -> Void) {
@@ -839,14 +845,6 @@ package final class RailView: FlippedProgrammaticView {
     package let createTile = RailTileButton(kind: .create)
     /// The own avatar.
     package let profileTile = RailTileButton(kind: .profile)
-    /// The field drawn over the space region's top edge while tiles are scrolled past it.
-    package var topFade: WindowFieldSurface.EdgeFade {
-        spaceRegion.topFade
-    }
-    /// The field drawn over the space region's bottom edge while tiles overflow it.
-    package var bottomFade: WindowFieldSurface.EdgeFade {
-        spaceRegion.bottomFade
-    }
     /// Whether the account has spaces, which decides whether the hairline and the space region show.
     package var hasSpaces = false {
         didSet {
@@ -948,9 +946,16 @@ package final class RailView: FlippedProgrammaticView {
             addSubview(reach)
         }
         addSubview(spaceHairline)
+        for button in [spacesUp, spacesDown] {
+            button.isHidden = true
+            button.target = self
+            button.action = #selector(scrollSpaces(_:))
+        }
+        addSubview(spacesUp)
         spaceRegion.identifier = ShellIdentifier.spaceRegion
         spaceRegion.isHidden = true
         addSubview(spaceRegion)
+        addSubview(spacesDown)
         updateTile.visibilityChanged = { [weak self] in self?.needsLayout = true }
         addSubview(updateTile)
         createTile.target = self
@@ -973,17 +978,12 @@ package final class RailView: FlippedProgrammaticView {
         views.gather(super.accessibilityChildren())
     }
 
-    /// Draws the space region's fades from `field`'s painter, redrawn when `options` change, and follows `options`'
-    /// contrast in every tile and label.
-    package func attach(field: FieldView, options: DisplayOptionsSource) {
-        spaceRegion.useField(field) { [weak field] context, frame in
-            field?.painter.draw(in: context, rect: frame)
-        }
+    /// Follow contrast and motion in the tiles, captions and scroll controls.
+    package func attach(options: DisplayOptionsSource) {
         optionsRegistration?.cancel()
         optionsRegistration = options.observe { [weak self] changed in
             self?.contrast = changed.contrast
             self?.motion = changed.motion
-            self?.spaceRegion.refreshField()
         }
         contrast = options.options.contrast
         motion = options.options.motion
@@ -1044,9 +1044,9 @@ package final class RailView: FlippedProgrammaticView {
         showSpaces(spaces.view)
         spaceTiles = spaces
         spaces.contrast = contrast
-        spaceRegion.contentHeight = { [weak spaces] in spaces?.contentHeight }
-        spaceRegion.visibleBoundsChanged = { [weak spaces] clip, clear in
-            spaces?.placeBadges(in: clip, clearOfFades: clear)
+        spaceRegion.visibleBoundsChanged = { [weak spaces, weak self] clip in
+            spaces?.placeBadges(in: clip)
+            self?.placeSpaceButtons()
         }
         spaces.tilesChanged = { [weak self] in
             self?.spaceRegion.needsLayout = true
@@ -1054,7 +1054,7 @@ package final class RailView: FlippedProgrammaticView {
     }
 
     /// Hosts `region`, the session's space tiles, in the space region under the tabs, sized to whole tile pitches so no
-    /// tile is cut at rest. A scrolling region fades its clipped edges over the half gap between tiles (3.3.4).
+    /// tile is cut at rest.
     package func showSpaces(_ region: NSView?) {
         spaceTiles = nil
         spaceRegion.visibleBoundsChanged = nil
@@ -1062,18 +1062,34 @@ package final class RailView: FlippedProgrammaticView {
         spaceRegionChanged()
     }
 
-    /// Shows a fade over each edge of the space region that clips tiles.
-    package func placeFades() {
-        spaceRegion.placeFades()
-    }
-
     /// The spaces came or went: the hairline and the region show while there are spaces, laid out again.
     private func spaceRegionChanged() {
-        spaceHairline.isHidden = !showsSpaces
         spaceRegion.isHidden = !showsSpaces
+        placeSpaceButtons()
         needsLayout = true
     }
 
+    /// Keep the arrows outside the viewport. Even a click at their edges must
+    /// scroll, without switching the person's space or conversation.
+    private func placeSpaceButtons() {
+        let active = showsSpaces && spaceTiles != nil
+        let overflow = spaceRegion.overflow
+        spacesUp.isHidden = !active || !overflow.above
+        spacesDown.isHidden = !active || !overflow.below
+        spaceHairline.isHidden = !showsSpaces || !spacesUp.isHidden
+        guard active, let region = spaceRegion.region else { return }
+        let area = spaceRegion.convert(region.frame, to: self)
+        let height = Self.scrollButtonHeight
+        let width = FabricMetric.railSpacePitch
+        let x = (area.midX - width / 2).rounded()
+        spacesUp.frame = CGRect(x: x, y: spaceRegion.frame.minY - height, width: width, height: height)
+        spacesDown.frame = CGRect(x: x, y: area.maxY, width: width, height: height)
+    }
+
+    @objc private func scrollSpaces(_ sender: IconButton) {
+        guard showsSpaces, !isLocked, !sender.isHidden else { return }
+        spaceTiles?.wheel(scrollingDeltaY: sender === spacesUp ? 1 : -1)
+    }
 
     /// `tab`'s whole item, its tile and label, which a peek card stands beside.
     package func item(of tab: RailTab) -> NSView? {
@@ -1102,6 +1118,7 @@ package final class RailView: FlippedProgrammaticView {
             in: bounds, account: accountTile, tabs: tabTiles, captions: tabLabels,
             create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion,
             update: updateTile.isHidden ? nil : updateTile)
+        placeSpaceButtons()
         for (reach, (tile, label)) in zip(tabReaches, zip(tabTiles, tabLabels)) {
             // The whole item, the rail's full width from the tile's top to the label's foot: the word, the gap between
             // icon and word and the space beside the word are one target with one hover (the owner's report 15; the
@@ -1124,7 +1141,12 @@ package final class RailView: FlippedProgrammaticView {
     /// The kit receives the current rail caption role in this appearance.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            column.paint(captions: tabLabels, rule: spaceHairline, ink: FabricColor.color(.theme(.railLabel), contrast: contrast))
+            let ink = FabricColor.color(.theme(.railLabel), contrast: contrast)
+            column.paint(captions: tabLabels, rule: spaceHairline, ink: ink)
+            let arrows = IconButtonColours(ink: ink, hover: FabricColor.color(.theme(.railTileHover), contrast: contrast),
+                                           pressed: FabricColor.color(.theme(.railTileSelected), contrast: contrast))
+            spacesUp.colours = arrows
+            spacesDown.colours = arrows
         }
     }
 
@@ -1169,6 +1191,8 @@ package final class RailView: FlippedProgrammaticView {
     private func applyLock() {
         updateTile.suppressed = showsOnlyTheAccount || isLocked
         (tabTiles + [createTile]).forEach { $0.isEnabled = !isLocked }
+        spacesUp.isEnabled = !isLocked
+        spacesDown.isEnabled = !isLocked
         tabTiles.forEach { $0.hidesMarks = isLocked }
         for part in tabTiles + tabLabels + [createTile] as [NSView] {
             part.alphaValue = isLocked ? Self.lockedAlpha : 1

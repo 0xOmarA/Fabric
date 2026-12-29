@@ -185,7 +185,7 @@ package final class ShellRootController: ProgrammaticViewController {
         rightCard = CardHostController(content: right, options: options, identifier: ShellIdentifier.rightCard)
         split = MainSplitViewController(list: listPane, conversation: conversationCard, right: rightCard)
         super.init()
-        rail.attach(field: field, options: options)
+        rail.attach(options: options)
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }

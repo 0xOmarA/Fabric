@@ -174,8 +174,7 @@ struct SideListsTests {
 
     /// The space region holds whole pitches only, so no tile is ever cut at rest: from the region's top under the
     /// hairline, its first tile half a gap (6 pt) down, to at most its foot; a scroll that ends mid-tile settles on the
-    /// nearest whole pitch, or on the end of the document when that is nearer; the fades reach the half gap between
-    /// tiles, so at rest they lie over no tile.
+    /// nearest whole pitch or the end of the document.
     @Test func spaceRegionHoldsWholeTilesAndSettlesOnThem() {
         let columnHeight: CGFloat = 860
 
@@ -187,7 +186,6 @@ struct SideListsTests {
         #expect(region.upperBound <= columnHeight && region.upperBound + 44 > columnHeight)
         #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric.railSpaceTop)
         #expect(settled == [0, 44, 44, 88, 480])
-        #expect(RailSpaceLayout.fadeReach == 4)
     }
 
     /// Slack's workspace initials name a space tile: the first letter or digit of the name's first two words, uppercased;
@@ -263,55 +261,66 @@ struct SideListsTests {
         #expect(heard == [.count(1)])
     }
 
-    /// The foot of the rail's space region (the lead's decision of 2026-11-13): while more spaces follow than fit, the
-    /// region runs down to just above the + circle and the next tile shows cut at that edge, under the bottom fade, so
-    /// the column reads as scrolling; a click just above +, on the hidden part of the cut tile, opens no space; scrolled
-    /// to the end, the last tile is whole and clear of +. While every space fits, no tile is cut and no fade shows.
-    @Test func spaceRegionShowsTheNextTileCutAboveThePlusWhileMoreFollow() async throws {
-        let (many, manyStore) = try await Self.railWithSpaces(14)
-        let (few, fewStore) = try await Self.railWithSpaces(3)
-
-        let rail = many.rail
-        let region = many.spaces.scrollingView
-        let top = rail.spaceRegion.frame.minY + region.frame.minY
-        let bottom = rail.spaceRegion.frame.minY + region.frame.maxY
-        let plusTop = rail.createTile.frame.minY
-        let frames = many.spaces.tiles.map { $0.convert($0.bounds, to: rail) }
-        let cut = frames.filter { $0.minY < bottom && $0.maxY > bottom }
-        let fadeShown = !rail.bottomFade.isHidden
-        let pressed = [CGPoint(x: 36, y: bottom + 2), CGPoint(x: 36, y: plusTop - 2)].map { point -> NSView? in
-            rail.hitTest(rail.convert(point, to: many.window.contentView))
+    /// Pressing the scroll affordance used to open the partially visible space underneath it.
+    @Test func spaceArrowsScrollWithoutChoosingASpaceAndResizeKeepsTheSelectionVisible() async throws {
+        let (host, store) = try await Self.railWithSpaces(14)
+        let rail = host.rail
+        let spaces = host.spaces
+        var choices = [RoomListFilter]()
+        spaces.choose = { choices.append($0) }
+        let pitch = FabricMetric.railSpacePitch
+        let scroll = spaces.scrollingView
+        let clip = scroll.contentView
+        let content = try #require(host.window.contentView)
+        func resize(_ height: CGFloat) {
+            rail.frame.size.height = height
+            rail.needsLayout = true
+            rail.layoutSubtreeIfNeeded()
+            #expect(clip.bounds.height >= pitch && clip.bounds.height.truncatingRemainder(dividingBy: pitch) == 0)
+            #expect(scroll.convert(scroll.bounds, to: rail).maxY <= rail.createTile.frame.minY)
         }
-        let spaceUnder = pressed.contains { view in
-            guard let tile = view as? RailTileButton, case .space = tile.kind else {
-                return false
+        func click(_ name: String) throws {
+            let button = try #require(rail.subviews.compactMap { $0 as? NSButton }.first { !$0.isHidden && $0.accessibilityLabel() == name })
+            for y in [button.frame.minY + 0.5, button.frame.midY, button.frame.maxY - 0.5] {
+                let point = NSPoint(x: button.frame.midX, y: y)
+                #expect(rail.hitTest(rail.convert(point, to: content)) === button)
             }
-            return true
+            #expect(!scroll.convert(scroll.bounds, to: rail).intersects(button.frame))
+            #expect(!button.frame.intersects(rail.createTile.frame))
+            button.performClick(nil)
         }
-        let clip = region.contentView
-        let maximum = (region.documentView?.frame.height ?? 0) - clip.bounds.height
-        clip.scroll(to: NSPoint(x: 0, y: maximum))
-        region.reflectScrolledClipView(clip)
-        many.spaces.settle()
-        let last = many.spaces.tiles.last.map { $0.convert($0.bounds, to: rail) } ?? .zero
-        let fewFrames = few.spaces.tiles.map { $0.convert($0.bounds, to: few.rail) }
-        let fewBottom = few.rail.spaceRegion.frame.minY + few.spaces.scrollingView.frame.maxY
-        let fewFades = (few.rail.topFade.isHidden, few.rail.bottomFade.isHidden)
-        many.window.close()
-        few.window.close()
-        await manyStore.release()
-        await fewStore.release()
+        for height: CGFloat in [440, 458, 463, 488, 708, 860] {
+            resize(height)
+            try click("Scroll down through spaces")
+            #expect(spaces.scrollOffset == pitch)
+            try click("Scroll up through spaces")
+            #expect(spaces.scrollOffset == 0)
+        }
+        spaces.mark(spaces.displayed[2].id)
+        resize(440)
+        #expect(clip.bounds.contains(spaces.tiles[2].frame))
+        try click("Scroll down through spaces")
+        #expect(clip.bounds.contains(spaces.tiles[3].frame))
+        #expect(choices.isEmpty && spaces.chosen == spaces.displayed[2].id)
+        let end = try #require(scroll.documentView).frame.height - clip.bounds.height
+        clip.scroll(to: NSPoint(x: 0, y: end))
+        #expect(clip.bounds.contains(try #require(spaces.tiles.last).frame))
+        #expect(!rail.subviews.contains { !$0.isHidden && $0.accessibilityLabel() == "Scroll down through spaces" })
 
-        #expect(bottom == plusTop - FabricMetric.railSpaceFade, "region \(top)...\(bottom), + at \(plusTop)")
-        #expect(cut.count == 1, "\(frames)")
-        #expect(fadeShown)
-        #expect(!spaceUnder, "\(pressed.map { $0.map { "\(type(of: $0))" } ?? "none" })")
-        #expect(last.minY >= top && last.maxY <= bottom && last.maxY < plusTop, "\(last) in \(top)...\(bottom), + at \(plusTop)")
-        #expect(fewFrames.count == 3 && fewFrames.allSatisfy { $0.maxY <= fewBottom })
-        #expect(fewFades == (true, true))
+        // The update offer shares the column with Spaces, even at minimum height.
+        let offer = try #require(rail.subviews.first { $0.identifier?.rawValue == "railUpdate" })
+        offer.isHidden = false
+        resize(440)
+        #expect(scroll.convert(scroll.bounds, to: rail).maxY < offer.frame.minY)
+        #expect(offer.frame.maxY <= rail.createTile.frame.minY)
+        try click("Scroll up through spaces")
+        #expect(clip.bounds.contains(spaces.tiles[spaces.tiles.count - 2].frame))
+        #expect(choices.isEmpty)
+        host.window.close()
+        await store.release()
     }
 
-    @Test func spaceCountBadgesClearBothScrollFades() async throws {
+    @Test func spaceCountBadgesStayInsideTheViewport() async throws {
         let (host, store) = try await Self.railWithSpaces(14)
         let scroll = host.spaces.scrollingView
         let document = try #require(scroll.documentView)
@@ -341,7 +350,7 @@ struct SideListsTests {
 
         scrollTo(pitch)
         let top = try #require(badge(1))
-        #expect(top.minY >= clip.bounds.minY + viewport.topFade.frame.height)
+        #expect(top.minY >= clip.bounds.minY)
         #expect(badge(3) != nil)
         #expect(badge(4) == nil)
 

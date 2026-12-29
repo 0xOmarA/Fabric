@@ -14,8 +14,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case railUpdate
     /// Empty portion of the update ring against the workspace field.
     case railUpdateTrack
-    /// The ring round the chosen space's tile, Slack's ring round its chosen workspace.
-    case railSpaceRing
     /// The border round the sidebar and conversation, Slack's rgba(121, 124, 129, 0.3) over the window field in dark
     case containerRim
     /// 2.6.6; used by C30
@@ -830,7 +828,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .cardBackground: .init(light: .hex(0xFFFFFF), dark: .hex(0x1A1D21))
         case .cardRim: .init(.hex(0x1E0028, alpha: 0.1), .hex(0x3E2C44), nil, nil)
         case .railAccountEdge: .init(nil, .hex(0xE8E8E8, alpha: 0.13), nil, nil)
-        case .railSpaceRing: .init(light: .role(.menuCardHeading), dark: .hex(0xB9BABD))
         case .railUpdate: .init(standard: .hex(0x0A7DFF), increased: .hex(0x005ECC))
         case .railUpdateTrack: .init(standard: .white(0.3), increased: .white(0.65))
         case .railCreateGlyph: .init(standard: .hex(0xE3CEEB, alpha: 0.8), increased: .hex(0xFFFFFF))

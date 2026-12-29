@@ -9,33 +9,28 @@ extension WindowFieldSurface {
         private let tileSide: CGFloat
         /// The first tile's distance from the head of the column.
         private let firstTileTop: CGFloat
-        /// The maximum depth of the blended field at either end.
-        private let fadeWidth: CGFloat
 
         /// Uses the rail's token values.
-        package init(pitch: CGFloat, tileSide: CGFloat, firstTileTop: CGFloat, fadeWidth: CGFloat) {
+        package init(pitch: CGFloat, tileSide: CGFloat, firstTileTop: CGFloat) {
             self.pitch = pitch
             self.tileSide = tileSide
             self.firstTileTop = firstTileTop
-            self.fadeWidth = fadeWidth
         }
 
         /// The gap between two tile faces.
         package var gap: CGFloat { pitch - tileSide }
-        /// The fade never covers a whole tile at rest.
-        package var fadeReach: CGFloat { min(fadeWidth, gap / 2) }
 
         /// The offset of a tile's top in the document.
         package func tileTop(at index: Int) -> CGFloat {
             CGFloat(index) * pitch + gap / 2
         }
 
-        /// Shows whole pitches when all tiles fit, and the clipped next tile when the space list overflows.
-        package func region(columnHeight: CGFloat, contentHeight: CGFloat = 0) -> ClosedRange<CGFloat> {
-            let top = max(firstTileTop - gap / 2, 0)
-            let wholePitches = (max(columnHeight - top, 0) / pitch).rounded(.down) * pitch
-            let bottom = contentHeight > wholePitches ? max(columnHeight, top) : top + wholePitches
-            return top...bottom
+        /// Even in a short window, use the spare margin before sacrificing a whole tile.
+        package func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> {
+            let height = max(columnHeight, 0)
+            let whole = (height / pitch).rounded(.down) * pitch
+            let top = min(max(firstTileTop - gap / 2, 0), height - whole)
+            return top...(top + whole)
         }
 
         /// The nearest full pitch or the exact end when it is closer.
@@ -66,92 +61,52 @@ extension WindowFieldSurface {
         }
     }
 
-    /// The scroll region under the rail tabs. The clipped tiles fade into the same field they occupy.
+    /// A scroll region that rests on complete spaces. Badges and the scroll
+    /// buttons follow the native clip without painting over the tiles.
     package final class RailViewport: FlippedProgrammaticView {
-        /// The hosted scroll region, if a column is available.
         package private(set) var region: NSView?
-        /// The field at the region's leading scroll edge.
-        package let topFade = EdgeFade(edge: .top)
-        /// The field at the region's trailing scroll edge.
-        package let bottomFade = EdgeFade(edge: .bottom)
-        /// The host may know the content's final size before AppKit updates the document.
-        package var contentHeight: () -> CGFloat? = { nil }
-        /// The clip and the area clear of both fades, in the tiles' document coordinates.
-        package var visibleBoundsChanged: ((CGRect, CGRect) -> Void)?
-        /// The common pitch and fade geometry.
+        package var visibleBoundsChanged: ((CGRect) -> Void)?
         private let measure: RailPitch
-        /// Updates the two fades as the live clip moves.
         private var scrollObservation: NotificationObservation?
+        fileprivate var minimumHeight: CGFloat { measure.pitch }
 
-        /// Places one scroll region, retaining both field fades as its host changes.
         package init(measure: RailPitch, frame: CGRect = .zero) {
             self.measure = measure
             super.init(frame: frame)
-            wantsLayer = true
             setAccessibilityElement(false)
-            for fade in [topFade, bottomFade] {
-                fade.isHidden = true
-                addSubview(fade)
-            }
         }
 
-        /// Connects both fades to the field's existing live paint.
-        package func useField(_ field: NSView, paint: @escaping (CGContext, CGRect) -> Void) {
-            topFade.useField(field, paint: paint)
-            bottomFade.useField(field, paint: paint)
-        }
-
-        /// Invalidates both fades after a host palette change.
-        package func refreshField() {
-            topFade.needsDisplay = true
-            bottomFade.needsDisplay = true
-        }
-
-        /// Keeps the new scroll region below the two field overlays.
         package func show(_ region: NSView?) {
             scrollObservation = nil
             self.region?.removeFromSuperview()
             self.region = region
-            if let region { addSubview(region, positioned: .below, relativeTo: topFade) }
+            if let region { addSubview(region) }
             if let clip = (region as? NSScrollView)?.contentView {
                 clip.postsBoundsChangedNotifications = true
                 scrollObservation = NotificationObservation(
                     center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost
-                ) { [weak self] in self?.placeFades() }
+                ) { [weak self] in self?.notifyVisibleBounds() }
             }
             needsLayout = true
         }
 
-        /// Frames the scroll view in its measured region and places its fades above it.
         override package func layout() {
             super.layout()
-            let documentHeight = (region as? NSScrollView)?.documentView?.frame.height ?? 0
-            let span = measure.region(columnHeight: bounds.height, contentHeight: contentHeight() ?? documentHeight)
+            let span = measure.region(columnHeight: bounds.height)
             region?.frame = CGRect(x: 0, y: span.lowerBound, width: bounds.width, height: span.upperBound - span.lowerBound)
             region?.layoutSubtreeIfNeeded()
-            placeFades()
+            notifyVisibleBounds()
         }
 
-        /// Shows only those fades with clipped content beyond the corresponding edge.
-        package func placeFades() {
-            guard let scroll = region as? NSScrollView, let document = scroll.documentView, !scroll.isHidden else {
-                topFade.isHidden = true
-                bottomFade.isHidden = true
-                return
-            }
-            let span = scroll.frame
-            let reach = measure.fadeReach
+        package var overflow: (above: Bool, below: Bool) {
+            guard let scroll = region as? NSScrollView, let document = scroll.documentView,
+                  !scroll.isHidden, !scroll.contentView.bounds.isEmpty else { return (false, false) }
             let visible = scroll.contentView.bounds
-            topFade.frame = CGRect(x: span.minX, y: span.minY, width: span.width, height: reach)
-            bottomFade.frame = CGRect(x: span.minX, y: span.maxY - reach, width: span.width, height: reach)
-            topFade.isHidden = visible.minY <= 0.5
-            bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
-            if let visibleBoundsChanged {
-                let top = visible.minY + (topFade.isHidden ? 0 : reach)
-                let bottom = visible.maxY - (bottomFade.isHidden ? 0 : reach)
-                let clear = CGRect(x: visible.minX, y: top, width: visible.width, height: max(bottom - top, 0))
-                visibleBoundsChanged(visible, clear)
-            }
+            return (visible.minY > 0.5, visible.maxY < document.frame.height - 0.5)
+        }
+
+        private func notifyVisibleBounds() {
+            if let scroll = region as? NSScrollView { visibleBoundsChanged?(scroll.contentView.bounds) }
         }
     }
 
@@ -335,7 +290,7 @@ extension WindowFieldSurface {
         /// The start of the avatar measured from the bottom.
         private let avatarFromBottom: CGFloat
         /// The last distance from the space viewport to the create control.
-        private let fadeSpace: CGFloat
+        private let spaceClearance: CGFloat
 
         /// The receding rule between destinations and spaces.
         package static let ruleGap: CGFloat = 12
@@ -346,7 +301,7 @@ extension WindowFieldSurface {
 
         /// Creates a frame for the window's token values.
         package init(tile: CGFloat, accountTop: CGFloat, tabTop: CGFloat, tabPitch: CGFloat, labelGap: CGFloat,
-                     createFromBottom: CGFloat, avatarFromBottom: CGFloat, fadeSpace: CGFloat) {
+                     createFromBottom: CGFloat, avatarFromBottom: CGFloat, spaceClearance: CGFloat) {
             self.tile = tile
             self.accountTop = accountTop
             self.tabTop = tabTop
@@ -354,7 +309,7 @@ extension WindowFieldSurface {
             self.labelGap = labelGap
             self.createFromBottom = createFromBottom
             self.avatarFromBottom = avatarFromBottom
-            self.fadeSpace = fadeSpace
+            self.spaceClearance = spaceClearance
         }
 
         /// A decoratively captioned control already carries its accessible name.
@@ -383,24 +338,33 @@ extension WindowFieldSurface {
         ) {
             let x = (bounds.width - tile) / 2
             account.frame = CGRect(x: x, y: accountTop, width: tile, height: tile)
+            captions.forEach { $0.sizeToFit() }
+            // Share a shortfall between the gaps above and below the spaces.
+            // An update offer used to consume the last tile in a short window.
+            let lowerPitch = createFromBottom - avatarFromBottom
             let firstTab = accountTop + tile + tabTop
+            let lastLabel = firstTab + CGFloat(max(0, tabs.count - 1)) * tabPitch + tile + labelGap + (captions.last?.frame.height ?? 0)
+            let ruleGap = max(Self.ruleGap, spaceClearance)
+            let lower = createFromBottom + (update == nil ? 0 : lowerPitch + 4)
+            let minimum = (spaces as? RailViewport)?.minimumHeight ?? 0
+            let needed = lastLabel + ruleGap + 1 + minimum + spaceClearance + lower
+            let gaps = CGFloat(tabs.count + (update == nil ? 2 : 3))
+            let tighten = spaces.isHidden ? 0 : min(max(0, ceil((needed - bounds.height) / gaps)), max(0, lowerPitch - tile - 4))
             for (index, (button, label)) in zip(tabs, captions).enumerated() {
-                let top = firstTab + CGFloat(index) * tabPitch
+                let top = firstTab - tighten + CGFloat(index) * (tabPitch - tighten)
                 button.frame = CGRect(x: x, y: top, width: tile, height: tile)
-                label.sizeToFit()
                 label.frame = CGRect(x: 0, y: top + tile + labelGap, width: bounds.width, height: label.frame.height)
             }
-            let createTop = bounds.height - createFromBottom
+            let createTop = bounds.height - createFromBottom + 2 * tighten
             create.frame = CGRect(x: x, y: createTop, width: tile, height: tile)
             let labelsBottom = captions.last?.frame.maxY ?? firstTab
-            let ruleTop = (labelsBottom + Self.ruleGap).rounded()
+            let ruleTop = (labelsBottom + ruleGap).rounded()
             rule.frame = CGRect(x: ((bounds.width - Self.ruleWidth) / 2).rounded(), y: ruleTop, width: Self.ruleWidth, height: 1)
             let regionTop = ruleTop + 1
-            let pitch = createFromBottom - avatarFromBottom
-            update?.frame = create.frame.offsetBy(dx: 0, dy: -pitch).insetBy(dx: -4, dy: -4)
-            let regionEnd = (update?.frame.minY ?? createTop) - fadeSpace
+            update?.frame = create.frame.offsetBy(dx: 0, dy: tighten - lowerPitch).insetBy(dx: -4, dy: -4)
+            let regionEnd = (update?.frame.minY ?? createTop) - spaceClearance
             spaces.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: max(regionEnd - regionTop, 0))
-            avatar.frame = CGRect(x: x, y: bounds.height - avatarFromBottom, width: tile, height: tile)
+            avatar.frame = CGRect(x: x, y: bounds.height - avatarFromBottom + tighten, width: tile, height: tile)
         }
 
         /// Paints the captions and their separator from one resolved role.

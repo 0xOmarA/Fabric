@@ -23,15 +23,11 @@ struct WindowRailGalleryTests {
                 context.fill(dirty ?? fieldBounds)
             }
         }
-        let measure = WindowFieldSurface.RailPitch(pitch: 44, tileSide: 32, firstTileTop: 6, fadeWidth: 12)
+        let measure = WindowFieldSurface.RailPitch(pitch: 44, tileSide: 32, firstTileTop: 6)
         let column = WindowFieldSurface.RailColumn(
             tile: 36, accountTop: 12, tabTop: 16, tabPitch: 60, labelGap: 3, createFromBottom: 108,
-            avatarFromBottom: 60, fadeSpace: 12)
+            avatarFromBottom: 60, spaceClearance: 12)
         let viewport = WindowFieldSurface.RailViewport(measure: measure)
-        viewport.useField(field) { context, dirty in
-            context.setFillColor(colour)
-            context.fill(dirty)
-        }
         let scroll = WindowFieldSurface.RailScrollView(measure: measure)
         let document = FlippedContainerView(frame: CGRect(x: 0, y: 0, width: 72, height: 352))
         scroll.documentView = document
@@ -81,7 +77,7 @@ struct WindowRailGalleryTests {
 
         let top = try #require(ComponentGallery.bitmap(size: frame, appearance: appearance) { _ in field })
         let background = top.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB)
-        let topFlags = (viewport.topFade.isHidden, viewport.bottomFade.isHidden)
+        let topFlags = viewport.overflow
         scroll.step(scrollingDeltaY: -1)
         let step = scroll.contentView.bounds.minY
         scroll.isLiveScrolling = true
@@ -89,18 +85,16 @@ struct WindowRailGalleryTests {
         scroll.reflectScrolledClipView(scroll.contentView)
         let live = scroll.contentView.bounds.minY
         _ = try #require(ComponentGallery.bitmap(size: frame, appearance: appearance) { _ in field })
-        let middleFlags = (viewport.topFade.isHidden, viewport.bottomFade.isHidden)
+        let middleFlags = viewport.overflow
         scroll.isLiveScrolling = false
         scroll.contentView.scroll(to: CGPoint(x: 0, y: document.bounds.height))
         scroll.reflectScrolledClipView(scroll.contentView)
-        viewport.placeFades()
 
         #expect((background?.alphaComponent ?? 0) > 0.95)
         #expect((background?.redComponent ?? 0) > (background?.greenComponent ?? 1))
-        #expect(viewport.topFade.hitTest(.zero) == nil && viewport.bottomFade.hitTest(.zero) == nil)
-        #expect(topFlags.0 && !topFlags.1 && !middleFlags.0 && !middleFlags.1)
+        #expect(!topFlags.above && topFlags.below && middleFlags.above && middleFlags.below)
         #expect(step == 44 && live == step + 12)
-        #expect(!viewport.topFade.isHidden && viewport.bottomFade.isHidden)
+        #expect(viewport.overflow.above && !viewport.overflow.below)
         #expect(create.native.frame.minY >= viewport.frame.maxY + 12 && own.native.frame.minY > create.native.frame.maxY)
         #expect(abs(create.plate.plusAngle + .pi / 4) < 0.001 && create.plate.plusTurn == nil)
         #expect(account.plate.ringStroke != nil && tab.plate.drawsChosen(palette.selected.cgColor))

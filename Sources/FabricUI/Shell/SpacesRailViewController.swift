@@ -50,11 +50,7 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
     package private(set) var tiles: [RailTileButton] = []
     /// The spaces the region shows.
     package private(set) var displayed: [SpaceRailItem] = []
-    /// How tall the tiles stand, all of them, in whole pitches: what the region needs to show every tile.
-    package var contentHeight: CGFloat {
-        CGFloat(tiles.count) * FabricMetric.railSpacePitch
-    }
-    /// Hears that the tiles were built again (the region they lie in sizes itself to them).
+    /// Hears that the tiles were built again to update the scroll controls.
     package var tilesChanged: () -> Void = {}
     /// Whether the spaces query has answered once: until then the region is pending, not empty (C-14).
     package private(set) var hasRead = false
@@ -216,8 +212,7 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
         scrollView.contentView.bounds.minY
     }
 
-    /// Moves the region as a mouse wheel's notches of `scrollingDeltaY` do (tests drive a notch without an event, whose
-    /// delta the Mac's scroll settings decide).
+    /// Takes the same step for an arrow press and a mouse wheel notch.
     package func wheel(scrollingDeltaY delta: CGFloat) {
         scrollView.step(scrollingDeltaY: delta)
     }
@@ -228,17 +223,26 @@ package final class SpacesRailViewController: ProgrammaticViewController, FrameC
     }
 
     /// A partially visible tile that has lost its top keeps its count offscreen with it.
-    func placeBadges(in clip: CGRect, clearOfFades clear: CGRect) {
+    func placeBadges(in clip: CGRect) {
         for tile in tiles {
             let top = tile.frame.minY
-            tile.spaceBadgeArea = top >= clip.minY && top < clip.maxY ? tile.convert(clear, from: document) : .zero
+            tile.spaceBadgeArea = top >= clip.minY && top < clip.maxY ? tile.convert(clip, from: document) : .zero
         }
     }
 
-    /// Lays the tiles out on the pitch, centred in the column.
+    private var previousHeight: CGFloat = 0
+
+    /// A resize should keep the selected space in view unless the person
+    /// already scrolled away from it.
     package override func viewDidLayout() {
         super.viewDidLayout()
+        let height = scrollView.contentView.bounds.height
+        let keepChosen = previousHeight == 0 || (height < previousHeight && tiles.contains {
+            $0.isChosen && $0.frame.minY >= scrollOffset && $0.frame.maxY <= scrollOffset + previousHeight
+        })
+        previousHeight = height
         layoutTiles()
+        if keepChosen { revealChosen() }
     }
 
     /// Applies the spaces that arrived: a change of marks alone marks the tiles it changes; any other change builds the
@@ -469,12 +473,10 @@ nonisolated package enum RailSpaceLayout {
     /// The geometry used by the viewport, document and scrolling.
     package static let measure = WindowFieldSurface.RailPitch(
         pitch: FabricMetric.railSpacePitch, tileSide: FabricMetric.railSpaceTile,
-        firstTileTop: FabricMetric.railSpaceTop, fadeWidth: FabricMetric.railSpaceFade)
+        firstTileTop: FabricMetric.railSpaceTop)
 
     /// The gap between two tiles.
     package static var gap: CGFloat { measure.gap }
-    /// The space where the fades cover a clipped tile.
-    package static var fadeReach: CGFloat { measure.fadeReach }
     /// The offset of the tile from the top of the document.
     package static func tileTop(at index: Int) -> CGFloat { measure.tileTop(at: index) }
     /// The whole pitches fitting in a column.

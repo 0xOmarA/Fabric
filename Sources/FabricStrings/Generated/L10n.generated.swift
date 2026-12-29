@@ -1386,6 +1386,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case a11yMarkedUnread
     case a11yRepairing
     case spacesRailLabel
+    case spacesScrollUp
+    case spacesScrollDown
     case spacesRailLoading
     case memberListLabel
     case memberListPartial
@@ -3937,6 +3939,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .a11yMarkedUnread: return .literal("marked unread")
         case .a11yRepairing: return .literal("being repaired")
         case .spacesRailLabel: return .literal("Spaces")
+        case .spacesScrollUp: return .literal("Scroll up through spaces")
+        case .spacesScrollDown: return .literal("Scroll down through spaces")
         case .spacesRailLoading: return .literal("Loading spaces…")
         case .memberListLabel: return .literal("Members")
         case .memberListPartial: return .literal("Loading all members…")

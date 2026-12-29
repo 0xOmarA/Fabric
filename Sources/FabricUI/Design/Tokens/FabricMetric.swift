@@ -17,7 +17,6 @@ nonisolated package enum FabricMetric {
     package static let railSpaceTileRadius: CGFloat = 8
     package static let railSpaceTop: CGFloat = 6
     package static let railSpacePitch: CGFloat = 44
-    package static let railSpaceFade: CGFloat = 12
 
     package static let listPaneRim: CGFloat = 1
     package static let listHeaderHeight: CGFloat = 50

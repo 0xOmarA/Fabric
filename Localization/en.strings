@@ -5717,6 +5717,12 @@
 /* Accessibility label of the spaces rail. */
 "spacesRailLabel" = "Spaces";
 
+/* Scrolls the workspace rail without choosing a different space. */
+"spacesScrollUp" = "Scroll up through spaces";
+
+/* Scrolls the workspace rail without choosing a different space. */
+"spacesScrollDown" = "Scroll down through spaces";
+
 /* What VoiceOver reads for the placeholder tiles of the spaces rail while its first read has not answered. */
 "spacesRailLoading" = "Loading spaces…";
 
