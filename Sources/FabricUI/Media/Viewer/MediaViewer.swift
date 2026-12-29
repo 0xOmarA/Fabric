@@ -158,6 +158,14 @@ package final class MediaViewer {
     package var onArrival: @MainActor () -> Void = {}
     /// Counts loads, so a late answer for a picture no longer shown is dropped.
     private var generation = 0
+    /// Comparing two pictures should not discard the detail the reader zoomed in on.
+    /// Keep at most one previous still in this viewer, never its file or a player.
+    private struct PreviousPicture {
+        let item: MediaViewerItem
+        let position: MediaViewerPictureView.Position
+        let pixels: CGImage?
+    }
+    private var previousPicture: PreviousPicture?
     /// The file the shown picture plays from (a video), released when it changes or the viewer closes.
     private var openFile: OpenedFile?
     /// The view of a shown video, with the system's controls.
@@ -322,9 +330,17 @@ package final class MediaViewer {
         guard move(&moved) else {
             return
         }
+        let returning = previousPicture?.item == moved.current ? previousPicture : nil
+        previousPicture = nil
+        if sequence.current.kind == .image, view.showsOriginal, animationDuration == nil,
+            let position = view.picture.positionInPicture, let pixels = view.picture.pixels {
+            // Larger originals reuse the viewing position but follow the normal decode path.
+            let fits = pixels.bytesPerRow <= (16 * 1024 * 1024) / max(1, pixels.height)
+            previousPicture = PreviousPicture(item: sequence.current, position: position, pixels: fits ? pixels : nil)
+        }
         sequence = moved
         fade(view, unless: source?.reducesMotion ?? false)
-        showCurrent()
+        showCurrent(returning)
         AccessibilityNotificationIsland.post(.layoutChanged, for: view)
         view.announcePlace(paging: true)
     }
@@ -341,6 +357,7 @@ package final class MediaViewer {
         }
         let shownBefore = sequence.current.id
         sequence = replaced
+        if let previousPicture, !replaced.items.contains(previousPicture.item) { self.previousPicture = nil }
         if replaced.current.id == shownBefore {
             view.updatePlace(position: replaced.index + 1, count: replaced.items.count, hasPrevious: replaced.hasPrevious, hasNext: replaced.hasNext)
         } else {
@@ -354,6 +371,7 @@ package final class MediaViewer {
             return
         }
         let wasShown = sequence.current.id == event
+        if previousPicture?.item.id == event { previousPicture = nil }
         guard let left = sequence.removing(event) else {
             close()
             return
@@ -485,7 +503,7 @@ package final class MediaViewer {
     // MARK: Showing a picture
 
     /// Shows the current picture: its preview at once, then its original.
-    private func showCurrent() {
+    private func showCurrent(_ returning: PreviousPicture? = nil) {
         finishManualAnimation()
         animationDuration = nil
         releasePlayer()
@@ -502,8 +520,18 @@ package final class MediaViewer {
         if source?.offers(.copy) == true { actions.insert(.copy) }
         if source?.shareItem(for: item) != nil { actions.insert(.share) }
         view.show(
-            item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
+            item, preview: returning?.pixels ?? source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
             hasNext: sequence.hasNext, avatars: avatars, room: room, actions: actions, place: source?.place)
+        if let returning {
+            if let pixels = returning.pixels {
+                cancelLoad()
+                view.showDecodedOriginal(pixels, animated: nil, reducesMotion: true, autoplay: false)
+                view.picture.restore(returning.position)
+                onArrival()
+                return
+            }
+            view.picture.restore(returning.position)
+        }
         if !view.showsPicture {
             // No row or tile draws it (a picture the viewer paged to): a viewer-size picture is asked for while the
             // original comes, and shown unless the original came first.
@@ -517,12 +545,17 @@ package final class MediaViewer {
         load()
     }
 
+    private func cancelLoad() {
+        dismissTrackedMenu()
+        loading?.cancel()
+        loading = nil
+        generation += 1
+    }
+
     /// Asks for the original of the shown picture and shows it when it arrives; a late answer for a picture no longer
     /// shown, or after the viewer closed, is released.
     private func load() {
-        dismissTrackedMenu()
-        loading?.cancel()
-        generation += 1
+        cancelLoad()
         let current = generation
         let item = sequence.current
         view.update(.loading(.waiting))
@@ -889,16 +922,15 @@ package final class MediaViewer {
             return
         }
         isShown = false
+        previousPicture = nil
         animationRegistration?.cancel()
         animationRegistration = nil
         finishManualAnimation()
-        dismissTrackedMenu()
+        cancelLoad()
         lateView?.cancel()
         lateView = nil
         source?.showing(nil)
         restoreCloseTitle()
-        loading?.cancel()
-        loading = nil
         tasks.cancelAll()
         releasePlayer()
         view.uninstall()

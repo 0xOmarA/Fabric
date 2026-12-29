@@ -15,13 +15,35 @@ package final class MediaViewerPictureView: NSScrollView {
     /// Temporary presentation of the decoded picture during a rotation.
     private let turnLayer = CALayer()
     /// Share the decoded frame with the viewer. No redraw or new decode on R.
-    private var pixels: CGImage?
+    package private(set) var pixels: CGImage?
     /// Shared animation key so a new turn can replace an unfinished one.
     private static let turnKey = "viewer.turn"
     /// Current orientation in right-angle steps relative to the decoded picture.
     package private(set) var quarterTurns = 0
     /// The zoom; nil until a picture's size is known.
     package private(set) var zoom: MediaViewerZoom?
+    /// The part of a picture being inspected when paging to a neighbour.
+    package struct Position {
+        fileprivate let zoom: MediaViewerZoom
+        fileprivate let turns: Int
+        fileprivate let centre: CGPoint
+    }
+
+    package var positionInPicture: Position? {
+        guard let zoom, imageView.image != nil else { return nil }
+        return Position(zoom: zoom, turns: quarterTurns, centre: CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY))
+    }
+
+    /// Restore the same document point, clamped to the current window.
+    package func restore(_ position: Position) {
+        let size = imageView.bounds.size
+        let turned = position.turns.isMultiple(of: 2) ? size : CGSize(width: size.height, height: size.width)
+        guard position.zoom.picture == turned else { return }
+        quarterTurns = position.turns
+        placePicture(size)
+        apply(position.zoom.resized(to: bounds.size))
+        centreViewport(on: position.centre)
+    }
     /// Hears every change of scale (the controls' enabled states and VoiceOver's value follow it).
     package var onZoom: (MediaViewerZoom) -> Void = { _ in }
     /// Duration of a keyboard or double-click zoom. Zero changes the geometry immediately.
@@ -104,12 +126,15 @@ package final class MediaViewerPictureView: NSScrollView {
         var rotated = MediaViewerZoom(picture: canvas.frame.size, area: bounds.size)
         if !zoom.isFitted { rotated.set(zoom.scale) }
         apply(rotated)
-        let centre = contentView.convert(focus, from: imageView)
+        centreViewport(on: contentView.convert(focus, from: imageView))
+        animateTurn(from: zoom, to: rotated, keeping: focus)
+    }
+
+    private func centreViewport(on centre: CGPoint) {
         let size = contentView.bounds.size
         let view = CGRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
         contentView.scroll(to: contentView.constrainBoundsRect(view).origin)
         reflectScrolledClipView(contentView)
-        animateTurn(from: zoom, to: rotated, keeping: focus)
     }
 
     /// A magnified scroll document draws only its visible rectangle. Turn the
@@ -207,10 +232,7 @@ package final class MediaViewerPictureView: NSScrollView {
         guard let zoom else { return }
         apply(zoom.resized(to: newSize))
         if !zoom.isFitted {
-            let size = contentView.bounds.size
-            let origin = CGPoint(x: previous.midX - size.width / 2, y: previous.midY - size.height / 2)
-            contentView.scroll(to: contentView.constrainBoundsRect(CGRect(origin: origin, size: size)).origin)
-            reflectScrolledClipView(contentView)
+            centreViewport(on: CGPoint(x: previous.midX, y: previous.midY))
         }
     }
 

@@ -206,6 +206,39 @@ struct InWindowMediaViewerTests {
 
     // MARK: Zoom
 
+    @Test func reversingAPageKeepsTheOriginalAndTheInspectedDetail() async throws {
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 32))
+        source.reducesMotion = true
+        let sequence = try Self.sequence([.image, .image], size: CGSize(width: 2400, height: 1600))
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
+        defer { viewer.close() }
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.wait(atLeast: 1)
+        source.answer(.success(try Self.file(png: 280)))
+        await arrivals.wait(atLeast: 1)
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let picture = viewer.view.picture
+        let pixels = try #require(picture.pixels)
+        viewer.perform(.rotate)
+        picture.setScale(2)
+        picture.pan(by: CGVector(dx: 160, dy: -120))
+        let detail = picture.imageView.visibleRect
+        viewer.perform(.next)
+        await source.asked.wait(atLeast: 2)
+        #expect(picture.quarterTurns == 0 && picture.zoom?.isFitted == true)
+        viewer.perform(.previous)
+        #expect(viewer.view.showsOriginal && viewer.view.progressBar.isHidden)
+        #expect(picture.pixels === pixels && picture.zoom?.scale == 2 && picture.quarterTurns == 1)
+        #expect(abs(picture.imageView.visibleRect.midX - detail.midX) < 1)
+        #expect(abs(picture.imageView.visibleRect.midY - detail.midY) < 1)
+        let late = try Self.temporaryFile(try Self.png(side: 42), kind: .image)
+        source.answer(.success(late.file))
+        await arrivals.wait(atLeast: 3)
+        #expect(picture.pixels === pixels)
+        #expect(!FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false)))
+    }
+
     /// ⌘+ and ⌘− zoom in steps and stop at the limits, where their buttons disable; ⌘0 is actual size.
     @Test func zoomKeysStayWithinTheLimits() async throws {
         let stage = try Stage()

@@ -406,7 +406,9 @@ open class MediaViewerPane: FlippedProgrammaticView {
             return
         }
         let image = NSImage(cgImage: preview, size: size)
-        picture.show(image, size: size, keepingScale: false, pixels: preview)
+        // The item is already open. A late thumbnail can arrive after the reader
+        // returned to a detail of this picture.
+        picture.show(image, size: size, keepingScale: true, pixels: preview)
         showBacking(of: preview)
         showsPicture = true
         display(displayState, saveWithoutPreview: saveWithoutPreview)
@@ -424,7 +426,7 @@ open class MediaViewerPane: FlippedProgrammaticView {
         animation = Self.animatedBitmap(in: image)
         originalLoops = animation?.value(forProperty: .loopCount) as? Int ?? 0
         autoplays = nil
-        picture.show(image, size: size, keepingScale: wasShowing, pixels: pixels)
+        picture.show(image, size: size, keepingScale: true, pixels: pixels)
         // Keep the existing blur while the original sharpens. This avoids a
         // second full-size decode on the draw path, including animated images.
         if backing == nil { showBacking(of: pixels) }
