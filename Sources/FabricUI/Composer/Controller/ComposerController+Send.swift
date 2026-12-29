@@ -261,7 +261,7 @@ extension ComposerController {
     @discardableResult
     package func restorePreparedDraft(_ opening: DraftKeeper.Opening? = nil, mentionHandles: [UserId: Bool] = [:]) -> Bool {
         guard !draftRestored, previousWriter == nil, let draftKey, let keeper = drafts as? DraftKeeper,
-            let listed = opening.flatMap({ keeper.current($0, for: draftKey) }) ?? keeper.listedReply(for: draftKey) else { return false }
+            let listed = opening.flatMap({ keeper.current($0, for: draftKey) }) ?? keeper.listedDraft(for: draftKey) else { return false }
         let document: RichDocument
         let unsaved: Bool
         switch listed.read {

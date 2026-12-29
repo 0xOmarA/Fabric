@@ -1419,6 +1419,8 @@ package final class AccountSession {
         return openingAnchor(for: room)
     }
 
+    /// Speculative neighbours should not evict the conversations someone is working in.
+    static let preparedRoomLimit = 4
     private var preparedOpenings: [PreparedTimelineOpening] = []
     /// Prepared on this account only. The live watch takes over as soon as a room opens.
     private var preparedHeaders: [(facts: ShownConversationFacts, dirty: CommitLatch)] = []
@@ -1520,21 +1522,35 @@ package final class AccountSession {
         async let opening = TimelineModel.prepareOpening(
             context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room),
             speculative: speculative, includingPending: hasPendingSends(in: room))
-        if thread == .main, preparedHeader(for: room) == nil {
-            let dirty = ConversationWatch.changes(to: room, on: surface.feed)
-            let facts = await ConversationWatch.read(room, of: surface.account.userId, readers: surface.readers)
-            if !Task.isCancelled, !dirty.isSet, facts.header != nil {
-                preparedHeaders.removeAll { $0.dirty.isSet || $0.facts.room == room }
-                preparedHeaders.append((facts, dirty))
-                if preparedHeaders.count > 4 { preparedHeaders.removeFirst() }
-            }
-        }
+        if thread == .main { _ = await readHeader(for: room) }
         return await opening
+    }
+
+    /// The live header and the next visit use the same snapshot. Install the
+    /// change watch before reading so a commit during the read invalidates it.
+    func readHeader(for room: RoomId) async -> ShownConversationFacts {
+        if let prepared = preparedHeader(for: room) { return prepared }
+        let dirty = ConversationWatch.changes(to: room, on: surface.feed)
+        let facts = await ConversationWatch.read(room, of: surface.account.userId, readers: surface.readers)
+        // Restricted rooms also depend on other rooms' names. Only the live
+        // subscription follows those extra dependencies.
+        if !Task.isCancelled, !dirty.isSet, facts.header?.access.allowedRooms.isEmpty == true {
+            preparedHeaders.removeAll { $0.dirty.isSet || $0.facts.room == room }
+            preparedHeaders.append((facts, dirty))
+            if preparedHeaders.count > WarmTimelines.rooms + Self.preparedRoomLimit { preparedHeaders.removeFirst() }
+        }
+        return facts
     }
 
     /// Never reuse a header after a change to the room, its permissions, or account-wide settings.
     func preparedHeader(for room: RoomId) -> ShownConversationFacts? {
-        preparedHeaders.first { $0.facts.room == room && !$0.dirty.isSet }?.facts
+        guard let index = preparedHeaders.firstIndex(where: { $0.facts.room == room && !$0.dirty.isSet }) else { return nil }
+        let header = preparedHeaders[index]
+        if room == shownRoom, index != preparedHeaders.count - 1 {
+            preparedHeaders.remove(at: index)
+            preparedHeaders.append(header)
+        }
+        return header.facts
     }
 
     /// The click counts even when the next navigation supersedes the transcript opening. Preserve the first unread
@@ -1754,6 +1770,7 @@ package final class AccountSession {
         if let place { services.timeline.expectReadingPlace(place) }
         services.timeline.show(model, history: surface.pagination, showsOpeningIndicator: firstRoom && !interactive)
         let pane = services.pane
+        if !showsPreview, previewEditor == nil { composer.restorePreparedDraft() }
         retainListFocusBeforeHiding(pane.composerSurface)
         retainListFocusBeforeHiding(pane.standingBar)
         pane.showRoom(composer: composer) { [weak self] in
@@ -3101,7 +3118,7 @@ extension Array where Element == PreparedTimelineOpening {
     mutating func remember(_ opening: PreparedTimelineOpening) {
         removeAll { !$0.isCurrent || $0.key == opening.key }
         append(opening)
-        if count > 4 { removeFirst() }
+        if count > AccountSession.preparedRoomLimit { removeFirst() }
     }
 
     /// Consume a visit, returning only a fresh page at the requested anchor.

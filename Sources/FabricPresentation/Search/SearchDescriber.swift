@@ -128,7 +128,7 @@ nonisolated struct RoomReader {
             summary = nil
         }
         let header = try ConversationMenuReads.header(of: room, for: account, in: snapshot)
-        let members = header.joinedMembers.count
+        let members = header.joinedCount
         let roomTitle = summary.map { RoomTitle($0.displayName, locale: locale) }
         let name = roomTitle.map(title) ?? room.rawValue
         let hasKnownName: Bool = switch roomTitle {

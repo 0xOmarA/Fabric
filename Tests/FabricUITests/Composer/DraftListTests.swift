@@ -76,31 +76,32 @@ struct DraftListTests {
         #expect(listed.map(\.savedAt) == [100, 2, 1])
     }
 
-    @Test func aListedReplyCanResumeWithItsSelectionButNeverAfterSendingOrDeletion() async throws {
+    @Test(arguments: [ThreadSelection.main, .thread(root: try! EventId("$thread"))])
+    func aListedDraftCanResumeWithItsSelectionButNeverAfterSendingOrDeletion(_ thread: ThreadSelection) async throws {
         let url = try TestScratch.newFolder(named: "draft-resume").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
         let account = ComposerFixture.account
-        let key = TimelineKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$thread")))
+        let key = TimelineKey(account: account, room: ComposerFixture.room, thread: thread)
         let position = DraftEditingPosition(selection: NSRange(location: 2, length: 3), firstCharacter: 0, lineOffset: 0)
         let original = Self.text("Hand off")
 
         try await store.save(original, position: position, for: key)
         let keeper = DraftKeeper(store: store)
 
-        #expect(keeper.listedReply(for: key) == nil)
+        #expect(keeper.listedDraft(for: key) == nil)
         _ = try await keeper.drafts(of: account)
-        #expect(keeper.listedReply(for: key)?.position == position)
-        #expect(keeper.listedReply(for: key)?.read == .saved(original))
+        #expect(keeper.listedDraft(for: key)?.position == position)
+        #expect(keeper.listedDraft(for: key)?.read == .saved(original))
         let next = Self.text("Hand off to Jules")
         try await keeper.save(next, for: key)
-        #expect(keeper.listedReply(for: key)?.read == .saved(next))
+        #expect(keeper.listedDraft(for: key)?.read == .saved(next))
         try await keeper.markSending(next, as: TransactionId.generate(), for: key)
-        #expect(keeper.listedReply(for: key) == nil)
+        #expect(keeper.listedDraft(for: key) == nil)
         _ = try await keeper.drafts(of: account)
-        #expect(keeper.listedReply(for: key) == nil)
+        #expect(keeper.listedDraft(for: key) == nil)
         try await keeper.save(original, for: key)
         try await keeper.delete(key)
-        #expect(keeper.listedReply(for: key) == nil)
+        #expect(keeper.listedDraft(for: key) == nil)
     }
 
     @Test func aPreparedDraftBelongsToOneAccountAndExpiresOnChange() async throws {

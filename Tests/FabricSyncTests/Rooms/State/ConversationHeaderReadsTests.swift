@@ -95,6 +95,27 @@ struct ConversationHeaderReadsTests {
         #expect(header.asked == 2)
     }
 
+    @Test func aGroupHeaderKeepsTheFullCountAndOnlyTheFacesItCanUse() async throws {
+        let harness = try await RoomStateHarness.make()
+        let members = try (0..<36).map { number in
+            let user = "@member\(number):example.org"
+            return try RoomEvents.state("m.room.member", user, #"{"membership":"join"}"#, id: "$member\(number)", sender: user)
+        }
+        let events = try RoomEvents.baseRoom() + members
+        try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(events)))
+        let header = try await Self.header(in: harness)
+        let indexed = try await harness.read { snapshot throws(StoreFailure) in
+            try RoomFacts(account: RoomStateHarness.account).members(of: RoomEvents.room, in: snapshot).members.filter { $0.membership == .join }.map(\.user)
+        }
+        #expect(header.joinedCount == indexed.count)
+        #expect(header.joinedMembers == Array(indexed.prefix(StoredHeaderFacts.profiled)))
+        #expect(header.soleOther == nil)
+        let placing = try await harness.read { snapshot throws(StoreFailure) in
+            try ConversationMenuReads.callPlacing(by: RoomStateHarness.account, in: RoomEvents.room, in: snapshot)
+        }
+        #expect(placing == .refused(.notTwoMembers))
+    }
+
     /// While the member list is partly loaded, the header's one-to-one person follows the server's joined count, as the
     /// details' form does: a direct group whose store holds the user and Alice while the server counts three has no
     /// such person; a conversation whose store holds no member event of Bob's while the server counts two and names Bob

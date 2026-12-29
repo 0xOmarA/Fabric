@@ -94,13 +94,17 @@ package enum ConversationMenuReads {
         case .absent(.confirmed): access = .invite
         case .absent(.unknown): access = .unrecognised("")
         }
-        let set = try facts.members(of: room, in: store)
-        let joined = set.members.filter { $0.membership == .join }.map(\.user)
-        var count = joined.count
-        if case .partial = set.completeness, case .interned(let nid) = try store.lookup(room),
-            let hinted = try store.query(unreadServerHintQuery, nid).first?.joined
-        {
-            count = max(Int(clamping: hinted), joined.count)
+        let joined: [UserId]
+        let count: Int
+        let asked: Int
+        if let members = try headerMembers(in: room, store: store) {
+            joined = members.people
+            count = try joinedCount(of: room, in: store)
+            asked = Int(clamping: try store.query(requestCountQuery, members.room).first ?? 0)
+        } else {
+            joined = []
+            count = 0
+            asked = 0
         }
         let encryption: StoredHeaderEncryption
         switch try facts.encryption(of: room, in: store) {
@@ -116,10 +120,19 @@ package enum ConversationMenuReads {
         if let soleOther, !profiles.contains(where: { $0.user == soleOther }) {
             profiles.append(try profile(of: soleOther, in: room, facts: facts, store: store))
         }
-        let asked = set.members.count { $0.membership == .knock }
         return StoredHeaderFacts(
             topic: topic, access: access, joinedMembers: joined, joinedCount: count, encryption: encryption, profiles: profiles, asked: asked,
             soleOther: soleOther)
+    }
+
+    /// Four joined IDs suffice for three portraits excluding the account, and
+    /// distinguish a two-person call from every larger conversation.
+    private static func headerMembers<Store: RelationsReading & ~Copyable>(
+        in room: RoomId, store: borrowing Store
+    ) throws(StoreFailure) -> (room: RoomNid, people: [UserId])? {
+        guard case .interned(let nid) = try store.lookup(room), case .known = try RoomMetaStore.presence(of: nid, in: store) else { return nil }
+        let rows = try store.query(headerMembersQuery, Parameters(nid, Int64(StoredHeaderFacts.profiled)))
+        return (nid, rows.map(\.user))
     }
 
     /// The display name `user`'s current member event in `room` states and their picture by the one picture rule, for the
@@ -227,12 +240,8 @@ package enum ConversationMenuReads {
         -> CallPlacing
     {
         let facts = RoomFacts(account: user)
-        let joined = try facts.members(of: room, in: store).members.filter { $0.membership == .join }.map(\.user)
-        guard joined.count == 2, joined.contains(user) else {
+        guard let (nid, joined) = try headerMembers(in: room, store: store), joined.count == 2, joined.contains(user) else {
             return .refused(.notTwoMembers)
-        }
-        guard case .interned(let nid) = try store.lookup(room) else {
-            return .unknown
         }
         let wire: String
         switch try facts.encryption(of: room, in: store) {
@@ -273,7 +282,7 @@ package struct StoredHeaderFacts: Sendable, Equatable {
     package let topic: String?
     /// Who may join.
     package let access: JoinAccessRule
-    /// The joined members, in the member index's order.
+    /// The first joined members in index order. Use `joinedCount` for the room size.
     package let joinedMembers: [UserId]
     /// The joined member count: the server's `m.joined_member_count` while the member list is partial.
     package let joinedCount: Int
@@ -397,6 +406,18 @@ package enum CallPlacingRefusal: Sendable, Equatable {
     /// The user's power is below the level of the invite's type on the wire.
     case belowSendLevel
 }
+
+/// Keep the same order as the member index without materializing every member.
+private let headerMembersQuery: some StoreQuery<Parameters<RoomNid, Int64>, MemberRecord> = SyncModule.query(
+    """
+    SELECT r.user_id, m.membership FROM room_member AS m JOIN user_ref AS r ON r.user_nid = m.user_nid
+    WHERE m.room_nid = ?1 AND m.membership = 1 ORDER BY m.user_nid LIMIT ?2
+    """
+)
+
+private let requestCountQuery: some StoreQuery<RoomNid, Int64> = SyncModule.query(
+    "SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 3"
+)
 
 /// A room's joined members other than one user, at most two, through the member index by membership.
 /// Binds the room and the user left out.

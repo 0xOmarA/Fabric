@@ -1906,11 +1906,9 @@ final class ConversationWatch {
     init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
         tasks = ModelTasks(taskActivity: session.surface.feed.taskActivity)
         let commits = session.surface.feed.subscribe(Self.roomInputs.union(Self.accountInputs))
-        let readers = session.surface.readers
-        let user = session.surface.account.userId
-        tasks.spawn {
+        tasks.spawn { [weak session] in
             _ = commits.drain()
-            var current = await Self.read(room, of: user, readers: readers)
+            guard var current = await session?.readHeader(for: room) else { return }
             changed(current)
             for await _ in commits.wakeups {
                 let records = commits.drain()
@@ -1918,7 +1916,7 @@ final class ConversationWatch {
                 guard records.contains(where: { record in
                     Self.touches(record, room: room) || allowed.contains { record.changes.touches([.summary], in: $0) }
                 }) else { continue }
-                let facts = await Self.read(room, of: user, readers: readers)
+                guard let facts = await session?.readHeader(for: room) else { return }
                 if facts != current {
                     current = facts
                     changed(facts)

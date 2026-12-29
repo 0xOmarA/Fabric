@@ -35,8 +35,9 @@ package final class DraftKeeper: DraftStoring {
     private var waiters: [TimelineKey: [@MainActor () -> Void]] = [:]
     /// The number of the latest hand-over.
     private var generation: UInt64 = 0
-    /// Replies already read for the sidebar. Only unsent rows in the current read can become editors.
-    private var listedReplies: [TimelineKey: DraftListing] = [:]
+    /// Reuse the sidebar's unsent replies and a bounded set of recent room drafts.
+    /// The same invalidations protect both from a send, deletion or account change.
+    private var listedDrafts: [TimelineKey: DraftListing] = [:]
     /// File selections held in memory under the same keys as their draft text.
     private var selections: [TimelineKey: DraftFiles] = [:]
     /// Pending removals that a concurrent draft listing must take into account.
@@ -92,11 +93,16 @@ package final class DraftKeeper: DraftStoring {
     private func merged(_ stored: [DraftListing], of account: AccountKey, revision: UInt64) -> [DraftListing] {
         let mine = held.filter { $0.key.account == account }
         var listed = stored.filter { mine[$0.key] == nil }
-        // A database snapshot predating a save, send or deletion cannot put that reply back.
+        // A database snapshot predating a save, send or deletion cannot put that text back.
         if generation == revision, removalsInFlight == 0 {
-            listedReplies = listedReplies.filter { $0.key.account != account }
+            listedDrafts = listedDrafts.filter { $0.key.account != account }
+            var roomCount = 0
             for draft in listed {
-                if case .thread = draft.key.thread { listedReplies[draft.key] = draft }
+                if draft.key.thread == .main {
+                    guard roomCount < WarmTimelines.rooms else { continue }
+                    roomCount += 1
+                }
+                listedDrafts[draft.key] = draft
             }
         }
         for (key, kept) in mine where !kept.isEmpty {
@@ -153,21 +159,20 @@ package final class DraftKeeper: DraftStoring {
         return opening.value
     }
 
-    /// The same unsent reply the card shows, if known without a disk read. A missing
+    /// The same unsent draft the card shows, if known without a disk read. A missing
     /// entry follows the usual asynchronous recovery path, including any pending send.
-    func listedReply(for key: TimelineKey) -> PositionedDraftRead? {
-        guard case .thread = key.thread else { return nil }
+    func listedDraft(for key: TimelineKey) -> PositionedDraftRead? {
         if let kept = held[key] {
             guard !kept.isEmpty else { return nil }
             return (failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document), kept.position)
         }
-        guard let draft = listedReplies[key] else { return nil }
+        guard let draft = listedDrafts[key] else { return nil }
         return (.saved(draft.document), draft.position)
     }
 
     /// The in-memory part of the sidebar's last read, including a hand-off made in this turn.
     package func replies(of account: AccountKey) -> [TimelineKey: DraftListing] {
-        var result = listedReplies.filter { $0.key.account == account }
+        var result = listedDrafts.filter { $0.key.account == account && $0.key.thread != .main }
         for (key, draft) in held where key.account == account && !draft.isEmpty {
             guard case .thread = key.thread else { continue }
             result[key] = DraftListing(key: key, document: draft.document, savedAt: draft.savedAt, position: draft.position)
@@ -181,14 +186,14 @@ package final class DraftKeeper: DraftStoring {
     package func forgetSessionDrafts(of account: AccountKey) {
         generation &+= 1
         selections = selections.filter { $0.key.account != account }
-        listedReplies = listedReplies.filter { $0.key.account != account }
+        listedDrafts = listedDrafts.filter { $0.key.account != account }
     }
 
     /// Invalidates outstanding reads and clears the held copy before removing the stored draft.
     private func beginRemoval(_ key: TimelineKey) {
         generation &+= 1
         removalsInFlight += 1
-        listedReplies[key] = nil
+        listedDrafts[key] = nil
         held[key] = nil
         failing.remove(key)
     }
@@ -307,7 +312,7 @@ package final class DraftKeeper: DraftStoring {
     /// Holds `document` for `key` as the newest hand-over, returning its number.
     private func record(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) -> UInt64 {
         generation &+= 1
-        listedReplies[key] = nil
+        listedDrafts[key] = nil
         held[key] = HeldDraft(document: document, position: position, generation: generation, savedAt: now())
         changed()
         return generation
@@ -319,8 +324,14 @@ package final class DraftKeeper: DraftStoring {
             return
         }
         generation &+= 1
-        if case .thread = key.thread, !current.isEmpty {
-            listedReplies[key] = DraftListing(key: key, document: current.document, savedAt: current.savedAt, position: current.position)
+        if !current.isEmpty {
+            if key.thread == .main {
+                let rooms = listedDrafts.values.filter { $0.key.account == key.account && $0.key.thread == .main }
+                if rooms.count >= WarmTimelines.rooms, let oldest = rooms.min(by: { $0.savedAt < $1.savedAt }) {
+                    listedDrafts[oldest.key] = nil
+                }
+            }
+            listedDrafts[key] = DraftListing(key: key, document: current.document, savedAt: current.savedAt, position: current.position)
         }
         held[key] = nil
         failing.remove(key)
