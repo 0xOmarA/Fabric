@@ -347,6 +347,8 @@ nonisolated package enum SearchPanelRow: Sendable, Hashable {
 
 /// A section header of the panel.
 nonisolated package enum SearchPanelHeader: Sendable, Hashable {
+    /// Several local matches for a switcher jump with a draft already under way.
+    case draftDestination
     /// "Recent Searches", with "Clear" trailing.
     case recentSearches
     /// "Recent Conversations".

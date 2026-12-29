@@ -6291,6 +6291,9 @@
 /* Section header of the search suggestions: recently opened conversations. */
 "searchRecentConversations" = "Recent Conversations";
 
+/* A draft begun before the switcher identified a single conversation. Choosing a row never sends. */
+"searchDraftDestination" = "Continue this draft in…";
+
 /* Section header of the search suggestions: matching conversations. */
 "searchConversationsHeader" = "Conversations";
 

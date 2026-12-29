@@ -803,6 +803,7 @@ package enum SearchPanelWords {
     /// A section header's title.
     package static func header(_ header: SearchPanelHeader) -> String {
         switch header {
+        case .draftDestination: L10n.searchDraftDestination()
         case .recentSearches: L10n.searchRecentSearches()
         case .recentConversations: L10n.searchRecentConversations()
         case .filters, .filterList: L10n.searchFiltersHeader()

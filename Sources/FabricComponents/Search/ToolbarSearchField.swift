@@ -85,12 +85,17 @@ package final class SearchTokenFieldCell: AccessibleSearchCell {
         inPanel ? (editedField as? ToolbarSearchField)?.style.expandedClear : nil
     }
 
+    /// Leave space for the filter control only in a search.
+    private var clearTrailing: CGFloat {
+        (editedField as? ToolbarSearchField)?.draftGlyph == nil ? ToolbarSearchMetrics.expandedClearTrailing : ToolbarSearchMetrics.expandedGlyphInset
+    }
+
     /// The text between the glyph and the cancel button, one line high and centred.
     override package func searchTextRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? (editedField as? ToolbarSearchField)?.style.font ?? NSFont.systemFont(ofSize: ToolbarSearchMetrics.font)
         let line = (font.ascender - font.descender + font.leading).rounded(.up)
         let inset = inPanel ? ToolbarSearchMetrics.expandedTextInset : ToolbarSearchField.textInset
-        let reach = panelClear.map { $0.size.width + ToolbarSearchMetrics.expandedClearTrailing } ?? ToolbarSearchMetrics.clearReach
+        let reach = panelClear.map { $0.size.width + clearTrailing } ?? ToolbarSearchMetrics.clearReach
         let width = max(rect.width - inset - reach - ToolbarSearchMetrics.clearGap, 0)
         let drop = inPanel ? ToolbarSearchMetrics.expandedTextDrop : 0
         return mirror(in: rect)(NSRect(x: rect.minX + inset, y: rect.minY + ((rect.height - line) / 2).rounded() + drop, width: width, height: line))
@@ -112,7 +117,7 @@ package final class SearchTokenFieldCell: AccessibleSearchCell {
         if let clear = panelClear {
             let size = clear.size
             return mirror(in: rect)(NSRect(
-                x: rect.maxX - ToolbarSearchMetrics.expandedClearTrailing - size.width, y: rect.minY + ((rect.height - size.height) / 2).rounded(),
+                x: rect.maxX - clearTrailing - size.width, y: rect.minY + ((rect.height - size.height) / 2).rounded(),
                 width: size.width, height: size.height))
         }
         let side = ToolbarSearchMetrics.clearSide
@@ -255,6 +260,14 @@ open class ToolbarSearchField: NSSearchField {
     package var editorShowsPrefix = false {
         didSet {
             if editorShowsPrefix != oldValue { applyColours() }
+        }
+    }
+
+    /// A message started in the switcher uses the full row while its destination is chosen.
+    package var draftGlyph: NSImage? {
+        didSet {
+            needsDisplay = true
+            fitEditor()
         }
     }
 
@@ -414,7 +427,7 @@ open class ToolbarSearchField: NSSearchField {
                 palette.band.setFill()
                 shape.fill()
             }
-            if let symbol = drawsAsPanelRow ? style.expandedGlyph ?? style.glyph : style.glyph {
+            if let symbol = drawsAsPanelRow ? draftGlyph ?? style.expandedGlyph ?? style.glyph : style.glyph {
                 let ink = drawsAsPanelRow ? palette.meta : palette.hint
                 let glyph = Self.tinted(symbol, ink)
                 glyph.draw(in: glyphRect(of: glyph.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

@@ -122,6 +122,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.filters.target = self
         field.filters.action = #selector(toggleQuickFilters)
         field.tokenizer = { [weak self] text in
+            guard self?.driver.choosingForDraft != true else { return [] }
             let clauses = SearchFilterText(text).clauses
             let dateNames = ["before", "after", "on", "during"]
             let includesDate = clauses.contains { clause in
@@ -520,7 +521,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Places the panel around the toolbar field while the native text editor remains in the band.
     /// Closing the panel restores the band's idle field width.
     private func placeDriverPanel() {
-        field.filters.isHidden = driver.panel.isHidden
+        field.filters.isHidden = driver.panel.isHidden || driver.choosingForDraft
         field.filters.isOn = driver.showsQuickFilters
         field.filters.setAccessibilityExpanded(driver.showsQuickFilters)
         watchClicksOutside(!driver.panel.isHidden)

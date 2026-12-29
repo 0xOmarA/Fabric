@@ -1512,6 +1512,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageShowMore
     case timelineEdited
     case searchRecentConversations
+    case searchDraftDestination
     case searchConversationsHeader
     case searchGoToMessage
     case searchGoToConversation
@@ -4073,6 +4074,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageShowMore: return .literal("... Show more")
         case .timelineEdited: return .literal("(edited)")
         case .searchRecentConversations: return .literal("Recent Conversations")
+        case .searchDraftDestination: return .literal("Continue this draft in…")
         case .searchConversationsHeader: return .literal("Conversations")
         case .searchGoToMessage: return .literal("Go to message")
         case .searchGoToConversation: return .literal("Go to conversation")

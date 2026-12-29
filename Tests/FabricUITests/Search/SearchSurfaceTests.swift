@@ -303,6 +303,39 @@ struct SearchSurfaceTests {
         #expect(following == (cancel ? [] : ["Can we meet?"]))
     }
 
+    /// Subsequent typing belongs to the draft, even when a quick jump needs a second look.
+    @Test(arguments: [false, true])
+    func aDraftCanWaitForAnExplicitConversationChoice(cancel: Bool) async throws {
+        let (controller, window) = Self.field()
+        let gate = GatedDescriber()
+        controller.driver.feeds.directory = gate
+        controller.driver.beginJump()
+        let first = SearchConversation(room: Self.room, name: "Gallery", mark: .publicRoom, line: .members(6), membership: .joined, encrypted: false)
+        let second = SearchConversation(room: try RoomId("!press:fabric.test"), name: "Gallery press", mark: .privateRoom, line: .members(3), membership: .joined, encrypted: true)
+        var opened: [RoomId] = []
+        var drafts: [String] = []
+        controller.onOpenConversation = { item, draft in
+            opened.append(item.room)
+            drafts.append(draft)
+        }
+        Self.type("gall", into: controller)
+        await gate.waitForAsked(1)
+        controller.driver.confirm()
+        Self.type("gallTwo copies", into: controller)
+        await gate.answer("gall", with: [first, second])
+        await controller.settled()
+        #expect(opened.isEmpty && controller.field.stringValue == "Two copies")
+        #expect(controller.driver.panel.content.rows.count == 2)
+        Self.type("Two copies for Alex", into: controller)
+        #expect(controller.driver.reading.text == "gall")
+        controller.driver.move(by: 1)
+        if cancel { _ = controller.driver.escape() }
+        else { controller.driver.confirm() }
+        window.close()
+        #expect(opened == (cancel ? [] : [second.room]))
+        #expect(drafts == (cancel ? [] : ["Two copies for Alex"]))
+    }
+
     /// ↓ moves the selection, Return acts on the selected row (a conversation opens and the field clears), Escape
     /// clears the field and reports it.
     @Test func arrowsReturnAndEscapeReachThePanelThroughTheField() async {

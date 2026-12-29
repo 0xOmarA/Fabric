@@ -106,6 +106,14 @@ package final class SearchPanelDriver {
             }
         }
     }
+    /// When a message was started before a jump resolved, the editor can hold
+    /// the draft while the original local matches wait for an explicit choice.
+    private(set) var choosingForDraft = false {
+        didSet {
+            field.draftGlyph = choosingForDraft ? IconOutline.draftPencil.image(side: 20) : nil
+            field.setVoiceOverLabel(choosingForDraft ? L10n.draftsPageEditDraft() : L10n.toolbarSearch())
+        }
+    }
     /// Arrow presses on an incomplete jump list precede the same Return as the lookup.
     private var jumpOffset = 0
     /// The highlighted room in the last complete answer. A visible match that survives
@@ -120,6 +128,7 @@ package final class SearchPanelDriver {
     private(set) var showsQuickFilters = false
 
     func toggleQuickFilters() {
+        guard !choosingForDraft else { return }
         confirmJumpOnAnswer = nil
         jumpOffset = 0
         showsQuickFilters.toggle()
@@ -156,8 +165,17 @@ package final class SearchPanelDriver {
 
     /// A new search command takes over the text currently being typed.
     package func endJump() {
+        endDraftChoice()
         confirmJumpOnAnswer = nil
         interrupted = nil
+    }
+
+    private func endDraftChoice() {
+        guard choosingForDraft else { return }
+        field.editor.breakUndoCoalescing()
+        field.editor.editingHistory?.removeAllActions()
+        field.stringValue = ""
+        choosingForDraft = false
     }
 
     /// The submitted query behind a temporary conversation switcher, including its active filters.
@@ -253,6 +271,10 @@ package final class SearchPanelDriver {
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
     /// text changed (3.6.8.2).
     package func textChanged(selectFirst: Bool = true, lookUpPeople: Bool = true) {
+        if choosingForDraft {
+            guard field.currentText.isEmpty, !field.editor.hasMarkedText() else { return }
+            endDraftChoice()
+        }
         let read = queryInField()
         // Return already chose the query. While the local answer is in flight let the
         // field editor keep subsequent input, but never search the directory for it.
@@ -457,8 +479,8 @@ package final class SearchPanelDriver {
         }
     }
 
-    /// An early Return chose a destination, not the subsequent words. Only a unique
-    /// local match may receive them, and the handoff itself never sends.
+    /// Only a unique local match can receive a draft without another choice.
+    /// The handoff itself never sends.
     private func finishTypingAhead(_ current: String) -> Bool {
         guard current.hasPrefix(reading.text), !field.editor.hasMarkedText(),
             case .conversation(let chosen, _) = selectedShortcutRow, chosen.membership == .joined, chosen.mark != .space
@@ -468,15 +490,41 @@ package final class SearchPanelDriver {
         if exact.count > 1, exact.allSatisfy({ if case .person = $0.mark { true } else { false } }) {
             return chooseRecipient(reading.trimmed, text)
         }
-        guard inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else { return false }
+        guard inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else {
+            chooseDestination(for: text, selected: chosen.room, caret: caret(in: current) - reading.text.utf16.count)
+            return true
+        }
         hide()
         openConversation(chosen, text)
         return true
     }
 
+    /// Freeze the local results while the same native editor accepts corrections
+    /// to the message. No further searches or directory requests use those words.
+    private func chooseDestination(for text: String, selected: RoomId, caret: Int) {
+        let matches = panel.content.rows.filter { row in
+            guard case .conversation(let room, _) = row else { return false }
+            return room.membership == .joined && room.mark != .space
+        }
+        let index = matches.firstIndex { row in
+            if case .conversation(let room, _) = row { room.room == selected } else { false }
+        }
+        choosingForDraft = true
+        people?.clear()
+        field.editor.breakUndoCoalescing()
+        field.editor.editingHistory?.removeAllActions()
+        field.stringValue = text
+        let location = min(max(0, caret), text.utf16.count)
+        (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: location, length: 0))
+        field.completion = ""
+        let section = SearchPanelSection(header: .draftDestination, rows: matches)
+        panel.show(SearchPanelContent(chips: [], sections: [section], footer: true), selection: .row(index ?? 0))
+        placed()
+    }
+
     /// Shows an explicit selection for a new query or preserves the chosen result when its matches change.
     private func show(selection: SearchPanelSelection? = nil) {
-        guard !closedByEscape else {
+        guard !choosingForDraft, !closedByEscape else {
             return
         }
         inputs.open = feeds.open()
@@ -704,6 +752,10 @@ package final class SearchPanelDriver {
 
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
+        if choosingForDraft {
+            if case .row(let index) = panel.selection { act(onRow: index) }
+            return
+        }
         if queryInField().text != reading.text {
             // An Accessibility client (VoiceOver, a test runner) set the value without a text change reaching the field:
             // it is read now, as typing would have read it, so the confirm acts on the text the field holds.
@@ -802,7 +854,7 @@ package final class SearchPanelDriver {
 
     /// Whether the active suggestions field can apply this saved filter command.
     func canApplyShortcutFilter(_ filter: SearchQuickFilter) -> Bool {
-        !panel.isHidden && available(filter, open: feeds.open())
+        !choosingForDraft && !panel.isHidden && available(filter, open: feeds.open())
     }
 
     private func available(_ filter: SearchQuickFilter, open: SearchOpenConversation?) -> Bool {
@@ -893,8 +945,9 @@ package final class SearchPanelDriver {
             hide()
             run(text)
         case .openConversation(let conversation):
+            let draft = choosingForDraft ? field.currentText : ""
             hide()
-            openConversation(conversation, "")
+            openConversation(conversation, draft)
         case .openAddress(let alias):
             hide()
             openAddress(alias)
@@ -1009,7 +1062,7 @@ package final class SearchPanelDriver {
     /// The text after the matched prefix. Folding can change length (e.g. ß and ss), so take
     /// the suffix at the end of the match in the original name, not at the typed character count.
     private var selectedCompletion: (room: RoomId, suffix: String)? {
-        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index),
+        guard !choosingForDraft, !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index),
               case .conversation(let conversation, _) = panel.content.rows[index], conversation.hasKnownName,
               !field.stringValue.isEmpty,
               let prefix = conversation.name.range(of: field.stringValue, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
@@ -1068,6 +1121,7 @@ package final class SearchPanelDriver {
                 self.roomFacts[room.room] = room
             }
             self.namedRooms.merge(named) { _, new in new }
+            guard !self.choosingForDraft else { return }
             let query = self.queryInField()
             let updated = SearchConversationQuery(query.text, conversation: self.conversation, inlineIcons: true)
             if updated.shown != self.field.stringValue {
