@@ -73,6 +73,30 @@ struct ActivityMentionsTests {
         #expect(rows == 2)
     }
 
+    @Test(arguments: [false, true])
+    func typingAWordInTheListCannotClearSuccessiveNotifications(reopening: Bool) async throws {
+        let (open, table, _) = try await inboxWithTwoMentions()
+        let window = try #require(open.window.window as? ShellWindow)
+        try #require(window.makeFirstResponder(table))
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        if reopening {
+            let inbox = try #require(open.window.activityInbox)
+            inbox.activityFeed.focusOnEntry()
+            #expect(table.selectedRow == -1)
+        }
+        // E clears the selected item when used as a list shortcut.
+        let keys: [(String, UInt16)] = reopening ? [("e", 14), ("a", 0), ("c", 8), ("h", 4)] : [("s", 1), ("e", 14), ("e", 14)]
+        for (letter, code) in keys {
+            window.sendEvent(try ComposerFocusRealWindowTests.key(letter, window, code: code))
+        }
+        let query = try #require(window.firstResponder as? NSTextView)
+        #expect(query.string == (reopening ? "each" : "see"))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\u{1b}", window, code: 53))
+        await open.scene.settle { table.numberOfRows == 2 }
+        #expect(query.string.isEmpty && table.numberOfRows == 2)
+        await open.close()
+    }
+
     @Test func selectAllReplacesTheDraftWhereActivityWillType() async throws {
         let (open, table, _) = try await inboxWithTwoMentions()
         let controller = open.window

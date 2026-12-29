@@ -31,6 +31,7 @@ extension MainWindowController {
             activityInbox?.focusRows()
             return
         }
+        let returningFromDetail = activitySourceShown
         if activitySourceShown { activityInbox?.detailClosed() }
         activitySourceReading = nil
         activityReplySource = nil
@@ -40,7 +41,8 @@ extension MainWindowController {
         activitySourceShown = false
         session.chooseView(.mentions)
         if mentions { activityInbox?.chooseMentions() }
-        activityInbox?.focusRows()
+        if returningFromDetail { activityInbox?.focusRows() }
+        else { activityInbox?.activityFeed.focusOnEntry() }
     }
 
     /// Capture the outgoing thread while its card is still attached. The

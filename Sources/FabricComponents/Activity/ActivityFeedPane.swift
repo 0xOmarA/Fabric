@@ -254,6 +254,13 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         table.focusChanged = { [weak self] in self?.refreshFocus() }
         table.navigated = { [weak self] in self?.showKeyboardActions() }
         table.command = { [weak self] key, shift in self?.applyListKey(key, shift: shift) ?? false }
+        table.beginSearch = { [weak self] event in
+            guard let self, state.checkedCount == 0, !canTypeInDetail else { return false }
+            focusSearch()
+            guard let editor = query.currentEditor() as? NSTextView else { return false }
+            editor.keyDown(with: event)
+            return true
+        }
         table.selectReplyText = { [weak self] in
             guard let self, canTypeInDetail else { return false }
             return selectReplyText()
@@ -510,6 +517,20 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         view.isDescendant(of: self) || view.isDescendant(of: headerBand)
     }
 
+    /// A fresh visit keeps the scroll position and filters. A previous visit's
+    /// selection must not arm single-key actions on an unseen row.
+    package func focusOnEntry() {
+        if state.checkedCount == 0 {
+            clearActionHover()
+            table.deselectAll(nil)
+            if !state.query.isEmpty {
+                focusSearch()
+                return
+            }
+        }
+        hostingWindow?.makeFirstResponder(table)
+    }
+
     /// Keeps open detail and table focus independent. Opening a row is always an explicit operation.
     package func focusRow(_ id: String) {
         guard let index = index(of: id) else { return }
@@ -525,6 +546,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         needsLayout = true
         layoutSubtreeIfNeeded()
         hostingWindow?.makeFirstResponder(query)
+        query.selectText(nil)
     }
 
     /// Returns a visible row for an anchored action menu and falls back to the table at its scroll position.
@@ -786,7 +808,6 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         }
         if searching, !query.isHidden, key == "escape" || (key == "up" && table.selectedRow <= 0) {
             focusSearch()
-            query.selectText(nil)
             return true
         }
         guard let current = row(at: table.selectedRow) else { return false }
@@ -1234,6 +1255,7 @@ private final class ActivityFeedTable: NSTableView {
     var navigated: () -> Void = {}
     /// Offers the key and its Shift state to the feed before falling back to native handling.
     var command: (String, Bool) -> Bool = { _, _ in false }
+    var beginSearch: (NSEvent) -> Bool = { _ in false }
     var contextAction: (Int) -> Void = { _ in }
 
     override func keyDown(with event: NSEvent) {
@@ -1251,6 +1273,11 @@ private final class ActivityFeedTable: NSTableView {
             if event.isARepeat && ["c", "e", "r", "x", " ", "return"].contains(key) { return }
             if command(key, extend) { return }
         }
+        // Once a word begins, subsequent letters must not clear or mark rows.
+        // Arrow navigation and the focused row's action keys still take precedence.
+        if modifiers.intersection([.command, .control]).isEmpty, let character = event.characters?.first,
+           character.isLetter || character.isNumber || character.isPunctuation || character.isSymbol,
+           beginSearch(event) { return }
         super.keyDown(with: event)
         if [115, 116, 119, 121, 125, 126].contains(event.keyCode) { navigated() }
     }
