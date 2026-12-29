@@ -54,6 +54,8 @@ nonisolated package enum Toast: Sendable, Hashable {
     case linkCopied
     /// A direct link to one message rather than the conversation.
     case messageLinkCopied
+    /// The file reached the chosen destination.
+    case fileSaved
     /// A code block's copy button: "Copied".
     case codeCopied
     /// Forward… to another conversation: "Forwarded to design-review".
@@ -74,6 +76,7 @@ nonisolated package enum Toast: Sendable, Hashable {
         case .linkCopied: L10n.designToastLinkCopied()
         case .messageLinkCopied: L10n.designToastMessageLinkCopied()
         case .codeCopied: L10n.designToastCopied()
+        case .fileSaved: L10n.designToastFileSaved()
         case .forwarded(let destination): L10n.designToastForwarded(destination: destination)
         case .joinRequestWithdrawn: L10n.designToastJoinRequestWithdrawn()
         case .invitationDeclined: L10n.designToastInvitationDeclined()
@@ -89,7 +92,7 @@ nonisolated package enum Toast: Sendable, Hashable {
         case .codeCopied: .docOnDoc
         case .forwarded: .arrowshapeTurnUpRight
         case .resumeInNewMessage: .squareAndPencil
-        case .joinRequestWithdrawn, .invitationDeclined: .checkmark
+        case .joinRequestWithdrawn, .invitationDeclined, .fileSaved: .checkmark
         case .reactionTargetGone, .reactionTargetChanged: .infoCircle
         }
     }

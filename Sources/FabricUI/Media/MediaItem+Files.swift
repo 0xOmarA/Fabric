@@ -49,6 +49,12 @@ nonisolated extension MediaItem {
         media.fileName(body: body.revealForDisplay())
     }
 
+    /// Render the sender's declared size consistently on the card and in its spoken label.
+    var documentSize: String {
+        guard kind == .file || kind == .audio else { return "" }
+        return MediaTileShown.size(of: media.info?.byteCount ?? .absent)
+    }
+
     /// The name every label shows for the entry, as it was sent (`fileName`): the message row, the viewer, the Files
     /// tab's row, the gallery cell and search's preview title. What reaches the system is `saveName`.
     package var shownName: String {
@@ -101,6 +107,7 @@ nonisolated extension MediaItem {
             case .audio: MediaStrings.kindAudio
             case .file: MediaStrings.kindFile
             }
-        return [spokenKind, body.revealForDisplay(), header.senderLabel.userText.revealForDisplay(), header.time].joined(separator: ", ")
+        return [spokenKind, body.revealForDisplay(), header.senderLabel.userText.revealForDisplay(), header.time, documentSize]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

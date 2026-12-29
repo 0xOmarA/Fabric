@@ -319,6 +319,31 @@ struct RowPointerTests {
                 ], "\(performed)")
     }
 
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func aFilePressCanBeCancelledOverItsDownloadButton(direction: LayoutDirection) async throws {
+        let scene = try await Self.scene(direction: direction)
+        let window = scene.window
+        let file = try Self.rowView("$file", in: window)
+        let card = Self.middle(of: try #require(file.openTargetFrame), in: file)
+        let download = try #require(file.downloadButton)
+        let save = Self.middle(of: download.frame, in: file)
+        let target = try #require(window.window.contentView?.hitTest(card) as? MessageOverlayTarget)
+        let pointer = PointerPath(window: window.window)
+        pointer.move(to: card)
+        #expect(target.cardFace == .hovered)
+        target.mouseDown(with: try Self.mouse(.leftMouseDown, at: card, in: window))
+        #expect(target.cardFace == .pressed)
+        target.mouseDragged(with: try Self.mouse(.leftMouseDragged, at: save, in: window))
+        #expect(target.cardFace == .rest)
+        target.mouseUp(with: try Self.mouse(.leftMouseUp, at: save, in: window))
+        #expect(window.actions.performed.isEmpty)
+        #expect(window.window.contentView?.hitTest(save) === download)
+        #expect(file.drawnLines.contains { $0.style == .fileName && $0.text.contains("PDF") && $0.text.contains("9") })
+        download.performClick(nil)
+        #expect(window.actions.performed == [PerformedAction(action: .saveToFile, row: Self.row("$file"))])
+        await Self.close(scene)
+    }
+
     // MARK: Times
 
     /// The name row's time and a continuation's gutter time each carry Slack's time tooltip, the time with its seconds,

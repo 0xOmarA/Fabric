@@ -471,20 +471,19 @@ package final class TimelineRowView: TranscriptRowChrome {
         return body.isEmpty ? nil : body
     }
 
-    private func placeDownload(beside name: CGRect) {
+    private func placeDownload(in frame: CGRect) {
         let button: IconButton
         if let downloadButton {
             button = downloadButton
         } else {
-            button = IconButton(image: IconOutline.viewerDownload.image(side: 16), label: L10n.mediaHoverDownload(), shape: .messageAction)
+            button = IconButton(symbol: SymbolUse(.squareAndArrowDown, 16), label: L10n.messageMenuSaveToFile(), shape: .messageAction)
             button.target = self
             button.action = #selector(downloadFile)
             // VoiceOver reaches Save to File through the message's own actions.
             button.hideFromVoiceOver()
             downloadButton = button
         }
-        let side = TimelineRowMetrics.downloadSide
-        button.frame = CGRect(x: name.maxX + TimelineRowMetrics.downloadGap, y: name.minY - 1, width: side, height: side)
+        button.frame = frame
         button.isHidden = false
     }
 
@@ -757,6 +756,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let sameIdentity = self.configuration?.item.id == configuration.item.id
         let animateReactions = sameIdentity && FormKit.window(of: self) != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
         if !sameIdentity {
+            openTargetClick.cancel()
             pills.reset()
             mountMessageReceipt(nil)
         }
@@ -1044,9 +1044,11 @@ package final class TimelineRowView: TranscriptRowChrome {
         if case .media(let box) = TimelineRowMetrics.kind(of: item), let media {
             media.frame = TimelineRowLines.mediaFrame(of: item, textWidth: textWidth, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
         }
-        if visibleMediaBox != nil, let name = drawing.opens, configuration.handler?.offersDownloads == true,
-            name.width > 0, TimelineRowAction.available(for: item, in: configuration.context).contains(.saveToFile) {
-            placeDownload(beside: name)
+        if let name = drawing.opens, (visibleMediaBox != nil || drawing.documentDownload != nil),
+            configuration.handler?.offersDownloads == true, name.width > 0,
+            TimelineRowAction.available(for: item, in: configuration.context).contains(.saveToFile) {
+            let side = TimelineRowMetrics.downloadSide
+            placeDownload(in: drawing.documentDownload ?? CGRect(x: name.maxX + TimelineRowMetrics.downloadGap, y: name.minY - 1, width: side, height: side))
         } else {
             downloadButton?.isHidden = true
         }
@@ -1073,6 +1075,7 @@ package final class TimelineRowView: TranscriptRowChrome {
                 target.onActivate = { [weak self] in self?.perform(.open) }
                 openTarget = target
             }
+            target.cardRadius = TimelineRowMetrics.kind(of: item) == .file ? TimelineRowLines.fileCardRadius : nil
             target.frame = frame
             target.isHidden = false
         } else {
@@ -1399,6 +1402,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         media?.onOpen = nil
         media?.toolTip = nil
         downloadButton?.isHidden = true
+        openTargetClick.cancel()
         openTarget?.onActivate = nil
         openTarget?.isHidden = true
         accessibilityFocus = .unfocused
@@ -1539,6 +1543,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             return
         }
         self.hovering = hovering
+        if !hovering { openTarget?.showCardFace(.rest) }
         hoverLookChanges += 1
         HoverWork.lookChanges += 1
         // A redraw of this row only: the fill on its layer and the revealed parts of its lines; nothing is laid out.

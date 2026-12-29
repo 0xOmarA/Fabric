@@ -383,7 +383,9 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             return item
         } else {
             let item = collection.makeItem(withIdentifier: FilesDocumentItem.identifier, for: indexPath)
-            (item as? FilesDocumentItem)?.configure(entry, detail: detail, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
+            let size = entry.documentSize
+            let metadata = size.isEmpty ? detail : detail + " · " + size
+            (item as? FilesDocumentItem)?.configure(entry, detail: metadata, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
             prepare(item, for: entry)
             return item
         }

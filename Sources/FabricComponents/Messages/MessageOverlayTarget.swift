@@ -105,13 +105,46 @@ package final class MessageOverlayTarget: ProgrammaticView {
         tracking.install(on: self)
     }
 
+    /// A document or audio card provides local feedback. Only the card
+    /// changes tint, without moving any of the labels beneath it.
+    package var cardRadius: CGFloat?
+    package private(set) var cardFace = ButtonFaceState.rest
+
+    package func showCardFace(_ face: ButtonFaceState) {
+        guard cardRadius != nil, cardFace != face else { return }
+        cardFace = face
+        needsDisplay = true
+    }
+
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let radius = cardRadius, cardFace != .rest else { return }
+        let plate = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+        NSColor.labelColor.withAlphaComponent(cardFace == .pressed ? 0.11 : 0.04).setFill()
+        plate.fill()
+        NSColor.labelColor.withAlphaComponent(cardFace == .pressed ? 0.45 : 0.22).setStroke()
+        plate.stroke()
+    }
+
+    /// A release on the adjacent download control cannot finish a preview press.
+    private func reachesCard(_ event: NSEvent) -> Bool {
+        AppKitFormWindow.containing(self)?.contentView?.hitTest(event.locationInWindow) === self
+    }
+
     /// Starts tracking a press over the target.
     override package func mouseDown(with event: NSEvent) {
         tracking.press(event, in: self)
+        showCardFace(.pressed)
+    }
+
+    override package func mouseDragged(with event: NSEvent) {
+        guard cardRadius != nil else { return super.mouseDragged(with: event) }
+        showCardFace(reachesCard(event) ? .pressed : .rest)
     }
 
     /// Routes release through the target's existing activation rule.
     override package func mouseUp(with event: NSEvent) {
-        tracking.release(event, in: self) { onActivate?() }
+        let inside = cardRadius == nil || reachesCard(event)
+        showCardFace(inside ? .hovered : .rest)
+        tracking.release(event, in: self) { if inside { onActivate?() } }
     }
 }

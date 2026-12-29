@@ -127,6 +127,7 @@ package struct TimelineRowDescription {
             parts.append(words.line)
         }
         parts.append(text(of: item.content, context: context, spoilers: spoilers))
+        if case .media(let media) = item.content { parts.append(media.documentSize) }
         // A mention of you that no pill in the body shows is said, since the row draws nothing for it.
         if header.authorship == .others, mentionsOfYou(in: item.content).badge == .shown {
             parts.append(L10n.a11yMentionsYou())

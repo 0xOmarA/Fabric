@@ -51,6 +51,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var time: RowLine?
     /// The part a click opens the message's file from, in the row: a file's card, or a picture's or video's name (C42).
     package var opens: NSRect?
+    /// A file's separate save target, beside its metadata.
+    var documentDownload: NSRect?
     /// The "Not encrypted" mark of a message that arrived in clear in an encrypted conversation, with its tooltip.
     package var notEncrypted: NotEncryptedMark?
     /// A poll's answers, each a control over its row (DESIGN C44).
@@ -677,7 +679,9 @@ nonisolated package enum TimelineRowLines {
         let name = media.media.fileName(body: media.body.revealForDisplay()).value
         let minimum = TimelineRowMetrics.fileCardWidth
         let base = NSRect(x: leading, y: top, width: minimum, height: TimelineRowMetrics.fileCardHeight)
-        let controls = fileTileFrame(in: base).maxX - leading + 24
+        // Keep type warnings and the filename intact before making room for a shortcut.
+        let shortcut: CGFloat = textWidth >= 220 && media.warning == nil ? 40 : 0
+        let controls = fileTileFrame(in: base).maxX - leading + 24 + shortcut
         let preferred = max(minimum, ceil(measure(name, font: RowLineStyle.fileTitle.font)) + controls)
         let card = NSRect(x: leading, y: top, width: min(preferred, textWidth), height: TimelineRowMetrics.fileCardHeight)
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: fileCardRadius, fill: .cardBackground, edge: .containerRim)))
@@ -685,7 +689,10 @@ nonisolated package enum TimelineRowLines {
         let tile = fileTileFrame(in: card)
         appendFileTile(tile, name: name, audio: media.kind == .audio, into: &drawing)
         let textX = tile.maxX + 12
-        let textWidth = max(card.maxX - 12 - textX, 0)
+        if shortcut > 0 {
+            drawing.documentDownload = CGRect(x: card.maxX - 40, y: floor(card.midY - 16), width: 32, height: 32)
+        }
+        let textWidth = max(card.maxX - 12 - textX - shortcut, 0)
         drawing.lines.append(RowLine(text: name, frame: fileTitleFrame(x: textX, card: card, width: textWidth), style: .fileTitle))
         let detailFrame = fileDetailFrame(x: textX, card: card, width: textWidth)
         if let voice = media.voice {
@@ -693,10 +700,8 @@ nonisolated package enum TimelineRowLines {
             return
         }
         let kind = fileKindLine(name: name, declared: media.media.info?.mimeType ?? .absent)
-        let detail = media.kind == .audio
-            ? [kind, clockText(media.media.info?.duration), byteText(media.media.info?.byteCount)]
-                .filter { !$0.isEmpty }.joined(separator: " · ")
-            : kind
+        let length = media.kind == .audio ? clockText(media.media.info?.duration) : ""
+        let detail = [kind, length, media.documentSize].filter { !$0.isEmpty }.joined(separator: " · ")
         drawing.lines.append(RowLine(text: detail, frame: detailFrame, style: .fileName))
     }
 
@@ -713,14 +718,6 @@ nonisolated package enum TimelineRowLines {
             let x = waveform.maxX + gap
             drawing.lines.append(RowLine(text: duration, frame: NSRect(x: x, y: frame.minY, width: durationWidth, height: frame.height), style: .fileName))
         }
-    }
-
-    /// A declared size as a person reads it ("1.2 MB"); empty when the message declares none.
-    private static func byteText(_ declared: DeclaredByteCount?) -> String {
-        guard case .valid(let count)? = declared else {
-            return ""
-        }
-        return ByteCountFormatter.string(fromByteCount: count.value, countStyle: .file)
     }
 
     /// A declared duration as a clock ("1:15"); empty when the message declares none.

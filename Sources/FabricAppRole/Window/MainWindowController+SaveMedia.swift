@@ -24,31 +24,24 @@ extension MainWindowController {
         guard let session, session.surface.key == account else {
             return
         }
-        let ui = session.ui
-        parts.chooser.chooseExportDestination(suggestedName: entry.suggestedSaveName, on: window) { [weak self, weak ui] destination in
-            guard let destination, let ui else {
-                return
-            }
-            self?.saveMedia(entry, to: destination, in: ui)
+        parts.chooser.chooseExportDestination(suggestedName: entry.suggestedSaveName, on: window) { [weak self, weak session] destination in
+            guard let destination, let session else { return }
+            self?.saveMedia(entry, to: destination, in: session)
         }
     }
 
     /// Fetches the original of `entry` and writes it to `destination`, the place the person chose; a fetch that failed for
     /// a reason that may pass is said with Try Again, which fetches and writes to the same place again.
-    private func saveMedia(_ entry: MediaItem, to destination: URL, in ui: AccountUIScope) {
-        guard let session else {
-            return
-        }
-        let opener = session.mediaOpener
-        ui.spawn { [weak self] ui in
+    private func saveMedia(_ entry: MediaItem, to destination: URL, in owner: AccountSession) {
+        // The panel and a later retry both belong to the account that offered this file.
+        let opener = owner.mediaOpener
+        owner.ui.spawn { [weak self, weak owner] ui in
             let file: OpenedFile
             do throws(MediaOpenFailure) {
                 file = try await opener.open(entry)
             } catch {
-                self?.mediaOpenFailed(error, in: ui) { [weak self, weak ui] in
-                    if let ui {
-                        self?.saveMedia(entry, to: destination, in: ui)
-                    }
+                self?.mediaOpenFailed(error, in: ui) { [weak self, weak owner] in
+                    if let owner { self?.saveMedia(entry, to: destination, in: owner) }
                 }
                 return
             }
@@ -56,6 +49,7 @@ extension MainWindowController {
             do {
                 try Self.write(file, to: destination, marking: opener.mark)
                 self?.statistics.mediaSaved += 1
+                if self?.session?.ui === ui { self?.showToast(.fileSaved) }
             } catch {
                 Log.media.error("a file could not be saved: \(cases: error)")
                 ui.inform(L10n.mediaNotSaved(), on: self?.window)

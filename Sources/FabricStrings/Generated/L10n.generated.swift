@@ -1597,6 +1597,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case designTryAgain
     case designToastLinkCopied
     case designToastMessageLinkCopied
+    case designToastFileSaved
     case designToastCopied
     case designToastJoinRequestWithdrawn
     case designToastInvitationDeclined
@@ -4172,6 +4173,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .designTryAgain: return .literal("Try Again")
         case .designToastLinkCopied: return .literal("Link copied")
         case .designToastMessageLinkCopied: return .literal("Message link copied")
+        case .designToastFileSaved: return .literal("File saved")
         case .designToastCopied: return .literal("Code copied")
         case .designToastJoinRequestWithdrawn: return .literal("Join request withdrawn")
         case .designToastInvitationDeclined: return .literal("Invitation declined")

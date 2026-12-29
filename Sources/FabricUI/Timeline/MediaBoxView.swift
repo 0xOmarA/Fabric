@@ -480,7 +480,7 @@ package enum MediaTileShown: Equatable {
     }
 
     /// A declared size as a person reads it ("4.5 MB"); empty when the message declares none.
-    static func size(of declared: DeclaredByteCount) -> String {
+    nonisolated static func size(of declared: DeclaredByteCount) -> String {
         guard case .valid(let count) = declared else {
             return ""
         }

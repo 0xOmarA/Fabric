@@ -63,19 +63,32 @@ package final class RowClickTarget: NSResponder, MessageTargetTracking {
         return .pointingHand
     }
 
+    /// The file plate and the cursor must agree about which action is reachable.
+    private func follow(_ point: CGPoint) {
+        let shape = shape(at: point)
+        cursor.follow(shape)
+        (view as? MessageOverlayTarget)?.showCardFace(shape == .pointingHand ? .hovered : .rest)
+    }
+
+    func cancel() {
+        click = ClickRelease()
+        (view as? MessageOverlayTarget)?.showCardFace(.rest)
+    }
+
     /// The pointer came over the part.
     override package func cursorUpdate(with event: NSEvent) {
-        cursor.follow(shape(at: event.locationInWindow))
+        follow(event.locationInWindow)
     }
 
     /// The pointer moved over the part, onto or off a piece something else covers.
     override package func mouseMoved(with event: NSEvent) {
-        cursor.follow(shape(at: event.locationInWindow))
+        follow(event.locationInWindow)
     }
 
     /// The pointer left the part: a hand it set goes back to the arrow.
     override package func mouseExited(with event: NSEvent) {
         cursor.leave()
+        (view as? MessageOverlayTarget)?.showCardFace(.rest)
     }
 
     /// A press on `view`: remembered, so its release acts.

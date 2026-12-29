@@ -6618,6 +6618,9 @@
 /* A link to one specific message has reached the clipboard. */
 "designToastMessageLinkCopied" = "Message link copied";
 
+/* Shown after a received attachment reaches the chosen destination. */
+"designToastFileSaved" = "File saved";
+
 /* The toast after a code block's copy button (DESIGN.md C70). */
 "designToastCopied" = "Code copied";
 
