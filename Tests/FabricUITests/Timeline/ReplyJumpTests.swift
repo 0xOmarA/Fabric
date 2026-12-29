@@ -11,6 +11,40 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReplyJumpTests {
+    /// An arrival still sliding into view must not take back the scroll from
+    /// someone reading earlier messages. Leave a way back to the unseen reply.
+    @Test(arguments: [(MotionSetting.standard, false), (.reduced, false), (.standard, true)])
+    func readingDuringAnArrivalTakesPriority(_ motion: MotionSetting, reader: Bool) async throws {
+        let store = try await ListsStore.make()
+        let room = try RoomId("!entrance:example.org")
+        try await store.join(room, name: "Front desk", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(40, in: room))
+        let window = TimelineWindow(
+            store: store, manualMotion: true, options: .fixed(DisplayOptions(motion: motion)), screenReader: SwitchedScreenReader(running: reader))
+        let model = await window.show(room)
+        _ = await window.settle(model)
+        let timeline = window.timeline
+        timeline.scrollToLiveEdge()
+        let clip = timeline.scrollView.contentView
+        try await TranscriptControllerTests.arrive(["$guest"], in: room, store: store, window: window)
+        let start = clip.bounds.minY
+        await window.time.advance(by: .milliseconds(30))
+        window.frames.refresh()
+        if motion == .standard && !reader {
+            #expect(clip.bounds.minY > start && !timeline.isPinnedToLiveEdge)
+            clip.scroll(to: CGPoint(x: 0, y: start - 90))
+            let anchor = try #require(window.visibleOffsets().first { $0.value.offset > 60 && $0.value.offset < clip.bounds.height - 30 })
+            await window.time.advance(by: .milliseconds(300))
+            window.frames.refresh()
+            #expect(window.visibleOffsets()[anchor.key]?.offset == anchor.value.offset)
+            #expect(timeline.jumpPillCount == 1)
+        } else {
+            #expect(timeline.isPinnedToLiveEdge && clip.bounds.minY == start)
+        }
+        window.close()
+        await store.release()
+    }
+
     @Test func loadedMessageLinkFlashesWithoutAnimatedScrollingUnderReduceMotion() async throws {
         let store = try await ListsStore.make()
         let room = try RoomId("!reduced:example.org")

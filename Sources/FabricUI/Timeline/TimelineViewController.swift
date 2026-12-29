@@ -418,6 +418,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     private var originalLanding = OriginalLanding.selection
     /// A reply jump through the rows already in this transcript.
     var replyJumpScroll: ReplyJumpScroll?
+    /// A small advance of the actual clip as a message arrives at the live edge.
+    var arrivalScroll: ArrivalScroll?
 
     /// The row chosen with a key can belong to a page that has not arrived yet.
     enum KeyboardLanding {
@@ -645,6 +647,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         }
         table.onReadingScroll = { [weak self] in
             self?.replyJumpScroll = nil
+            self?.interruptArrival()
             self?.model?.keepOpeningPosition()
         }
         table.onKeyboardFocus = { [weak self] focus in
@@ -685,6 +688,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         isLiveScrolling = scrolling
         pausePointerHoverWhileScrolling()
         if scrolling {
+            interruptArrival()
             replyJumpScroll = nil
             model?.keepOpeningPosition()
             loopAlarm.personActed()
@@ -713,7 +717,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         reservedUnreadHeight = banner
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: max(0, bounds.height - inset - banner))
         let resized = scrollView.frame.size != frame.size
-        let pinned = resized && isPinnedToLiveEdge
+        let pinned = resized && (isPinnedToLiveEdge || followingArrival)
         let keepActivity = pinned && readingPastIntro
         scrollView.frame = frame
         keyboardArrivalRing.frame = frame
@@ -843,6 +847,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             focus = .none
             pendingOriginal = nil
             replyJumpScroll = nil
+            arrivalScroll = nil
             keyboardLanding = nil
             offerLatest?(false, 0)
             originalShown = nil
@@ -916,7 +921,10 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             return
         }
         self.attention = attention
-        if attention != .reported { replyJumpScroll = nil }
+        if attention != .reported {
+            replyJumpScroll = nil
+            if arrivalScroll != nil { scrollToLiveEdge() }
+        }
         updateMessageReceipt()
         visibility.reset()
         reportVisibility()
@@ -973,6 +981,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         focus = .none
         pendingOriginal = nil
         replyJumpScroll = nil
+        arrivalScroll = nil
         keyboardLanding = nil
         offerLatest?(false, 0)
         abovePills = .none
@@ -1090,6 +1099,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
         if case .pending = frameRequest { draw() }
+        advanceArrival(on: tick)
         advanceReplyJump(on: tick)
         flashVisibleLanding()
     }

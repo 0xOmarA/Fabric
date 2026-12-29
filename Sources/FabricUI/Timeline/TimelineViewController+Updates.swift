@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
+internal import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 internal import FabricTextLayout
@@ -64,6 +65,9 @@ extension TimelineViewController {
         // A box send's row arriving takes the list to its end, as Slack's does, wherever the reader was.
         let sendArrives = showsBoxSend(in: target, model: model)
         let arrivals = shownNewestPageLoaded ? newArrivals(in: target) : []
+        let clip = scrollView.contentView.bounds
+        let priorTail = displayed.last?.id
+        let advancing = followingArrival ? arrivalScroll : nil
         // Deleting or editing an earlier message can displace Reply just like a new arrival.
         // Respect the target in scrollback, without making the reader follow the live end.
         let canHold = !landsAtUnread && !sendArrives && !model.needsLatestPlacement && activityRunAnchor == nil
@@ -91,7 +95,7 @@ extension TimelineViewController {
         let previewChanges = reconcilePreviews(in: target, context: context)
         var nextMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
         nextMeasurements.reserveCapacity(target.count)
-        for item in target {
+        for item: TimelineItem in target {
             nextMeasurements[item.id] = measure(
                 of: item, width: width, key: model.key, intro: context.intro, today: context.today, historyKeys: context.historyKeys, inserting: true)
         }
@@ -163,6 +167,10 @@ extension TimelineViewController {
             }
         }
         restore(before, keeping: rule, opening: wasEmpty && !showsOpeningIndicator)
+        if case .pinned = before.edge, !arrivals.isEmpty || advancing != nil, let priorTail,
+           held == nil, canHold, shownHoldsNewest {
+            beginArrival(after: priorTail, from: clip, advancing: advancing)
+        }
         if landsAtUnread {
             model.placedUnreadOpening()
         }
@@ -529,7 +537,81 @@ extension TimelineViewController {
     /// viewport) is not followed to its last row: what it gains below the reader, a gap's history included, arrives
     /// below without moving what they read off screen.
     var followsLiveEdge: Bool {
-        isPinnedToLiveEdge && shownHoldsNewest
+        (isPinnedToLiveEdge || followingArrival) && shownHoldsNewest
+    }
+
+    /// Any other scroll, including a scrollbar drag or keyboard jump, takes priority.
+    var followingArrival: Bool {
+        guard let arrivalScroll else { return false }
+        return abs(scrollView.contentView.bounds.minY - arrivalScroll.position) <= 0.5
+    }
+
+    private func beginArrival(after tail: TimelineRowID, from clip: CGRect, advancing: ArrivalScroll?) {
+        guard let row = index(of: tail), attention == .reported, replyJumpScroll == nil, !isLiveScrolling, !isInLiveResize,
+              menuItem == nil, !selectionDragging,
+              environment.options.options.motion != .reduced, !environment.announcer.screenReaderRunning else { return }
+        let prior = table.rect(ofRow: row).maxY - clip.height - (advancing.map { $0.end - clip.minY } ?? 0)
+        let end = scrollView.contentView.bounds.minY
+        guard prior >= 0, end - prior > 2, end - prior <= min(142, clip.height / 3) else { return }
+        // Don't parade a toolbar over every message crossing a resting pointer.
+        if advancing == nil, let point = pointerReport?.point {
+            pauseReadingHover()
+            if pointerOver == nil { displacedActionPoint = point }
+        }
+        let motion = ArrivalScroll(
+            end: end, position: prior, velocity: advancing?.velocity ?? 0,
+            updated: advancing?.updated ?? environment.clock.now(), tick: advancing?.tick)
+        placeArrival(motion)
+    }
+
+    /// A wheel or scrollbar can take over before the last message is legible.
+    /// Count only the portion below the old viewport, before the user's scroll.
+    func interruptArrival() {
+        guard let motion = arrivalScroll else { return }
+        arrivalScroll = nil
+        let clip = scrollView.contentView.bounds
+        let visible = max(motion.position, clip.minY)
+        let hidden = motion.end - visible
+        guard hidden > Self.liveEdgeSlack else { return }
+        // The unread banner may have changed the height of the clip in the meantime.
+        let below = CGRect(x: 0, y: table.rowsHeight - hidden + Self.liveEdgeSlack, width: clip.width, height: hidden - Self.liveEdgeSlack)
+        let count = rowFrames(in: below).count { Self.incomingMessage($0.item) }
+        if count > 0 { showJumpPill(adding: count) }
+    }
+
+    func advanceArrival(on tick: FrameTick) {
+        guard var motion = arrivalScroll else { return }
+        guard replyJumpScroll == nil, followingArrival, !isLiveScrolling, !selectionDragging, menuItem == nil else {
+            interruptArrival()
+            return
+        }
+        // Reaching a button mid-scroll should offer the same stable target as a
+        // pointer already over it when the message arrived.
+        if let target = reactionPickerItem ?? actionUnderPointer() {
+            interruptArrival()
+            liveActionAnchor = (target, scrollView.contentView.bounds.minY)
+            return
+        }
+        guard motion.tick != tick else {
+            environment.scheduler.requestFrame(for: self)
+            return
+        }
+        motion.tick = tick
+        motion.advance(to: environment.clock.now())
+        if motion.end - motion.position < 0.5 || environment.options.options.motion == .reduced {
+            scrollToLiveEdge()
+        } else {
+            placeArrival(motion)
+        }
+    }
+
+    private func placeArrival(_ motion: ArrivalScroll) {
+        let clip = scrollView.contentView
+        arrivalScroll = motion
+        let y = motion.position
+        clip.scroll(to: NSPoint(x: 0, y: y))
+        scrollView.reflectScrolledClipView(clip)
+        environment.scheduler.requestFrame(for: self)
     }
 
     /// Whether the viewport's bottom is within 2 pt of the last row.
@@ -549,6 +631,7 @@ extension TimelineViewController {
 
     /// Scrolls to the last row, using the measured rows even while AppKit is resizing the table.
     func scrollToLiveEdge(keepingLastRow: Bool = false) {
+        arrivalScroll = nil
         let clip = scrollView.contentView
         let end = max(table.rowsHeight - clip.bounds.height, -topInset)
         let y = keepingLastRow ? end : min(end, compactIntroLimit ?? end)
@@ -915,15 +998,37 @@ extension TimelineViewController {
         guard let lastKept = target.lastIndex(where: { $0.id != .readMarker && kept.contains($0.id) }) else {
             return []
         }
-        return target[(lastKept + 1)...].filter { item in
-            guard let header = TimelineRowHeader.header(of: item.content) else {
-                return false
-            }
-            switch item.content {
-            case .message, .media: return header.authorship == .others
-            default: return false
-            }
+        return target[(lastKept + 1)...].filter { Self.incomingMessage($0) }
+    }
+
+    private static func incomingMessage(_ item: TimelineItem) -> Bool {
+        switch item.content {
+        case .message(let message): message.header.authorship == .others
+        case .media(let media): media.header.authorship == .others
+        default: false
         }
+    }
+}
+
+/// A critically damped scroll. A second message extends the destination
+/// without restarting the motion or moving the existing text backwards.
+struct ArrivalScroll {
+    let end: CGFloat
+    var position: CGFloat
+    var velocity: CGFloat
+    var updated: ContinuousClock.Instant
+    var tick: FrameTick?
+
+    mutating func advance(to now: ContinuousClock.Instant) {
+        let elapsed = updated.duration(to: now) / MotionToken.standard.duration
+        updated = now
+        // A little over 90% of the travel in 125 ms, with a short, gradual stop.
+        let rate: CGFloat = 8
+        let distance = end - position
+        let slope = rate * distance - velocity
+        let decay = exp(-rate * elapsed)
+        position = min(end, end - (distance + slope * elapsed) * decay)
+        velocity = (velocity + rate * slope * elapsed) * decay
     }
 }
 
