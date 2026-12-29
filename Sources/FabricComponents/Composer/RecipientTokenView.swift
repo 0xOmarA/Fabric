@@ -45,16 +45,19 @@ open class RecipientTokenView: ComposerSurfacePlate {
         let name = titleField
         name.font = font
         name.textColor = ink
+        name.translatesAutoresizingMaskIntoConstraints = false
+        name.maximumNumberOfLines = 1
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.lineBreakMode = .byTruncatingTail
+        removeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        removeButton.setContentHuggingPriority(.required, for: .horizontal)
         if let maximumTitleWidth {
-            name.translatesAutoresizingMaskIntoConstraints = false
-            name.maximumNumberOfLines = 1
-            name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            name.lineBreakMode = .byTruncatingTail
             name.widthAnchor.constraint(lessThanOrEqualToConstant: maximumTitleWidth).isActive = true
         }
         let row = NSStackView(views: [leading, name, removeButton].compactMap(\.self))
         row.orientation = .horizontal
         row.alignment = .centerY
+        row.distribution = .fill
         row.spacing = Self.inset
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)

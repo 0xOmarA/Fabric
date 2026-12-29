@@ -215,6 +215,32 @@ struct NewMessagePaneTests {
         #expect(key.isHidden)
     }
 
+    @Test func aFirstDraftIdentifiesANamesakeAndNeverTruncatesAGroupToOnePerson() async throws {
+        let scene = try await Self.typed("")
+        let first = try UserId("@operations.team.communication.international.publications.office.print:example.org")
+        let second = try UserId("@operations.team.communication.international.publications.office.digital:example.org")
+        let name = "Jules Jackson · Global Communications and Publications"
+        let matches = PersonSuggestion.list([(first, name), (second, name)])
+        scene.pane.picker.show(matches)
+        scene.pane.picker.choose(matches[0])
+        func placeholder() -> ComposerPlaceholder {
+            ComposerPlaceholder(subject: scene.pane.draftSubject(for: scene.pane.people), purpose: .message)
+        }
+        func narrow() -> String? {
+            placeholder().fitted(to: 260) { text in
+                (text.spoken as NSString).size(withAttributes: [.font: FormKit.bodyFont]).width
+            }.name
+        }
+        #expect(placeholder().spoken.contains(first.rawValue))
+        #expect(narrow()?.contains("print") == true)
+        scene.pane.picker.show(PersonSuggestion.list([(second, name)]))
+        scene.pane.picker.choose(matches[1])
+        #expect(narrow() == "2 people")
+        #expect(placeholder().spoken.contains(first.rawValue) && placeholder().spoken.contains(second.rawValue))
+        scene.pane.field.remove(at: 0)
+        #expect(narrow()?.contains("digital") == true)
+    }
+
     @Test func typingAndReturningInOneTurnChoosesTheMatchInsteadOfTheFirstRecent() async throws {
         let scene = try await Self.typed("")
         let picker = scene.pane.picker

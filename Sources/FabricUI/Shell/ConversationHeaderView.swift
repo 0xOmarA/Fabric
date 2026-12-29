@@ -11,6 +11,8 @@ nonisolated struct ConversationTitle: Sendable, Hashable {
     let name: String
     let address: RoomListItem.AddressLabel?
     var tail: String?
+    /// A group draft must not look like a message to the first name alone.
+    var groupSummary: String?
 
     var visible: String { address.map { name + " · " + $0.text } ?? name }
     var spoken: String { address.map { name + " · " + $0.full } ?? name }
@@ -18,6 +20,7 @@ nonisolated struct ConversationTitle: Sendable, Hashable {
 
     func fitted(where fits: (String) -> Bool) -> String? {
         if fits(visible) { return visible }
+        if let groupSummary { return fits(groupSummary) ? groupSummary : nil }
         if address == nil, let tail, let end = name.range(of: tail, options: .backwards)?.upperBound {
             let lead = String(name.prefix { !$0.isWhitespace })
             let options = [String(name[..<end]) + "…", lead + "… " + tail, String(lead.prefix(3)) + "… " + tail, "…" + tail, tail]

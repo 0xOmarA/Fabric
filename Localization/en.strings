@@ -7565,6 +7565,10 @@
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";
 
+/* Group draft destination when the full list of names won't fit. */
+/* @args count:int */
+"newMessagePeople" = "%1$d people";
+
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
@@ -10004,8 +10008,9 @@
 /* Forward…'s close button's VoiceOver label. */
 "forwardModalClose" = "Close";
 
-/* VoiceOver label of the Remove button on Forward…'s chosen conversation. */
-"forwardModalRemoveRecipient" = "Remove";
+/* The recipient that the Remove button will take out of the field. */
+/* @args name:user */
+"recipientRemove" = "Remove %1$@";
 
 /* Placeholder inside Activity's inline filter. */
 "activityFeedTypeToFilter" = "Type to filter";

@@ -2546,7 +2546,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case forwardModalDirectMessage
     case forwardModalPostedIn
     case forwardModalClose
-    case forwardModalRemoveRecipient
     case activityFeedTypeToFilter
     case activityFeedCloseSearch
 
@@ -5099,7 +5098,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .forwardModalDirectMessage: return .literal("Direct Message")
         case .forwardModalPostedIn: return .literal("Posted in")
         case .forwardModalClose: return .literal("Close")
-        case .forwardModalRemoveRecipient: return .literal("Remove")
         case .activityFeedTypeToFilter: return .literal("Type to filter")
         case .activityFeedCloseSearch: return .literal("Close search")
         }
@@ -5637,6 +5635,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case settingsMediaCacheUsage
     case linkPreviewLabel
     case linkPreviewLabelWithDescription
+    case newMessagePeople
     case peopleSuggestionSpoken
     case peopleSearchNoMatch
     case peopleSearchDirectoryFailed
@@ -5722,6 +5721,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case tooltipCurrentLevel
     case tooltipSearchInRoom
     case spaceMenuInviteTo
+    case recipientRemove
 
     package var base: L10nTemplate {
         switch self {
@@ -8743,6 +8743,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
             ])
+        case .newMessagePeople:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people"),
+            ])
         case .peopleSuggestionSpoken:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -9226,6 +9231,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
         case .spaceMenuInviteTo:
             return L10nTemplate(segments: [
                 .literal("Invite people to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .recipientRemove:
+            return L10nTemplate(segments: [
+                .literal("Remove "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         }
@@ -12487,6 +12497,11 @@ extension L10n {
         resolver.render(key: L10nFormat.linkPreviewLabelWithDescription, arguments: [.plain(title), .plain(site), .plain(description)])
     }
 
+    /// Group draft destination when the full list of names won't fit.
+    package static func newMessagePeople(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.newMessagePeople, arguments: [.integer(count)])
+    }
+
     /// Accessibility label of a people suggestion: the person's name, then their Matrix ID.
     package static func peopleSuggestionSpoken(name: UserText, userID: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.peopleSuggestionSpoken, arguments: [.user(name), .plain(userID)])
@@ -12910,5 +12925,10 @@ extension L10n {
     /// The workspace menu's invite row, as Slack names the destination: the space's name.
     package static func spaceMenuInviteTo(space: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.spaceMenuInviteTo, arguments: [.plain(space)])
+    }
+
+    /// The recipient that the Remove button will take out of the field.
+    package static func recipientRemove(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.recipientRemove, arguments: [.user(name)])
     }
 }

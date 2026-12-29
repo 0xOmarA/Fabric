@@ -19,6 +19,42 @@ import Testing
 /// and the photo's Edit in Name and Photo.
 @MainActor
 struct RoomFormFlowTests {
+    @Test(arguments: [false, true])
+    func longNamesKeepTheIdentifyingAddressAndRemoveButton(compact: Bool) throws {
+        let people = try ["print", "digital"].map { try UserId("@operations.team.communication.international.publications.office.\($0):example.org") }
+        let name = "Jules Jackson · Global Communications and Publications"
+        let field = PeopleTokenField(placeholder: "People", compact: compact)
+        let picker = PeoplePicker(field: field, people: nil, server: "example.org", style: compact ? .newMessage : .forms)
+        let matches = PersonSuggestion.list(people.map { ($0, name) })
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 376, height: 154), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = field
+        picker.show(matches)
+        picker.choose(matches[0])
+        picker.show(PersonSuggestion.list([(people[1], name)]))
+        let details = TestViews.all(NSTextField.self, in: picker.panel)
+        #expect(details.contains { $0.stringValue.contains("digital") })
+        picker.choose(matches[1])
+        for width: CGFloat in [376, 264, 620, 318] {
+            window.setContentSize(CGSize(width: width, height: 154))
+            window.layoutIfNeeded()
+            field.layoutSubtreeIfNeeded()
+            for (index, chip) in field.chips.enumerated() {
+                let identity = index == 0 ? "print" : "digital"
+                let title = chip.titleField
+                let close = chip.removeButton
+                #expect(title.stringValue.contains(identity))
+                #expect(title.attributedStringValue.size().width <= title.bounds.width + 0.5)
+                #expect(close.bounds.width >= 20 && chip.bounds.contains(close.convert(close.bounds, to: chip)))
+                #expect(close.accessibilityLabel()?.contains(people[index].rawValue) == true)
+            }
+        }
+        let first = try #require(field.chips.first)
+        #expect(first.removeButton.accessibilityPerformPress())
+        #expect(field.tokens.compactMap(\.user) == [people[1]])
+    }
+
     /// The room topic and the request to join are multiline fields. A soft
     /// return must not send the first half of the text to the room.
     @Test(arguments: [2, 4])

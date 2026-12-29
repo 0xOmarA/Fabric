@@ -597,10 +597,10 @@ extension MainWindowController {
         let starter = NewConversationStarter(window: self, session: session, people: people, draft: composer)
         let host = NewConversationHost(window: self)
         composer.starter = starter
-        let heading = Self.recipientHeading(people, tokens: shown.pane.field.tokens)
+        let subject = shown.pane.draftSubject(for: people)
         let line = people.count > 1 ? L10n.newMessageDraftLineGroup() : L10n.newMessageDraftLineOne()
         show(.newConversation(composer, starter, host, line: line), in: session)
-        pane.composerSurface.show(subject: ComposerSubject(name: heading.name, glyph: nil, notEncrypted: false))
+        pane.composerSurface.show(subject: subject)
     }
 
     /// Use only the names of these recipients. A late lookup can change the chips while a send is pending.

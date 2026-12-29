@@ -79,6 +79,20 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         field.tokens.compactMap(\.user)
     }
 
+    /// Identity follows the recipients of this draft, even while a lookup is finishing.
+    package func draftSubject(for recipients: [UserId]) -> ComposerSubject {
+        var labels: [UserId: ConversationTitle] = [:]
+        for token in field.tokens {
+            if let user = token.user { labels[user] = token.recipientTitle }
+        }
+        if recipients.count == 1, let user = recipients.first, let label = labels[user] {
+            return ComposerSubject(recipientTitle: label)
+        }
+        let names = ListFormatter.localizedString(byJoining: recipients.map { labels[$0]?.spoken ?? $0.rawValue })
+        let summary = recipients.count > 1 ? L10n.newMessagePeople(count: recipients.count) : nil
+        return ComposerSubject(recipientTitle: ConversationTitle(name: names, address: nil, groupSummary: summary))
+    }
+
     /// The laid-out header includes wrapped recipient chips and any visible notice.
     package var headerHeight: CGFloat {
         guard isViewLoaded else {

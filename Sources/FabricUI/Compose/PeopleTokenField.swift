@@ -12,8 +12,16 @@ nonisolated package struct PersonToken: Sendable, Equatable {
     package let user: UserId?
     /// The email address a chip invites by (DESIGN 3.17.4), nil for a person or unknown text.
     package let email: String?
-    /// The chooser resolved a collision even if only one of the two people was picked.
-    var distinguishesPerson = false
+    /// Keep the difference from the other search results even after the picker closes.
+    var distinguishingAddress: String?
+    var distinguishesPerson: Bool { distinguishingAddress != nil }
+
+    var recipientTitle: ConversationTitle {
+        let address = distinguishingAddress.flatMap { short in
+            user.map { RoomListItem.AddressLabel(full: $0.rawValue, compact: short) }
+        }
+        return ConversationTitle(name: name, address: address)
+    }
     /// What the chip reads: the display name, or the typed text.
     package let name: String
     /// Whether the person is ticked as a co-creator (3.17.2).
@@ -140,6 +148,9 @@ nonisolated package struct SuggestionPhotoToken: Sendable, Hashable {
 /// (Co-creator, Copy User ID, Remove).
 package final class PersonChipView: RecipientTokenView {
     package let token: PersonToken
+    private let label: ConversationTitle
+    private(set) var preferredWidth: CGFloat = 0
+    private var fixedWidth: CGFloat = 0
     /// The chip's height, which its avatar's side matches.
     package static let height = PeopleTokenLayout.height
     /// The person's avatar; none on an address or unmatched chip.
@@ -148,8 +159,9 @@ package final class PersonChipView: RecipientTokenView {
     private static let compactFont = FabricFont.font(size: FormKit.bodyFont.pointSize, weight: .bold, design: .standard, slant: .upright)
 
     /// Supplies the Matrix identity, palette and glyphs to the kit's recipient token.
-    package init(_ token: PersonToken, compact: Bool = false, distinguishBy identity: String? = nil) {
+    init(_ token: PersonToken, compact: Bool = false, distinguishBy identity: RoomListItem.AddressLabel? = nil) {
         self.token = token
+        label = ConversationTitle(name: token.title, address: identity)
         let ink: ColourRole = token.isUnknown ? .destructive : .bodyText
         let leading: NSView?
         if let user = token.user {
@@ -169,10 +181,10 @@ package final class PersonChipView: RecipientTokenView {
         let spokenName = token.isCoCreator ? FormsCopy.coCreatorAccessibility(token.name) : token.name
         let spoken = identity.flatMap { _ in token.user.map { "\(spokenName), \($0.rawValue)" } } ?? spokenName
         super.init(
-            title: identity.map { "\(token.title) · \($0)" } ?? token.title, spokenName: spoken,
+            title: label.visible, spokenName: spoken,
             help: token.isUnknown ? FormsCopy.noOneWithThisID : token.user?.rawValue, font: compact ? Self.compactFont : FormKit.inputFont, ink: FabricColor.color(ink),
             leading: leading, flushLeading: token.user != nil && !compact,
-            removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: FormsCopy.removeChip,
+            removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: L10n.recipientRemove(name: UserText(spoken)),
             maximumTitleWidth: compact ? 260 : nil,
             height: compact ? PeopleTokenLayout.compactHeight : Self.height,
             // Slack's header chip sets its picture inside its edge and its Remove close to its trailing side.
@@ -180,6 +192,21 @@ package final class PersonChipView: RecipientTokenView {
         ) {
             (token.isUnknown ? nil : FabricColor.color(.mentionOtherFill), token.isUnknown ? FabricColor.color(.destructive) : nil)
         }
+        preferredWidth = fittingSize.width
+        fixedWidth = preferredWidth - titleField.fittingSize.width
+        titleField.hideFromVoiceOver()
+        if token.name == token.user?.rawValue || token.email != nil { titleField.lineBreakMode = .byTruncatingMiddle }
+    }
+
+    /// Keep the original measure for wrapping. Reusing a shortened label's
+    /// width would prevent the name from returning when the window grows.
+    func fitTitle(to width: CGFloat) {
+        guard let address = label.address, let font = titleField.font else { return }
+        let available = width - fixedWidth - 4
+        let fitted = label.fitted { text in
+            (text as NSString).size(withAttributes: [.font: font]).width <= available
+        } ?? address.compact
+        if titleField.stringValue != fitted { titleField.stringValue = fitted }
     }
 
     /// Shows the person's picture in place of the default avatar.
@@ -361,12 +388,20 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         chips.forEach { $0.removeFromSuperview() }
         releasePhotos()
         let names = Dictionary(grouping: tokens.filter { $0.user != nil }, by: { DisplayNames.key($0.name) })
+        var addresses: [UserId: String] = [:]
+        for peers in names.values where peers.count > 1 {
+            for user in peers.compactMap(\.user) { addresses[user] = user.rawValue }
+        }
+        let handles = RoomListItem.addressLabels(addresses)
         chips = tokens.map { token in
             guard let user = token.user, let peers = names[DisplayNames.key(token.name)], token.distinguishesPerson || peers.count > 1 else {
                 return PersonChipView(token, compact: compact)
             }
             let serverDistinguishes = !token.distinguishesPerson && peers.filter { $0.user?.server == user.server }.count == 1
-            return PersonChipView(token, compact: compact, distinguishBy: serverDistinguishes ? user.server.rawValue : user.rawValue)
+            let address = serverDistinguishes ? user.server.rawValue : user.rawValue
+            let shorter = serverDistinguishes ? address : (handles[user]?.compact ?? token.distinguishingAddress)
+            let identity = RoomListItem.AddressLabel(full: user.rawValue, text: address, compact: shorter)
+            return PersonChipView(token, compact: compact, distinguishBy: identity)
         }
         if let photos {
             let scale = FormKit.window(of: self)?.backingScaleFactor ?? 2
@@ -415,7 +450,7 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
     /// The frames of the chips and the input for `width`, and the height they take.
     private func arrangement(for width: CGFloat) -> (frames: [CGRect], input: CGRect, height: CGFloat) {
         let placement = PeopleTokenLayout.arrange(
-            chipWidths: chips.map { $0.fittingSize.width }, editorTextWidth: max(input.attributedStringValue.size().width, input.placeholder.size().width),
+            chipWidths: chips.map(\.preferredWidth), editorTextWidth: max(input.attributedStringValue.size().width, input.placeholder.size().width),
             editorHeight: editorHeight, in: width, rowHeight: rowHeight)
         return (placement.chips, placement.field, placement.height)
     }
@@ -448,6 +483,7 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         super.layout()
         let placed = arrangement(for: bounds.width)
         for (chip, frame) in zip(chips, placed.frames) {
+            chip.fitTitle(to: frame.width)
             chip.frame = frame
         }
         input.frame = placed.input
@@ -650,7 +686,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     /// Shows `suggestions` with `highlighted` highlighted, the searching row for `searching` when given, and `notice`
     /// at the end when given.
     package func show(
-        _ suggestions: [PersonSuggestion], rooms: [ForwardRecipient] = [], highlighted: Int = 0, searching: String? = nil,
+        _ suggestions: [PersonSuggestion], rooms: [ForwardRecipient] = [], selected: [PersonToken] = [], highlighted: Int = 0, searching: String? = nil,
         notice: String? = nil, retry: (() -> Void)? = nil
     ) {
         let people = Array(suggestions.prefix(8))
@@ -669,7 +705,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         self.searching = searching
         self.notice = line
         self.retry = retry
-        rebuild()
+        rebuild(among: selected)
     }
 
     /// Lets go of the rows' pictures.
@@ -721,7 +757,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
     }
 
-    private func rebuild() {
+    private func rebuild(among selected: [PersonToken]) {
         // Reopening recents resets the selection to the first choice. The clip view can
         // still be scrolled to the last recipient from before the editor took focus.
         if newMessage && highlighted == 0 {
@@ -731,7 +767,14 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         releasePhotos()
         rows = []
         var handles: [UserId: String] = [:]
-        for person in suggestions where person.showsUserID && person.name != nil { handles[person.user] = person.user.rawValue }
+        let chosen = Set(selected.map { DisplayNames.key($0.name) })
+        for token in selected {
+            if let user = token.user { handles[user] = user.rawValue }
+        }
+        for person in suggestions {
+            guard let name = person.name, person.showsUserID || chosen.contains(DisplayNames.key(name)) else { continue }
+            handles[person.user] = person.user.rawValue
+        }
         let labels = RoomListItem.addressLabels(handles)
         for (index, suggestion) in suggestions.enumerated() {
             let row = SuggestionRowView(suggestion, detail: labels[suggestion.user], isHighlighted: index == highlighted, newMessage: newMessage)

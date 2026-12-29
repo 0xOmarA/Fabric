@@ -157,7 +157,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
             detailHeight = 17
             gap = self == .recipient ? Self.recipientGap : Self.completionGap
             let inner = max(width - (detailWidth == nil ? 0 : gap), 0)
-            let addressShare = min(detailWidth ?? 0, (inner / 3).rounded(.down))
+            let addressShare = min(detailWidth ?? 0, (inner / (self == .recipient ? 2 : 3)).rounded(.down))
             titleMeasure = min(titleWidth, inner - addressShare)
             detailX = leading + titleMeasure + gap
             detailMeasure = min(detailWidth ?? 0, inner - titleMeasure)

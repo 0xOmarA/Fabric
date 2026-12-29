@@ -122,7 +122,7 @@ package final class PeoplePicker {
             let width = field.bounds.width - 2 * (PeopleSuggestionsView.rowInset - PeopleSuggestionsView.overhang)
             panel.noticeWrapWidth = width > 0 ? width : PeopleSuggestionsView.noticeWidth
         }
-        panel.show(suggestions, highlighted: highlighted, searching: searching ? server : nil, notice: notice, retry: retry)
+        panel.show(suggestions, selected: field.tokens, highlighted: highlighted, searching: searching ? server : nil, notice: notice, retry: retry)
         panel.isHidden = suggestions.isEmpty && !searching && notice == nil
     }
 
@@ -370,11 +370,18 @@ package final class PeoplePicker {
         var token = PersonToken(user: suggestion.user, name: suggestion.name, photo: suggestion.photo)
         if let name = suggestion.name, name != suggestion.user.rawValue {
             let key = DisplayNames.key(name)
-            token.distinguishesPerson = panel.suggestions.contains { other in
-                other.user != suggestion.user && other.name.map { DisplayNames.key($0) == key } == true
-            } || recent.contains { entry in
-                guard case .person(let user, _) = entry.face, user != suggestion.user else { return false }
-                return DisplayNames.key(entry.name) == key
+            var matches = [suggestion.user: suggestion.user.rawValue]
+            for other in panel.suggestions where other.name.map({ DisplayNames.key($0) }) == key {
+                matches[other.user] = other.user.rawValue
+            }
+            for other in field.tokens where DisplayNames.key(other.name) == key {
+                if let user = other.user { matches[user] = user.rawValue }
+            }
+            for entry in recent where DisplayNames.key(entry.name) == key {
+                if case .person(let user, _) = entry.face { matches[user] = user.rawValue }
+            }
+            if matches.count > 1 {
+                token.distinguishingAddress = RoomListItem.addressLabels(matches)[suggestion.user]?.compact
             }
         }
         field.add(token)

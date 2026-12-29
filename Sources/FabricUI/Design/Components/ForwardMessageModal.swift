@@ -716,7 +716,7 @@ package final class ForwardRecipientChip: RecipientTokenView {
             title: title.spoken, spokenName: title.spoken, help: recipient.identity == nil ? nil : title.spoken,
             font: font, ink: FabricColor.color(.nameText),
             leading: leading, flushLeading: person,
-            removeImage: FabricSymbol.image(SymbolUse(.xmark, 15, .regular)), removeLabel: L10n.forwardModalRemoveRecipient(),
+            removeImage: FabricSymbol.image(SymbolUse(.xmark, 15, .regular)), removeLabel: L10n.recipientRemove(name: UserText(title.spoken)),
             maximumTitleWidth: Self.maximumTitleWidth, height: Self.height
         ) {
             (FabricColor.color(.mentionOtherFill), nil)
