@@ -205,9 +205,36 @@ struct TimelineTableTests {
         scroll.contentView.scroll(to: .init(x: 0, y: image.minY))
         scroll.reflectScrolledClipView(scroll.contentView)
         window.layout()
-        timeline.placeStickyDate()
         let overlaps = timeline.stickyDate.presentation.pill.map { timeline.table.convert($0.frame, from: timeline.stickyDate).intersects(image) }
         #expect(overlaps != true)
+        window.close()
+        await store.release()
+    }
+
+    @Test func jumpingPastAFullScreenOfHistoryLeavesThePhotoUncovered() async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Proofs", members: [ListsStore.alice])
+        let pictures = (1...3).map { index in
+            ListsMessage(
+                "$photo\(index)", in: Self.room, from: ListsStore.alice, type: "m.room.message",
+                content: #"{"msgtype":"m.image","body":"Poster","url":"mxc://example.org/concert","info":{"w":1600,"h":900}}"#,
+                at: 1_700_000_150_000 + Int64(index) * 1_000)
+        }
+        try await store.sync(Self.messages(36) + pictures + Self.messages(2, from: 56))
+        let window = TimelineWindow(store: store)
+        window.window.setContentSize(NSSize(width: 400, height: 405))
+        _ = await window.show(Self.room)
+        let timeline = window.timeline
+        let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$photo2"))) })
+        timeline.scroll(toY: 0)
+        window.layout()
+        timeline.jumpToLatestRows(nil)
+        window.layout()
+        let row = try #require(window.rowViews()[index])
+        let image = timeline.table.convert(try #require(row.mediaFrame), from: row)
+        let visible = timeline.scrollView.contentView.documentVisibleRect
+        #expect(image.contains(CGPoint(x: visible.midX, y: visible.minY + 20)))
+        #expect(timeline.stickyDate.isHidden)
         window.close()
         await store.release()
     }

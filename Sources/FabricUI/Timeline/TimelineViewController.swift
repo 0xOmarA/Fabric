@@ -2440,8 +2440,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let rows = table.rows(in: rect)
         guard rows.length > 0 else { return false }
         for index in rows.lowerBound..<rows.upperBound {
-            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]), !isCoveredByUnreadLanding(index),
-                  let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
+            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]), !isCoveredByUnreadLanding(index) else { continue }
+            // A jump can reach the destination before AppKit has mounted the
+            // one or two rows under the date. Check those visible rows now.
+            guard let row = table.rowView(atRow: index, makeIfNecessary: !applyingUpdate && !isLiveScrolling) as? TimelineRowView,
+                  row.item?.id == displayed[index].id else { return true }
             let local = row.convert(rect, from: table)
             if row.overlayObstacles(in: local).contains(where: { $0.intersects(local) }) { return true }
             if let editor = row.inlineEditor, editor.convert(rect, from: table).intersects(editor.bounds) { return true }
