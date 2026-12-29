@@ -301,6 +301,26 @@ struct ConversationHeaderViewTests {
         #expect(jump.isHidden)
     }
 
+    @Test func similarConversationTitlesKeepTheOfficeInViewWhileWriting() throws {
+        let title = "Autumn collection · Manama · printed programme"
+        let content = ConversationHeaderContent(
+            name: title, kind: .privateRoom, star: .off, notEncrypted: true, members: nil,
+            alerts: .alerting, tabs: .all, titleTail: "Manama")
+        let header = Self.header(showing: content)
+        let prompt = ComposerPlaceholder(subject: ComposerSubject(header: content), purpose: .message)
+        #expect(prompt.spoken.contains(title))
+        for width in [400, 710, 1_100, 400] {
+            header.frame.size.width = CGFloat(width)
+            header.layoutSubtreeIfNeeded()
+            let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.frame == header.nameFrame.frame })
+            #expect(label.stringValue.contains("Manama"))
+            #expect(label.fittingSize.width <= label.frame.width + 1)
+            #expect(header.notEncryptedBadgeFrame != nil)
+            let fitted = prompt.fitted(to: CGFloat(width) - 65) { ComposerSurfaceView.placeholderText($0).size().width }
+            #expect(fitted.name?.contains("Manama") == true)
+        }
+    }
+
     /// A header offering only Messages (an invite) selects Messages, with the underline under it.
     @Test func headerTabsGoBackToMessagesForAnotherConversation() throws {
         let header = Self.header(showing: Self.room("!first"))

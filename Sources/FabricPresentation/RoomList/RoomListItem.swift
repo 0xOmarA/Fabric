@@ -76,6 +76,9 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let addresses: [RoomAlias]
     /// Shown only when two different people or rooms have the same name.
     package private(set) var addressLabel: AddressLabel?
+    /// A distinct inviter is more useful than an opaque room ID for two
+    /// invitations with the same title. The actual room address never changes.
+    package private(set) var compactInviter: String?
     /// The words after a long opening shared by several different room names.
     package private(set) var titleTail: String?
 
@@ -156,7 +159,16 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         // Omit only the prefix shared by the entire series. Pairwise abbreviation can
         // turn both “Seasonal calendar 007” and “Seasonal campaigns 007” into “Seasonal… 007”.
         let long = namedRooms.filter { $0.text.utf8.count > 12 && !rooms.contains(items[$0.index].id) }
-        for group in Dictionary(grouping: long, by: { $0.text.prefix(8) }).values where group.count > 1 {
+        // If the grouping prefix stops partway through the next word,
+        // “Autumn circulation” would hide the distinguishing labels of every
+        // “Autumn collection” room. Finish that word before grouping.
+        let families = Dictionary(grouping: long) { entry in
+            let prefix = entry.text.prefix(8)
+            guard prefix.last?.isLetter == true, prefix.contains(where: \.isWhitespace) else { return prefix }
+            let rest = entry.text[prefix.endIndex...].prefix(while: \.isLetter)
+            return entry.text[..<rest.endIndex]
+        }
+        for group in families.values where group.count > 1 {
             let prefix = group.dropFirst().reduce(group[0].text) { $0.commonPrefix(with: $1.text) }
             let word = prefix.reversed().prefix(6).prefix { $0.isLetter || $0.isNumber }
             let start = prefix.count - word.count
@@ -176,6 +188,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
             return (item.id, item.addresses.first?.rawValue)
         })
         var addresses: [RoomId: String] = [:]
+        var invitations: [(RoomId, String?)] = []
         for item in items {
             let address: String
             if let peer = item.directPeer, peer != own, people.contains(peer) {
@@ -187,9 +200,19 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
             }
             guard item.title != .plain(UserText(address)) else { continue }
             addresses[item.id] = address
+            if address.first == "!", case .invitation(let sender) = item.preview {
+                invitations.append((item.id, sender.user.rawValue))
+            }
         }
         let labels = addressLabels(addresses, own: own)
-        for index in items.indices { items[index].addressLabel = labels[items[index].id] }
+        let inviters = addressLabels(distinguishingAddresses(invitations), own: own)
+        for index in items.indices {
+            let id = items[index].id
+            items[index].addressLabel = labels[id]
+            if let inviter = inviters[id], inviter.full.first == "@" {
+                items[index].compactInviter = inviter.compact
+            }
+        }
     }
 
     /// A lone result can have a namesake in Home. A page can also have matching

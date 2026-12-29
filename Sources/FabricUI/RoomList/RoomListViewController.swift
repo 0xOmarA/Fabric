@@ -2036,11 +2036,18 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         let viewport = listVisibleRect
         guard viewport.height > 0, target.minY < viewport.minY || target.maxY > viewport.maxY else { return }
-        let clip = scrollView.contentView
-        let delta = target.minY < viewport.minY ? target.minY - viewport.minY : target.maxY - viewport.maxY
-        let destination = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: delta))
-        clip.scroll(to: destination.origin)
-        scrollView.reflectScrolledClipView(clip)
+        var top = target.minY
+        if target.minY >= viewport.minY {
+            top = target.maxY - viewport.height
+            // Don't strand a partial name, or an inviter without the room,
+            // below Find when revealing a selection farther down the list.
+            let first = table.row(at: NSPoint(x: viewport.midX, y: top))
+            if rows.indices.contains(first) {
+                let frame = table.rect(ofRow: first)
+                if frame.minY < top, frame.maxY <= target.minY { top = frame.maxY }
+            }
+        }
+        scrollList(to: top - topCapsuleBand)
     }
 
     /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land
@@ -2982,6 +2989,9 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let header):
             return heights.height(of: header.first ? .firstHeader : .header, density: rowDensity, listSize: environment.listSize)
         case .room(let item, _):
+            if rowDensity == .compact, item.section == .invites {
+                return RoomListRowView.invitationHeight(environment.listSize)
+            }
             return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0,
                 nameLines: previewLines.nameLines(of: item.id) ?? 1)
         case .add:

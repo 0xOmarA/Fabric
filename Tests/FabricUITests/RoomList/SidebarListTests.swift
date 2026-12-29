@@ -4,7 +4,7 @@ import struct FabricComponents.SidebarRowPlate
 import enum FabricComponents.StandardRowGeometry
 import enum FabricComponents.UnreadMentionsDirection
 import FabricCore
-import FabricPresentation
+@testable import FabricPresentation
 import FabricProtocol
 import FabricStore
 import FabricRuntime
@@ -1020,7 +1020,7 @@ struct SidebarListTests {
         let sam = try UserId("@sam:example.org")
         let invite = try Self.item("Book Club", section: .invites, preview: .invitation(from: InviterName(user: sam, name: UserText("Sam Taylor"))))
         let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 64))
-        let compact = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 28))
+        let compact = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: RoomListRowView.invitationHeight(.medium)))
 
         standard.configure(invite, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "", avatars: RecordingRoomAvatars())
         standard.layoutSubtreeIfNeeded()
@@ -1035,16 +1035,44 @@ struct SidebarListTests {
         #expect(compact.spokenLabel.map(isolates)?.contains("@sam:example.org") == true)
     }
 
-    /// Two invitations from one inviter stay told apart in the narrowest list (C-140): a compact invitation row that
-    /// must shorten its room name keeps the name's start and its end, and an inviter ID with no room beyond its ellipsis
-    /// leaves the lane to the name; both rows read "Invitation t…" and a bare "…" before.
+    @Test func identicalInvitationsKeepTheDistinguishingPartOfTheInviter() throws {
+        let area = "Brand guidelines and visual presentations · Spring programme"
+        let senders = ["print", "digital"]
+        for sameSender in [false, true] {
+            var invites = try senders.map { office in
+                let user = try UserId("@operations.publications.regional.office.\(sameSender ? "print" : office):example.org")
+                let inviter = InviterName(user: user, name: UserText("Office"))
+                return RoomListItem(
+                    id: try RoomId("!\(office)-edition:example.org"), section: .invites, title: .plain(UserText(area)), avatar: .none,
+                    preview: .invitation(from: inviter), badge: .none, directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy)
+            }
+            RoomListItem.distinguishNames(in: &invites, own: try UserId("@reader:example.org"))
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 181, height: RoomListRowView.invitationHeight(.medium)))
+            for width in [181, 260, 451, 181] {
+                row.frame.size.width = CGFloat(width)
+                var visible: [String] = []
+                for (office, invite) in zip(senders, invites) {
+                    row.configure(invite, density: .compact, locale: .current, avatars: RecordingRoomAvatars())
+                    row.layoutSubtreeIfNeeded()
+                    let text = row.nameLines.joined() + row.suffixText
+                    visible.append(text)
+                    if !sameSender { #expect(text.contains(office)) }
+                    #expect(row.spokenLabel?.contains(invite.id.rawValue) == true)
+                    #expect(row.spokenLabel?.contains("@operations.publications.regional.office.") == true)
+                }
+                #expect(visible[0] != visible[1])
+            }
+        }
+    }
+
+    /// Keep both ends of different invitation titles when the inviter is the same.
     @Test func twoInvitationsFromOneInviterDrawDifferentRowsInTheNarrowestList() throws {
         let inviter = InviterName(user: try UserId("@alexandra.konstantinopoulou:community.example.org"), name: UserText("Alexandra"))
         let names = ["Invitation to the table", "Invitation to the quarterly planning review"]
         let items = try names.map { try Self.item($0, section: .invites, preview: .invitation(from: inviter)) }
 
         let drawn = try items.map { item in
-            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 200, height: 28))
+            let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 200, height: RoomListRowView.invitationHeight(.medium)))
             row.appearance = NSAppearance(named: .aqua)
             row.configure(item, density: .compact, locale: Locale(identifier: "en_US_POSIX"), avatars: RecordingRoomAvatars())
             row.layoutSubtreeIfNeeded()

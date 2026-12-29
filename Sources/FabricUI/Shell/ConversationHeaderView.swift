@@ -10,12 +10,19 @@ internal import FabricTextLayout
 nonisolated struct ConversationTitle: Sendable, Hashable {
     let name: String
     let address: RoomListItem.AddressLabel?
+    var tail: String?
 
     var visible: String { address.map { name + " · " + $0.text } ?? name }
     var spoken: String { address.map { name + " · " + $0.full } ?? name }
+    var distinction: String? { address?.compact ?? tail }
 
     func fitted(where fits: (String) -> Bool) -> String? {
         if fits(visible) { return visible }
+        if address == nil, let tail, let end = name.range(of: tail, options: .backwards)?.upperBound {
+            let lead = String(name.prefix { !$0.isWhitespace })
+            let options = [String(name[..<end]) + "…", lead + "… " + tail, String(lead.prefix(3)) + "… " + tail, "…" + tail, tail]
+            return options.first(where: fits)
+        }
         let suffix = address.map { " · " + $0.compact } ?? ""
         if let address, address.compact != address.text, fits(name + suffix) { return name + suffix }
         let letters = Array(name)
@@ -36,6 +43,11 @@ nonisolated struct ConversationTitle: Sendable, Hashable {
             var prefix = letters.prefix(best)
             if address != nil, !letters[best].isWhitespace, let space = prefix.lastIndex(where: \.isWhitespace) {
                 prefix = prefix[..<space]
+            }
+            if address != nil {
+                while let last = prefix.last, last.isWhitespace || "·•–—".contains(last) {
+                    prefix = prefix.dropLast()
+                }
             }
             // A few letters of a shared name say less than the address alone.
             if address == nil || prefix.count >= 4 {
@@ -102,10 +114,10 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
         callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
         held: HeaderHeldPlaces = .none, encrypted: Bool = false, audience: String? = nil, listsPeople: Bool = false,
-        addressLabel: RoomListItem.AddressLabel? = nil
+        addressLabel: RoomListItem.AddressLabel? = nil, titleTail: String? = nil
     ) {
         self.held = held
-        self.title = ConversationTitle(name: name, address: addressLabel)
+        self.title = ConversationTitle(name: name, address: addressLabel, tail: titleTail.flatMap { name.contains($0) ? $0 : nil })
         self.listsPeople = listsPeople
         self.verifiedPerson = verifiedPerson
         self.kind = kind
@@ -1117,18 +1129,18 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         // more control that has another place, the first level that leaves the name its room is the one drawn.
         let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
         let minimumBadge = content.notEncrypted ? HeaderPrivacyBadge.compactWidth + FabricMetric.headerBadgeGap : 0
-        let wanted = min(content.addressLabel == nil ? name.frame.width : titleWidth(content.name), ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
+        let wanted = min(content.title.distinction == nil ? name.frame.width : titleWidth(content.name), ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
         var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
         for level in 1...Self.droppingLevels where trailingStart - x - ConversationHeaderChrome.titleGap < wanted {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
-        if let handle = content.addressLabel {
+        if let distinction = content.title.distinction {
             let extra = content.notEncrypted ? badge.fittingWidth - HeaderPrivacyBadge.compactWidth : 0
             let available = room - minimumBadge - sealWidth
-            let width = titleWidth(handle.compact) <= available - extra ? available - extra : available
+            let width = titleWidth(distinction) <= available - extra ? available - extra : available
             let fitted = content.title.fitted { titleWidth($0) <= width }
-            let text = fitted ?? handle.compact
+            let text = fitted ?? distinction
             let font = fitted == nil ? FabricFont.font(size: 14, weight: .bold, design: .standard) : FabricFont.font(.headerTitle)
             if name.stringValue != text || name.font != font {
                 name.stringValue = text

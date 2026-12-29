@@ -27,6 +27,8 @@ struct SidebarListControllerTests {
             "Seasonal campaigns 007", "Seasonal campaigns 017",
             "Seasonal calendar 007", "Seasonal calendar 017",
             "Publishing calendar French edition", "Publishing calendar Arabic edition",
+            "Autumn circulation", "Autumn collection · Arabic · web images", "Autumn collection · English · web images",
+            "Autumn collection · Doha · printed programme", "Autumn collection · Manama · printed programme",
             "Editorial team for the exhibition",
         ]
         let rooms = titles.indices.map { Self.id("project\($0)") }
@@ -35,15 +37,24 @@ struct SidebarListControllerTests {
         await window.run { window.list.displayed.count == titles.count }
         let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: 206, height: 28))
         let images = RecordingRoomAvatars()
-        let differences = ["campaigns 007", "campaigns 017", "calendar 007", "calendar 017", "French", "Arabic", "Editorial"]
+        let differences = [
+            "campaigns 007", "campaigns 017", "calendar 007", "calendar 017", "French", "Arabic",
+            "circulation", "Arabic", "English", "Doha", "Manama", "Editorial",
+        ]
         for (index, difference) in differences.enumerated() {
             let item = try #require(window.list.displayed.first { $0.id == rooms[index] })
             row.frame.size.width = 206
             row.configure(item, density: .compact, locale: Locale(identifier: "en_US"), avatars: images)
             row.layoutSubtreeIfNeeded()
             #expect(row.nameLines.first?.contains(difference) == true)
-            #expect(row.toolTip == titles[index])
-            if difference == "Arabic" || difference == "French" { #expect(row.nameLines.first?.hasPrefix("Pub") == true) }
+            if titles[index] != "Autumn circulation" { #expect(row.toolTip == titles[index]) }
+            if titles[index].hasPrefix("Publishing") { #expect(row.nameLines.first?.hasPrefix("Pub") == true) }
+            if titles[index].hasPrefix("Autumn collection") {
+                let shown = try #require(row.nameLines.first)
+                let font = try #require(row.nameFont)
+                #expect(shown.hasPrefix("Aut"))
+                #expect((shown as NSString).size(withAttributes: [.font: font]).width <= row.nameFrame.width)
+            }
             if index == titles.count - 1 { #expect(row.nameLines.first == titles[index]) }
             row.frame.size.width = 460
             row.layoutSubtreeIfNeeded()
@@ -627,6 +638,33 @@ struct SidebarListControllerTests {
         #expect(original.markRow == .unselected && destination.markRow == .selected)
         list.releaseSelectionLook()
         #expect(original.markRow == .selected && destination.markRow == .unselected)
+        window.close()
+        await store.release()
+    }
+
+    @Test func automaticallyRevealingARoomLeavesAWholeRowAtTheTop() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<146).map { ListsRoom(room: Self.id("room\($0)"), name: "Studio \($0)") }
+        try await store.joinAll(rooms)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        window.window.setContentSize(NSSize(width: 238, height: 573))
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let room = Self.drawn(list)[27]
+        list.select(room)
+        window.window.layoutIfNeeded()
+        let table = list.table
+        let scroll = try #require(table.enclosingScrollView)
+        let clip = scroll.contentView
+        let visible = clip.documentVisibleRect
+        let first = table.rows(in: visible).location
+        #expect(visible.contains(table.rect(ofRow: table.selectedRow)))
+        #expect(abs(visible.minY - table.rect(ofRow: first).minY) < 0.5)
+        clip.scroll(to: CGPoint(x: 0, y: visible.minY + 7))
+        scroll.reflectScrolledClipView(clip)
+        list.select(room)
+        #expect(clip.documentVisibleRect.minY == visible.minY + 7)
         window.close()
         await store.release()
     }

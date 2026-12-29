@@ -759,12 +759,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.stringValue = title
         name.textColor = sidebarPalette.color(Self.nameRole(weight: weight, row: ink, read: read), in: appearance)
         let meta = sidebarPalette.color(ink == .unselected ? .listMeta : Self.selectedTextRole(ink), in: appearance)
-        // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
+        // Show the actual sender on a separate line even in compact invitations.
         let inviter = density == .compact ? RoomListText.inviterSuffix(of: item) : nil
         // Two groups can share their first person. Keep both ends of a one-line list of names.
         let listsPeople = density == .compact && (item.otherMembers ?? 0) > 1
         name.lineBreakMode = inviter != nil || listsPeople ? .byTruncatingMiddle : .byTruncatingTail
-        suffix.stringValue = RoomListText.suffix(of: item) ?? inviter ?? ""
+        suffix.stringValue = inviter ?? RoomListText.suffix(of: item) ?? ""
         suffix.lineBreakMode = item.addressLabel == nil ? .byTruncatingTail : .byTruncatingMiddle
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
@@ -1076,7 +1076,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The compact row: the glyph column from x 32, 16 pt wide (from x 24 in a narrow pane, `narrowShift`); the name 8 pt
     /// after it; the trailing slot ending 16 pt from the trailing edge, glyphs 4 pt apart, the count last.
     private func layoutCompact() {
-        let height = bounds.height
+        let invitation = item.flatMap(RoomListText.inviterSuffix)
+        suffix.sizeToFit()
+        // Keep the room glyph and unread mark beside the title, leaving
+        // the whole second line available for the inviter's Matrix ID.
+        let height = max(0, bounds.height - (invitation == nil ? 0 : suffix.frame.height))
         let columnStart = FabricMetric.listGlyphLeading - Self.narrowShift(rowWidth: bounds.width)
         let columnWidth = FabricMetric.listGlyphWidth
         let side = avatar.side
@@ -1092,19 +1096,21 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameX = Self.compactNameX(rowWidth: bounds.width)
         let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX)
         name.sizeToFit()
-        suffix.sizeToFit()
         let lineHeight = name.frame.height
         let suffixGap = FabricMetric.listSuffixGap
         let available = max(trailingEnd - 8 - nameX, 0)
+        if let item, let inviter = invitation {
+            layoutInvitation(item, inviter: inviter, x: nameX, available: available)
+            return
+        }
         fitHandle(to: available)
         let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
-        let invitation = item.flatMap(RoomListText.inviterSuffix)
         let padding = SidebarRowMetrics.labelHorizontalInsets
         let attributes: [NSAttributedString.Key: Any] = [.font: name.font ?? FabricFont.font(.listRow, list: listSize)]
         let naturalName = ceil((roomTitle as NSString).size(withAttributes: attributes).width) + padding
         // At the narrowest widths, two ellipses can leave both contacts
         // looking identical. Give the handle the whole line in that case.
-        if let handle = item?.addressLabel, handle.full.first != "!", invitation == nil, naturalName + suffixWidth > available {
+        if let handle = item?.addressLabel, handle.full.first != "!", naturalName + suffixWidth > available {
             let full = ceil((handle.text as NSString).size(withAttributes: attributes).width) + padding
             name.stringValue = full <= available ? handle.text : handle.compact
             name.lineBreakMode = .byTruncatingTail
@@ -1113,17 +1119,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: available, height: lineHeight))
             return
         }
-        let widths = invitation.map { _ in
-            let naturalInviter = ceil(suffix.attributedStringValue.size().width) + padding
-            return SidebarInvitationText(name: naturalName, inviter: naturalInviter, gap: suffixGap, available: available)
-        }
         // Slack cuts the self-DM's name and "(you)" as one label when both don't fit.
-        let dropsYou = widths == nil && item?.ownConversation == true && naturalName + suffixWidth > available
-        let nameWidth = widths?.nameWidth ?? (dropsYou ? available : min(naturalName, max(available - suffixWidth, 0)))
+        let dropsYou = item?.ownConversation == true && naturalName + suffixWidth > available
+        let nameWidth = dropsYou ? available : min(naturalName, max(available - suffixWidth, 0))
         var shownName = dropsYou ? roomTitle + " " + suffix.stringValue : roomTitle
-        if nameWidth < naturalName, invitation == nil, let tail = item?.titleTail {
-            let lead = String(roomTitle.prefix { !$0.isWhitespace })
-            shownName = [lead + "… " + tail, String(lead.prefix(3)) + "… " + tail, "…" + tail].first {
+        if nameWidth < naturalName, let tail = item?.titleTail {
+            shownName = ConversationTitle(name: roomTitle, address: nil, tail: tail).fitted {
                 ceil(($0 as NSString).size(withAttributes: attributes).width) + padding <= nameWidth
             } ?? tail
             name.lineBreakMode = .byTruncatingMiddle
@@ -1131,13 +1132,39 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         if name.stringValue != shownName {
             name.stringValue = shownName
         }
-        let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
-        suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0 || dropsYou
-        let truncated = widths?.isTruncated ?? (dropsYou || nameWidth < naturalName)
+        suffix.isHidden = suffix.stringValue.isEmpty || dropsYou
+        let truncated = dropsYou || nameWidth < naturalName
         toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? roomTitle : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
-        place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))
+        place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: suffix.frame.width, height: suffix.frame.height))
+    }
+
+    /// Invitations need both the room and the account that sent them, including in the compact list.
+    package static func invitationHeight(_ size: ListSize) -> CGFloat {
+        size.rowPitch + size.value(small: 14, medium: 16, large: 18)
+    }
+
+    private func layoutInvitation(_ item: RoomListItem, inviter: String, x: CGFloat, available: CGFloat) {
+        let title = ConversationTitle(name: roomTitle, address: item.compactInviter == nil ? item.addressLabel : nil)
+        if let address = title.address, let font = name.font {
+            name.stringValue = title.fitted { text in
+                ceil((text as NSString).size(withAttributes: [.font: font]).width) + SidebarRowMetrics.labelHorizontalInsets <= available
+            } ?? address.compact
+        } else {
+            name.stringValue = roomTitle
+        }
+        let idWidth = max(0, bounds.width - x - FabricMetric.listTrailingInset)
+        if let compact = item.compactInviter, let font = suffix.font {
+            let natural = ceil((inviter as NSString).size(withAttributes: [.font: font]).width) + SidebarRowMetrics.labelHorizontalInsets
+            suffix.stringValue = natural > idWidth ? compact : inviter
+        }
+        suffix.isHidden = false
+        suffix.lineBreakMode = .byTruncatingMiddle
+        let top = ((bounds.height - name.frame.height - suffix.frame.height) / 2).rounded()
+        place(name, CGRect(x: x, y: top, width: available, height: name.frame.height))
+        place(suffix, CGRect(x: x, y: name.frame.maxY, width: idWidth, height: suffix.frame.height))
+        toolTip = [roomTitle, inviter, item.addressLabel?.full].compactMap { $0 }.joined(separator: "\n")
     }
 
     /// The compact row's name label in a row `rowWidth` wide: its text 8 pt after the glyph column (x 56 inside the
