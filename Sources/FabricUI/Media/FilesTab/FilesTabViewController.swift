@@ -23,11 +23,8 @@ nonisolated package struct FilesTabPlace: Hashable, Sendable {
     fileprivate let scrollY: CGFloat
 }
 
-/// The conversation header's Files tab (DESIGN.md 3.13.8, 3.26.4): the conversation's gallery inside the card, in place
-/// of the message list. A 44 pt top row holds the "Photos & Videos | Documents" switch, for Photos & Videos the filter
-/// button (Photos, Videos, All) and the count; under it a grid of square tiles (Photos & Videos) or 56 pt rows
-/// (Documents), newest first, and a footer that says when older messages are being looked through and offers Load
-/// More where the search stopped.
+/// The conversation's Files & links tab. Search applies to the chosen category. All gives documents
+/// and links room below the recent photos. A picture-only result can use the whole grid.
 ///
 /// It draws what `GalleryModel` holds (the gallery query, ES 5.1) and asks it to change the kinds listed and to load
 /// older media. Opening an item hands the tab's items in their shown order and the item's index to `actions.open`, which
@@ -39,7 +36,7 @@ nonisolated package struct FilesTabPlace: Hashable, Sendable {
 ///
 /// ```swift
 /// let tab = FilesTabViewController(model: GalleryModel(context: context, room: room, filter: .all),
-///     files: repository, limit: limit, formatter: formatter, clock: clock, actions: actions)
+///     files: repository, limit: limit, formatter: formatter, today: today, clock: clock, actions: actions)
 /// pane.showTabContent(tab)
 /// ```
 package final class FilesTabViewController: ProgrammaticViewController, NSCollectionViewDelegateFlowLayout, NSSearchFieldDelegate, TabContentWait {
@@ -50,8 +47,9 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     private let originals: OriginalMediaActivity?
     /// The automatic download limit of a tile's picture.
     private let limit: AutomaticDownloadLimit
-    /// Days for the document rows.
+    /// File dates use the same day and time zone as the transcript.
     private let formatter: TimeFormatter
+    private let today: any TranscriptDayReading
     /// The clock the loading state's 150 ms wait runs on.
     private let clock: any InstantClock
     /// What the items' actions do in the window.
@@ -125,6 +123,8 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     private weak var viewer: MediaViewer?
     /// The shown entries by section: the All view's photos and videos, then its files; one section otherwise.
     private var sections: [[MediaItem]] = [[]]
+    /// Only the first row of photos is shown alongside other kinds of results.
+    private var morePhotos = false
     /// The links appended after the media sections.
     private var links: [GalleryLink] = []
     /// The stand-ins VoiceOver reaches for the entries the grid has not loaded, by event (`FilesItemElement`).
@@ -141,12 +141,14 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
     /// days, `clock` times the loading wait, and `actions` does what the items ask in the window.
     package init(
         model: GalleryModel, files: any MediaFiles, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(), formatter: TimeFormatter,
-        clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil, returning: FilesTabPlace? = nil
+        today: any TranscriptDayReading, clock: any InstantClock, actions: FilesTabActions, originals: OriginalMediaActivity? = nil,
+        returning: FilesTabPlace? = nil
     ) {
         self.model = model
         self.files = files
         self.limit = limit
         self.formatter = formatter
+        self.today = today
         self.clock = clock
         self.actions = actions
         self.originals = originals
@@ -192,6 +194,12 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         guard let range = lastSelection, window.makeFirstResponder(searchField) else { return false }
         searchField.currentEditor()?.selectedRange = range
         return true
+    }
+
+    /// A fresh visit takes typing immediately. Back can instead resume a selected result.
+    package var initialFocus: NSView {
+        if returning?.selected != nil || !grid.selectionIndexPaths.isEmpty { return grid }
+        return searchField
     }
 
     /// Let the first actual listing establish the grid's size before applying the scroll offset.
@@ -269,6 +277,14 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             guard let self, !query.isEmpty, let window = FormKit.window(of: grid) else { return false }
             return window.makeFirstResponder(searchField)
         }
+        grid.typeToSearch = { [weak self] event in
+            guard let self, TypingForward.isTyping(event), let window = FormKit.window(of: grid),
+                  window.firstResponder === grid, window.makeFirstResponder(searchField),
+                  let editor = searchField.currentEditor() as? NSTextView else { return false }
+            editor.selectAll(nil)
+            editor.keyDown(with: event)
+            return true
+        }
         grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
         gridArea.itemElements = { [weak self] in self?.itemElements() ?? [] }
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
@@ -289,9 +305,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         }
         dataSource?.supplementaryViewProvider = { [weak self] collection, kind, indexPath in
             let header = collection.makeSupplementaryView(ofKind: kind, withIdentifier: FilesSectionHeader.identifier, for: indexPath) as? FilesSectionHeader
-            let links = self?.isLinkSection(indexPath.section) == true
-            header?.title.stringValue = links ? L10n.filesLinksPill() : MediaStrings.mediaSection
-            header?.onSeeAll = { [weak self] in self?.choose(links ? .links : .photosAndVideos) }
+            if let header { self?.configureHeader(header, section: indexPath.section) }
             return header
         }
         scroll.documentView = grid
@@ -353,16 +367,23 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         guard let entry = entries[id] else {
             return NSCollectionViewItem()
         }
+        let stamp = entry.header.timestamp
+        let when: String
+        if case .known(let current) = today.today() {
+            when = (try? formatter.dayStamp(of: stamp)) == current
+                ? formatter.time(of: stamp) : formatter.moment(of: stamp, inTheYearOf: current)
+        } else {
+            when = formatter.moment(of: stamp)
+        }
+        let detail = MediaStrings.documentLine(sender: entry.header.senderLabel.userText.revealForDisplay(), day: when)
         if Self.isVisual(entry) {
             let item = collection.makeItem(withIdentifier: FilesTileItem.identifier, for: indexPath)
-            (item as? FilesTileItem)?.configure(entry, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
+            (item as? FilesTileItem)?.configure(entry, detail: detail, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
             prepare(item, for: entry)
             return item
         } else {
             let item = collection.makeItem(withIdentifier: FilesDocumentItem.identifier, for: indexPath)
-            let day = TimeFormatter.date(of: entry.header.timestamp).formatted(
-                Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone).month(.abbreviated).day())
-            (item as? FilesDocumentItem)?.configure(entry, day: day, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
+            (item as? FilesDocumentItem)?.configure(entry, detail: detail, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
             prepare(item, for: entry)
             return item
         }
@@ -385,12 +406,20 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         drawnFilter = currentFilter
         let selected = grid.selectionIndexPaths.first.flatMap { dataSource?.itemIdentifier(for: $0) }
         let listed = matchingEntries(content.entries)
-        sections = segment == .all ? Self.allSections(listed, columns: FileGridGeometry(width: scroll.frame.width).columns)
-            : segment == .links ? [] : [listed]
         let words = query.split(whereSeparator: \.isWhitespace)
         links = segment == .all || segment == .links ? content.links.filter { link in
             words.allSatisfy { link.url.rawValue.localizedStandardContains(String($0)) }
         } : []
+        if segment == .all {
+            let photos = listed.filter(Self.isVisual)
+            let documents = listed.filter { !Self.isVisual($0) }
+            let columns = FileGridGeometry(width: scroll.frame.width).columns
+            morePhotos = photos.count > columns && (!documents.isEmpty || !links.isEmpty)
+            sections = [morePhotos ? Array(photos.prefix(columns)) : photos, documents]
+        } else {
+            sections = segment == .links ? [] : [listed]
+            morePhotos = false
+        }
         let listedLinks = Set(links)
         linkStandIns = linkStandIns.filter { listedLinks.contains($0.key) }
         shownEntries = sections.flatMap { $0 }
@@ -413,6 +442,10 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
             snapshot.appendItems(links.map { .link($0) }, toSection: sections.count)
         }
         dataSource?.apply(snapshot, animatingDifferences: false)
+        if headed(0), let header = grid.supplementaryView(
+            forElementKind: NSCollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? FilesSectionHeader {
+            configureHeader(header, section: 0)
+        }
         grid.collectionViewLayout?.invalidateLayout()
         if let position {
             grid.layoutSubtreeIfNeeded()
@@ -587,7 +620,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         let header = headed(0)
             ? grid.supplementaryView(forElementKind: NSCollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? FilesSectionHeader
             : nil
-        let heading: [Any] = header.map { [$0.title, $0.seeAll] } ?? []
+        let heading: [Any] = header?.elements ?? []
         let files = shownEntries.map { entry -> Any in
             if let view = loaded[entry.id] {
                 return view
@@ -602,7 +635,7 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         let linkHeading = headed(sections.count)
             ? grid.supplementaryView(forElementKind: NSCollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: sections.count))
                 as? FilesSectionHeader : nil
-        let linkButtons: [Any] = linkHeading.map { [$0.title, $0.seeAll] } ?? []
+        let linkButtons: [Any] = linkHeading?.elements ?? []
         return heading + files + linkButtons + links.map { link in
             if let existing = linkStandIns[link] { return existing }
             let element = FilesLinkElement(link: link, tab: self)
@@ -1006,18 +1039,24 @@ package final class FilesTabViewController: ProgrammaticViewController, NSCollec
         entry.kind == .image || entry.kind == .video
     }
 
-    /// The entries whose name holds every typed word, all of them while nothing is typed.
+    /// Match the visible name and sender together, so a name and part of a filename can narrow the same list.
     static func matching(_ entries: [MediaItem], query: String) -> [MediaItem] {
         let words = query.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else {
             return entries
         }
-        return entries.filter { entry in words.allSatisfy { entry.shownName.localizedStandardContains($0) } }
+        return entries.filter { entry in
+            let name = entry.shownName
+            let sender = entry.header.senderLabel.userText.revealForDisplay()
+            return words.allSatisfy { name.localizedStandardContains($0) || sender.localizedStandardContains($0) }
+        }
     }
 
-    /// The All view's sections: one row of `columns` photos and videos, then every other file.
-    static func allSections(_ entries: [MediaItem], columns: Int) -> [[MediaItem]] {
-        [Array(entries.filter(isVisual).prefix(columns)), entries.filter { !isVisual($0) }]
+    private func configureHeader(_ header: FilesSectionHeader, section: Int) {
+        let links = isLinkSection(section)
+        header.title.stringValue = links ? L10n.filesLinksPill() : MediaStrings.mediaSection
+        header.seeAll.isHidden = links || !morePhotos
+        header.onSeeAll = { [weak self] in self?.choose(.photosAndVideos) }
     }
 
     private func entry(at path: IndexPath) -> MediaItem? {

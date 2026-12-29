@@ -9,16 +9,18 @@ import Testing
 struct FilesTabSurfaceGalleryTests {
     /// A column threshold preserves the offset of a tile in the leading visible row; the tiles keep their side across it.
     @Test func reflowKeepsTheLeadingVisibleFile() {
-        let before = FileGridGeometry(width: 548)
-        let after = FileGridGeometry(width: 549)
+        let side = FileGridGeometry(width: 900).side
+        let thirdColumn = 3 * side + 2 * (FileEntryMetrics.tabInset + FileEntryMetrics.gap)
+        let before = FileGridGeometry(width: thirdColumn - 1)
+        let after = FileGridGeometry(width: thirdColumn)
+        let pitch = before.height + FileEntryMetrics.gap
+        let offset = after.offset(keeping: 3 * pitch + 6, from: before, itemCount: 30)
 
-        let offset = after.offset(keeping: 3 * 148 + 6, from: before, itemCount: 30)
-
-        #expect(before.columns == 2 && before.side == 167 && before.height == 140)
-        #expect(after.columns == 3 && after.side == 167)
-        let expectedRowStart: CGFloat = 2 * 148
+        #expect(before.columns == 2 && before.side == side)
+        #expect(after.columns == 3 && after.side == side)
+        let expectedRowStart = 2 * pitch
         #expect(offset == expectedRowStart + 6)
-        #expect(after.offset(keeping: 2 * 148 + 144, from: before, itemCount: 30) == expectedRowStart - 4)
+        #expect(after.offset(keeping: 3 * pitch - 4, from: before, itemCount: 30) == expectedRowStart - 4)
     }
 
     /// Widening the tab a point at a time never shrinks a tile: tiles keep Slack's side and a column is added only
@@ -29,8 +31,7 @@ struct FilesTabSurfaceGalleryTests {
 
         let grids = widths.map { FileGridGeometry(width: $0) }
 
-        let sides = Set(grids.map(\.side))
-        #expect(sides == [167], "tile sides seen while widening: \(sides.sorted())")
+        #expect(zip(grids, grids.dropFirst()).allSatisfy { $0.side <= $1.side })
         #expect(zip(grids, grids.dropFirst()).allSatisfy { $0.columns <= $1.columns })
     }
 

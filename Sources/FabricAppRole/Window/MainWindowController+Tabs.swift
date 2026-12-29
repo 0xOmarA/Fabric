@@ -57,7 +57,7 @@ extension MainWindowController {
         case let pins as PinsTabViewController:
             target = pins.shownCards.first(where: \.canBecomeKeyView) ?? pins.view
         case let files as FilesTabViewController:
-            target = files.grid
+            target = files.initialFocus
         default:
             target = content.view
         }
@@ -368,7 +368,8 @@ extension MainWindowController {
             })
         let files = FilesTabViewController(
             model: model, files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity, returning: place)
+            formatter: formatter, today: timeline.environment.today, clock: parts.clock, actions: actions,
+            originals: session.mediaOpener.originalActivity, returning: place)
         pane.showTabContent(files)
         if let window = window as? ShellWindow {
             files.installShortcuts(in: window)

@@ -44,7 +44,8 @@ struct FilesTabCompositionTests {
         try await WindowAccountSwitchTests.choose(open.account.key, in: open)
         let returned = try #require(controller.filesTab)
         #expect(returned.model === files.model)
-        #expect(returned.shownEntries.count == 1)
+        #expect(returned.searchField.stringValue == "doc1")
+        #expect(returned.shownEntries.map(\.id.rawValue) == ["$doc1:fabric.test"], "Awaiting local files: \(returned.showsNothingYet)")
         #expect(returned.searchField.currentEditor()?.selectedRange == NSRange(location: 3, length: 1))
         await open.close()
     }
@@ -270,6 +271,15 @@ struct FilesTabCompositionTests {
         #expect(tab.searchField.stringValue == "pic1")
         tab.grid.keyDown(with: try ComposerFocusRealWindowTests.key("\u{1B}", window, code: 53))
         #expect(tab.searchField.currentEditor() === window.firstResponder)
+        let editor = try #require(tab.searchField.currentEditor() as? NSTextView)
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(window.firstResponder === tab.grid)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("2", window, code: 19))
+        #expect(tab.searchField.stringValue == "2")
+        #expect(tab.shownEntries.map(\.id.rawValue) == ["$pic2:fabric.test"])
+        let search = try #require(tab.searchField.currentEditor() as? NSTextView)
+        search.insertText(" alice", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(tab.shownEntries.map(\.id.rawValue) == ["$pic2:fabric.test"])
         await open.close()
     }
 

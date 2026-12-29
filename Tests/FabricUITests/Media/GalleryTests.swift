@@ -82,13 +82,18 @@ struct GalleryTests {
             let updated = model.content.entries.map(\.id)
             let held = model.holdForReopening()
             let beforeImport = model.statistics.readsStarted
+            if frames.hasRequests { frames.tick() }
             try await store.sync([.file("import", at: start + 12)], in: Self.room)
             model.refreshPreparation()
-            await gallery.run("one read after import settles") { model.content.entries.count == 3 }
-            model.refreshPreparation()
+            // The read completed between display refreshes. Switching back now
+            // should open on the new list, without first painting an empty one.
+            await frames.nextRequest()
             model.openPrepared()
             let ready = model.content.entries.map(\.id)
             let afterImport = model.statistics.readsStarted
+            let applications = model.statistics.applications
+            frames.tick()
+            #expect(model.statistics.applications == applications)
 
             #expect(covered == reads)
             #expect(immediate.isEmpty)

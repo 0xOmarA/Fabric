@@ -67,7 +67,7 @@ struct HandedFileNameTests {
         let viewer = MediaViewerView()
         viewer.show(try #require(MediaViewerItem(item)), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
         let document = FilesDocumentItem()
-        document.configure(entry, day: "Today", files: rig.repository, limit: 0, onOpen: {})
+        document.configure(entry, detail: "Today", files: rig.repository, limit: 0, onOpen: {})
         let series = try #require(QuickLookSeries(entries: [entry], index: 0))
         let controller = QuickLookSeriesWindowController(series: series, open: { _ in .failure(.interrupted) }, onClose: { _ in })
         let preview = try #require(controller)

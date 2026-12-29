@@ -3266,7 +3266,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .filesTabMediaPill: return .literal("Media")
         case .filesTabMediaSection: return .literal("Photos and videos")
         case .filesTabSeeAll: return .literal("See all")
-        case .filesTabSearch: return .literal("Search")
+        case .filesTabSearch: return .literal("Search by filename, sender or link")
         case .filesTabSearchLabel: return .literal("Search files")
         case .filesTabFilter: return .literal("Filter")
         case .filesTabFilterPhotos: return .literal("Photos")

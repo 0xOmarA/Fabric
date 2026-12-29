@@ -125,6 +125,11 @@ package final class GalleryModel {
         if defersHistory, !query.refreshPrepared() { storedContent = .loading }
     }
 
+    /// The account can finish the local listing before it replaces the visible window.
+    package func finishPreparation() async {
+        if defersHistory { await query.finishPreparation() }
+    }
+
     /// Lets a prepared gallery follow its gaps once the person opens it.
     package func openPrepared() {
         guard defersHistory else { return }

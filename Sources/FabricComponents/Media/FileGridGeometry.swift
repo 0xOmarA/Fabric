@@ -12,13 +12,13 @@ nonisolated package struct FileGridGeometry: Equatable {
     /// Include the unused width in layout identity. Even when the column count stays
     /// the same a resize changes the section inset AppKit caches.
     package let trailingInset: CGFloat
-    /// The tiles' height, in Slack's landscape proportion.
-    package var height: CGFloat { (side * FileEntryMetrics.tileAspect).rounded() }
+    /// The picture keeps its landscape shape independently of the caption.
+    package var height: CGFloat { (side * 9 / 16).rounded() + FileEntryMetrics.captionHeight }
 
     /// Fits the grid inside the tab's two insets.
     package init(width: CGFloat) {
         let gap = FileEntryMetrics.gap
-        let tile = FileEntryMetrics.tileSides.upperBound
+        let tile = FileEntryMetrics.tileWidth
         let available = max(width - 2 * FileEntryMetrics.tabInset, 1)
         columns = max(Int(((available + gap) / (tile + gap)).rounded(.down)), 1)
         side = min(tile, available.rounded(.down))

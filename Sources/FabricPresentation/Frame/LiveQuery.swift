@@ -161,7 +161,11 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         preparing = false
         subscription.coalesce(whileHidden: nil)
         listen()
-        return refreshPrepared()
+        guard refreshPrepared() else { return false }
+        // Opening a prepared view is itself a presentation boundary. Use a
+        // completed, still-current read before laying out its first frame.
+        publishIfReady()
+        return true
     }
 
     /// Coalesce a burst of history writes into one read. A commit may already be in
@@ -173,6 +177,13 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         supersede()
         startJob(prior: nil)
         return false
+    }
+
+    /// Finish an already-started local read while its owner is preparing a
+    /// destination. The subscription stays covered and never waits for a new commit.
+    package func finishPreparation() async {
+        guard preparing, case .reading = phase else { return }
+        await tasks.untilRunning(atMost: listenerStarted ? 1 : 0)
     }
 
     /// Switches to a new generation. A user-initiated switch can start its read before the next display refresh.
@@ -234,11 +245,15 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// Publish before draining, so a burst cannot overwrite a page before it is displayed.
     package func frame(_ tick: FrameTick) {
         framePending = false
+        publishIfReady()
+        readChanges()
+    }
+
+    private func publishIfReady() {
         if case .ready(let result) = phase {
             phase = .idle
             apply(result)
         }
-        readChanges()
     }
 
     private func readChanges() {

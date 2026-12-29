@@ -2631,7 +2631,7 @@
 "filesTabSeeAll" = "See all";
 
 /* The Files tab's search field placeholder. */
-"filesTabSearch" = "Search";
+"filesTabSearch" = "Search by filename, sender or link";
 
 /* The VoiceOver name of the Files tab's search field. */
 "filesTabSearchLabel" = "Search files";

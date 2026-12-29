@@ -129,7 +129,7 @@ struct GalleryContentTests {
         let appearanceName: NSAppearance.Name = appearance == .dark ? .darkAqua : .aqua
 
         let tile = FilesTileItem()
-        tile.configure(playable, files: files, limit: 0) {}
+        tile.configure(playable, detail: "Video", files: files, limit: 0) {}
         tile.view.appearance = NSAppearance(named: appearanceName)
         tile.view.setFrameSize(NSSize(width: 120, height: 120))
         tile.view.layoutSubtreeIfNeeded()
@@ -141,7 +141,7 @@ struct GalleryContentTests {
         let preview = try #require(tile.view.subviews.first { $0.subviews.contains(filesMark) }?.bounds)
         filesMark.updateLayer()
         let filesTint = filesMark.layer?.backgroundColor
-        tile.configure(picture, files: files, limit: 0) {}
+        tile.configure(picture, detail: "Photo", files: files, limit: 0) {}
         tile.stopThumbnail()
         let photoHasMark = !filesMark.isHidden
 

@@ -19,6 +19,7 @@ final class FilesSectionHeader: FlippedProgrammaticView, NSCollectionViewElement
     let title = NSTextField(labelWithString: "")
     let seeAll = LinkButton(title: MediaStrings.seeAll)
     var onSeeAll: () -> Void = {}
+    var elements: [Any] { seeAll.isHidden ? [title] : [title, seeAll] }
 
     /// An empty header the grid configures.
     override init(frame: NSRect) {
@@ -37,7 +38,7 @@ final class FilesSectionHeader: FlippedProgrammaticView, NSCollectionViewElement
     override func layout() {
         super.layout()
         let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
-        let link = seeAll.intrinsicContentSize
+        let link = seeAll.isHidden ? .zero : seeAll.intrinsicContentSize
         let linkX = rightToLeft ? Self.inset : bounds.width - Self.inset - link.width
         seeAll.frame = CGRect(x: linkX, y: Self.top, width: link.width, height: Self.lineHeight)
         let titleWidth = max(bounds.width - 3 * Self.inset - link.width, 0)

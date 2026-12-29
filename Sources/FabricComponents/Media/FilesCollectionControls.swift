@@ -8,6 +8,8 @@ package final class FilesCollectionView: NSCollectionView {
     package var focusActions: () -> Bool = { false }
     /// Escape from a filtered grid returns to the query that produced it.
     package var returnToQuery: () -> Bool = { false }
+    /// A printable key starts another search while the grid has focus.
+    package var typeToSearch: (NSEvent) -> Bool = { _ in false }
     /// Reports when the grid gains or loses focus.
     package var onFocus: (Bool) -> Void = { _ in }
     /// Whether the grid is the keyboard's current responder.
@@ -75,7 +77,7 @@ package final class FilesCollectionView: NSCollectionView {
         if event.keyCode == 48, event.modifierFlags.intersection([.shift, .control, .command, .option]).isEmpty, focusActions() { return }
         if event.keyCode == Self.returnKey || event.keyCode == Self.spaceKey {
             onOpenSelection()
-        } else {
+        } else if !typeToSearch(event) {
             super.keyDown(with: event)
         }
     }

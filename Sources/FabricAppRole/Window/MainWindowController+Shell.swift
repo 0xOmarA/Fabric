@@ -1031,10 +1031,13 @@ extension MainWindowController: MenuBarFacts {
             if case .opened(let session) = opening, let last, last.isRoomVisit, session.shownRoom != nil {
                 // Give an invalidated listing the same local read time as the
                 // parent transcript. Opening checks again for later changes.
-                if last.target.tab == .files, session.heldFiles?.room == last.room {
-                    session.heldFiles?.refreshPreparation()
-                }
+                let files = last.target.tab == .files && session.heldFiles?.room == last.room ? session.heldFiles : nil
+                files?.refreshPreparation()
                 page = await self?.prepareReadingReturn(to: last, in: session, navigation: ticket)
+                if let files, page != nil, self?.isLatestNavigation(ticket) == true {
+                    _ = await session.readHeader(for: last.room)
+                    await files.finishPreparation()
+                }
                 if let page, case .room(_, _, let previous) = session.shown, previous.draftKey == page.place.timeline,
                    !previous.textView.string.isEmpty || !previous.attachments.isEmpty {
                     draft = await self?.draftKeeper?.opening(for: page.place.timeline)

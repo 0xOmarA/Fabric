@@ -214,8 +214,8 @@ class FilesThumbnailItem: FileCardItem {
 final class FilesTileItem: FilesThumbnailItem {
     /// The collection view's registered preview item.
     static let identifier = NSUserInterfaceItemIdentifier("FilesTileItem")
-    /// Decodes a 160 pt image at the standard backing scale.
-    static let thumbnailPixels = 320
+    /// A full tile at twice the logical width.
+    static let thumbnailPixels = 416
     /// The rendered tile for the lifetime of this reusable item.
     private lazy var tile: FilePreviewTile = {
         /// The play affordance for a video with a readable source.
@@ -234,13 +234,18 @@ final class FilesTileItem: FilesThumbnailItem {
     }()
 
     /// Installs the thumbnail, play mark and context actions together.
-    override func loadView() { bind(tile) }
+    override func loadView() {
+        tile.filename.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        tile.filename.textColor = FabricColor.color(.nameText)
+        tile.metadata.font = FabricFont.font(size: FileEntryMetrics.documentMeta, weight: .regular, design: .standard)
+        bind(tile)
+    }
 
     /// A tile keeps its actions on a secondary click and in the viewer, with nothing drawn over the picture.
     override var showsBar: Bool { false }
 
     /// Requests the live thumbnail and supplies the playable-video capability.
-    func configure(_ entry: MediaItem, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
+    func configure(_ entry: MediaItem, detail: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
         let playable: Bool
         if entry.kind == .video, case .request = GalleryMediaRequests.original(of: entry) {
@@ -249,7 +254,7 @@ final class FilesTileItem: FilesThumbnailItem {
             playable = false
         }
         tile.showPlaceholder(FabricSymbol.image(SymbolUse(entry.kind == .video ? .filmFill : .photoFill, FileEntryMetrics.visualGlyph)),
-                             playable: playable, name: entry.shownName, font: FabricFont.font(size: FileEntryMetrics.documentMeta, weight: .regular, design: .standard))
+                             playable: playable, name: entry.shownName, detail: detail)
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 
@@ -314,13 +319,12 @@ final class FilesDocumentItem: FilesThumbnailItem {
     }
 
     /// Supplies the document's display name and sender while obtaining its thumbnail.
-    func configure(_ entry: MediaItem, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
+    func configure(_ entry: MediaItem, detail: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
-        let sender = entry.header.senderLabel.userText.revealForDisplay()
         let audio = entry.kind == .audio
         let fill = TimelineRowLines.fileTile(named: entry.shownName, audio: audio)
         let icon = audio ? FabricSymbol.image(SymbolUse(.playFill, FileEntryMetrics.fileGlyph)) : nil
-        row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day),
+        row.show(name: entry.shownName, metadata: detail,
                  pdf: fill == .fileTilePDF, fill: FabricColor.color(fill), icon: icon)
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }

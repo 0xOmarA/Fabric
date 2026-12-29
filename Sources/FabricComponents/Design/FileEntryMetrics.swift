@@ -40,10 +40,9 @@ nonisolated package enum FileEntryMetrics {
     static let pillTop: CGFloat = 78
     /// Both side gutters for tiles, documents and the footer.
     package static let tabInset: CGFloat = 16
-    /// The supported tile sides.
-    static let tileSides: ClosedRange<CGFloat> = 120...167
-    /// A tile's height over its width, Slack's landscape tile.
-    static let tileAspect: CGFloat = 140.0 / 167
+    /// A full preview and two lines to distinguish versions of the same file.
+    static let tileWidth: CGFloat = 208
+    static let captionHeight: CGFloat = 42
     /// The footer when a status or an action is present.
     static let tabFooter: CGFloat = 32
     /// The line measure for the count and footer text.

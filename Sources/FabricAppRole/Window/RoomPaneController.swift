@@ -486,9 +486,7 @@ package final class RoomPaneController: ProgrammaticViewController {
         // Messages again after a tab that had the keyboard: the message box takes it, as it has it on opening a
         // conversation (DECISIONS rule 5).
         let visible = leavingTab ?? (tabShows ? tabContent : nil)
-        let keyboardInTab = visible.map { shown in
-            (hostWindow?.firstResponder as? NSView)?.isDescendant(of: shown.view) == true || hostWindow?.firstResponder === hostWindow
-        } ?? false
+        let keyboardInTab = visible.map(ownsTabFocus) ?? false
         if keyboardInTab, controller == nil, returnsFocusToComposer, case .room = content {
             // Hiding a focused tab makes AppKit choose its next key view, often the
             // toolbar search field. Resign here and focus the composer once visible.
@@ -513,8 +511,8 @@ package final class RoomPaneController: ProgrammaticViewController {
                     }
                     waiting.mayShowSomething = nil
                     self.tabWaits = false
-                    self.dropLeavingTab()
                     self.tabContent?.view.isHidden = false
+                    self.dropLeavingTab()
                     self.showTabOrMessages()
                 }
             }
@@ -558,8 +556,16 @@ package final class RoomPaneController: ProgrammaticViewController {
         remove(leaving)
     }
 
-    /// Takes a tab's content off the pane.
+    private func ownsTabFocus(_ tab: NSViewController) -> Bool {
+        guard let window = hostWindow else { return false }
+        return window.firstResponder === window || (window.firstResponder as? NSView)?.isDescendant(of: tab.view) == true
+    }
+
+    /// Move the keyboard with the tab it was in before AppKit assigns it to an unrelated control.
     private func remove(_ tab: NSViewController) {
+        if let next = tabContent, next !== tab, !next.view.isHidden, ownsTabFocus(tab) {
+            focusTabContent(next)
+        }
         if tab === retainedTab {
             tab.view.isHidden = true
             return
@@ -576,10 +582,12 @@ package final class RoomPaneController: ProgrammaticViewController {
         }
         switch content {
         case .room:
-            if tabShows, let tabContent, let responder = hostWindow?.firstResponder as? NSView,
-                responder.isDescendant(of: timeline.view) || responder.isDescendant(of: composerSurface)
-            {
-                focusTabContent(tabContent)
+            if tabShows, let tabContent, let window = hostWindow {
+                let owner = window.firstResponder as? NSView
+                if window.firstResponder === window || owner?.isDescendant(of: timeline.view) == true ||
+                    owner?.isDescendant(of: composerSurface) == true {
+                    focusTabContent(tabContent)
+                }
             }
             timeline.view.isHidden = tabCovers
             composerSurface.isHidden = tabCovers
