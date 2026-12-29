@@ -57,6 +57,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Messages & Media › Show one-click reactions on messages: whether the hover bar draws the recent emoji before Add
     /// Reaction (`RecentReactions.oneClick`).
     package var showsOneClickReactions: Bool
+    package var quickReactions: QuickReactions
     /// Shows the delivery and read indicator beside the newest message you sent.
     package var showsMessageReceipts: Bool
 
@@ -67,7 +68,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     package init(
         textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = ComposerSpellingChoices.standard.correctsAutomatically,
         animatedImagePreference: AnimatedImagePreference = .system, appearance: AppAppearancePreference = .auto, showsOneClickReactions: Bool = false,
-        showsMessageReceipts: Bool = true
+        showsMessageReceipts: Bool = true, quickReactions: QuickReactions = QuickReactions()
     ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
@@ -75,6 +76,7 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
         self.linkPreviews = linkPreviews
         self.correctsSpelling = correctsSpelling
         self.showsOneClickReactions = showsOneClickReactions
+        self.quickReactions = quickReactions
         self.showsMessageReceipts = showsMessageReceipts
         self.animatedImagePreference = animatedImagePreference
         self.appearance = appearance

@@ -80,7 +80,7 @@ struct OneHoverBarTests {
         let events = try ["$a1", "$a2", "$b1", "$b2", "$m1", "$m2", "$a3"].map { TimelineRowID.item(.event(try EventId($0))) }
         let pointer = PointerPath(window: window.window)
         let edge = timeline.view.convert(timeline.view.bounds, to: nil).maxX - FabricMetric.hoverBarInset
-        let expected = Array(timeline.environment.reactions.list.prefix(3)).map { TimelineHoverBar.Cell.emoji($0) }
+        let expected = timeline.environment.reactions.quick.keys.map { TimelineHoverBar.Cell.emoji($0) }
             + [.addReaction, .replyInThread, .forward, .reply, .more]
 
         var shown: [(id: TimelineRowID, cells: [TimelineHoverBar.Cell], disabled: Int, hidden: Bool, frame: CGRect)] = []
@@ -148,7 +148,7 @@ struct OneHoverBarTests {
 
     /// One-click reactions start off, as Slack ships them: the hovered message's bar is Add Reaction, Reply in Thread,
     /// Forward, Reply and More, with no separator, while the first, second and third reaction shortcuts still find the
-    /// recent emoji. Turned on, the bar draws the three before Add Reaction.
+    /// chosen emoji. Turned on, the bar draws the three before Add Reaction.
     @Test func oneClickReactionsAreOffUntilTurnedOn() async throws {
         let store = try await Self.seeded()
         let window = TimelineWindow(store: store, manualMotion: true)
@@ -168,7 +168,7 @@ struct OneHoverBarTests {
 
         pointer.move(to: CGPoint(x: frame.minX + 80, y: frame.midY))
         let offCells = timeline.hoverBar.cells
-        let shortcutEmoji = HoverBarCells.cells(for: item, context: timeline.rowContext, recents: reactions.list).cells.filter { !actions.contains($0) }
+        let shortcutEmoji = HoverBarCells.cells(for: item, context: timeline.rowContext, recents: reactions.quick.keys).cells.filter { !actions.contains($0) }
         reactions.oneClick = true
         pointer.move(to: CGPoint(x: frame.minX + 80, y: other.midY))
         pointer.move(to: CGPoint(x: frame.minX + 80, y: frame.midY))

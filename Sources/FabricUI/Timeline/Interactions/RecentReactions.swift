@@ -1,18 +1,26 @@
 internal import FabricSync
 
-/// The reactions the hover bar and the reaction picker offer first (DESIGN.md C50, C51): the account's `m.recent_emoji`
-/// from the most recently used (`recent_emoji.md`), each value Fabric draws as one emoji, qualified as a reaction key
-/// carries it, then Slack's one-click reactions (✅ 👀 🙌, `message-actions/001`) the account has not used, at most 16.
-/// The picker's Frequently Used is this list and the bar's three emoji are its first three after C49's left-out rule, so
-/// the two never disagree, and an account that never reacted still sees Slack's three.
-///
-/// The window keeps one, which the shown account's follower fills; the conversation's and the thread card's timelines
-/// and the picker read it.
-///
-/// ```swift
-/// reactions.recent = order.recent              // the account's m.recent_emoji, most recent first
-/// HoverBarCells.cells(for: item, context: context, recents: reactions.list)
-/// ```
+/// Fixed positions for the three one-click actions and their keyboard equivalents.
+/// Choosing an existing reaction exchanges its position with the one being edited.
+nonisolated package struct QuickReactions: Sendable, Equatable {
+    package private(set) var keys: [String]
+
+    package init(_ stored: [String] = []) {
+        keys = Array(RecentReactions.list(of: Array(stored.prefix(3))).prefix(3))
+    }
+
+    package mutating func choose(_ value: String, at index: Int) {
+        guard keys.indices.contains(index), let key = RecentReactions.drawable(value) else { return }
+        if let other = keys.firstIndex(where: { ReactionKey.grouping($0) == ReactionKey.grouping(key) }) {
+            keys.swapAt(index, other)
+        } else {
+            keys[index] = key
+        }
+    }
+}
+
+/// The account's recent emoji lead the picker. Using one must never move a
+/// different reaction under the pointer or reassign a keyboard shortcut.
 @MainActor
 package final class RecentReactions {
     /// Slack's one-click reactions, which follow the account's own: ✅ 👀 🙌.
@@ -23,8 +31,8 @@ package final class RecentReactions {
     /// The account's `m.recent_emoji` values from the most recently used, as its document lists them; empty while no
     /// account is shown or its document is not read yet.
     package var recent: [String] = []
-    /// Settings › Messages & Media › Show one-click reactions on messages: whether the hover bar draws the first three
-    /// before Add Reaction. Off as Slack ships it; the first, second and third reaction shortcuts read `list` either way.
+    /// The three choices stay available to keyboard commands when the buttons are hidden.
+    package var quick = QuickReactions()
     package var oneClick = false
 
     /// An empty list: Slack's defaults alone.
@@ -35,9 +43,9 @@ package final class RecentReactions {
         Self.list(of: recent)
     }
 
-    /// The reactions the hover bar draws as its emoji: `list` while one-click reactions are on, none while they are off.
+    /// The reactions to put before Add Reaction in the message toolbar.
     package var barList: [String] {
-        oneClick ? list : []
+        oneClick ? quick.keys : []
     }
 
     /// The reactions `recent` gives: each value drawn as one emoji, fully qualified, once (a value and its unqualified

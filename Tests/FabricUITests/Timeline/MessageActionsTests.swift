@@ -186,9 +186,7 @@ struct MessageActionsTests {
         #expect(full == Array(many.prefix(RecentReactions.limit)).map(ReactionKey.outgoing))
     }
 
-    /// The bar leaves out a key the account gave and may not take back (C49) and draws an emoji the account gave pressed,
-    /// each matched as the relations index groups keys: the account's "❤" leaves out the recents' "❤️", and its "👍" on
-    /// its way draws the recents' qualified thumbs up pressed.
+    /// The matching key stays in place but cannot be pressed if the room forbids removing it.
     @Test func hoverBarMatchesTheAccountsReactionsAsTheIndexGroupsKeys() throws {
         let heart = ReactionItem(key: "❤", count: 1, own: .confirmed(try EventId("$heart:example.org")))
         let thumbs = ReactionItem(key: "👍", count: 1, own: .outgoing(try TransactionId("txn-thumbs")))
@@ -199,8 +197,10 @@ struct MessageActionsTests {
         let pressed = HoverBarCells.given(shown.cells, on: item)
 
         let thumbsKey = ReactionKey.outgoing("👍")
-        #expect(Array(shown.cells.prefix(4)) == [.emoji(thumbsKey), .emoji(ReactionKey.outgoing("😂")), .emoji(ReactionKey.outgoing("👀")), .addReaction])
-        #expect(pressed == [thumbsKey])
+        let heartKey = ReactionKey.outgoing("❤️")
+        #expect(Array(shown.cells.prefix(4)) == [.emoji(heartKey), .emoji(thumbsKey), .emoji(ReactionKey.outgoing("😂")), .addReaction])
+        #expect(shown.disabled.contains(.emoji(heartKey)))
+        #expect(pressed == [heartKey, thumbsKey])
     }
 
     /// The delete modal's Cancel and Delete are titled in Lato Bold 15 (`message-actions/036`): the font and every run
@@ -362,10 +362,7 @@ struct MessageActionsTests {
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MessageActionsTimelineTests {
-    /// A hovered row's bar opens with the first three of the window's recent reactions (C51): Slack's ✅ 👀 🙌 while the
-    /// account has none, the account's own once its `m.recent_emoji` is read, in its order and skipping what does not
-    /// draw as one emoji; the next hover follows a change of the recents.
-    @Test func hoverBarShowsTheWindowsRecentReactionsFirst() async throws {
+    @Test func quickReactionsKeepTheirPositionsWhileThePickerFollowsRecentUse() async throws {
         let store = try await ListsStore.make()
         let room = try RoomId("!recents:example.org")
         try await store.join(room, name: "Recents", members: [ListsStore.alice, ListsStore.bob])
@@ -381,6 +378,13 @@ struct MessageActionsTimelineTests {
         row.setHovering(false)
         reactions.recent = ["🎉", "mxc://example.org/party", "👍", "🎉", "😂", "🔥"]
         row.setHovering(true)
+        #expect(window.timeline.hoverBar.cells == defaults)
+        #expect(Array(reactions.list.prefix(3)) == ["🎉", "👍", "😂"].map(ReactionKey.outgoing))
+        row.setHovering(false)
+        reactions.quick.choose("👍", at: 1)
+        reactions.quick.choose("🙌", at: 0)
+        reactions.quick.choose("invalid", at: 2)
+        row.setHovering(true)
         let recents = window.timeline.hoverBar.cells
         let width = window.timeline.hoverBar.frame.width
         row.setHovering(false)
@@ -389,7 +393,7 @@ struct MessageActionsTimelineTests {
 
         let emoji = { (keys: [String]) in keys.map { TimelineHoverBar.Cell.emoji(ReactionKey.outgoing($0)) } }
         #expect(Array(defaults.prefix(4)) == emoji(RecentReactions.defaults) + [.addReaction], "\(defaults)")
-        #expect(Array(recents.prefix(4)) == emoji(["🎉", "👍", "😂"]) + [.addReaction], "\(recents)")
+        #expect(Array(recents.prefix(4)) == emoji(["🙌", "👍", "✅"]) + [.addReaction], "\(recents)")
         #expect(TimelineHoverBar.separatorPositions(of: recents) == [3])
         #expect(width == TimelineHoverBar.width(of: recents))
     }

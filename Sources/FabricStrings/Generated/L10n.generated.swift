@@ -960,6 +960,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case settingsCorrectSpellingHelp
     case settingsEmoji
     case settingsShowOneClickReactions
+    case settingsQuickReactionHelp
     case settingsMessageReceipts
     case settingsShowMessageReceipts
     case settingsShowMessageReceiptsHelp
@@ -3516,6 +3517,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .settingsCorrectSpellingHelp: return .literal("When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.")
         case .settingsEmoji: return .literal("Emoji")
         case .settingsShowOneClickReactions: return .literal("Show one-click reactions on messages")
+        case .settingsQuickReactionHelp: return .literal("Choose an emoji below to change it.")
         case .settingsMessageReceipts: return .literal("Message status")
         case .settingsShowMessageReceipts: return .literal("Show delivery and read checkmarks")
         case .settingsShowMessageReceiptsHelp: return .literal("Show checkmarks beside the latest message in a conversation when you sent it. This only changes what you see.")
@@ -5292,6 +5294,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case composerBlockNumberedItem
     case composerBlockNestedBulletedItem
     case composerBlockNestedNumberedItem
+    case settingsChangeQuickReaction
     case composerUnknownCommandTitle
     case timelineRunNamesTwo
     case timelineRunNamesMany
@@ -6757,6 +6760,13 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                 .literal(" of "),
                 .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+            ])
+        case .settingsChangeQuickReaction:
+            return L10nTemplate(segments: [
+                .literal("Change quick reaction "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .composerUnknownCommandTitle:
             return L10nTemplate(segments: [
@@ -10753,6 +10763,11 @@ extension L10n {
     /// VoiceOver, when the caret enters an item of a numbered list nested in another list item.
     package static func composerBlockNestedNumberedItem(level: Int, position: Int, count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerBlockNestedNumberedItem, arguments: [.integer(level), .integer(position), .integer(count)])
+    }
+
+    /// Name of one of the three editable quick reactions.
+    package static func settingsChangeQuickReaction(position: String, emoji: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.settingsChangeQuickReaction, arguments: [.plain(position), .plain(emoji)])
     }
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.

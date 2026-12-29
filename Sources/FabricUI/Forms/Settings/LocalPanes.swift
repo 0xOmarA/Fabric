@@ -296,13 +296,13 @@ struct MessagesAndMediaPane: View {
                 PrefsCheckboxRow(
                     LocalPaneCopy.showOneClickReactions,
                     isOn: Binding(get: { model.values.showsOneClickReactions }, set: { on in model.change { $0.showsOneClickReactions = on } }))
-                PrefsExampleCard(SettingsCopy.example) {
+                PrefsExampleCard(model.values.showsOneClickReactions ? L10n.settingsQuickReactionHelp() : SettingsCopy.example) {
                     // Slack sits this example's row a little lower and further in than the text size one.
                     ExampleMessage(scale: model.values.textScale)
                         .padding(.top, 2)
                         .padding(.leading, 1)
                 } accessory: {
-                    ExampleHoverBar(oneClick: model.values.showsOneClickReactions)
+                    ExampleHoverBar(model: model)
                 }
             }
             switch activity {
@@ -387,45 +387,69 @@ nonisolated package enum CameraRow {
     }
 }
 
-/// The transcript's hover bar over the one-click reactions example: Slack's three reactions first while they are on,
-/// then the message actions. It is a picture of the bar, so it takes no clicks and VoiceOver skips it.
+/// Edit the three reactions where they appear on a message. The other
+/// actions are present for context and never send anything from Preferences.
 struct ExampleHoverBar: View {
-    /// Whether one-click reactions are on.
-    let oneClick: Bool
+    let model: SettingsLocalModel
 
-    /// The cells a message from someone else shows in the transcript.
-    static func cells(oneClick: Bool) -> [TimelineHoverBar.Cell] {
-        let reactions = oneClick ? RecentReactions.list(of: []).prefix(3).map { TimelineHoverBar.Cell.emoji($0) } : []
-        return reactions + [.addReaction, .replyInThread, .forward, .more]
-    }
-
-    /// The bar at its own size.
     var body: some View {
-        let cells = Self.cells(oneClick: oneClick)
-        ExampleHoverBarHost(cells: cells)
+        let enabled = model.values.showsOneClickReactions
+        let choices = enabled ? model.values.quickReactions.keys : []
+        let cells = choices.map(TimelineHoverBar.Cell.emoji) + [.addReaction, .replyInThread, .forward, .reply, .more]
+        ExampleHoverBarHost(cells: cells, model: model)
             .frame(width: TimelineHoverBar.width(of: cells), height: TimelineHoverBar.height)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .allowsHitTesting(enabled)
+            .accessibilityHidden(!enabled)
     }
 }
 
-/// Hosts the transcript's own hover bar showing `cells`.
 private struct ExampleHoverBarHost: NSViewRepresentable {
     let cells: [TimelineHoverBar.Cell]
+    let model: SettingsLocalModel
 
-    /// The bar, out of what VoiceOver reads.
+    func makeCoordinator() -> SettingsEmojiPicker {
+        SettingsEmojiPicker(ComposerFormattingPreference()) { _, _ in }
+    }
+
     func makeNSView(context: Context) -> TimelineHoverBar {
         let bar = TimelineHoverBar()
-        bar.setAccessibilityElement(false)
+        bar.setAccessibilityLabel(LocalPaneCopy.emoji)
+        bar.onCell = { [weak picker = context.coordinator, weak model] cell, anchor in
+            guard case .emoji(let key) = cell, let picker, let model, let button = anchor as? NSButton,
+                let index = model.values.quickReactions.keys.firstIndex(of: key) else { return }
+            picker.choose = { [weak model] emoji, _ in
+                model?.change { $0.quickReactions.choose(emoji, at: index) }
+            }
+            picker.open(button)
+        }
         return bar
     }
 
-    /// Shows the cells.
     func updateNSView(_ bar: TimelineHoverBar, context: Context) {
-        if bar.cells != cells {
-            bar.show(cells, disabled: [])
+        guard bar.cells != cells else { return }
+        let window = FormKit.window(of: bar)
+        let focused = bar.cellButtons.firstIndex { $0 === window?.firstResponder }
+        bar.show(cells, disabled: [.addReaction, .replyInThread, .forward, .reply, .more])
+        for (index, cell) in cells.enumerated() {
+            guard let button = bar.button(for: cell) else { continue }
+            guard case .emoji(let key) = cell else {
+                button.hideFromVoiceOver()
+                button.toolTip = nil
+                continue
+            }
+            let action = L10n.settingsChangeQuickReaction(position: String(index + 1), emoji: key)
+            button.setVoiceOverLabel(action)
+            button.toolTip = action
+            button.reach = .local
+            button.activatesFocusedReturn = true
+            button.keyboardNavigation = { true }
+            if focused == index { window?.makeFirstResponder(button) }
         }
         bar.reveal(fade: 0)
+    }
+
+    static func dismantleNSView(_ bar: TimelineHoverBar, coordinator: SettingsEmojiPicker) {
+        coordinator.picker?.close(restoringFocus: false)
     }
 }
 

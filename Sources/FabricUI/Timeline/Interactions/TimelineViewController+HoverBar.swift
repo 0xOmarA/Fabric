@@ -8,8 +8,8 @@ internal import FabricSync
 internal import FabricTextLayout
 
 /// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar at the
-/// hovered row's top trailing corner, within the visible list. It shows the first three of the window's recent
-/// reactions (the account's `m.recent_emoji`, then Slack's defaults), keeps the bar while the pointer is over the row
+/// hovered row's top trailing corner, within the visible list. It shows the window's three quick reactions
+/// when enabled, keeps the bar while the pointer is over the row
 /// or the bar, and hands the bar's cells and the rows' interactions to the app with the timeline they came from.
 ///
 /// Which message the pointer hovers is decided in one place, `pointerPlace(at:crossing:)`, from where the pointer is: the

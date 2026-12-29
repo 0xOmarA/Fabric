@@ -320,7 +320,7 @@ extension MainWindowController {
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
             correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, animatedImagePreference: parts.preferences.animatedImagePreference,
             appearance: parts.preferences.appearance, showsOneClickReactions: parts.preferences.showsOneClickReactions,
-            showsMessageReceipts: parts.preferences.showsMessageReceipts)
+            showsMessageReceipts: parts.preferences.showsMessageReceipts, quickReactions: parts.preferences.quickReactions)
     }
 
     /// Keeps changes to the app-wide rows. Writing only changed
@@ -350,6 +350,10 @@ extension MainWindowController {
         if previous.showsOneClickReactions != next.showsOneClickReactions {
             parts.preferences.showsOneClickReactions = next.showsOneClickReactions
             recentReactions.oneClick = next.showsOneClickReactions
+        }
+        if previous.quickReactions != next.quickReactions {
+            parts.preferences.quickReactions = next.quickReactions
+            recentReactions.quick = next.quickReactions
         }
         if previous.showsMessageReceipts != next.showsMessageReceipts {
             parts.preferences.showsMessageReceipts = next.showsMessageReceipts

@@ -114,6 +114,7 @@ private struct StatusEmojiButton: NSViewRepresentable {
     let choose: (String, NSTextView?) -> Void
     @Environment(\.fabricContrast) private var contrast
 
+    typealias Coordinator = SettingsEmojiPicker
     func makeCoordinator() -> Coordinator { Coordinator(formatting, choose: choose) }
 
     func makeNSView(context: Context) -> IconButton {
@@ -134,34 +135,35 @@ private struct StatusEmojiButton: NSViewRepresentable {
     static func dismantleNSView(_ button: IconButton, coordinator: Coordinator) {
         coordinator.picker?.close()
     }
+}
 
-    @MainActor
-    final class Coordinator: NSObject {
-        let formatting: ComposerFormattingPreference
-        var choose: (String, NSTextView?) -> Void
-        var picker: EmojiPickerController?
+/// Presents the composer picker over a setting without disturbing the sheet’s editor.
+@MainActor
+final class SettingsEmojiPicker: NSObject {
+    let formatting: ComposerFormattingPreference
+    var choose: (String, NSTextView?) -> Void
+    var picker: EmojiPickerController?
 
-        init(_ formatting: ComposerFormattingPreference, choose: @escaping (String, NSTextView?) -> Void) {
-            self.formatting = formatting
-            self.choose = choose
+    init(_ formatting: ComposerFormattingPreference, choose: @escaping (String, NSTextView?) -> Void) {
+        self.formatting = formatting
+        self.choose = choose
+    }
+
+    @objc func open(_ sender: NSButton) {
+        guard sender.isEnabled else { return }
+        if let picker {
+            picker.close()
+            return
         }
-
-        @objc func open(_ sender: NSButton) {
-            guard sender.isEnabled else { return }
-            if let picker {
-                picker.close()
-                return
-            }
-            Tooltips.shared.dismiss()
-            let picker = EmojiPickerController(preferences: formatting, presentation: .onScreen)
-            self.picker = picker
-            picker.onChoose = { [weak self, weak sender] emoji in
-                guard let sender else { return }
-                self?.choose(emoji, FormKit.window(of: sender)?.firstResponder as? NSTextView)
-            }
-            picker.onClose = { [weak self] in self?.picker = nil }
-            picker.show(from: sender, placement: .status)
+        Tooltips.shared.dismiss()
+        let picker = EmojiPickerController(preferences: formatting, presentation: .onScreen)
+        self.picker = picker
+        picker.onChoose = { [weak self, weak sender] emoji in
+            guard let sender else { return }
+            self?.choose(emoji, FormKit.window(of: sender)?.firstResponder as? NSTextView)
         }
+        picker.onClose = { [weak self] in self?.picker = nil }
+        picker.show(from: sender, placement: .status)
     }
 }
 

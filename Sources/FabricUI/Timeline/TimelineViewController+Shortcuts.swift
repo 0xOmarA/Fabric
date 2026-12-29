@@ -218,7 +218,7 @@ extension TimelineViewController {
 
     /// The requested position in the hover bar's enabled list of emoji.
     private func quickReaction(_ action: MessageListCommand, on item: TimelineItem) -> String? {
-        let bar = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
+        let bar = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.quick.keys)
         let emoji = bar.cells.filter { cell in
             if case .emoji(_) = cell { true } else { false }
         }

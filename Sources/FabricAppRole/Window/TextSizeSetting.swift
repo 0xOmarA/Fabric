@@ -78,6 +78,7 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Settings › Messages & Media › Show one-click reactions on messages (`RecentReactions.oneClick`): off until the
     /// person turns it on, as Slack ships it; one choice for every account, kept across launches.
     var showsOneClickReactions: Bool { get set }
+    var quickReactions: QuickReactions { get set }
     /// Whether conversation and thread timelines show the inline delivery and read indicator.
     var showsMessageReceipts: Bool { get set }
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
@@ -186,6 +187,11 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     package var showsOneClickReactions: Bool {
         get { defaults.bool(forKey: Self.oneClickReactionsKey) }
         set { defaults.set(newValue, forKey: Self.oneClickReactionsKey) }
+    }
+
+    package var quickReactions: QuickReactions {
+        get { QuickReactions(defaults.stringArray(forKey: "FabricQuickReactions") ?? []) }
+        set { defaults.set(newValue.keys, forKey: "FabricQuickReactions") }
     }
 
     private static let messageReceiptsKey = "FabricShowsMessageReceipts"
@@ -392,6 +398,7 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var formattingBarShown = false
     /// Whether the hover bar draws one-click reactions.
     package var showsOneClickReactions = false
+    package var quickReactions = QuickReactions()
     package var showsMessageReceipts = true
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0

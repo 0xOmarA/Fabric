@@ -68,9 +68,8 @@ extension TimelineRowHandling {
 /// report of 2026-11-24): a message of the account's still shown as its echo gets the cells it gets once stored, drawn
 /// disabled until its stored event replaces the echo (an echo's row names no event).
 nonisolated package enum HoverBarCells {
-    /// The cells of `item` in `context`, the first three of `recents` (`RecentReactions.list`) the row offers as its
-    /// emoji: a key the account gave and may not take back is left out (C49), matched as the relations index groups
-    /// keys, so "❤" and "❤️" are one.
+    /// A reaction the account may not take back stays disabled in its position.
+    /// Never slide another action into the same slot.
     package static func cells(for item: TimelineItem, context: TimelineRowContext, recents: [String] = []) -> (cells: [TimelineHoverBar.Cell], disabled: Set<TimelineHoverBar.Cell>) {
         guard offersBar(item) else {
             return ([], [])
@@ -87,14 +86,14 @@ nonisolated package enum HoverBarCells {
         let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
         let actions = barActions(of: item, in: context)
         if actions.contains(.react), gating.adding != .denied {
-            let leftOut = Set(reactions.filter { reaction in
+            let locked = Set(reactions.filter { reaction in
                 if case .confirmed = reaction.own, gating.takingBack != .allowed { true } else { false }
             }.map { ReactionKey.grouping($0.key) })
             // Slack's thread pane offers no quick reactions, only Add Reaction.
             let quick = context.thread == .main ? 3 : 0
-            for key in recents.filter({ !leftOut.contains(ReactionKey.grouping($0)) }).prefix(quick) {
+            for key in recents.prefix(quick) {
                 cells.append(.emoji(key))
-                if gating.adding == .unknown || !sent {
+                if gating.adding == .unknown || !sent || locked.contains(ReactionKey.grouping(key)) {
                     disabled.insert(.emoji(key))
                 }
             }
