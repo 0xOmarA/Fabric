@@ -1514,6 +1514,33 @@ struct SidebarListControllerTests {
         #expect(!offersMentionAfter)
     }
 
+    @Test func jumpingToAnUnreadRoomLeavesTheFirstNameWholeWithoutOpeningAnything() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<146).map { ListsRoom(room: Self.id("studio\($0)"), name: "Studio \($0)") }
+        let unread = Self.id("studio127")
+        try await store.joinAll(rooms)
+        try await store.syncRoomAccountData(unread, type: "m.marked_unread", content: #"{"unread":true}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        window.window.setContentSize(NSSize(width: 238, height: 573))
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let table = list.table
+        let row = try #require(list.row(of: unread))
+        #expect(!list.mentionsCapsule.isHidden && list.mentionsCapsule.direction == .below)
+        let clearance = list.mentionsCapsule.frame.height + UnreadMentionsCapsule.bottomGap
+        list.mentionsCapsule.button.performClick(nil)
+        window.window.layoutIfNeeded()
+        let visible = table.visibleRect
+        let first = table.rows(in: visible).location
+        #expect(abs(visible.minY - table.rect(ofRow: first).minY) < 0.5)
+        #expect(visible.contains(table.rect(ofRow: row)))
+        #expect(table.rect(ofRow: row).maxY + clearance <= visible.maxY + 0.5)
+        #expect(window.opened.isEmpty && table.selectedRow == -1)
+        window.close()
+        await store.release()
+    }
+
     /// Clicking below the fold loads more rooms above the unread DM. It should still land on the DM.
     @Test(arguments: [false, true])
     func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule(unreadAbove: Bool) async throws {

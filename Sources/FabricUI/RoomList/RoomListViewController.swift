@@ -2058,9 +2058,14 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Reveal the open row after navigation. When the room moves to another section (B-106), include its
     /// header too if both fit. Live updates keep their scroll anchor unless the selection changes sections.
     private func revealSelectedRow(in section: SidebarSectionID? = nil, keepingContext: Bool = false, alignAfterClamp: Bool = false) {
-        guard let selectedRoom, let index = row(of: selectedRoom) else {
-            return
-        }
+        guard let selectedRoom, let index = row(of: selectedRoom) else { return }
+        revealRow(index, in: section, keepingContext: keepingContext, alignAfterClamp: alignAfterClamp && revealedRow == rows[index].id)
+    }
+
+    /// Navigation and unread jumps both land on whole rows. Manual scrolling keeps its exact position.
+    private func revealRow(
+        _ index: Int, in section: SidebarSectionID? = nil, keepingContext: Bool = false, alignAfterClamp: Bool = false, clearanceBelow: CGFloat = 0
+    ) {
         let row = table.rect(ofRow: index)
         // AppKit's document rect includes the bottom inset. Keep the entire
         // selection in the part of the clip that paints the rows.
@@ -2075,12 +2080,14 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         if keepingContext {
             // A distant destination is easier to locate with neighbours on both sides.
             target.size.height += max(0, (viewport.height - target.height) / 2)
+        } else {
+            target.size.height += min(clearanceBelow, max(0, viewport.height - target.height))
         }
         guard viewport.height > 0 else { return }
         let outside = target.minY < viewport.minY || target.maxY > viewport.maxY
         // An earlier reveal may have been clamped to the end. With a shorter
         // viewport we can now clear the clipped first row without losing the destination.
-        guard outside || (alignAfterClamp && revealedRow == rows[index].id) else { return }
+        guard outside || alignAfterClamp else { return }
         var top = target.minY
         if target.minY >= viewport.minY {
             top = max(viewport.minY, target.maxY - viewport.height)
@@ -2423,18 +2430,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         guard let target = capsuleTarget, let row = target.direction.nearest(of: target.rows, visible: visibleRows) else {
             return
         }
-        let clearance = target.direction == .above ? topCapsuleBand : mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        let clearance = target.direction == .below ? mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap : 0
         revealedRow = rows[row].id
-        table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance, toward: target.direction))
+        revealRow(row, clearanceBelow: clearance)
         updateMentionsCapsule()
-    }
-
-    /// Extends the reveal toward the capsule's edge so the whole row stays in view after the jump.
-    package static func revealRect(ofRow row: NSRect, clearing clearance: CGFloat, toward direction: UnreadMentionsDirection = .below) -> NSRect {
-        let extra = max(clearance, 0)
-        let top = direction == .above ? max(row.minY - extra, 0) : row.minY
-        let bottom = direction == .below ? row.maxY + extra : row.maxY
-        return NSRect(x: row.minX, y: top, width: row.width, height: bottom - top)
     }
 
     /// Selects the selected row, or none.
