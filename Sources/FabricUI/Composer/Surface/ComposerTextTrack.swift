@@ -29,14 +29,13 @@ final class ComposerTextTrack: NSObject {
     }
 
     /// The line bottoms of text in a field `width` wide, measured by `lines`, and whether the track shows beside it: once
-    /// the text runs past Slack's limit for a window `windowHeight` tall, it lays out narrower by the track. While the
+    /// the text runs past the space available, it lays out narrower by the track. While the
     /// track shows (`shown`) the text is measured at that width first, so typing never lays it out at two widths.
-    static func fit(width: CGFloat, windowHeight: CGFloat?, shown: inout Bool, lines: (CGFloat) -> [CGFloat]) -> (bottoms: [CGFloat], tracked: Bool) {
-        guard let windowHeight else {
+    static func fit(width: CGFloat, room: CGFloat?, shown: inout Bool, lines: (CGFloat) -> [CGFloat]) -> (bottoms: [CGFloat], tracked: Bool) {
+        guard let room else {
             shown = false
             return (lines(width), false)
         }
-        let room = ComposerLayout.textRoom(windowHeight: windowHeight)
         if shown {
             let narrow = lines(width - Self.width)
             if (narrow.last ?? 0) > room { return (narrow, true) }

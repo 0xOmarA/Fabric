@@ -211,7 +211,8 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The text's line bottoms in a view `width` wide, at the width it lays out at, and whether the track shows beside it.
     private func fittedLines(width: CGFloat) -> (bottoms: [CGFloat], tracked: Bool) {
-        ComposerTextTrack.fit(width: width, windowHeight: unsafe window?.contentView?.bounds.height, shown: &trackShown) { lineBottoms(width: $0) }
+        let windowHeight = unsafe window?.contentView?.bounds.height
+        return ComposerTextTrack.fit(width: width, room: windowHeight.map(ComposerLayout.textRoom(windowHeight:)), shown: &trackShown) { lineBottoms(width: $0) }
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.

@@ -264,6 +264,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             guard bottomInset != oldValue else {
                 return
             }
+            measured = nil
             needsLayout = true
         }
     }
@@ -618,6 +619,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let height = size.glassHeight + uploadBandHeight
         reportedHeight = height
         return height + bottomInset
+    }
+
+    /// Keep room for the author and a couple of lines of the message being
+    /// answered. The editor can still use the space if its controls require it.
+    package func conversationHeight(in height: CGFloat) -> CGFloat {
+        let context = 3 * fieldTypography.lineHeight(of: nil) + ComposerLayout.listGap
+        return accessoryHeight(cardHeight: max(0, height - context))
     }
 
     private let pollQuestionLabel = FormKit.label("Poll question", font: FabricFont.font(.prefsLabel), ink: .composerText)
@@ -1118,7 +1126,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func freshMeasure(width: CGFloat, windowHeight: CGFloat?) -> ComposerMeasure {
         let glassWidth = max(width - 2 * sideInset, 0)
         if let replacement {
-            return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, documentHeight: ComposerLayout.lineHeight, chipRows: 0)
+            return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, documentHeight: ComposerLayout.lineHeight)
         }
         let textWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
         if let restingDraft {
@@ -1127,33 +1135,29 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
         let fills = fillRows
         let lineHeight = fieldTypography.lineHeight(of: nil)
+        let available = max(cardHeight - uploadBandHeight, 0)
+        let space = ComposerLayout.EditorSpace(
+            fillRows: fills, chipRows: chipRows, cardHeight: available, windowHeight: windowHeight, line: lineHeight, inset: bottomInset)
         guard let view = composer?.textView, let text = view.storage, text.length > 0 || view.trailingParagraph != nil, textWidth > 0 else {
-            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
-            return ComposerMeasure(glassHeight: fixed + lineHeight, textHeight: lineHeight, documentHeight: lineHeight, chipRows: chipRows)
+            return ComposerMeasure(glassHeight: space.fixed + lineHeight, textHeight: lineHeight, documentHeight: lineHeight, files: space.files)
         }
         statistics.textMeasures &+= 1
-        return Self.measureText(
-            view, textWidth: textWidth, fills: fills, chipRows: chipRows, cardHeight: max(cardHeight - uploadBandHeight, 0),
-            windowHeight: windowHeight, trackShown: &trackShown)
+        return Self.measureText(view, textWidth: textWidth, space: space, cardHeight: available, trackShown: &trackShown)
     }
 
     /// Measures both resting and active editors with the same wrapping, chip space and scroll threshold.
     fileprivate static func measureText(
-        _ view: ComposerTextView, textWidth: CGFloat, fills: [ComposerFillRow], chipRows: Int,
-        cardHeight: CGFloat, windowHeight: CGFloat?, trackShown: inout Bool
+        _ view: ComposerTextView, textWidth: CGFloat, space: ComposerLayout.EditorSpace, cardHeight: CGFloat, trackShown: inout Bool
     ) -> ComposerMeasure {
         let lineHeight = view.typography.lineHeight(of: nil)
-        let (bottoms, tracked) = ComposerTextTrack.fit(width: textWidth + 2 * ComposerNativeEditor.caretInset, windowHeight: windowHeight, shown: &trackShown) {
+        let (bottoms, tracked) = ComposerTextTrack.fit(width: textWidth + 2 * ComposerNativeEditor.caretInset, room: space.limit, shown: &trackShown) {
             view.lineBottoms(width: $0)
         }
-        let height = ComposerLayout.glassHeight(
-            lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
-            cardHeight: cardHeight, bodyLineHeight: lineHeight, windowHeight: windowHeight)
-        let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
-        let textHeight = max(height.glass - fixed, lineHeight)
+        let height = ComposerLayout.glassHeight(lineBottoms: bottoms, space: space, cardHeight: cardHeight, bodyLineHeight: lineHeight)
+        let textHeight = max(height.glass - space.fixed, lineHeight)
         return ComposerMeasure(
-            glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)),
-            chipRows: chipRows, tracked: tracked)
+            glassHeight: space.fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)),
+            files: space.files, tracked: tracked)
     }
 
     /// Places the glass, its content and the strip.
@@ -1321,7 +1325,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             installedPoll?.isHidden = true
         }
         layoutPlaceholder(in: textFrame)
-        let reviewHeight = ComposerLayout.reviewHeight(chipRows: measured.chipRows)
+        let reviewHeight = measured.files.review
         let field = textFrame.offsetBy(dx: 0, dy: choices?.height ?? 0)
         reviewFiles.isHidden = reviewHeight == 0
         if reviewHeight > 0 {
@@ -1335,7 +1339,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         chipScroll.place(
             chipViews: chips, sizes: chips.map { $0.content.size },
             under: field.offsetBy(dx: 0, dy: reviewHeight),
-            height: ComposerAttachmentBand.visibleHeight(rows: measured.chipRows), direction: userInterfaceLayoutDirection)
+            height: measured.files.gallery, direction: userInterfaceLayoutDirection)
         // Wrapping moves the focused file to a different row. Keep its full name
         // and action visible without undoing a deliberate scroll on the next layout.
         if previousBand != chipScroll.frame.size, let focused = composer?.window?.firstResponder as? NSButton,
@@ -2189,9 +2193,10 @@ package final class ComposerDraftPreview {
     /// Computes the available text width and attachment rows before fitting the reply.
     fileprivate func measure(glassWidth: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?) -> ComposerMeasure {
         let width = max(1, ComposerLayout.textWidth(glassWidth: glassWidth))
-        return ComposerSurfaceView.measureText(
-            view, textWidth: width, fills: [], chipRows: ComposerChipContent.rows(of: files, width: width),
-            cardHeight: cardHeight, windowHeight: windowHeight, trackShown: &trackShown)
+        let space = ComposerLayout.EditorSpace(
+            fillRows: [], chipRows: ComposerChipContent.rows(of: files, width: width), cardHeight: cardHeight, windowHeight: windowHeight,
+            line: view.typography.lineHeight(of: nil), inset: ComposerLayout.bottomInset)
+        return ComposerSurfaceView.measureText(view, textWidth: width, space: space, cardHeight: cardHeight, trackShown: &trackShown)
     }
 }
 
@@ -2202,7 +2207,7 @@ struct ComposerMeasure {
     let textHeight: CGFloat
     /// Full height of the same TextKit layout, including the last empty paragraph.
     let documentHeight: CGFloat
-    let chipRows: Int
+    var files = ComposerLayout.FileBand(rows: 0)
     /// Whether the text runs past the editor's limit, which shows Slack's track beside a narrower text column.
     var tracked = false
 }

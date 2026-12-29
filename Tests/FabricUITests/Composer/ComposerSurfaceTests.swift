@@ -88,8 +88,8 @@ struct ComposerLayoutTests {
         #expect(one == ComposerHeight(glass: 122.5, visibleLines: 1))
     }
 
-    /// In a window, a draft longer than Slack's share of it fills that share exactly; a shorter one ends at its last line.
-    @Test func draftInAWindowFillsSlacksShareOnceItOverflows() {
+    /// A fractional extra line leaves the first visible line cut off at the end of a pasted draft.
+    @Test func aWindowLimitBetweenLinesStillLeavesWholeLines() {
         let bottoms = (1...40).map { CGFloat($0) * 20.5 }
         let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - ComposerLayout.lineHeight
         let room = ComposerLayout.textRoom(windowHeight: 800)
@@ -97,7 +97,8 @@ struct ComposerLayoutTests {
         let long = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600, windowHeight: 800)
         let short = ComposerLayout.glassHeight(lineBottoms: Array(bottoms.prefix(3)), fillRows: [.formatting], chipRows: 0, cardHeight: 600, windowHeight: 800)
 
-        #expect(long.glass - fixed == room)
+        #expect(long.glass - fixed == CGFloat(long.visibleLines) * 20.5)
+        #expect(long.glass - fixed <= room && long.glass - fixed + 20.5 > room)
         #expect(short.glass - fixed == 3 * 20.5)
     }
 

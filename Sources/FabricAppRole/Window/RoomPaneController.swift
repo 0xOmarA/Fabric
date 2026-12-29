@@ -37,6 +37,10 @@ package final class RoomPaneController: ProgrammaticViewController {
     private let status = CenteredStatusLine(font: FabricFont.font(.emptyTitle), color: FabricColor.color(.metaText))
     /// Explains what the first Send does, beside the draft's editor.
     private let firstMessageNote = FormKit.label("", font: FabricFont.font(.emptyBody), ink: .metaText, lines: 0)
+    /// The visible editor and any explanation above it, measured from the bottom of the card.
+    var draftFooterHeight: CGFloat {
+        firstMessageNote.isHidden ? composerSurface.frame.height : firstMessageNote.frame.maxY
+    }
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
     /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
@@ -314,7 +318,7 @@ package final class RoomPaneController: ProgrammaticViewController {
             composerSurface.frame.size.width = bounds.width
             // Keep the invitation's identity and the decision together at the foot of the transcript.
             composerSurface.bottomInset = reviewingInvitation ? 12 : ComposerLayout.bottomInset
-            let accessory = composerSurface.accessoryHeight(cardHeight: top)
+            let accessory = composerSurface.conversationHeight(in: top)
             let listY = accessory + ComposerLayout.listGap
             let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             let listFrame = NSRect(x: 0, y: listY, width: bounds.width, height: max(top - listY, 0))
@@ -325,13 +329,15 @@ package final class RoomPaneController: ProgrammaticViewController {
             timeline.view.frame = .zero
             composerSurface.bottomInset = ComposerLayout.bottomInset
             composerSurface.frame.size.width = bounds.width
-            let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
-            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             let inset = ComposerLayout.sideInset
             let width = max(bounds.width - 2 * inset, 1)
             firstMessageNote.preferredMaxLayoutWidth = width
             let fitting = firstMessageNote.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude))
             let height = ceil(fitting?.height ?? firstMessageNote.intrinsicContentSize.height)
+            // The notice explains who will be invited. Leave room for it and
+            // the gaps to the recipient field and the editor before measuring.
+            let accessory = composerSurface.accessoryHeight(cardHeight: max(0, bounds.height - height - 16))
+            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
             firstMessageNote.frame = CGRect(x: inset, y: accessory + 8, width: width, height: height)
         case .status:
             timeline.view.frame = .zero

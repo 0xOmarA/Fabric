@@ -481,6 +481,11 @@ extension ComposerTextView {
     func placeViewport(in scroll: NSScrollView, textFrame: CGRect, documentHeight: CGFloat) {
         let previous = scroll.frame.size
         let viewport = ComposerNativeEditor.viewport(for: textFrame)
+        let clip = scroll.contentView
+        // Returning to the recipients can temporarily shorten the editor
+        // while it has no caret. Keep the last line if it was in view.
+        let followingEnd = viewport.height < previous.height && !holdsFocus &&
+            clip.bounds.maxY >= frame.height - 0.5 && selectedRange().location == storage?.length
         if scroll.frame != viewport { scroll.frame = viewport }
         let size = CGSize(width: scroll.contentSize.width, height: max(textFrame.height, documentHeight))
         if minSize.height != textFrame.height { minSize = CGSize(width: 0, height: textFrame.height) }
@@ -490,8 +495,9 @@ extension ComposerTextView {
             fittedDocumentSize = size
             if frame.size != size { setFrameSize(size) }
         }
-        let clip = scroll.contentView
-        let origin = clip.constrainBoundsRect(clip.bounds).origin
+        var proposed = clip.bounds
+        if followingEnd { proposed.origin.y = frame.height - proposed.height }
+        let origin = clip.constrainBoundsRect(proposed).origin
         if clip.bounds.origin != origin { clip.scroll(to: origin) }
         if previous != viewport.size, holdsFocus {
             caretToReveal = true

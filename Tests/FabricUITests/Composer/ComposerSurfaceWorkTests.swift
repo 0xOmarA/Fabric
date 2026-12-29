@@ -12,6 +12,38 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ComposerSurfaceWorkTests {
+    @Test func aShortCardMakesRoomForTextAndReviewingEveryAttachment() throws {
+        let root = try TestScratch.newFolder(named: "files")
+        let fixture = ComposerControllerFixture()
+        let window = ComposerSurfaceBehaviourTests.window()
+        defer { window.close() }
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture, width: 400)
+        window.contentView?.addSubview(surface)
+        let message = String(repeating: "Check the captions before Friday. ", count: 16)
+        fixture.type(message)
+        fixture.controller.attach((1...4).map { .file(root.appending(path: "Notes \($0).txt")) })
+        func layout(height: CGFloat) {
+            surface.frame.size.height = surface.accessoryHeight(cardHeight: height)
+            surface.layoutSubtreeIfNeeded()
+        }
+        layout(height: 231)
+        let editor = fixture.controller.textView
+        let clip = try #require(editor.enclosingScrollView)
+        let first = try #require(surface.chips.first)
+        let files = try #require(first.enclosingScrollView)
+        #expect(surface.frame.height <= 231)
+        #expect(clip.contentSize.height >= ComposerLayout.lineHeight)
+        #expect(surface.bounds.contains(clip.convert(clip.bounds, to: surface)))
+        #expect(files.contentSize.height >= first.bounds.height && files.contentSize.height < 2 * first.bounds.height)
+        let last = try #require(surface.chips.last)
+        last.scrollToVisible(last.bounds)
+        #expect(last.visibleRect.contains(last.bounds))
+        layout(height: 700)
+        #expect(files.contentSize.height >= 2 * first.bounds.height)
+        #expect(editor.string == message && fixture.controller.attachments.count == 4)
+    }
+
     @Test func identicalFilenamesShowOnlyTheNecessaryFoldersInTheComposer() throws {
         let root = try TestScratch.newFolder(named: "unrelated-private-parent")
         let first = root.appending(path: "Earlier/Export/Invoice.txt")
@@ -97,6 +129,8 @@ struct ComposerSurfaceWorkTests {
     @Test func keystrokeMeasuresTheDraftOnceAndReadsNoChipFile() {
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
+        // Exercise several full-line growth steps at the app's minimum window height.
+        window.setContentSize(NSSize(width: 900, height: 480))
         fixture.controller.window = window
         let surface = ComposerSurfaceTests.surface(fixture)
         window.contentView?.addSubview(surface)

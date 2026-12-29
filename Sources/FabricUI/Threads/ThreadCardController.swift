@@ -131,7 +131,7 @@ package final class ThreadCardController: ProgrammaticViewController {
             return
         }
         composerSurface.frame.size.width = bounds.width
-        let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
+        let height = composerSurface.conversationHeight(in: bounds.height)
         let editor = CGRect(x: 0, y: 0, width: bounds.width, height: height)
         let base = height + ThreadCardTokens.composerGap
         let rows = CGRect(x: 0, y: base, width: bounds.width, height: max(0, bounds.height - base))

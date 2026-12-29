@@ -180,11 +180,40 @@ nonisolated package enum ComposerLayout {
 
     /// The chip band's height for `chipRows` rows of chips, at most two rows visible.
     package static func chipBandHeight(chipRows: Int) -> CGFloat {
-        ComposerAttachmentBand.visibleHeight(rows: chipRows) + reviewHeight(chipRows: chipRows)
+        FileBand(rows: chipRows).height
     }
 
-    static func reviewHeight(chipRows: Int) -> CGFloat {
-        chipRows > ComposerAttachmentMetrics.visibleRows ? 24 : 0
+    /// Measure the visible files and the way to reach the others together.
+    struct FileBand {
+        let gallery: CGFloat
+        let review: CGFloat
+        var height: CGFloat { gallery + review }
+
+        init(rows: Int, available: CGFloat = .greatestFiniteMagnitude) {
+            let usual = ComposerAttachmentMetrics.visibleRows
+            let full = ComposerAttachmentBand.visibleHeight(rows: rows) + (rows > usual ? 24 : 0)
+            let visible = min(rows, full > available ? 1 : usual)
+            gallery = ComposerAttachmentBand.visibleHeight(rows: visible)
+            review = rows > visible ? 24 : 0
+        }
+    }
+
+    /// The same text limit drives wrapping, the scroll track and the final
+    /// frame. A short card can run out of space before the window cap does.
+    struct EditorSpace {
+        let files: FileBand
+        let fixed: CGFloat
+        let limit: CGFloat?
+
+        init(fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, windowHeight: CGFloat?, line: CGFloat, inset: CGFloat) {
+            let occupied = textTop(under: fillRows) + toolRowHeight
+            let gaps = chipRows > 0 ? ComposerAttachmentMetrics.textGap + ComposerAttachmentMetrics.toolGap : textAboveToolRow
+            let available = cardHeight - inset - occupied - gaps
+            files = FileBand(rows: chipRows, available: available - max(line, CGFloat(minimumVisibleLines) * lineHeight))
+            fixed = occupied + gaps + files.height
+            let remaining = max(line, available - files.height)
+            limit = windowHeight.map { min(textRoom(windowHeight: $0), remaining) }
+        }
     }
 
     /// The box's height and how many text lines show without scrolling: the bands, the text, the chip band and the tool
@@ -202,19 +231,23 @@ nonisolated package enum ComposerLayout {
     /// The box's height and how many lines of the editor show, for text whose laid-out lines end at `lineBottoms` (from
     /// the editor's own layout, so lists, code and headings count as they draw), in Slack's room for a window
     /// `windowHeight` tall or, with no window, under the 40 percent cap. The minimum editor area is three standard lines,
-    /// so enlarged text can scroll before it uses up the transcript. Without a window the text area ends at a whole
-    /// line's bottom (A118); in one, a draft longer than the room fills it, as Slack's editor does.
+    /// so enlarged text can scroll before it uses up the transcript. End the viewport on a whole line even when
+    /// the window cap falls partway through it.
     package static func glassHeight(
         lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, bodyLineHeight: CGFloat = lineHeight,
         windowHeight: CGFloat? = nil
     ) -> ComposerHeight {
-        let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-        let room = windowHeight.map(textRoom(windowHeight:)) ?? cardHeight * capShare - fixed
-        let visible = visibleTextLines(lineBottoms, room: room, bodyLineHeight: bodyLineHeight)
+        let space = EditorSpace(fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight, windowHeight: windowHeight, line: bodyLineHeight, inset: bottomInset)
+        return glassHeight(lineBottoms: lineBottoms, space: space, cardHeight: cardHeight, bodyLineHeight: bodyLineHeight)
+    }
+
+    static func glassHeight(lineBottoms: [CGFloat], space: EditorSpace, cardHeight: CGFloat, bodyLineHeight: CGFloat) -> ComposerHeight {
+        let room = space.limit ?? cardHeight * capShare - space.fixed
+        let visible = space.limit == nil
+            ? visibleTextLines(lineBottoms, room: room, bodyLineHeight: bodyLineHeight)
+            : lineBottoms.prefix { $0 <= room }.count
         let bottom = visible == 0 ? lineHeight : max(lineHeight, lineBottoms[visible - 1])
-        // Slack's editor stops at its limit, not at a line, once the text runs past it.
-        let overflowing = windowHeight != nil && (lineBottoms.last ?? 0) > room
-        return ComposerHeight(glass: fixed + (overflowing ? max(room, bottom) : bottom), visibleLines: max(1, visible))
+        return ComposerHeight(glass: space.fixed + bottom, visibleLines: max(1, visible))
     }
 
     /// Both the draft and the inline editor show real, complete lines, including when the type size changes.
