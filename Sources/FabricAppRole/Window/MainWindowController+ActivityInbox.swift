@@ -263,8 +263,7 @@ extension MainWindowController {
             bringForward()
         } else {
             guard self.session === session, lockedSlots.state == .active else { return }
-            clearInspector(returningToActivity: false)
-            split.showRightCard(false)
+            if threadCard.awaitsRoot { closeThread(returningToActivity: false) }
         }
         let navigation = startNavigation()
         let target = action == .detail && !detached ? group.preview.target : group.open
@@ -283,37 +282,45 @@ extension MainWindowController {
                     account: account, event: EventKey(room: room, event: event), root: replyRoot,
                     direct: group.isDirect, members: Set(group.members))
             }
-            // The feed is still on screen during the first local read. A sentence begun
-            // here must never type-select rows, check boxes or clear notifications.
-            let preparesMessage = action == .detail && opensBesideFeed && showsActivityFeedOnly
-            if opensBesideFeed, preparesMessage || replyRoot != nil, let shell = window as? ShellWindow,
-               !shell.isUnderSheet, !shell.isComposing {
-                let key = TimelineKey(account: account, room: room, thread: replyRoot.map(ThreadSelection.thread) ?? .main)
-                let destination = replyRoot == nil ? self.timeline : threadCard.timeline
-                shell.returningComposer = ReturningComposer(navigation: navigation, draft: key, edit: destination.returningEdit(for: key))
-            }
-            if let replyRoot {
-                if opensBesideFeed { presentActivityDetail() }
-                showEvent(event, in: room, of: account, thread: .thread(root: replyRoot), navigation: navigation,
-                          focusConversation: !keepsFeedFocus)
-            } else {
-                if preparesMessage {
-                    tasks.spawn { [weak self, weak session] in
-                        let prepared = await session?.prepareOpening(of: room, at: .around(event))
-                        guard let self, let session, self.session === session, self.isLatestNavigation(navigation),
-                              self.lockedSlots.state == .active, session.listView.tab == .mentions else { return }
-                        self.presentActivityDetail()
-                        let keepsFeedFocus = !self.split.listItem.isCollapsed && !self.startedWriting(in: navigation)
-                        self.showActivityMessage(event, room: room, account: account, action: action,
-                                                 navigation: navigation, keepsFeedFocus: keepsFeedFocus, prepared: prepared)
-                        self.resumeHistoryTyping(navigation, in: self.pane.composer)
-                        if keepsFeedFocus { self.activityInbox?.focusRows() }
-                    }
-                } else {
-                    if opensBesideFeed { presentActivityDetail() }
-                    showActivityMessage(event, room: room, account: account, action: action,
-                                        navigation: navigation, keepsFeedFocus: keepsFeedFocus)
+            if opensBesideFeed {
+                // Read the new detail while the feed still owns the keyboard.
+                // Type-ahead belongs only to the requested room and thread.
+                if let shell = window as? ShellWindow, !shell.isUnderSheet, !shell.isComposing {
+                    let key = TimelineKey(account: account, room: room, thread: replyRoot.map(ThreadSelection.thread) ?? .main)
+                    let destination = replyRoot == nil ? self.timeline : threadCard.timeline
+                    shell.returningComposer = ReturningComposer(navigation: navigation, draft: key, edit: destination.returningEdit(for: key))
                 }
+                tasks.spawn { [weak self, weak session] in
+                    guard let session else { return }
+                    let openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?)
+                    if let replyRoot {
+                        let anchor: TimelineAnchor = replyRoot == event ? .liveEnd : .around(event)
+                        openings = await Self.threadOpenings(
+                            in: session, room: room, root: replyRoot, replies: anchor, needsParent: session.shownRoom != room)
+                    } else {
+                        openings = (await session.prepareOpening(of: room, at: .around(event)), nil)
+                    }
+                    guard let self, self.session === session, isLatestNavigation(navigation), isSignedIn(account),
+                          lockedSlots.state == .active, session.listView.tab == .mentions, activityInbox?.opened == group.id else {
+                        self?.resumeHistoryTyping(navigation, in: nil)
+                        return
+                    }
+                    presentActivityDetail()
+                    let keepList = action == .detail && !split.listItem.isCollapsed && !startedWriting(in: navigation)
+                    if let replyRoot {
+                        showThreadEvent(event, root: replyRoot, in: room, of: account, record: .event(account, room, event),
+                                        navigation: navigation, landing: .flash, focusConversation: !keepList, openings: openings)
+                    } else {
+                        showActivityMessage(event, room: room, account: account, action: action, navigation: navigation,
+                                            keepsFeedFocus: keepList, prepared: openings.parent)
+                        resumeHistoryTyping(navigation, in: pane.composer)
+                    }
+                    if keepList { activityInbox?.focusRows() }
+                }
+            } else if let replyRoot {
+                showEvent(event, in: room, of: account, thread: .thread(root: replyRoot), navigation: navigation)
+            } else {
+                showActivityMessage(event, room: room, account: account, action: action, navigation: navigation, keepsFeedFocus: false)
             }
             acknowledgeActivitySource(in: publisher.facts)
         case .invitation(let room):
@@ -350,6 +357,9 @@ extension MainWindowController {
     }
 
     private func presentActivityDetail() {
+        // Retire the previous panel only when its replacement can take over.
+        clearInspector(returningToActivity: false)
+        split.showRightCard(false)
         if !activitySourceShown {
             activitySourceShown = true
             showActivityFeed(true)

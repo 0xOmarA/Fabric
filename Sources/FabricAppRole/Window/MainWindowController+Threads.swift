@@ -281,9 +281,10 @@ extension MainWindowController {
     }
 
     /// Shows the conversation of `room` around `root` and opens its thread in the card at `event`.
-    private func showThreadEvent(
+    func showThreadEvent(
         _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, landing: MessageLanding,
-        focusConversation: Bool = true
+        focusConversation: Bool = true,
+        openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) = (nil, nil)
     ) {
         let key = TimelineKey(account: account, room: room, thread: .main)
         let jump = ThreadCardJump(event: event, landing: landing, focusConversation: focusConversation, focusComposer: focusConversation)
@@ -295,11 +296,11 @@ extension MainWindowController {
             }
             showMessagesTab()
             parts.recording.record(.navigated(record))
-            openThread(root, in: key, jump: jump, navigation: navigation)
+            openThread(root, in: key, jump: jump, navigation: navigation, openings: openings)
         } else {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: record, navigation: navigation,
-                 focusConversation: focusConversation) { [weak self] _ in
-                self?.openThread(root, in: key, jump: jump, navigation: navigation)
+                 focusConversation: focusConversation, interactive: openings.parent != nil, prepared: openings.parent) { [weak self] _ in
+                self?.openThread(root, in: key, jump: jump, navigation: navigation, openings: openings)
             }
         }
     }
@@ -405,13 +406,14 @@ extension MainWindowController {
     }
 
     nonisolated static func threadOpenings(
-        in session: AccountSession, room: RoomId, root: EventId, parent: TimelineAnchor = .liveEnd, replies: TimelineAnchor = .liveEnd
+        in session: AccountSession, room: RoomId, root: EventId, parent: TimelineAnchor = .liveEnd, replies: TimelineAnchor = .liveEnd,
+        needsParent: Bool = true
     ) async -> (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) {
         await withTrackedTaskGroup(in: Activity.current, of: PreparedTimelineOpening?.self) { group in
             group.addTask("window.openPageReplies") {
                 await session.prepareOpening(of: room, at: replies, thread: .thread(root: root), speculative: true)
             }
-            let conversation = await session.prepareOpening(of: room, at: parent, speculative: true)
+            let conversation = needsParent ? await session.prepareOpening(of: room, at: parent, speculative: true) : nil
             return (conversation, await group.next() ?? nil)
         }
     }
