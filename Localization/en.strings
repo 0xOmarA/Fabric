@@ -6383,14 +6383,17 @@
 /* Slack's completion drawn after the caret in the search field while the query's row is highlighted: what Return does. Starts with a space. */
 "searchFieldCompletionSearch" = " — Search";
 
+/* The selected suggestion opens a profile, even if a conversation with the same name appears above. */
+"searchFieldCompletionProfile" = " — View profile";
+
 /* Accessibility label of the cross on a recent search that removes it. */
 "searchRemoveRecentSearch" = "Remove";
 
 /* Section header of the search suggestions: filters a typed word names. */
 "searchFiltersHeader" = "Filters";
 
-/* Section header of the search suggestions: matching people. */
-"searchPeopleHeader" = "People";
+/* Section header of the suggestions whose action is to view a profile. */
+"searchPeopleHeader" = "Profiles";
 
 /* Query row of the search suggestions; the query follows in bold. */
 /* @args query:user */
@@ -6573,7 +6576,7 @@
 "searchKindConversation" = "conversation";
 
 /* Accessibility kind of a search suggestion row: a person. */
-"searchKindPerson" = "person";
+"searchKindPerson" = "profile";
 
 /* Accessibility kind of a search suggestion row: a filter or a filter's value. */
 "searchKindFilter" = "filter";

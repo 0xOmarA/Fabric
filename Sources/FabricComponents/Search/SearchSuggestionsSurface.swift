@@ -28,8 +28,9 @@ package final class SearchSuggestionsSurface: FlippedProgrammaticView {
     package static let footerHeight: CGFloat = 45
     /// The longest regular catalogue or history region.
     package static let browsingHeight: CGFloat = 480
-    /// The compact first screen of matched suggestions while typing, with further rows scrollable.
-    package static let typingHeight: CGFloat = 320
+    /// Room for eight choices and their section break, including the first
+    /// profile after five conversations and the two search actions.
+    package static let typingHeight: CGFloat = 390
     /// The radius of the card and its shadow outline.
     private static let radius: CGFloat = 8
     /// The outline and editor-divider thickness.
@@ -102,10 +103,8 @@ package final class SearchSuggestionsSurface: FlippedProgrammaticView {
         if changed { needsLayout = true }
     }
 
-    /// The fitted height about the editor, with only the body capped for scrolling.
-    package func fittedHeight(rowsHeight: CGFloat, typing: Bool) -> CGFloat {
-        queryBottom + min(rowsHeight, typing ? Self.typingHeight : Self.browsingHeight) + hintsHeight
-    }
+    /// Space outside the independently scrolling results.
+    package var fixedHeight: CGFloat { queryBottom + hintsHeight }
 
     /// The editor and its divider occupy the first row only while the live field is present.
     private var queryBottom: CGFloat { hasQuery ? Self.queryHeight + Self.line : 0 }

@@ -31,6 +31,29 @@ struct SearchPointerTests {
         return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, rows: [.query("noor")] + conversations)], footer: false)
     }
 
+    @Test func theFirstScreenKeepsAHeadingWithItsFirstChoice() throws {
+        let bench = try PanelBench()
+        defer { bench.close() }
+        let panel = bench.panel
+        panel.hasQueryRow = true
+        let person = SearchPerson(user: try UserId("@noor:example.org"), name: "Noor", photo: nil)
+        let profiles = SearchPanelSection(header: .people, rows: [.person(person, query: "noor")])
+        panel.show(try SearchPanelContent(chips: [], sections: Self.typed(7).sections + [profiles], footer: true), selection: .row(0))
+        panel.frame.size.height = panel.contentHeight
+        bench.layout()
+        let last = try #require(bench.rows.last)
+        let header = try #require(panel.headerViews.first)
+        #expect(header.visibleRect.contains(header.bounds))
+        #expect(last.visibleRect.contains(last.bounds))
+
+        panel.frame.size.height = panel.contentHeight(width: panel.bounds.width, available: panel.frame.height - 36)
+        bench.layout()
+        #expect(header.visibleRect.intersection(header.bounds).isEmpty)
+        #expect(last.visibleRect.intersection(last.bounds).isEmpty)
+        panel.select(.row(7))
+        #expect(last.visibleRect.contains(last.bounds))
+    }
+
     @Test func aSuggestionWaitsForReleaseAndNeverOpensAReplacementRow() throws {
         let bench = try PanelBench()
         defer { bench.close() }

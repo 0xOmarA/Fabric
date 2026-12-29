@@ -577,7 +577,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let top = host.isFlipped ? max(resting.minY - above, host.bounds.minY) : min(resting.maxY + above, host.bounds.maxY)
         let roomBelow = host.isFlipped ? host.bounds.maxY - top : top - host.bounds.minY
         panel.hasQueryRow = true
-        let height = min(panel.contentHeight(width: width), roomBelow)
+        let height = panel.contentHeight(width: width, available: roomBelow)
         let y = host.isFlipped ? top : top - height
         panel.frame = CGRect(x: x, y: y, width: width, height: height)
         panel.layoutSubtreeIfNeeded()

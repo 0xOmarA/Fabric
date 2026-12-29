@@ -133,25 +133,35 @@ package final class SearchPanelView: FlippedProgrammaticView {
         }
     }
 
-    /// The scrolled parts' top inset: none under the chips, which carry their own, else 6 pt.
+    /// Quick filters carry their own top inset.
     private var partsInset: CGFloat {
         chipRow == nil ? 8 : 0
     }
 
     /// The scrolled parts' height with their insets at the panel's `width`: the quick filters wrap onto more lines in a
     /// narrow panel.
-    private func partsHeight(width: CGFloat) -> CGFloat {
-        rowsView.subviews.reduce(partsInset) { total, part in
-            total + ((part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height)
-        } + 10
+    private func partsHeight(width: CGFloat, limit: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
+        var height = partsInset
+        var complete: CGFloat = 0
+        for part in rowsView.subviews {
+            height += (part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height
+            if height > limit { return complete > 0 ? complete : limit }
+            // Stop at a complete choice. A heading alone would leave
+            // the meaning of the group hidden behind the hints.
+            if !(part is SearchPanelHeaderView) { complete = height }
+        }
+        return min(height + 10, limit)
     }
 
     /// A typed search opens a compact viewport while the query actions and grouped matches remain scrollable.
-    package func contentHeight(width: CGFloat) -> CGFloat {
+    package func contentHeight(width: CGFloat, available: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
         let typing = rowViews.contains { view in
             if case .query = view.row { true } else { false }
         }
-        return surface.fittedHeight(rowsHeight: partsHeight(width: max(0, width - scrollbarWidth)), typing: typing)
+        let cap = typing ? SearchSuggestionsSurface.typingHeight : SearchSuggestionsSurface.browsingHeight
+        let limit = min(cap, max(available - surface.fixedHeight, 0))
+        let rows = partsHeight(width: max(0, width - scrollbarWidth), limit: limit)
+        return min(surface.fixedHeight + rows, available)
     }
 
     // Measure against the same viewport the chips will receive. A legacy scroller can
@@ -281,7 +291,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
         } else {
             chipRow?.selected = nil
         }
-        if case .row(let index) = kept {
+        if case .row(let index) = kept, !byPointer {
             scrollToVisible(rowViews[index])
         }
         selectionChanged()

@@ -1110,8 +1110,10 @@ package final class SearchPanelDriver {
         guard !text.isEmpty, caret(in: text) == (text as NSString).length else {
             return nil
         }
-        if case .query = panel.content.rows[index] {
-            return awaitingJumpMatches ? nil : L10n.searchFieldCompletionSearch()
+        switch panel.content.rows[index] {
+        case .query: return awaitingJumpMatches ? nil : L10n.searchFieldCompletionSearch()
+        case .person: return L10n.searchFieldCompletionProfile()
+        default: break
         }
         guard let match = selectedCompletion else { return nil }
         return panel.rowViews.indices.contains(index) && panel.rowViews[index].hasDraft

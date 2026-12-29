@@ -1536,6 +1536,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchFieldClear
     case searchConversationDraft
     case searchFieldCompletionSearch
+    case searchFieldCompletionProfile
     case searchRemoveRecentSearch
     case searchFiltersHeader
     case searchPeopleHeader
@@ -4106,9 +4107,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchFieldClear: return .literal("Clear")
         case .searchConversationDraft: return .literal("Draft")
         case .searchFieldCompletionSearch: return .literal(" — Search")
+        case .searchFieldCompletionProfile: return .literal(" — View profile")
         case .searchRemoveRecentSearch: return .literal("Remove")
         case .searchFiltersHeader: return .literal("Filters")
-        case .searchPeopleHeader: return .literal("People")
+        case .searchPeopleHeader: return .literal("Profiles")
         case .searchModifierFrom: return .literal("From someone")
         case .searchModifierMentions: return .literal("Mentions someone")
         case .searchModifierWith: return .literal("With someone")
@@ -4153,7 +4155,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchHintSelect: return .literal("Select")
         case .searchKindRecentSearch: return .literal("recent search")
         case .searchKindConversation: return .literal("conversation")
-        case .searchKindPerson: return .literal("person")
+        case .searchKindPerson: return .literal("profile")
         case .searchKindFilter: return .literal("filter")
         case .searchKindSearch: return .literal("search")
         case .searchKindAddress: return .literal("address")
