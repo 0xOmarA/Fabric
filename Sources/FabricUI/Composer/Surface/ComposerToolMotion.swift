@@ -84,60 +84,6 @@ enum ComposerToolMotion {
         return image
     }
 
-    static func formatting(width: CGFloat, rtl: Bool) -> NSImage {
-        let glyph = IconOutline.formatting.image()
-        let image = NSImage(size: CGSize(width: width, height: 18), flipped: false) { _ in
-            glyph.draw(at: CGPoint(x: rtl ? width - 25 : 7, y: 0), from: .zero, operation: .sourceOver, fraction: 1)
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    static func chevron(right: Bool) -> NSImage {
-        let image = NSImage(size: CGSize(width: 12, height: 12), flipped: true) { _ in
-            let path = NSBezierPath()
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            path.lineWidth = 1.35
-            path.move(to: CGPoint(x: right ? 4.5 : 7.5, y: 3))
-            path.line(to: CGPoint(x: right ? 7.5 : 4.5, y: 6))
-            path.line(to: CGPoint(x: right ? 4.5 : 7.5, y: 9))
-            path.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    /// The Aa remains fixed while the caret emerges beside it.
-    static func revealCaret(_ button: IconButton, visible: Bool, rtl: Bool) {
-        guard let layer = button.layer else { return }
-        let key = "composer.caret"
-        let existing = layer.sublayers?.first { $0.name == key }
-        guard visible || existing != nil else { return }
-        let caret = existing ?? CALayer()
-        if caret.superlayer == nil {
-            caret.name = key
-            caret.contentsScale = unsafe button.window?.backingScaleFactor ?? 2
-            caret.bounds = CGRect(x: 0, y: 0, width: 12, height: 12)
-            caret.opacity = 0
-            if !reduced { caret.transform = CATransform3DMakeTranslation(rtl ? 20 : -20, 0, 0) }
-            layer.addSublayer(caret)
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        caret.position = CGPoint(x: rtl ? 8 : 36, y: 14)
-        caret.backgroundColor = button.currentInk.cgColor
-        let mask = CALayer()
-        mask.frame = caret.bounds
-        mask.contents = unsafe chevron(right: !rtl).cgImage(forProposedRect: nil, context: nil, hints: nil)
-        caret.mask = mask
-        let hidden = CATransform3DScale(CATransform3DMakeTranslation(rtl ? 20 : -20, 0, 0), 0.8, 0.8, 1)
-        animate(caret, to: visible || reduced ? CATransform3DIdentity : hidden, opacity: visible ? 1 : 0, duration: 0.2)
-        CATransaction.commit()
-    }
-
     private static func animate(_ layer: CALayer, to transform: CATransform3D, opacity: Float, duration: Double) {
         let start = layer.presentation() ?? layer
         let movement = CABasicAnimation(keyPath: "transform")

@@ -354,17 +354,23 @@ struct ComposerSurfaceTests {
         let positions = prefix.map { $0.frame.midX }
         #expect(positions == [23, 55, 85])
         #expect(surface.formattingRow.isHidden)
+        let toggle = surface.formattingButton.frame
         surface.formattingButton.pointerHoverChanged(true)
-        #expect(surface.formattingButton.frame.width == 44)
-        surface.formattingButton.pointerHoverChanged(false)
+        #expect(surface.formattingButton.frame == toggle)
         surface.setFormattingShown(true)
         Self.lay(surface)
         #expect(surface.glassContainer.frame == initial)
         #expect(prefix.map { $0.frame.midX } == positions)
         #expect(surface.formattingRow.frame.width == 414)
-        #expect(surface.formattingButton.frame.midX == 540)
+        #expect(surface.formattingButton.frame == toggle)
+        #expect(surface.formattingButton.isUnderlined)
+        #expect(surface.formattingRow.frame.minX > toggle.maxX)
         #expect(!surface.formattingRow.isHidden)
-        #expect(surface.formattingButton.frame.maxX < surface.sendButton.frame.minX)
+        #expect(surface.formattingRow.frame.maxX < surface.sendButton.frame.minX)
+        surface.formattingButton.performClick(nil)
+        Self.lay(surface)
+        #expect(surface.formattingRow.isHidden && surface.formattingButton.frame == toggle)
+        #expect(!surface.formattingButton.isUnderlined)
     }
 
     /// Starting a quote and typing its first character keep the composer and transcript in place.

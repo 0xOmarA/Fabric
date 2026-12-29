@@ -212,20 +212,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     private var installedFormatting: ComposerFormattingRow?
-    /// A collapsed bar needs its clip for the opening animation, but none of its buttons yet.
+    /// Create the formatting controls only when first opened.
     package var formattingRow: ComposerFormattingRow {
         if let installedFormatting { return installedFormatting }
         let row = ComposerFormattingRow(
             target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: .inline)
         installedFormatting = row
-        row.isHidden = formattingClip.isHidden
-        formattingClip.addSubview(row)
+        row.isHidden = true
+        row.wantsLayer = true
+        glass.contentView?.addSubview(row, positioned: .below, relativeTo: toolRule)
         return row
     }
-    private let formattingClip = ComposerFlippedView()
     private let toolRule = ComposerFillView(fill: .composerRule, radius: 0)
-    private var formattingHovered = false
-    private var animateFormatting = false
     private var compactFormatting = false
     /// Current formatting action to describe when the pointer rests on the toggle.
     private var formattingHint: String?
@@ -397,8 +395,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingButton.target = self
         formattingButton.pressedFill = .composerAddOpenFill
         formattingButton.action = #selector(toggleFormatting(_:))
-        formattingButton.hoverChanged = { [weak self] in self?.formatHover($0) }
-        formattingButton.focusChanged = { [weak self] in self?.formatHover($0) }
+        formattingButton.hoverFill = .listButtonHover
         emojiButton.slackTooltip = SlackTooltip(L10n.composerEmoji(), delay: ComposerToolMotion.tooltipDelay)
         emojiButton.drawsPlate = false
         emojiButton.hoverChanged = { [weak emojiButton] raised in
@@ -427,13 +424,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         trustReview.action = #selector(reviewTrust(_:))
         trustClose.target = self
         trustClose.action = #selector(closeTrust(_:))
-        formattingClip.clipsToBounds = true
-        formattingClip.wantsLayer = true
-        formattingClip.isHidden = true
         fieldChrome.install(
             in: self,
             accessories: [
-                trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, reviewFiles, plusDisc, plusButton,
+                trustRow, noticeRow, replyRow, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, reviewFiles, plusDisc, plusButton,
                 formattingButton, emojiButton, draftsButton, arrowSendButton, labeledSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
@@ -1188,7 +1182,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             arrowSendButton, labeledSendButton,
         ]
         if let replacement {
-            (tools + [trustRow, noticeRow, replyRow, formattingClip, toolRule, placeholderField, chipScroll, reviewFiles]).forEach { $0.isHidden = true }
+            installedFormatting?.isHidden = true
+            (tools + [trustRow, noticeRow, replyRow, toolRule, placeholderField, chipScroll, reviewFiles]).forEach { $0.isHidden = true }
             installedPoll?.isHidden = true
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
@@ -1202,16 +1197,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
-            [plusDisc, plusButton, formattingButton, emojiButton, draftsButton, formattingClip, toolRule].forEach { $0.isHidden = true }
+            installedFormatting?.isHidden = true
+            [plusDisc, plusButton, formattingButton, emojiButton, draftsButton, toolRule].forEach { $0.isHidden = true }
         }
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
     }
 
-    /// The prefix stays still as the clipped formats reveal from the leading edge.
+    /// Keep Aa in reach for closing, with the formatting tools beside it in either writing direction.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let rtl = userInterfaceLayoutDirection == .rightToLeft
-        let previous = formattingButton.frame
         let compact = glassWidth < sendButton.intrinsicContentSize.width + 186
         draftsButton.isHidden = compact
         ComposerActionStrip.placeTools(
@@ -1222,7 +1217,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let mark = formattingButton.frame
         let start = (rtl ? glassWidth - mark.maxX : mark.minX) + (compact ? 9 : 7)
         let end = rtl ? glassWidth - sendButton.frame.maxX : sendButton.frame.minX
-        let available = end - start - mark.width - 4
+        let rowStart = start + mark.width + 4
+        let available = end - rowStart - 4
         if compactFormatting != (available < ComposerLayout.cell) {
             compactFormatting = available < ComposerLayout.cell
             refreshFormattingButton()
@@ -1234,62 +1230,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let full = CGFloat(count) * style.cell.width + ComposerLayout.paragraphCell
             + CGFloat(count - rules) * style.gap + CGFloat(rules) * (2 * style.ruleGap + ComposerLayout.rule.width)
         let width = min(full, max(0, available))
-        let extent = inline ? width : 0
         func rect(_ offset: CGFloat, _ width: CGFloat) -> CGRect {
             CGRect(x: rtl ? glassWidth - offset - width : offset, y: mark.minY, width: width, height: mark.height)
         }
         if !compact { draftsButton.frame = rect(71, 28) }
         toolRule.isHidden = false
         toolRule.frame = rect(start - 7, 1).insetBy(dx: 0, dy: 4)
-        let expandedHover = !inline && formattingHovered
-        let size = usesLargeText ? ceil(Self.formattingTitle.size().width) + 16 : expandedHover ? 44 : 28
-        let button = rect(start + extent, min(size, max(0, end - start)))
-        let clip = rect(start, extent)
-        let visible = inline || animateFormatting
-        formattingClip.isHidden = !visible
-        if let row = visible ? formattingRow : installedFormatting {
-            row.frame = CGRect(x: rtl ? extent - width : 0, y: 0, width: width, height: mark.height)
-            row.isHidden = !visible
+        let size = usesLargeText ? ceil(Self.formattingTitle.size().width) + 16 : mark.width
+        formattingButton.frame = rect(start, min(size, max(0, end - start)))
+        formattingButton.isUnderlined = inline
+        if let row = inline ? formattingRow : installedFormatting {
+            row.frame = rect(rowStart, width)
+            row.isHidden = !inline
         }
-        formattingButton.image = inline ? ComposerToolMotion.chevron(right: rtl) : ComposerToolMotion.formatting(width: button.width, rtl: rtl)
-        formattingButton.hoverFill = .listButtonHover
-        formattingButton.drawsPlate = inline
-        formattingButton.layer?.maskedCorners = rtl ? [.layerMinXMinYCorner, .layerMinXMaxYCorner] : [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-        if animateFormatting && width >= ComposerLayout.cell && !rtl {
-            formattingButton.frame = previous
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.2
-                context.timingFunction = ComposerToolMotion.curve
-                formattingClip.animator().frame = clip
-                formattingButton.animator().frame = button
-            } completionHandler: { [weak self] in
-                Task { @MainActor in
-                    guard let self, !self.formattingShown else { return }
-                    self.formattingClip.isHidden = true
-                    self.formattingRow.isHidden = true
-                }
-            }
-        } else {
-            formattingClip.frame = clip
-            formattingButton.frame = button
-        }
-        animateFormatting = false
-    }
-
-    private func formatHover(_ hovered: Bool) {
-        let inline = formattingShown && !compactFormatting
-        formattingHovered = hovered
-        let shade = inline && hovered ? FabricColor.color(.listButtonHover).cgColor : nil
-        formattingClip.layer?.cornerRadius = 4
-        formattingClip.layer?.maskedCorners = userInterfaceLayoutDirection == .rightToLeft
-            ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-        formattingClip.layer?.backgroundColor = shade
-        if !inline && !usesLargeText {
-            needsLayout = true
-            layoutSubtreeIfNeeded()
-        }
-        ComposerToolMotion.revealCaret(formattingButton, visible: !inline && hovered && !usesLargeText,
-                                       rtl: userInterfaceLayoutDirection == .rightToLeft)
     }
 
     private static var formattingTitle: NSAttributedString {
@@ -1761,10 +1714,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         guard usesLargeText || compactFormatting else {
-            animateFormatting = FormKit.window(of: self) != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             setFormattingShown(!formattingShown)
-            formatHover(formattingButton.isHovered)
             layoutSubtreeIfNeeded()
+            if formattingShown, FormKit.window(of: self) != nil, !ComposerToolMotion.reduced {
+                let reveal = CABasicAnimation(keyPath: "opacity")
+                reveal.fromValue = 0.55
+                reveal.toValue = 1
+                reveal.duration = 0.10
+                reveal.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                formattingRow.layer?.add(reveal, forKey: "showFormatting")
+            }
             return
         }
         let menu = NSMenu(title: L10n.composerFormatting())
