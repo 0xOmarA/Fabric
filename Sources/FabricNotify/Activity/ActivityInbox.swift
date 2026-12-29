@@ -349,6 +349,7 @@ package struct ActivityInbox: Sendable {
                 }
             }
             guard candidates.count == batch, let last = candidates.last else { break }
+            labels.subjects.removeAll(keepingCapacity: true)
             time = last.member.time
             occurrence = last.member.id
         }

@@ -1054,9 +1054,17 @@ final class ActivityInboxController: ProgrammaticViewController {
         let subject = preview.threadSubject.map { L10n.activityInboxSubject(topic: $0) }
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
         let body = isInvitation && available ? L10n.activityInboxInvitation(room: room) : ActivityFeedCopy.snippet(preview)
-        let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
+        let reply = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
+        // A search can find the question rather than the answer. Give the
+        // matching words the same space and emphasis as a match in the reply.
+        let inReply = matchingTerm(in: reply)
+        let inSubject = inReply == nil ? subject.flatMap { matchingTerm(in: $0) } : nil
+        let lead = if let subject, inSubject != nil { subject + (density == .dense ? "  ·  " : "\n") } else { "" }
+        let text = lead + reply
         let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
-        let emphasis = preview.reaction == nil ? [] : Self.reactionDescription(in: text, quoting: body)
+        let emphasis = preview.reaction == nil ? [] : Self.reactionDescription(in: reply, quoting: body).map {
+            NSRange(location: $0.location + lead.utf16.count, length: $0.length)
+        }
         let status: String? = switch preview.invitation {
         case .pending:
             switch group.reply {
@@ -1069,9 +1077,6 @@ final class ActivityInboxController: ProgrammaticViewController {
         }
         let glyph = isInvitation ? ActivityReasons.invitation : reason
         if glyphs[glyph] == nil { glyphs[glyph] = ActivityFeedCopy.glyph(glyph, label: context) }
-        let match = search.split(whereSeparator: \.isWhitespace).lazy.compactMap { term in
-            text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-        }.first
         return ActivityFeedRow(
             id: group.id, sender: sender, senderID: isInvitation ? preview.actor?.rawValue : nil,
             invitationRoom: isInvitation && available ? room : nil, context: context, preview: text, pills: pills,
@@ -1080,8 +1085,18 @@ final class ActivityInboxController: ProgrammaticViewController {
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: glyphs[glyph],
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
-            threadSubject: subject, reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
-            allowsMarkUnread: preview.reaction == nil, searchMatch: match.map { NSRange($0, in: text) })
+            threadSubject: inSubject == nil ? subject : nil, reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
+            allowsMarkUnread: preview.reaction == nil, searchMatch: inReply ?? inSubject)
+    }
+
+    private func matchingTerm(in line: String) -> NSRange? {
+        guard !search.isEmpty else { return nil }
+        for term in search.split(whereSeparator: \.isWhitespace) {
+            if let hit = line.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) {
+                return NSRange(hit, in: line)
+            }
+        }
+        return nil
     }
 
     /// Keeps the localized reaction description bold even where the quote comes first.
