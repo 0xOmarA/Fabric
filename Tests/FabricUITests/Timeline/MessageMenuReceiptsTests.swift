@@ -35,6 +35,16 @@ struct MessageMenuReceiptsTests {
         #expect(besideFull.maxY == full.maxY)
     }
 
+    @Test func fullWidthPicturesKeepTheReceiptBesideTheirBottomCorner() {
+        let tile = CGRect(x: 60, y: 30, width: 324, height: 182)
+        let receipt = MessageReceiptLayout.frame(beside: tile, contentWidth: 400)
+        #expect(tile.minX - receipt.maxX == 5)
+        #expect(receipt.maxY == tile.maxY)
+        let firstLine = CGRect(x: tile.minX, y: 4, width: tile.width, height: 22)
+        let early = MessageReceiptLayout.frame(beside: firstLine, contentWidth: 400)
+        #expect(early.minX < TimelineRowMetrics.leadingInset)
+    }
+
     /// No flash for fast sends, no lingering clock on acceptance, and no
     /// overlap when a long line has only enough room for the gutter clock.
     @Test func delayedTextUsesOnlyUnusedSpaceUntilTheServerAcceptsIt() throws {

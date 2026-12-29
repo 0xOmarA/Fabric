@@ -15,13 +15,16 @@ struct MessageReceiptTarget: Equatable {
 nonisolated enum MessageReceiptLayout {
     static let side: CGFloat = 16
 
-    /// Keep the full target out of the overlay scrollbar. A completely full line has
-    /// space in the leading gutter, where it cannot cover the last character.
+    /// Keep the target clear of the scrollbar. Below the avatar and hover time
+    /// the gutter is free, so a wide picture can keep the mark beside its corner.
     static func frame(beside line: CGRect, contentWidth: CGFloat) -> CGRect {
-        let after = ceil(line.maxX) + 5
-        // Leave room for the time at the gutter's trailing edge on a grouped message.
-        let x: CGFloat = after + side <= contentWidth - 14 ? after : 3
-        return CGRect(x: x, y: max(line.minY, line.maxY - side), width: side, height: side)
+        let gap: CGFloat = 5
+        let y = max(line.minY, line.maxY - side)
+        let after = ceil(line.maxX) + gap
+        let before = floor(min(line.minX, TimelineRowMetrics.textLeading)) - gap - side
+        let clearsAvatar = y >= TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + gap
+        let x = after + side <= contentWidth - 14 ? after : (clearsAvatar ? max(3, before) : 3)
+        return CGRect(x: x, y: y, width: side, height: side)
     }
 }
 
