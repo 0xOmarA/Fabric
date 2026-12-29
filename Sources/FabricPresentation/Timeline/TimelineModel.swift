@@ -351,19 +351,16 @@ package final class TimelineModel: Observable {
     /// row (a search result, a link or a notification to a recent message), whose rows the list then draws without
     /// waiting for the read, centred on the message, rather than an empty list under the conversation's header until the
     /// read around it answers (a search result's conversation opened beside the results with no rows for 110 ms,
-    /// 2026-12-05). None for a message the window does not draw, or while activity lines are hidden, since the window was
-    /// read with them.
+    /// 2026-12-05). Only use a window that contains the message and matches today's visibility choices.
     private static func warmStart(
         of key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, in warm: WarmTimelines
     ) -> LoadedTimeline? {
-        guard visibility == .everything else {
-            return nil
-        }
         switch anchor {
         case .liveEnd:
-            return warm.window(for: key)
+            return warm.window(for: key, visibility: visibility)
         case .around(let event):
-            guard case .main = key.thread, let window = warm.window(for: key), window.value.items.contains(where: { $0.shownEvent == event }) else {
+            guard case .main = key.thread, let window = warm.window(for: key, visibility: visibility),
+                  window.value.items.contains(where: { $0.shownEvent == event }) else {
                 return nil
             }
             return window
@@ -1713,8 +1710,8 @@ package final class TimelineModel: Observable {
         }
         windowReads &+= 1
         letGoOfPlacedEchoes(shownBy: next)
-        if case .loaded(let loaded) = next, anchor == .liveEnd {
-            warm.remember(loaded, for: key)
+        if case .loaded(let loaded) = next, anchor == .liveEnd, let changed = query.watchCurrentOutput() {
+            warm.remember(loaded, for: key, visibility: visibility, changed: changed)
         }
         if case .loaded(let loaded) = next {
             let output = loaded.value

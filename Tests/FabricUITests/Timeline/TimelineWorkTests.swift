@@ -161,7 +161,7 @@ struct TimelineWorkTests {
     }
 
     /// Switch through more rooms than any cache retains. The last frame releases the queries waiting on it.
-    /// Only the bounded caches may outlive the transcript, never a model or change-feed subscription (ES-B13).
+    /// Only the bounded caches and their invalidation latches may outlive the transcript, never a model.
     @Test func twelveRoomsShownInTurnLeaveEveryCacheAtItsRoomCap() async throws {
         let store = try await ListsStore.make()
         let rooms = try (0..<12).map { try RoomId("!cap\($0):example.org") }
@@ -172,7 +172,7 @@ struct TimelineWorkTests {
         }
         let work = LayoutWorkCounts()
         let window = TimelineWindow(store: store, meter: work)
-        let warm = WarmTimelines()
+        var warm = WarmTimelines()
         let models = NSHashTable<TimelineModel>.weakObjects()
         let subscriptions = store.feed.subscriberCount
 
@@ -192,7 +192,7 @@ struct TimelineWorkTests {
         #expect(spent.count(of: .rowMeasured) == rooms.count * messagesPerRoom)
         #expect(spent.count(of: .rowPrepared) == rooms.count * messagesPerRoom)
         #expect(models.allObjects.isEmpty)
-        #expect(store.feed.subscriberCount == subscriptions)
+        #expect(store.feed.subscriberCount == subscriptions + warm.roomCount)
         #expect(window.heights.roomCount == HeightCache.rooms)
         #expect(window.heights.entryCount == HeightCache.rooms * messagesPerRoom)
         #expect(window.prepared.roomCount == PreparedTextCache.rooms)
@@ -200,6 +200,8 @@ struct TimelineWorkTests {
         #expect(window.prepared.bytes <= PreparedTextCache.byteBudget)
         #expect(warm.roomCount == WarmTimelines.rooms)
         #expect(warm.itemCount <= WarmTimelines.rooms * TimelineRows.maximum.value)
+        warm = WarmTimelines()
+        #expect(store.feed.subscriberCount == subscriptions)
         await store.release()
     }
 }

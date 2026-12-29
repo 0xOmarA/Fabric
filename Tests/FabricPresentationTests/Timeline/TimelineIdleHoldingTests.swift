@@ -5,20 +5,12 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// With the room list and one room open and idle, what the interface holds follows what is shown, not the account's
-/// size (ES-B13 `app.memory`, C77; ES 1.8.5, 2.1), as exact counts: the list's rows, the timeline's window, the models'
-/// tasks and change-feed subscriptions, and the reads each model made to show them are the same for an account three
-/// times larger. It replaces the process footprint read with a thousand rooms open (`TimelineBudgetTests`), which
-/// other tests running in the same process disturbed; the bundled app's footprint stays a report.
+/// The page, read and subscription costs of an open room stay independent of account size.
 @MainActor
 @Suite(.scratchDirectory)
 struct TimelineIdleHoldingTests {
-    /// Accounts of 62 rooms with 110 messages in the open room and of 186 rooms with 330, every other room holding one
-    /// message: both list a first page of 60 rooms and open a window of 100 items (one page), with 8 model tasks (the
-    /// list's 2 and the timeline's 6, `FeedModelCensusTests`) and 6 feed subscriptions (the list's rows query, the
-    /// timeline's rows and capabilities queries, its echo listener, its intro's listener and its trust statement's
-    /// listener), every rows query having
-    /// read once, and both readings are equal.
+    /// Six live readers and one invalidation latch for the recent page. The latch
+    /// has no task or mailbox of its own and must never trigger a read.
     @Test func idleListAndTimelineHoldOnePageEachForAnAccountThreeTimesLarger() async throws {
         let accounts = [IdleAccount(rooms: 62, openRoomMessages: 110), IdleAccount(rooms: 186, openRoomMessages: 330)]
 
@@ -28,7 +20,7 @@ struct TimelineIdleHoldingTests {
         }
 
         let expected = IdleReading(
-            listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, feedSubscribers: 6, listReads: 1,
+            listItems: RoomListModel.pageRows, timelineItems: TimelineRows.page.value, feedSubscribers: 7, listReads: 1,
             timelineReads: 1)
         #expect(readings == [expected, expected])
     }

@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricStore
+package import FabricSync
 
 /// The last window of the most recently shown rooms, so switching back to one of them shows its rows at once while
 /// the fresh read runs (ES 1.8.5: "a warm room (items and layouts for 5 rooms, heights for 10) shows at once").
@@ -13,7 +14,12 @@ package final class WarmTimelines {
     let documents = TimelineDocuments()
 
     /// The windows, least recently used first.
-    private var store = RecencyStore<TimelineKey, LoadedTimeline>(capacity: WarmTimelines.rooms)
+    private struct Page {
+        let window: LoadedTimeline
+        let visibility: ActivityLineVisibility
+        let changed: CommitLatch
+    }
+    private var store = RecencyStore<TimelineKey, Page>(capacity: WarmTimelines.rooms)
     /// The conversation intros last read for the same rooms, so a room shown again draws its intro with its rows.
     private var intros = RecencyStore<TimelineKey, TranscriptIntro>(capacity: WarmTimelines.rooms)
 
@@ -21,13 +27,15 @@ package final class WarmTimelines {
     package init() {}
 
     /// Keeps `loaded` as the warm window of `timeline`.
-    package func remember(_ loaded: LoadedTimeline, for timeline: TimelineKey) {
-        store.set(loaded, for: timeline)
+    func remember(_ loaded: LoadedTimeline, for timeline: TimelineKey, visibility: ActivityLineVisibility, changed: CommitLatch) {
+        store.set(Page(window: loaded, visibility: visibility, changed: changed), for: timeline)
     }
 
-    /// The warm window of `timeline`, marking it recently used; nil when the room is cold.
-    package func window(for timeline: TimelineKey) -> LoadedTimeline? {
-        store.touch(timeline)
+    /// The same room, account, thread and activity settings, with no changes to
+    /// its messages, their visibility or trust since the last display.
+    package func window(for timeline: TimelineKey, visibility: ActivityLineVisibility) -> LoadedTimeline? {
+        guard let page = store.touch(timeline), page.visibility == visibility, !page.changed.isSet else { return nil }
+        return page.window
     }
 
     /// Keeps `intro` as the last intro read for `timeline`.
@@ -47,6 +55,6 @@ package final class WarmTimelines {
 
     /// The rows held across rooms.
     package var itemCount: Int {
-        store.values.reduce(0) { $0 + $1.value.items.count }
+        store.values.reduce(0) { $0 + $1.window.value.items.count }
     }
 }

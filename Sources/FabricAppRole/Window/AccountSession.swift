@@ -1588,11 +1588,15 @@ package final class AccountSession {
     /// For a cold return do the local read before replacing the current conversation.
     func prepareHistoryReturn(to room: RoomId, at anchor: TimelineAnchor) async -> PreparedTimelineOpening? {
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
-        guard !hasWarmWindow(for: key, at: anchor),
-            let opening = await prepareOpening(of: room, at: anchor, speculative: true)
-        else { return nil }
-        await services.timeline.prepareOpening(opening)
-        return opening
+        guard !hasWarmWindow(for: key, at: anchor) else { return nil }
+        let revision = surface.feed.latestPublished
+        let opening = await prepareOpening(of: room, at: anchor, speculative: true)
+        if let opening { await services.timeline.prepareOpening(opening) }
+        // A write can retire the local page before the handoff. Refresh it once
+        // while the old conversation is still intact. Never wait for a busy
+        // room to go quiet, and never present a snapshot that lost its validity.
+        guard opening?.isCurrent != true, revision != surface.feed.latestPublished, !Task.isCancelled, drawsInWindow else { return opening }
+        return await prepareOpening(of: room, at: anchor, speculative: true)
     }
 
     private func hasPendingSends(in room: RoomId) -> Bool {
@@ -1600,8 +1604,8 @@ package final class AccountSession {
     }
 
     private func hasWarmWindow(for key: TimelineKey, at anchor: TimelineAnchor) -> Bool {
-        guard listModel.hasCurrentPage, activityLines.visibility(of: key.room) == .everything, !hasPendingSends(in: key.room),
-              let window = services.warm.window(for: key) else { return false }
+        guard listModel.hasCurrentPage, !hasPendingSends(in: key.room),
+              let window = services.warm.window(for: key, visibility: activityLines.visibility(of: key.room)) else { return false }
         switch anchor {
         case .liveEnd: return true
         case .around(let event): return window.value.items.contains { $0.shownEvent == event }
@@ -1667,7 +1671,7 @@ package final class AccountSession {
             return .readPosition
         case .none, .markedUnread, .notCounted:
             let key = TimelineKey(account: surface.key, room: room, thread: .main)
-            return services.warm.window(for: key) == nil ? .readPosition : .liveEnd
+            return services.warm.window(for: key, visibility: activityLines.visibility(of: room)) == nil ? .readPosition : .liveEnd
         }
     }
 
@@ -1690,8 +1694,9 @@ package final class AccountSession {
         let invitation = if case .invitation? = list.displayed.first(where: { $0.id == room })?.preview { true } else { false }
         let stop = readingStop(in: room)
         readingStops.removeAll { $0.timeline.room == room }
-        let warm = listModel.hasCurrentPage && activityLines.visibility(of: room) == .everything
-            ? stop.flatMap { services.warm.window(for: $0.timeline) } : nil
+        let warm = listModel.hasCurrentPage ? stop.flatMap {
+            services.warm.window(for: $0.timeline, visibility: activityLines.visibility(of: room))
+        } : nil
         let window = prepared?.window ?? warm
         // Only resume a row actually present locally. A missing row must never start a remote jump
         // or show a "message unavailable" notice for an ordinary room selection.

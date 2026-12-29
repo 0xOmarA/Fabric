@@ -12,6 +12,31 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ReopenWarmWindowTests {
+    @Test func theUsualHiddenActivityLinesAllowOnlyAnUnchangedRoomToReturnImmediately() async throws {
+        let store = try await ListsStore.make()
+        let room = try RoomId("!gallery:example.org")
+        let other = try RoomId("!entrance:example.org")
+        for id in [room, other] { try await store.join(id, name: id.rawValue, members: [ListsStore.alice]) }
+        try await store.sync(TimelineWorkTests.messages(3, in: room))
+        let choices = ActivityLineVisibility(settings: .standard, conversation: .sameAsSettings)
+        let window = TimelineWindow(store: store)
+        let warm = WarmTimelines()
+        let first = window.model(of: room, warm: warm, visibility: choices)
+        window.timeline.show(first, history: window.pagination)
+        _ = await window.settle(first)
+
+        try await store.sync(TimelineWorkTests.messages(1, in: other, from: 10))
+        let again = window.model(of: room, warm: warm, visibility: choices)
+        let same = again.content.displayed != nil
+        let different = window.model(of: room, warm: warm, visibility: .everything).content.displayed
+        try await store.sync(TimelineWorkTests.messages(1, in: room, from: 20))
+        let stale = window.model(of: room, warm: warm, visibility: choices).content.displayed
+        window.close()
+        await store.release()
+        #expect(same)
+        #expect(different == nil && stale == nil)
+    }
+
     /// A room of 150 messages ending in 450 joins (one folded line), shown, settled, left for another room and opened
     /// again with the same warm windows: the list shows the warm rows at once and every later update keeps every
     /// message it showed; the set of rows never shrinks to the folded line alone.

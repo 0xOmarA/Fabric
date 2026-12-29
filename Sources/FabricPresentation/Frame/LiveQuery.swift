@@ -142,6 +142,13 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// A commit can already be queued before the listener requests its read.
     var hasCurrentOutput: Bool { settled && !subscription.hasPendingRecords }
 
+    /// Watch the same inputs after the view lets its query go. Subscribe before
+    /// checking the mailbox so a racing commit cannot leave a reusable stale page.
+    func watchCurrentOutput() -> CommitLatch? {
+        let changed = feed.latch { [definition, parameters] in definition.touches($0.changes, parameters: parameters) }
+        return hasCurrentOutput ? changed : nil
+    }
+
     /// openPrepared drains any commits that raced with putting the current snapshot aside.
     func holdCurrentOutput() -> Bool {
         guard settled else { return false }
