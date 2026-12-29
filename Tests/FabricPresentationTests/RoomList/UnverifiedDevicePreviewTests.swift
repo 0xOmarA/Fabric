@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -19,6 +20,38 @@ struct UnverifiedDevicePreviewTests {
     static let secret = try! RoomId("!secret:example.org")
     /// A clear conversation.
     static let open = try! RoomId("!open:example.org")
+
+    @Test func aDecryptedFileHasALocalNameWithoutAddingItToTheStoredSummary() async throws {
+        let store = try await PresentationStore.composed()
+        let room = Self.secret
+        try await store.join(room, name: "Studio", members: [PresentationStore.alice], state: Self.encryptedState)
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!secret:example.org"]}"#)
+        let crypto = PresentationCrypto(store: store)
+        let creator = try SessionCreator.of(PresentationStore.alice, device: "PHONE")
+        var session = try Megolm.newOutbound()
+        try await crypto.deliver(session, room: room, creator: creator, provenance: creator.direct)
+        let message = try PresentationCrypto.encrypted(
+            "$cover", in: room, from: creator.user, type: "m.room.message",
+            content: #"{"msgtype":"m.file","body":"Revised cover.pdf","url":"mxc://example.org/cover"}"#,
+            session: &session, at: 1_700_000_100_000)
+        try await store.sync([message])
+        try await crypto.decrypt([message], in: room)
+        let frames = TestFrames()
+        let model = RoomListModel(
+            own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard())
+        model.setFilter(.people)
+        await frames.run { model.hasCurrentPage }
+        #expect(model.content.items.first?.preview == .file(SafeFileName(untrusted: "Revised cover.pdf", sniffedExtension: .unknown)))
+        let cached = try await store.readers.read { snapshot throws(StoreFailure) in
+            try RoomSummaryRead.summary(of: room, in: snapshot)
+        }.value
+        if case .summarised(let summary) = cached {
+            #expect(summary.preview == .media)
+        } else {
+            Issue.record("Missing attachment summary")
+        }
+        await store.release()
+    }
 
     /// An unsigned device's decrypted message shows its text in the first room-list frame.
     @Test func unverifiedDeviceMessageIsPreviewedInTheRoomList() async throws {

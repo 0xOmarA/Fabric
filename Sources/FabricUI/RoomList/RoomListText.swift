@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -58,13 +59,10 @@ nonisolated package enum RoomListText {
         case .text(let text): text.revealForDisplay()
         case .undecryptable: L10n.timelineUndecryptable()
         case .fromUnverifiedDevice(let sender): L10n.roomPreviewFromUnverifiedDevice(sender: sender)
-        case .notEncrypted(.text(let text)): L10n.roomPreviewNotEncrypted(preview: text)
-        case .notEncrypted(.media): L10n.roomPreviewNotEncrypted(preview: UserText(L10n.roomPreviewAttachment()))
-        case .yours(.text(let text)): L10n.roomPreviewYours(preview: text)
-        case .yours(.media): L10n.roomPreviewYours(preview: UserText(L10n.roomPreviewAttachment()))
-        case .groupMessage(let sender, .text(let text)): L10n.roomPreviewGroupMessage(sender: name(of: .named(sender)), preview: text)
-        case .groupMessage(let sender, .media):
-            L10n.roomPreviewGroupMessage(sender: name(of: .named(sender)), preview: UserText(L10n.roomPreviewAttachment()))
+        case .notEncrypted(let detail): L10n.roomPreviewNotEncrypted(preview: words(detail))
+        case .yours(let detail): L10n.roomPreviewYours(preview: words(detail))
+        case .groupMessage(let sender, let detail): L10n.roomPreviewGroupMessage(sender: name(of: .named(sender)), preview: words(detail))
+        case .file(let name): L10n.previewFile(fileName: name.value)
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
@@ -74,6 +72,14 @@ nonisolated package enum RoomListText {
         case .requestSent: L10n.listRowRequestSent()
         case .event(let line): Self.line(line)
         case .none: ""
+        }
+    }
+
+    private static func words(_ detail: ClearPreview) -> UserText {
+        switch detail {
+        case .text(let text): text
+        case .file(let name): UserText(L10n.previewFile(fileName: name.value))
+        case .media: UserText(L10n.roomPreviewAttachment())
         }
     }
 

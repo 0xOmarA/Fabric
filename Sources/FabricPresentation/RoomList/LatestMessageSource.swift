@@ -1,31 +1,15 @@
 package import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
+internal import FabricProtocol
 internal import FabricStore
 internal import FabricSync
-
-/// How the room preview presents the latest event.
-nonisolated package enum LatestMessageSource: Sendable, Hashable {
-    /// Any other message, or one the list does not preview as text or media.
-    case ordinary
-    /// The stored preview is unsafe to display under the current sender checks.
-    case refused
-    /// A membership change or a call, which the row says as its transcript row does.
-    case described(LatestEventLine)
-    /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): its preview is prefixed
-    /// "Not encrypted", as its row is marked.
-    case notEncrypted
-    /// The account's own message, which Slack's DMs list prefixes "You:".
-    case yours
-    /// The author of a regular message in a group DM, where the row title alone cannot identify them.
-    case groupMember(UserText)
-}
 
 /// Checks the stored preview against the current decryption and reads event types the summary leaves to presentation.
 ///
 /// ```swift
 /// let latest = LatestMessageReader(own: device, expected: try ClearArrival.expectedRooms(in: snapshot))   // once per page
-/// let source = try latest.source(of: summary, in: room, snapshot: snapshot)
+/// let preview = try latest.preview(of: summary, in: room, snapshot: snapshot)
 /// ```
 nonisolated struct LatestMessageReader {
     /// This device of the account, whose trust decides the authenticity of its own user's messages.
@@ -33,25 +17,29 @@ nonisolated struct LatestMessageReader {
     /// The rooms this Mac expects encrypted, read once for the page (`ClearArrival.expectedRooms`).
     let expected: Set<RoomId>
 
-    /// The source of `summary`'s latest event in `room`: read only when the list would preview it as text or media, or
-    /// when the summary leaves the event to presentation to describe.
-    func source(of summary: RoomSummaryRecord, in room: RoomId, group: Bool = false, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> LatestMessageSource
-    {
+    /// Name an attachment only on the DMs page, where the preview is actually visible.
+    /// This never changes the stored summary or another consumer of it.
+    func preview(
+        of summary: RoomSummaryRecord, in room: RoomId, group: Bool = false, namesFiles: Bool = false, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> RoomPreview {
+        var detail: ClearPreview
         switch summary.preview {
-        case .text, .media: break
-        case .none: return try described(summary, in: room, snapshot: snapshot)
-        case .undecryptable, .redacted: return .ordinary
+        case .text(let text): detail = .text(text)
+        case .media: detail = .media
+        case .undecryptable: return .undecryptable
+        case .redacted: return .redacted
+        case .none:
+            if case .outgoing(let transaction) = summary.latest { return .outgoing(transaction) }
+            return try described(summary, in: room, snapshot: snapshot)
         }
-        // Keep the same author and line breaks from the local echo through server confirmation.
-        if case .outgoing = summary.latest { return .yours }
+        if case .outgoing = summary.latest { return .yours(detail) }
         guard case .event(let event) = summary.latest, case .interned(let reference) = try snapshot.lookup(event),
             let row = try snapshot.query(latestSenderQuery, reference.nid).first
         else {
-            return .ordinary
+            return detail.standalone
         }
         if row.refusedEdit {
-            return .refused
+            return .undecryptable
         }
         let senderNid: UserNid
         do {
@@ -60,36 +48,50 @@ nonisolated struct LatestMessageReader {
             throw .corruptRow(RowLocation(module: .sync, column: "event.sender_nid", defect: .outOfRange))
         }
         guard case .interned(let sender) = try snapshot.identifier(of: senderNid) else {
-            return .ordinary
+            return detail.standalone
         }
         // A request in the clear is told by the msgtype the sender's statement reads along; an encrypted one by the
         // payload the authenticity check reads anyway: no room runs a statement more for it, and only a request's room
         // reads its flow.
         if row.type == "m.room.message", case .request(let to) = VerificationRequestLines.RequestContent(msgtype: row.msgtype, to: row.to) {
-            return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
+            return .event(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
         }
+        var clearContent: JSONView?
         if row.type == "m.room.encrypted" {
             switch try DecryptedPayloadReader().read(reference.nid, in: snapshot) {
             case .decrypted(let decrypted):
-                if let contents = try? decrypted.payload.contents(), contents.type.rawValue == "m.room.message",
-                    case .request(let to) = VerificationRequestLines.requestTarget(of: try? contents.content.document().root)
-                {
-                    return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
+                if let contents = try? decrypted.payload.contents(), contents.type.rawValue == "m.room.message" {
+                    clearContent = try? contents.content.document().root
+                    if case .request(let to) = VerificationRequestLines.requestTarget(of: clearContent) {
+                        return .event(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
+                    }
                 }
             case .undecryptable:
-                return .refused
+                return .undecryptable
             case .noRecord:
                 break
             }
         } else {
             let clear = try ClearArrival.room(room, display: summary.encryption, expected: expected, in: snapshot)
             if try clear.marks(reference.nid, type: row.type, stateKey: .absent, relation: .none, in: snapshot) {
-                return .notEncrypted
+                return .notEncrypted(detail)
             }
         }
-        if sender == own.user { return .yours }
-        if group { return .groupMember(try Self.name(of: sender, in: room, snapshot: snapshot)) }
-        return .ordinary
+        if namesFiles, case .media = detail,
+            let attachment = try snapshot.query(attachmentQuery, reference.nid).first,
+            let data = clearContent ?? (try? JSONDocument.parse(attachment.raw).root["content"]),
+            let message = try? RoomMessageContent(json: data) {
+            // Use the same safe leaf name as the file card. Never reveal a
+            // superseded name, a path, or an unchecked encrypted payload.
+            switch message.kind {
+            case .image(let media), .video(let media), .file(let media):
+                detail = .file(media.fileName(body: message.body))
+            default: break
+            }
+        }
+        if sender == own.user { return .yours(detail) }
+        if group { return .groupMessage(sender: try Self.name(of: sender, in: room, snapshot: snapshot), detail) }
+        return detail.standalone
     }
 
     /// What a latest event the summary previews as nothing says (DC 10.3: "one that presentation describes from its
@@ -97,35 +99,35 @@ nonisolated struct LatestMessageReader {
     /// member's join, own leave or invitation of someone else, and a call invite with its media. An encrypted call
     /// invite, another membership (a ban, a knock, a removal) and every other event describe nothing.
     private func described(_ summary: RoomSummaryRecord, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> LatestMessageSource
+        -> RoomPreview
     {
         guard case .event(let event) = summary.latest, case .interned(let reference) = try snapshot.lookup(event),
             let row = try snapshot.query(latestEventQuery, reference.nid).first
         else {
-            return .ordinary
+            return .none
         }
         let root = try? JSONDocument.parse(row.raw).root
         let content = root?["content"]
         switch (row.type, row.stateKey) {
         case ("m.room.member", .some(let key)):
             guard let member = try? UserId(key), let membership = try? content?["membership"]?.string() else {
-                return .ordinary
+                return .none
             }
             let who = try person(member, in: room, snapshot: snapshot)
             switch membership {
-            case "join": return .described(.joined(who))
-            case "invite" where who != .you: return .described(.invited(who))
-            case "leave" where member.rawValue == (try? root?["sender"]?.string()): return .described(.left(who))
-            default: return .ordinary
+            case "join": return .event(.joined(who))
+            case "invite" where who != .you: return .event(.invited(who))
+            case "leave" where member.rawValue == (try? root?["sender"]?.string()): return .event(.left(who))
+            default: return .none
             }
         case ("m.call.invite", .none):
             guard let sender = try? UserId((try? root?["sender"]?.string()) ?? "") else {
-                return .ordinary
+                return .none
             }
             let sdp = (try? content?["offer"]?["sdp"]?.string()) ?? ""
-            return .described(.callStarted(try person(sender, in: room, snapshot: snapshot), video: sdp.contains("m=video")))
+            return .event(.callStarted(try person(sender, in: room, snapshot: snapshot), video: sdp.contains("m=video")))
         default:
-            return .ordinary
+            return .none
         }
     }
 
@@ -151,6 +153,27 @@ nonisolated struct LatestMessageReader {
         }
     }
 }
+
+/// An ordinary inbound message has no author prefix.
+nonisolated private extension ClearPreview {
+    var standalone: RoomPreview {
+        switch self {
+        case .text(let text): .text(text)
+        case .file(let name): .file(name)
+        case .media: .media
+        }
+    }
+}
+
+/// Read only a current attachment, by primary key, after the usual preview checks.
+/// An encrypted file uses only the payload already checked by DecryptedPayloadReader.
+nonisolated private let attachmentQuery: some StoreQuery<EventNid, LatestEventRow> = SyncModule.query(
+    """
+    SELECT type, state_key, CASE WHEN type = 'm.room.message' THEN raw ELSE x'' END
+    FROM event WHERE event_nid = ?1 AND state_key IS NULL AND type IN ('m.room.message', 'm.room.encrypted')
+      AND NOT EXISTS (SELECT 1 FROM event_effective WHERE event_nid = ?1 AND edit_nid IS NOT NULL)
+    """
+)
 
 /// Reads the sender of one event.
 /// Binds the event.

@@ -377,7 +377,7 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     /// device", with the sender's name and never its content (owner decision 16, answer 5; CR-W7-22).
     case fromUnverifiedDevice(UserText)
     /// The latest message arrived in clear in a room this Mac knows to be encrypted: "Not encrypted: " before its text
-    /// or "Attachment" (`LatestMessageSource.notEncrypted`).
+    /// or "Attachment" (`RoomPreview.notEncrypted`).
     case notEncrypted(ClearPreview)
     /// The account's own latest message, its text or an attachment, said after "You:" as Slack's DMs list does.
     case yours(ClearPreview)
@@ -385,6 +385,8 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case groupMessage(sender: UserText, ClearPreview)
     /// The latest message was redacted.
     case redacted
+    /// The attachment's sanitised filename on the direct messages page.
+    case file(SafeFileName)
     /// The latest message is media without text.
     case media
     /// The user's own message that is still on its way or failed.
@@ -413,6 +415,7 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
 nonisolated package enum ClearPreview: Sendable, Hashable {
     /// Its plain projection.
     case text(UserText)
+    case file(SafeFileName)
     /// It is media without text.
     case media
 }

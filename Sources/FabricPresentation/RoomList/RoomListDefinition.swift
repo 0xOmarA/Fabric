@@ -163,7 +163,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             var peerAside: ServerName?
             var face = ConversationFace.room
             var inferredDirect = false
-            var source = LatestMessageSource.ordinary
+            var preview = RoomPreview.none
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
                 if let peer = try inferredDirectPeer(of: row, summary: record, rule: rule, in: snapshot) {
@@ -173,7 +173,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
                 }
                 people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
-                source = try latest.source(of: record, in: row.room, group: people.lead != nil, snapshot: snapshot)
+                preview = try latest.preview(
+                    of: record, in: row.room, group: people.lead != nil,
+                    namesFiles: dates[row.room] != nil && row.standing == .member, snapshot: snapshot)
                 // A person from another server named like someone the account shares a conversation with: their server,
                 // dimmed after the name (`PersonAsides.lookAlike`).
                 if let peer = people.peer, peer != own.user {
@@ -192,7 +194,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 ? facts.publishedAddresses(of: row.room, in: snapshot) : []
             entries.append(
                 RoomListEntry(
-                    row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
+                    row: row, summary: summary, latest: preview, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, addresses: addresses, face: face,
                     directMessageDate: dates[row.room],
@@ -444,7 +446,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
     /// media of a message from a device its owner has not cross-signed; what a latest membership change or call says.
     private static func preview(
-        of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?, wait: OutgoingListWait? = nil
+        of summary: RoomSummaryRecord, latest: RoomPreview, inviter: InviterName?, wait: OutgoingListWait? = nil
     ) -> RoomPreview {
         if let inviter {
             return .invitation(from: inviter)
@@ -456,37 +458,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .behindNotSent: return .waitingBehindNotSent(transaction)
             }
         }
-        switch latest {
-        case .refused: return .undecryptable
-        case .described(let line): return .event(line)
-        case .notEncrypted:
-            switch summary.preview {
-            case .text(let text): return .notEncrypted(.text(text))
-            case .media: return .notEncrypted(.media)
-            case .undecryptable, .redacted, .none: break
-            }
-        case .yours:
-            switch summary.preview {
-            case .text(let text): return .yours(.text(text))
-            case .media: return .yours(.media)
-            case .undecryptable, .redacted, .none: break
-            }
-        case .groupMember(let name):
-            switch summary.preview {
-            case .text(let text): return .groupMessage(sender: name, .text(text))
-            case .media: return .groupMessage(sender: name, .media)
-            case .undecryptable, .redacted, .none: break
-            }
-        case .ordinary: break
-        }
-        return switch (summary.preview, summary.latest) {
-        case (.text(let text), _): .text(text)
-        case (.undecryptable, _): .undecryptable
-        case (.redacted, _): .redacted
-        case (.media, _): .media
-        case (.none, .outgoing(let transaction)): .outgoing(transaction)
-        case (.none, .event), (.none, .none): .none
-        }
+        return latest
     }
 }
 
@@ -635,8 +607,8 @@ nonisolated package enum ListScopeTitle: Sendable, Equatable {
 nonisolated package struct RoomListEntry: Sendable {
     package let row: RoomListRow
     package let summary: RoomSummaryLookup
-    /// Where the summary's latest message came from, for its preview.
-    package let latest: LatestMessageSource
+    /// The preview after the current trust and sender checks.
+    package let latest: RoomPreview
     /// Who may join the room.
     package let access: RoomAccessGlyph
     /// Whether its alerts are hidden.
