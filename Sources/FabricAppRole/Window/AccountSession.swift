@@ -1163,7 +1163,7 @@ package final class AccountSession {
         case .mentions:
             chooseScope(.all)
         }
-        show(room, anchor: .liveEnd, thread: .main, focusConversation: true, createdIn: placement)
+        show(room, anchor: .liveEnd, thread: .main, focusConversation: true, revealingIn: placement.map(RoomListFilter.space))
         listModel.revealRoom(room)
         list.revealJoinedRoom(room, clearingSearchAndTag: true)
     }
@@ -1731,7 +1731,7 @@ package final class AccountSession {
     /// window moved on to another account, leaves the window as it is.
     package func show(
         _ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false, interactive: Bool = false,
-        prepared: PreparedTimelineOpening? = nil, resuming place: ReadingPlace? = nil, recordingVisit: Bool = true, createdIn space: RoomId? = nil
+        prepared: PreparedTimelineOpening? = nil, resuming place: ReadingPlace? = nil, recordingVisit: Bool = true, revealingIn scope: RoomListFilter? = nil
     ) {
         guard drawsInWindow else {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
@@ -1746,6 +1746,11 @@ package final class AccountSession {
         // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
         let leaving = services.readingPlaces()
         rememberReadingStop(leaving.main)
+        // Capture the old sidebar and reading position before switching out of DMs.
+        // The incoming selection owns this jump, so do not restore Home's last room.
+        if scope == .all, listView.tab == .directMessages {
+            chooseView(.home, restoringConversation: false, wholeAccount: true)
+        }
         let firstRoom = shownRoom == nil
         targetOpening?.task.cancel()
         targetOpening = nil
@@ -1809,7 +1814,7 @@ package final class AccountSession {
             }
         if recordingVisit {
             var entry = HistoryEntry(account: surface.key, room: room, target: target)
-            entry.sidebar = space.map(RoomListFilter.space)
+            entry.sidebar = scope
             services.visited(entry, leaving)
         }
         if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {

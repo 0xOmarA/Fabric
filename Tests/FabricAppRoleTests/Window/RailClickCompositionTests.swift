@@ -17,7 +17,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
-    @Test func backToTheDMListAndForwardToAChannelRestoreTheirOwnSidebars() async throws {
+    @Test(arguments: [true, false])
+    func backToTheDMListAndForwardToAChannelRestoreTheirOwnSidebars(usingSwitcher: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room2:fabric.test"]}"#, in: account.key)
         }
@@ -26,11 +27,22 @@ struct RailClickCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settled { window.chooseRailTab(.directMessages) }
         await open.scene.settle { session.shownRoom == direct && session.list.scope == .directMessages }
-        window.perform(.newMessage)
-        let editor = try #require(window.newMessage?.pane)
-        await open.scene.settle { !editor.picker.loadingRooms }
-        editor.onRequest?(.room(channel))
+        if usingSwitcher {
+            let jump = SearchConversation(
+                room: channel, name: "Room 1", mark: .privateRoom, line: .members(3), membership: .joined, encrypted: false)
+            window.searchField.onOpenConversation(jump, "Can someone print the tags?")
+        } else {
+            window.perform(.newMessage)
+            let editor = try #require(window.newMessage?.pane)
+            await open.scene.settle { !editor.picker.loadingRooms }
+            editor.onRequest?(.room(channel))
+        }
         await open.scene.settle { session.shownRoom == channel && window.newMessage == nil && session.list.scope == .account }
+        if usingSwitcher {
+            await open.scene.settle { window.pane.composer?.draftRestored == true }
+            #expect(session.list.selectedRoom == channel)
+            #expect(window.pane.composer?.textView.string == "Can someone print the tags?")
+        }
         let stops = window.history.entries.count
         for _ in 0..<2 {
             window.perform(.back)

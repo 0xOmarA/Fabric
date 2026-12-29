@@ -276,7 +276,7 @@ extension MainWindowController {
                 presentSpaceExplorer(of: conversation.room, titled: SearchWords.conversationName(conversation))
             } else if conversation.membership == .joined {
                 closeSearch(restore: false)
-                openPickedRoom(conversation.room, in: current, following: following)
+                openPickedRoom(conversation, in: current, following: following)
             } else {
                 closeSearch(restore: false)
                 navigate(to: .room(key, .room(conversation.room), via: []))
@@ -407,8 +407,9 @@ extension MainWindowController {
 
     /// Return may beat the speculative local read. Keep the outgoing conversation intact
     /// and route subsequent typing only to this account, room and editor.
-    private func openPickedRoom(_ room: RoomId, in session: AccountSession, following text: String) {
+    private func openPickedRoom(_ conversation: SearchConversation, in session: AccountSession, following text: String) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
+        let room = conversation.room
         leaveActivityForConversation(in: session)
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
@@ -417,8 +418,10 @@ extension MainWindowController {
         func land(_ opening: PreparedTimelineOpening?) {
             guard isLatestNavigation(ticket), shell.returningComposer?.navigation == ticket,
                 self.session === session, session.drawsInWindow else { return }
+            let leavesDMs = session.listView.tab == .directMessages &&
+                (conversation.mark == .privateRoom || conversation.mark == .publicRoom)
             show(room, of: key.account, anchor: .liveEnd, thread: .main, record: .room(key.account, room),
-                 navigation: ticket, interactive: true, prepared: opening)
+                 navigation: ticket, interactive: true, prepared: opening, revealingIn: leavesDMs ? .all : nil)
             resumeHistoryTyping(ticket, in: pane.composer)
         }
         if session.readyForJump(to: key) { land(nil) }
