@@ -37,6 +37,7 @@ struct RoomLinksCompositionTests {
         open.window.pane.perform(.copyLink, on: row, in: open.timelineKey)
         await open.scene.settle { pasteboard.string(forType: .string) != nil }
         let pasted = pasteboard.string(forType: .string) ?? ""
+        #expect(open.window.toasts.showing?.toast == .messageLinkCopied)
         pasteboard.releaseGlobally()
         await open.close()
 

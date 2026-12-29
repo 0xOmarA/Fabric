@@ -6612,6 +6612,9 @@
 /* The toast after Copy Link or Copy Link to Conversation (DESIGN.md C70). */
 "designToastLinkCopied" = "Link copied";
 
+/* A link to one specific message has reached the clipboard. */
+"designToastMessageLinkCopied" = "Message link copied";
+
 /* The toast after a code block's copy button (DESIGN.md C70). */
 "designToastCopied" = "Code copied";
 

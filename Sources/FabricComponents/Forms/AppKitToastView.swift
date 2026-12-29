@@ -4,6 +4,8 @@ public import AppKit
 open class AppKitToastView: ProgrammaticView {
     /// The native glass placement and its opaque replacement during Reduce Transparency.
     package enum Material {
+        /// The title bar is already a continuous background.
+        case inline
         /// Lets AppKit draw the glass surround.
         case glass
         /// Uses a solid fill and a measured inside edge.
@@ -38,6 +40,9 @@ open class AppKitToastView: ProgrammaticView {
         symbol.image = image
         symbol.contentTintColor = ink
         switch material {
+        case .inline:
+            edge = nil
+            capsule = NSView()
         case .glass:
             edge = nil
             let glass = NSGlassEffectView()

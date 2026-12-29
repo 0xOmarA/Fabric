@@ -21,7 +21,7 @@ package final class ToastView: AppKitToastView, PointerHoverable {
     package let toast: Toast
 
     /// Applies the host's current display and appearance options to the toast face.
-    package init(_ toast: Toast, text: String, transparency: TransparencySetting, appearance: DesignAppearance) {
+    package init(_ toast: Toast, text: String, transparency: TransparencySetting, appearance: DesignAppearance, inline: Bool = false) {
         self.toast = toast
         let contrast = ContrastSetting(appearance)
         let material: AppKitToastView.Material
@@ -34,9 +34,11 @@ package final class ToastView: AppKitToastView, PointerHoverable {
                 return (FabricColor.resolved(.floatingPillOpaque, in: current).color, FabricColor.resolved(.hairline, in: current).color)
             }
         }
+        let ink = inline ? FabricColor.color(.railGlyph) : FabricColor.color(.glassLabel)
+        let image = FabricSymbol.image(SymbolUse(toast.symbol, 13))
         super.init(text: text, font: FabricFont.font(size: 13, weight: .semibold, design: .standard),
-                   image: FabricSymbol.image(SymbolUse(toast.symbol, 13)), ink: FabricColor.color(.glassLabel),
-                   material: material, initialAppearance: appearance.appearance)
+                   image: inline ? image.map { BandSearchField.tinted($0, ink) } : image, ink: ink,
+                   material: inline ? .inline : material, initialAppearance: appearance.appearance)
         pointerHover.install(on: self)
     }
 
@@ -50,6 +52,8 @@ package final class ToastView: AppKitToastView, PointerHoverable {
 nonisolated package enum Toast: Sendable, Hashable {
     /// Copy Link and Copy Link to Conversation: "Link copied".
     case linkCopied
+    /// A direct link to one message rather than the conversation.
+    case messageLinkCopied
     /// A code block's copy button: "Copied".
     case codeCopied
     /// Forward… to another conversation: "Forwarded to design-review".
@@ -68,6 +72,7 @@ nonisolated package enum Toast: Sendable, Hashable {
     package var text: String {
         switch self {
         case .linkCopied: L10n.designToastLinkCopied()
+        case .messageLinkCopied: L10n.designToastMessageLinkCopied()
         case .codeCopied: L10n.designToastCopied()
         case .forwarded(let destination): L10n.designToastForwarded(destination: destination)
         case .joinRequestWithdrawn: L10n.designToastJoinRequestWithdrawn()
@@ -80,7 +85,7 @@ nonisolated package enum Toast: Sendable, Hashable {
 
     package var symbol: SymbolName {
         switch self {
-        case .linkCopied: .link
+        case .linkCopied, .messageLinkCopied: .link
         case .codeCopied: .docOnDoc
         case .forwarded: .arrowshapeTurnUpRight
         case .resumeInNewMessage: .squareAndPencil
@@ -119,13 +124,17 @@ package final class ToastPresenter {
         self.announce = announce
     }
 
-    /// Shows `toast` centred on the host, `bottomInset` above its bottom (the composer's top plus 12 pt).
-    package func show(_ toast: Toast, bottomInset: CGFloat, options: DisplayOptions) {
+    /// Prefer the unused part of the title bar when the confirmation fits there.
+    package func show(_ toast: Toast, bottomInset: CGFloat, options: DisplayOptions, band: ToolbarBandView? = nil) {
         dismiss()
         let text = words(toast)
-        let view = ToastView(toast, text: text, transparency: options.transparency, appearance: DesignAppearance(host.effectiveAppearance, contrast: options.contrast))
-        view.frame.origin = CGPoint(x: ((host.bounds.width - view.frame.width) / 2).rounded(), y: bottomInset + ToastView.aboveComposer)
-        host.addSubview(view)
+        let appearance = DesignAppearance(host.effectiveAppearance, contrast: options.contrast)
+        var view = ToastView(toast, text: text, transparency: options.transparency, appearance: appearance, inline: band != nil)
+        if band?.placeConfirmation(view) != true {
+            if band != nil { view = ToastView(toast, text: text, transparency: options.transparency, appearance: appearance) }
+            view.frame.origin = CGPoint(x: ((host.bounds.width - view.frame.width) / 2).rounded(), y: bottomInset + ToastView.aboveComposer)
+            host.addSubview(view)
+        }
         showing = view
         announce(text)
         view.onHover = { [weak self, weak view] hovered in

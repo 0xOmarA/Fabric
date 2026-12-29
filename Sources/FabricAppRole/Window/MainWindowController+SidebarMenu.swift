@@ -626,17 +626,14 @@ extension MainWindowController {
         let readers = session.surface.readers
         let user = session.surface.account.userId
         let links = session.surface.links
-        session.ui.spawn { [weak self] _ in
+        session.ui.spawn { [weak self, weak session] ui in
             let alias = await Self.canonicalAlias(of: room, for: user, readers: readers)
             let via = alias == nil ? await links.permalinkServers(of: room) : []
-            guard let self else {
-                return
+            guard let self, let session, self.session === session, ui.isLive else { return }
+            if self.pane.copyLink(Permalink.room(room, canonicalAlias: alias, via: via)) {
+                self.statistics.conversationLinksCopied += 1
+                self.showToast(.linkCopied)
             }
-            self.pane.pasteboard.clearContents()
-            self.pane.pasteboard.setString(Permalink.room(room, canonicalAlias: alias, via: via), forType: .string)
-            self.statistics.conversationLinksCopied += 1
-            // The copy leaves no trace on screen, so a toast says it happened (C70).
-            self.showToast(.linkCopied)
         }
     }
 

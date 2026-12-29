@@ -95,7 +95,7 @@ extension MainWindowController {
                 pane.editInPlace(message)
             }
         case .copyConversationLink:
-            copyConversationLink(in: session)
+            if let room = shownConversationRoom { copyLink(of: room, in: session) }
         case .goToFavourite(let place):
             let rows = favouriteRows
             if rows.count >= place.rawValue {
@@ -252,28 +252,6 @@ extension MainWindowController {
             self.timeline.conversationMarkedUnread()
         }
         setRead(timeline.room, to: false, from: event, in: session)
-    }
-
-    /// Conversation › Copy Link to Conversation: the conversation's `matrix.to` link by its canonical alias, or by its
-    /// ID with the servers that route to it (`Permalink.room`), on the window's pasteboard. The reads are work of the
-    /// account's scope: a link read after the account left writes nothing.
-    private func copyConversationLink(in session: AccountSession) {
-        guard let room = shownConversationRoom else {
-            return
-        }
-        let readers = session.surface.readers
-        let user = session.surface.account.userId
-        let links = session.surface.links
-        session.ui.spawn { [weak self] _ in
-            let alias = await Self.canonicalAlias(of: room, for: user, readers: readers)
-            let via = alias == nil ? await links.permalinkServers(of: room) : []
-            guard let self else {
-                return
-            }
-            self.pane.pasteboard.clearContents()
-            self.pane.pasteboard.setString(Permalink.room(room, canonicalAlias: alias, via: via), forType: .string)
-            self.statistics.conversationLinksCopied += 1
-        }
     }
 
     /// The canonical alias of `room` as the store holds it; nil without one or when the store cannot be read.

@@ -248,7 +248,11 @@ extension MainWindowController {
                 bottom = max(bottom, occupied.maxY)
             }
         }
-        toasts.show(toast, bottomInset: bottom, options: shell.options.options)
+        let band: ToolbarBandView? = switch toast {
+        case .linkCopied, .messageLinkCopied, .codeCopied, .forwarded: toolbar.band
+        default: nil
+        }
+        toasts.show(toast, bottomInset: bottom, options: shell.options.options, band: band)
     }
 
     /// A toast's departure after its time on screen, slept on the window's clock (`time`) in the window's `tasks`, so a

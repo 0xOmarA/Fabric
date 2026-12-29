@@ -192,6 +192,8 @@ package final class RoomPaneController: ProgrammaticViewController {
     package var openUnreadableFix: (TimelineRowAction) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
+    /// Confirmation after a successful link write.
+    var messageLinkCopied: () -> Void = {}
     /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
     /// from the account's store through `RoomLinks.permalinkServers(of:)`.
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
@@ -943,19 +945,20 @@ extension RoomPaneController: TimelineActionHandling {
     /// room's `via` servers, once the store has said which they are.
     func copyLink(to event: EventId, in room: RoomId) {
         let servers = permalinkServers
+        let owner = accountUI()
         linkReads.spawn { [weak self] in
             let via = await servers(room)
-            guard let self else {
-                return
-            }
-            // An event or room whose ID is outside the identifier grammar has no link: the row offers no Copy Link
-            // for it, and a stray action copies nothing rather than a link made of the server's bytes.
-            guard let link = Permalink.event(event, in: room, via: via) else {
-                return
-            }
-            self.pasteboard.clearContents()
-            self.pasteboard.setString(link, forType: .string)
+            guard let self, self.accountUI() === owner, owner?.isLive != false,
+                  let link = Permalink.event(event, in: room, via: via) else { return }
+            if self.copyLink(link) { self.messageLinkCopied() }
         }
+    }
+
+    /// Whether the link actually reached the window's pasteboard.
+    @discardableResult
+    func copyLink(_ link: String) -> Bool {
+        pasteboard.clearContents()
+        return pasteboard.setString(link, forType: .string)
     }
 
     /// Copy: the message's text as plain text (pills by their text, links by their address), or the text of a message

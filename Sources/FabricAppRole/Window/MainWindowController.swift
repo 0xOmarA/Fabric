@@ -274,6 +274,7 @@ package final class MainWindowController: NSWindowController {
     package private(set) var session: AccountSession? {
         didSet {
             if session !== oldValue {
+                if oldValue != nil { toasts.dismiss() }
                 accountPresentationRevision &+= 1
             }
         }
@@ -387,7 +388,7 @@ package final class MainWindowController: NSWindowController {
     /// The composer's moderation commands, recorded in the order they were typed; tests read whether any is still
     /// running.
     package let moderations = OrderedJobs()
-    /// The conversation card's toasts (C70): over the card's body, 12 pt above the composer, announced through the
+    /// The window's confirmations are announced through the
     /// window's poster and gone after `ToastView.onScreen` on the window's clock (`parts.time`).
     package private(set) lazy var toasts = ToastPresenter(
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
@@ -879,6 +880,7 @@ package final class MainWindowController: NSWindowController {
         pane.openUnreadableFix = { [weak self] action in
             self?.openUnreadableFix(action)
         }
+        pane.messageLinkCopied = { [weak self] in self?.showToast(.messageLinkCopied) }
         pane.permalinkServers = { [weak self] room in
             guard let links = self?.session?.surface.links else {
                 return []

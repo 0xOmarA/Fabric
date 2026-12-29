@@ -161,6 +161,21 @@ open class ToolbarBand: FlippedProgrammaticView {
     /// The space between controls retains the window's native title-bar drag behavior.
     override public var mouseDownCanMoveWindow: Bool { true }
 
+    private weak var confirmation: NSView?
+
+    /// Use the space between Search and Help, without moving either control.
+    package func placeConfirmation(_ notice: NSView) -> Bool {
+        guard !isHiddenOrHasHiddenAncestor else { return false }
+        let gap = userInterfaceLayoutDirection == .rightToLeft
+            ? (helpControl.frame.maxX, searchControl.frame.minX) : (searchControl.frame.maxX, helpControl.frame.minX)
+        guard notice.frame.width + 16 <= gap.1 - gap.0, notice.frame.height <= bounds.height else { return false }
+        let x = ((gap.0 + gap.1 - notice.frame.width) / 2).rounded()
+        notice.frame.origin = CGPoint(x: x, y: (bounds.midY - notice.frame.height / 2).rounded())
+        if !notice.isDescendant(of: self) { addSubview(notice) }
+        confirmation = notice
+        return true
+    }
+
     /// Positions the live controls inside the toolbar, keeping the window controls and Help clear.
     override public func layout() {
         super.layout()
@@ -209,6 +224,9 @@ open class ToolbarBand: FlippedProgrammaticView {
             searchControl.frame = field.offsetBy(dx: 0, dy: isFlipped ? expanded.drop : -expanded.drop)
         } else {
             searchControl.frame = resting
+        }
+        if let confirmation, confirmation.isDescendant(of: self), !placeConfirmation(confirmation) {
+            confirmation.removeFromSuperview()
         }
     }
 
