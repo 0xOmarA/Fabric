@@ -7574,6 +7574,9 @@
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";
 
+/* Add people accepts one Matrix ID per line or a comma-separated list. */
+"invitePastePeople" = "To add several people, paste their Matrix IDs separated by commas or line breaks.";
+
 /* Group draft destination when the full list of names won't fit. */
 /* @args count:int */
 "newMessagePeople" = "%1$d people";

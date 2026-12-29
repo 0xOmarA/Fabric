@@ -12,6 +12,41 @@ import Testing
 /// The live Add People results preserve identity, progress and independent retry inside a short parent.
 @MainActor
 struct InviteResultsViewportTests {
+    @Test func editingKeepsTheFieldSteadyAndShowsThePersonReturnWillChoose() throws {
+        let gateways = ScriptedRoomGateways()
+        let model = InviteModel(room: try RoomId("!gallery:example.org"), inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let form = InviteSheetController(model: model, title: InviteTitle(name: "Print workshop", glyph: .lock, address: "#sunday:example.org")) {}
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 480), styleMask: .titled, backing: .buffered, defer: true)
+        parent.isReleasedWhenClosed = false
+        let window = SheetWindow(fitting: form)
+        window.isReleasedWhenClosed = false
+        defer { window.close(); parent.close() }
+        window.centeredSize = window.frame.size
+        window.beginCentered(on: parent, orderFront: false)
+        window.layoutIfNeeded()
+        let picker = try #require(form.picker)
+        let field = picker.field.input
+        let initial = window.convertToScreen(field.convert(field.bounds, to: nil))
+        let original = window.frame
+        let people = try (1...8).map { i in
+            PersonSuggestion(user: try UserId("@guest\(i):example.org"), name: "Guest \(i)", showsUserID: true)
+        }
+        form.prefill([], typing: "g", suggestions: people)
+        window.layoutIfNeeded()
+        #expect(window.frame == original)
+        #expect(window.convertToScreen(field.convert(field.bounds, to: nil)) == initial)
+        #expect(picker.panel.moveHighlight(-1))
+        window.layoutIfNeeded()
+        let chosen = try #require(picker.panel.rows.last)
+        #expect(chosen.visibleRect.contains(chosen.bounds))
+        #expect(field.visibleRect.contains(field.bounds))
+        #expect(picker.panel.current?.user == people.last?.user)
+        #expect(picker.panel.moveHighlight(1))
+        let first = try #require(picker.panel.rows.first)
+        #expect(first.visibleRect.contains(first.bounds))
+        #expect(gateways.asked.isEmpty)
+    }
+
     /// The 14-person fixture scrolls to the last retry, which re-invites just that person.
     @Test func lastRetryRemainsReachableAndOnlyRetriesItsPerson() async throws {
         let people = try (1...14).map { try UserId("@visitor\($0):example.org") }

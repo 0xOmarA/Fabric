@@ -51,14 +51,13 @@ package final class InviteSheetController: FormSheetController {
     package private(set) var picker: PeoplePicker?
     private var box: PeopleFieldBox?
     private var addButton: FormButton?
+    private let selectionCount = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
     /// The guest hints under the field.
     private var hints: NSStackView?
     /// Follows the model.
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: InviteState?
-    /// The scrolling editing field, suggestions and guest hints.
-    private var editingViewport: AppKitFormViewport?
     /// Keeps the result viewport and its current scroll position while answers arrive.
     private var resultViewport: AppKitFormViewport?
     /// The displayed rows, reusing the people whose current state did not change.
@@ -123,7 +122,7 @@ package final class InviteSheetController: FormSheetController {
     }
 
     /// Keep both the action and the destination in view while choosing people and reading results.
-    private func inviteSheet(viewport: AppKitFormViewport, buttons: [FormButton], notice: NSView? = nil) -> FormSheetView {
+    private func inviteSheet(viewport: AppKitFormViewport, buttons: [FormButton], notice: NSView? = nil, editing: Bool = false) -> FormSheetView {
         let destination = roomTitle.map { title -> NSView in
             let name = FormKit.label(title.name, font: FormKit.bodyFont, ink: .bodyText, lines: 3)
             name.toolTip = title.name
@@ -143,7 +142,8 @@ package final class InviteSheetController: FormSheetController {
         }
         let sheet = FormSheetView(
             width: SheetShellSize.standard.width, title: FormsCopy.addPeople, subtitle: destination, body: [viewport],
-            buttons: buttons, notice: notice, titleGap: FormKit.addPeopleTitleGap)
+            buttons: buttons, status: editing ? selectionCount : nil, notice: notice, titleGap: FormKit.addPeopleTitleGap,
+            height: editing ? AppKitFormViewport.steppedSheetHeight : nil)
         if let roomTitle {
             sheet.titleLabel.setVoiceOverLabel(roomTitle.heading)
             destination?.hideTreeFromVoiceOver()
@@ -155,19 +155,21 @@ package final class InviteSheetController: FormSheetController {
     /// The field with the chips kept, then the footer's outlined Cancel and green Add (DESIGN 3.17.3, C-84), as the
     /// neighbouring creation sheets' footers; the title's close button and Escape cancel too.
     private func showEditing(problem: InviteProblem?) {
-        let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
+        let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder, additionalRecipientPrompt: L10n.newMessageAddRecipientPlaceholder())
         box.tokens.setTokens(chosen)
         let picker = PeoplePicker(box: box, people: model.suggestions, server: server, photos: photos)
         picker.acceptsEmail = { [weak self] in self?.model.addresses != nil }
         picker.onTokensChange = { [weak self] tokens in self?.chosenChanged(tokens) }
-        // The panel sits inside the scrolling body too: its rows, its "nobody found" line and its failure line take
-        // room only once the body is measured again (A69, C-88), which the next layout pass does.
-        picker.panel.onContentChange = { [weak self] in self?.view.needsLayout = true }
         box.tokens.onReturn = { [weak self] in self?.add() }
         self.picker = picker
         self.box = box
         let hints = FormKit.column([], spacing: 4)
         self.hints = hints
+        let paste = FormKit.label(L10n.invitePastePeople(), font: FormKit.helpFont, ink: .metaText, lines: 0)
+        picker.panel.onContentChange = { [weak picker, weak paste] in
+            guard let picker else { return }
+            paste?.isHidden = !picker.panel.isHidden || !picker.field.tokens.isEmpty
+        }
         let add = FormKit.dialogButton(FormsCopy.add, style: .green)
         add.refusesFirstClick = true
         add.target = self
@@ -178,10 +180,11 @@ package final class InviteSheetController: FormSheetController {
         cancel.target = self
         cancel.action = #selector(cancelPressed)
         let notice = problem.map { FormWeatherLine(RoomCopy.problem($0)) }
-        let viewport = AppKitFormViewport(spacing: AppKitFormLayout.fieldBodyGap, contents: .fields)
-        let sheet = inviteSheet(viewport: viewport, buttons: [cancel, add], notice: notice)
-        viewport.show([box, picker.panel, hints], parentHeight: availableParentHeight)
-        editingViewport = viewport
+        // Keep both the field and the actions still as each query resolves,
+        // just as in the people step of room creation.
+        let viewport = AppKitFormViewport(spacing: AppKitFormLayout.fieldBodyGap, sizing: .fillSheet, contents: .fields)
+        let sheet = inviteSheet(viewport: viewport, buttons: [cancel, add], notice: notice, editing: true)
+        viewport.show([box, picker.panel, paste, hints], parentHeight: availableParentHeight)
         show(sheet, firstResponder: box.tokens.input)
         chosenChanged(chosen)
     }
@@ -190,7 +193,6 @@ package final class InviteSheetController: FormSheetController {
     private func showResults(_ results: [InviteResult], remaining: Int) {
         picker = nil
         box = nil
-        editingViewport = nil
         let byInvitee = Dictionary(uniqueKeysWithValues: results.map { ($0.invitee, $0) })
         let rows = model.invitees.map { invitee in
             let state = byInvitee[invitee].map(DisplayedRow.State.result) ?? .pending(active: model.activeInvitee == invitee)
@@ -255,9 +257,8 @@ package final class InviteSheetController: FormSheetController {
         let view: InviteResultRow
     }
 
-    /// Refits the editing or result body as its content or parent changes height.
+    /// Refits the result body as its content or parent changes height.
     override package func viewDidLayout() {
-        editingViewport?.fit(inParent: availableParentHeight)
         resultViewport?.fit(inParent: availableParentHeight)
         super.viewDidLayout()
     }
@@ -270,6 +271,8 @@ package final class InviteSheetController: FormSheetController {
     /// The chips changed: Add follows them, and a guest sees the hint under each person of another server.
     private func chosenChanged(_ tokens: [PersonToken]) {
         chosen = tokens
+        selectionCount.stringValue = tokens.isEmpty ? "" : L10n.activityFeedSelected(count: tokens.count)
+        picker?.panel.onContentChange?()
         addButton?.isEnabled = model.mayInvite && !tokens.isEmpty && !tokens.contains(where: \.isUnknown)
         guard let hints else {
             return
@@ -282,8 +285,6 @@ package final class InviteSheetController: FormSheetController {
         if !reaching.isEmpty {
             hints.addArrangedSubview(FormKit.label(FormsCopy.guestInviteHint, font: FormKit.helpFont, ink: .metaText, lines: 2))
         }
-        // The hints sit inside the scrolling body, whose change of height never reaches the sheet's layout by itself.
-        editingViewport?.fit(inParent: availableParentHeight)
     }
 
     /// Adds the chosen people. What is still typed in the field becomes chips first, so no one typed is dropped, and a

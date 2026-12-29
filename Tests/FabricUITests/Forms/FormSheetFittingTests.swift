@@ -2,6 +2,7 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricTestTime
+import FabricTestViews
 import QuartzCore
 import SwiftUI
 import Testing
@@ -80,10 +81,9 @@ struct FormSheetFittingTests {
         }
     }
 
-    /// The guest invite hint increases the window's height and the controller's preferred height. Choosing a
-    /// local invitee gives the space back. A stale preferred size or a footer inset that moves fails the test.
+    /// The hint fits in the editing area and clears when it no longer applies.
     @Test(arguments: DesignAppearance.allCases)
-    func addPeopleFitsTheGuestHintAndShrinksWhenItGoes(appearance: DesignAppearance) throws {
+    func addPeopleShowsAndClearsTheGuestHintWithoutMovingTheActions(appearance: DesignAppearance) throws {
         let gateways = ScriptedRoomGateways()
         let time = ManualTimeSource()
         let room = try RoomId("!plans:example.org")
@@ -109,15 +109,17 @@ struct FormSheetFittingTests {
         let noHint = Self.layout(window, sheet: sheet, button: action)
         controller.prefill([remote])
         let withHint = Self.layout(window, sheet: sheet, button: action)
+        let hint = try #require(TestViews.all(NSTextField.self, in: sheet).first { $0.stringValue == FormsCopy.guestInviteHint })
+        #expect(!hint.isHiddenOrHasHiddenAncestor && hint.visibleRect.contains(hint.bounds))
         let guestCanSubmit = action.isEnabled
         controller.prefill([local])
         let cleared = Self.layout(window, sheet: sheet, button: action)
+        #expect(TestViews.all(NSTextField.self, in: sheet).allSatisfy { $0.stringValue != FormsCopy.guestInviteHint })
         controller.prefill([])
 
         #expect(controller.sheet === sheet)
         #expect(startedDisabled && guestCanSubmit && !action.isEnabled)
-        #expect(withHint.size.height >= noHint.size.height + 18)
-        #expect(abs(cleared.size.height - noHint.size.height) < 0.5)
+        #expect(withHint.size == noHint.size && cleared.size == noHint.size)
         for state in [noHint, withHint, cleared] {
             #expect(abs(state.size.width - 520) < 0.5)
             #expect(abs(state.preferred.height - state.size.height) < 0.5)

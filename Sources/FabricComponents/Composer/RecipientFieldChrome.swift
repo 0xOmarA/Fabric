@@ -26,6 +26,36 @@ open class RecipientFieldChrome: FlippedProgrammaticView {
         }
     }
 
+    /// Bound the recipient rows independently of the suggestion list and footer.
+    package static func viewport(for recipients: NSView, trailing: CGFloat = 0) -> NSScrollView {
+        let viewport = NSScrollView()
+        viewport.translatesAutoresizingMaskIntoConstraints = false
+        viewport.drawsBackground = false
+        viewport.hasVerticalScroller = true
+        viewport.autohidesScrollers = true
+        viewport.scrollerStyle = .overlay
+        viewport.verticalScrollElasticity = .none
+        let document = FlippedContainerView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        viewport.documentView = document
+        recipients.translatesAutoresizingMaskIntoConstraints = false
+        recipients.setContentCompressionResistancePriority(.required, for: .vertical)
+        document.addSubview(recipients)
+        let fit = viewport.heightAnchor.constraint(equalTo: document.heightAnchor)
+        fit.priority = NSLayoutConstraint.Priority(749)
+        NSLayoutConstraint.activate([
+            fit,
+            document.leadingAnchor.constraint(equalTo: viewport.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: viewport.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: viewport.contentView.topAnchor),
+            recipients.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            recipients.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -trailing),
+            recipients.topAnchor.constraint(equalTo: document.topAnchor),
+            recipients.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+        ])
+        return viewport
+    }
+
     /// Installs the field's live native editor and its chrome in one layout.
     package init(
         input: NSView, minimumHeight: CGFloat, palette: @escaping (Bool) -> (fill: NSColor?, edge: NSColor?), haloInk: @escaping () -> NSColor

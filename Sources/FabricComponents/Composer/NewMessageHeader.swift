@@ -25,20 +25,7 @@ package enum NewMessageHeader {
         overlay.addSubview(header)
         // Keep the input and earlier recipients reachable without letting a
         // long paste cover the composer. The scroller sits in the outer inset.
-        let viewport = NSScrollView()
-        viewport.drawsBackground = false
-        viewport.hasVerticalScroller = true
-        viewport.autohidesScrollers = true
-        viewport.scrollerStyle = .overlay
-        viewport.verticalScrollElasticity = .none
-        let document = FlippedContainerView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        viewport.documentView = document
-        recipients.translatesAutoresizingMaskIntoConstraints = false
-        recipients.setContentCompressionResistancePriority(.required, for: .vertical)
-        document.addSubview(recipients)
-        let fit = viewport.heightAnchor.constraint(equalTo: document.heightAnchor)
-        fit.priority = NSLayoutConstraint.Priority(749)
+        let viewport = RecipientFieldChrome.viewport(for: recipients, trailing: suggestionsOverhang)
         let limit = viewport.heightAnchor.constraint(lessThanOrEqualToConstant: overlay.recipientHeight)
         overlay.recipientLimit = limit
         // A wide suggestion must truncate inside the field, without taking
@@ -73,14 +60,7 @@ package enum NewMessageHeader {
             viewport.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
             viewport.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: suggestionsOverhang - inset),
             viewport.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientInset),
-            fit, limit,
-            document.leadingAnchor.constraint(equalTo: viewport.contentView.leadingAnchor),
-            document.trailingAnchor.constraint(equalTo: viewport.contentView.trailingAnchor),
-            document.topAnchor.constraint(equalTo: viewport.contentView.topAnchor),
-            recipients.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            recipients.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -suggestionsOverhang),
-            recipients.topAnchor.constraint(equalTo: document.topAnchor),
-            recipients.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+            limit,
             header.bottomAnchor.constraint(greaterThanOrEqualTo: viewport.bottomAnchor, constant: recipientInset),
             notice.topAnchor.constraint(equalTo: viewport.bottomAnchor, constant: recipientInset + feedbackInset),
             notice.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),

@@ -321,7 +321,7 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         }
         // Replacing the draft can hand focus back to the editor. Keep a
         // person reviewing earlier names in place for the next removal.
-        let reviewed = compact && !visibleRect.intersects(input.frame) ? visibleRect : .zero
+        let reviewed = !visibleRect.intersects(input.frame) ? visibleRect : .zero
         tokens.remove(at: index)
         rebuildChips()
         onTokensChange?(tokens)
@@ -496,7 +496,7 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         }
         let movedDown = placed.input.minY > input.frame.minY
         input.frame = placed.input
-        if compact, movedDown, input.currentEditor() != nil {
+        if movedDown, enclosingScrollView != nil, input.currentEditor() != nil {
             // The native clip still has the old document height while chips
             // rewrap. Finish the reveal once the new frames are installed.
             DispatchQueue.main.async { [weak self] in
@@ -526,7 +526,7 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         lastSelected = false
         needsLayout = true
         input.needsDisplay = true
-        if compact { revealInput() }
+        revealInput()
         onTextChange?(input.stringValue)
     }
 
@@ -565,11 +565,11 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
                 lastSelected = false
                 return false
             }
-            if lastSelected && (!compact || enclosingScrollView == nil || visibleRect.contains(last.frame)) {
+            if lastSelected && (enclosingScrollView == nil || visibleRect.contains(last.frame)) {
                 remove(at: tokens.count - 1)
             } else {
                 lastSelected = true
-                if compact { revealInput() }
+                revealInput()
             }
             return true
         default:
@@ -597,13 +597,17 @@ package final class PeopleFieldBox: RecipientFieldChrome {
     }
 
     /// A box around a field with `placeholder`.
-    package init(placeholder: String) {
-        tokens = PeopleTokenField(placeholder: placeholder)
+    package init(placeholder: String, additionalRecipientPrompt: String = "") {
+        tokens = PeopleTokenField(placeholder: placeholder, additionalRecipientPrompt: additionalRecipientPrompt)
+        let viewport = RecipientFieldChrome.viewport(for: tokens)
+        let threeLines = 3 * PeopleTokenLayout.height + 2 * PeopleTokenLayout.lineGap
+        viewport.heightAnchor.constraint(lessThanOrEqualToConstant: threeLines).isActive = true
         super.init(
-            input: tokens, minimumHeight: FormTextBox.sheetHeight,
+            input: viewport, minimumHeight: FormTextBox.sheetHeight,
             palette: { focused in (FabricColor.color(.cardBackground), FabricColor.color(focused ? .link : .controlEdge)) },
             haloInk: { FabricColor.color(.link).withAlphaComponent(SlackFocus.haloOpacity) })
         tokens.input.keyboardChanged = { [weak self] focused in self?.showEditingLook(focused) }
+        tokens.input.onFocus = { [weak tokens] in tokens?.revealInput() }
     }
 
     /// Draws the box as being edited (the `link` edge in its halo) while no suggestions show under it.
@@ -666,7 +670,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     /// An empty panel using the card's roles and current shadow.
     package init(newMessage: Bool = false) {
         self.newMessage = newMessage
-        super.init(scrolls: newMessage, palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
+        super.init(scrolls: true, palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
             CardShadow.shadows(in: DesignAppearance(appearance)).last.map { ($0.colour.color, $0.blur, $0.offsetY) }
         }
         hover.element = { [weak self] point in
@@ -692,8 +696,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
 
     /// Called when the panel opens or closes.
     package var onShownChange: ((Bool) -> Void)?
-    /// Called after the panel opens, closes or changes its rows, so a host whose scrolling body is sized by hand
-    /// (Add People) measures it again: a change inside a scroll view never reaches the host's layout by itself.
+    /// A host laying out the panel by hand can measure the revised results.
     package var onContentChange: (() -> Void)?
 
     /// Reports the panel opening or closing.
@@ -753,8 +756,12 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     }
 
     override package func layout() {
-        let scroll = newMessage ? column.enclosingScrollView : nil
+        let scroll = column.enclosingScrollView
         let height = scroll?.bounds.height
+        if !newMessage, let form = enclosingScrollView as? AppKitFormViewport, let document = form.documentView {
+            let start = convert(bounds, to: document).minY
+            _ = fit(in: form.contentSize.height - start - Self.attachGap, rowHeight: Self.rowHeight)
+        }
         super.layout()
         // A shorter viewport can hide the row Return will choose. Leave a manual
         // scroll alone as long as the viewport itself hasn't shrunk.
@@ -762,7 +769,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     }
 
     private func revealChoice() {
-        guard newMessage, rows.indices.contains(highlighted) else { return }
+        guard rows.indices.contains(highlighted) else { return }
         let row = rows[highlighted]
         row.scrollToVisible(row.bounds)
     }
@@ -787,7 +794,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     private func rebuild(among selected: [PersonToken]) {
         // Reopening recents resets the selection to the first choice. The clip view can
         // still be scrolled to the last recipient from before the editor took focus.
-        if newMessage && highlighted == 0 {
+        if highlighted == 0 {
             column.enclosingScrollView?.contentView.scroll(to: .zero)
         }
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
