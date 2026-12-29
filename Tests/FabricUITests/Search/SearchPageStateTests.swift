@@ -149,6 +149,29 @@ struct SearchPageStateTests {
         #expect(filtered.model.text.text == "zzqqxx")
     }
 
+    @Test func directoryResultsNeverAskToLoadOlderMessages() async throws {
+        let room = try RoomId("!prints:example.org")
+        let gap = SearchIncompleteConversation(room: room, name: "Print plates", limit: .notDownloaded, canLoadHistory: true)
+        let page = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(
+            downloading: SearchShortHistory(oldest: nil, conversations: 1), incomplete: [gap]))
+        page.loadHistory = { _ in Issue.record("An empty directory search requested history"); return false }
+        for kind in [SearchResultKind.people, .conversations, .files, .messages] {
+            page.model.choose(kind)
+            await SearchPageViewTests.shown(page)
+            let directory = kind == .people || kind == .conversations
+            #expect(page.note.isHidden == directory)
+            #expect(page.emptyButton.isHidden == directory)
+            if directory {
+                #expect(page.emptyHint.stringValue.contains("name"))
+                page.showAccountConnection(SearchAccountConnection(server: "example.org", summary: "Offline"))
+                #expect(page.note.accessibilityLabel()?.contains("Offline") == true)
+                page.showAccountConnection(nil)
+            } else {
+                #expect(page.emptyButton.title == "Load older messages")
+            }
+        }
+    }
+
     /// Reconnect after a failed page and use either entry point without leaving a local search.
     @Test func earlierHistoryChecksOneChosenRoomAndCanRetryWithoutChangingTheQuery() async throws {
         let room = try RoomId("!prints:example.org")

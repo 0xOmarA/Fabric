@@ -6186,6 +6186,21 @@
 /* Sentence under the title of an empty results page, as Slack's. */
 "searchPageNothingHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
 
+/* Empty search in People. */
+"searchPageNoPeople" = "No people found";
+
+/* How to try another search for a person. */
+"searchPagePeopleHint" = "Try part of a display name or Matrix ID.";
+
+/* Empty search in Conversations. */
+"searchPageNoConversations" = "No conversations found";
+
+/* How to try another search for a conversation. */
+"searchPageConversationsHint" = "Try part of a conversation name or room address.";
+
+/* Message filters exclude people and conversation matches. */
+"searchPageDirectoryFilterHint" = "Clear message filters to search by name.";
+
 /* No matches within a date restriction. */
 "searchPageWidenDates" = "Try a wider date range.";
 

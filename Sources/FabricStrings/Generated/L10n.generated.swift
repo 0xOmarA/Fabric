@@ -1485,6 +1485,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageIncompleteNotDownloaded
     case searchPageNothing
     case searchPageNothingHint
+    case searchPageNoPeople
+    case searchPagePeopleHint
+    case searchPageNoConversations
+    case searchPageConversationsHint
+    case searchPageDirectoryFilterHint
     case searchPageWidenDates
     case searchPageRemoveFilterHint
     case searchPageSearchAgainLater
@@ -4030,6 +4035,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageIncompleteNotDownloaded: return .literal("History not downloaded")
         case .searchPageNothing: return .literal("Nothing turned up")
         case .searchPageNothingHint: return .literal("You may want to try using different keywords, checking for typos, or adjusting filters.")
+        case .searchPageNoPeople: return .literal("No people found")
+        case .searchPagePeopleHint: return .literal("Try part of a display name or Matrix ID.")
+        case .searchPageNoConversations: return .literal("No conversations found")
+        case .searchPageConversationsHint: return .literal("Try part of a conversation name or room address.")
+        case .searchPageDirectoryFilterHint: return .literal("Clear message filters to search by name.")
         case .searchPageWidenDates: return .literal("Try a wider date range.")
         case .searchPageRemoveFilterHint: return .literal("Remove a filter to search more messages.")
         case .searchPageSearchAgainLater: return .literal("Results update here as more messages become available.")

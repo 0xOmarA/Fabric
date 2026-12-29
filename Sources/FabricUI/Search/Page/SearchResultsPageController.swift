@@ -653,6 +653,15 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         return chosen
     }
 
+    /// Message history can limit a message or file search. People and rooms
+    /// come from the directory, even while the message index is catching up.
+    private var messageCoverage: SearchCoverageFacts {
+        switch model.kind {
+        case .messages, .files: model.coverage
+        case .conversations, .people: .complete
+        }
+    }
+
     /// The coverage note: the facts given to the page and the page's ranking bound, 3.6.3's words.
     private func refreshNote(state: SearchPageState) {
         let failedFilter: Bool = if case .failed(let request) = state { keepsVisibleResults(during: request) } else { false }
@@ -661,7 +670,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         } else if let historyNote, accountConnection == nil {
             [historyNote]
         } else {
-            SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
+            SearchPageWords.coverage(messageCoverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
         }
         let shows = !sentences.isEmpty
         note.isHidden = !shows
@@ -783,10 +792,17 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             if let unresolved = shown.page.unresolved.first {
                 empty = (Self.unresolved(unresolved), "", nil)
                 unresolvedNow = unresolved
+            } else if items.isEmpty && (kind == .people || kind == .conversations) {
+                let filtered = model.text.hasFilters
+                let hint = kind == .people ? L10n.searchPagePeopleHint() : L10n.searchPageConversationsHint()
+                empty = (
+                    kind == .people ? L10n.searchPageNoPeople() : L10n.searchPageNoConversations(),
+                    filtered ? L10n.searchPageDirectoryFilterHint() : hint,
+                    filtered ? L10n.searchPageClearFilters() : nil)
             } else if items.isEmpty {
                 // Coverage already explains the progress beside the count.
-                let partial = model.coverage.downloading != nil || model.coverage.indexingPercent != nil
-                    || model.coverage.queued > 0 || model.coverage.waitingForKeys != nil
+                let partial = messageCoverage.downloading != nil || messageCoverage.indexingPercent != nil
+                    || messageCoverage.queued > 0 || messageCoverage.waitingForKeys != nil
                 let direct = directHistory
                 empty = (
                     partial ? L10n.searchPageNothingYet() : L10n.searchPageNothing(),
@@ -1974,13 +1990,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
 
     /// For a single gap the empty page can name the room before asking for a download.
     private var directHistory: SearchIncompleteConversation? {
-        guard loadHistory != nil, !model.text.hasFilters, model.coverage.incomplete.count == 1,
-            let only = model.coverage.incomplete.first, only.canLoadHistory else { return nil }
+        guard loadHistory != nil, !model.text.hasFilters, messageCoverage.incomplete.count == 1,
+            let only = messageCoverage.incomplete.first, only.canLoadHistory else { return nil }
         return only
     }
 
     private var historyNote: SearchCoverageSentence? {
-        guard let historyRequest, let room = model.coverage.incomplete.first(where: { $0.room == historyRequest.room && $0.canLoadHistory }) else { return nil }
+        guard let historyRequest, let room = messageCoverage.incomplete.first(where: { $0.room == historyRequest.room && $0.canLoadHistory }) else { return nil }
         let name = UserText(room.name)
         let text = switch historyRequest.status {
         case .loading: L10n.searchPageLoadingHistory(name: name)
@@ -2023,9 +2039,9 @@ package final class SearchResultsPageController: ProgrammaticViewController {
 
     /// The menu Show Conversations opens: every incomplete conversation of the coverage note, each opening it (C4).
     package func incompleteMenu() -> NSMenu {
-        let reasons = SearchPageWords.coverage(model.coverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
+        let reasons = SearchPageWords.coverage(messageCoverage, now: model.now, calendar: model.calendar, locale: locale, connection: accountConnection)
         return SearchCoverageMenu.make(
-            model.coverage.incomplete, reasons: reasons.map(\.text), remedies: undecryptableRemedies, now: model.now, calendar: model.calendar,
+            messageCoverage.incomplete, reasons: reasons.map(\.text), remedies: undecryptableRemedies, now: model.now, calendar: model.calendar,
             locale: locale, target: self, action: #selector(incompleteChosen(_:)),
             load: loadHistory == nil ? nil : #selector(earlierChosen(_:)), canRequest: canLoadHistory)
     }
@@ -2035,7 +2051,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     }
 
     private func requestHistory(_ room: RoomId) {
-        guard let loadHistory, canLoadHistory, model.coverage.incomplete.contains(where: { $0.room == room && $0.canLoadHistory }) else { return }
+        guard let loadHistory, canLoadHistory, messageCoverage.incomplete.contains(where: { $0.room == room && $0.canLoadHistory }) else { return }
         historyRequest = (room, .loading)
         refresh()
         tasks.spawn { [weak self] in
