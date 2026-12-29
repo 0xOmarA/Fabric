@@ -43,6 +43,15 @@ struct ComposerEditReportTests {
         #expect(harness.text == "👋🏽 ?")
     }
 
+    @Test func mentionCanTakeAPossessiveOrAnExplicitlySeparatedQuote() {
+        let harness = ComposerHarness()
+        harness.view.insertPill(.user(ComposerFixture.alice), displayText: "Alice", replacing: harness.view.selectedRange())
+        harness.type("'s notes quote ")
+        harness.view.insertPill(.user(ComposerFixture.alice), displayText: "Alice", replacing: harness.view.selectedRange())
+        harness.type(" 'hello'")
+        #expect(harness.text == "\u{FFFC}’s notes quote \u{FFFC} ‘hello’")
+    }
+
     /// An edit the user asks the composer for, applied to a composer holding "hi" with all of it selected.
     enum UserEdit: CaseIterable, CustomTestStringConvertible {
         /// Plain text pasted over the selection.

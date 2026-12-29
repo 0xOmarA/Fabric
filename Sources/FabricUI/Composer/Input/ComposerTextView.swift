@@ -473,7 +473,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
                 selection == NSRange(location: caret, length: 0), let first = typed.first,
                 (self.string as NSString).character(at: caret - 1) == 0x20 {
                 if typed == " " { return }
-                if ".,!?;…)]}،؛؟。，、！？：；）】".contains(first) {
+                if ".,!?;…'’)]}،؛؟。，、！？：；）】".contains(first) {
                     replacement = NSRange(location: caret - 1, length: 1)
                 }
             }
