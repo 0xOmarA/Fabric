@@ -2,11 +2,10 @@ package import AppKit
 package import FabricComponents
 internal import FabricPresentation
 
-/// How the results card and the conversation card share the content area (DESIGN.md 3.6.3, DIR §4.2 and §4.4), as
-/// Slack's search shares it: the results take the list pane's place and fill the area beside the rail until a result is
-/// opened, and its conversation then opens beside them (`search/021`, `search/035`).
+/// Results replace the list. A search within the visible conversation can keep that context
+/// beside the results even before the first match is chosen.
 nonisolated package enum SearchArrangement: Sendable, Hashable {
-    /// The results card with the chosen conversation beside it.
+    /// Results alongside the current conversation or a chosen match.
     case beside
     /// No result chosen: the results card in place of the conversation card.
     case resultsOnly
@@ -73,6 +72,8 @@ package final class SearchCardPresenter {
     package private(set) var besideClosed = false
     /// The results card's width applied last, its leading inset included.
     package private(set) var appliedWidth: CGFloat = 0
+    /// Whether the query is scoped to the conversation the window already shows.
+    package var keepsConversation: () -> Bool = { false }
     /// Told after each arrangement and close, so the card beside the results shows its close circle exactly while it
     /// is beside them.
     package var arranged: () -> Void = {}
@@ -195,11 +196,15 @@ package final class SearchCardPresenter {
     /// chosen conversation in their place while the list pane the person showed leaves too little room for the results
     /// card and the conversation card at their minimums, since the list pane is never squeezed below its own (3.3.3).
     private func currentArrangement(windowWidth width: CGFloat) -> SearchArrangement {
-        let arrangement = SearchLayout.arrangement(windowWidth: width, chosen: chosen)
+        var arrangement = SearchLayout.arrangement(windowWidth: width, chosen: chosen)
+        if !chosen, !besideClosed, width >= SearchLayout.stackBelow, !rightCardWasShown,
+            !split.isRightCardShown, keepsConversation() {
+            arrangement = .beside
+        }
         if arrangement == .beside, !split.listItem.isCollapsed {
             let content = split.splitView.bounds.width - max(split.listItem.viewController.view.frame.width, MainSplitViewController.listMinimum)
             if content < SearchLayout.minimumWidth + MainSplitViewController.contentMinimum {
-                return besideClosed ? .resultsOnly : .conversationOnly
+                return chosen && !besideClosed ? .conversationOnly : .resultsOnly
             }
         }
         return besideClosed && arrangement == .beside ? .resultsOnly : arrangement

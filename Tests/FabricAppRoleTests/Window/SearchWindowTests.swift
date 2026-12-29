@@ -465,10 +465,15 @@ struct SearchWindowTests {
     @Test func findInConversationSearchesTheShownConversationOnly() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let room = try #require(open.rooms.first)
-        await open.scene.settled { open.session.show(room, anchor: .liveEnd, thread: .main) }
+        let window = try #require(open.window.window)
+        Self.resize(window, to: NSSize(width: 1290, height: 815))
+        try await open.showRoomWithRows(room)
         await open.scene.settle { open.window.canPerform(.findInConversation) }
         let field = open.window.searchField
-        let page = try #require(open.window.search?.page)
+        let search = try #require(open.window.search)
+        let page = search.page
+        let original = try #require(open.window.timeline.model)
+        let editor = try #require(open.window.pane.composer)
 
         await open.scene.settled {
             open.window.findInConversation()
@@ -477,8 +482,38 @@ struct SearchWindowTests {
         }
         await open.scene.settle { !page.cards.isEmpty }
         let rooms = Set(page.cards.map(\.result.record.room))
-        await open.close()
-
         #expect(rooms == [room])
+        #expect(search.presenter.arrangement == .beside && !search.presenter.chosen)
+        #expect(open.window.publisher.showsSearchPreview)
+        let width = search.presenter.appliedWidth
+        let match = try #require(page.cards.first?.result.record.event)
+        await open.scene.settled { page.choose(match) }
+        #expect(search.presenter.chosen && search.presenter.appliedWidth == width)
+        #expect(open.window.timeline.model === original)
+        #expect(open.window.timeline.searchJump?.event == match)
+        await open.scene.settled { field.escape() }
+        #expect(!search.isOpen && !open.window.publisher.showsSearchPreview)
+        #expect(open.window.timeline.model === original && open.window.pane.composer === editor)
+        #expect(open.window.timeline.searchJump == nil)
+        await open.close()
+    }
+
+    @Test func findKeepsTheRoomOnlyWhenThereIsSpaceAndTheQueryIsScopedToIt() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = try #require(open.window.window)
+        let search = try #require(open.window.search)
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        Self.resize(window, to: NSSize(width: 910, height: 815))
+        await open.scene.settled { search.search(for: "in:\(room.rawValue) message") }
+        #expect(search.presenter.arrangement == .resultsOnly)
+        Self.resize(window, to: NSSize(width: 1290, height: 815))
+        await open.scene.settle { search.presenter.arrangement == .beside }
+        #expect(!search.presenter.chosen)
+        await open.scene.settled { search.page.model.clearFilters() }
+        #expect(search.presenter.arrangement == .resultsOnly)
+        await open.scene.settled { search.search(for: "in:\(open.rooms[1].rawValue) message") }
+        #expect(search.presenter.arrangement == .resultsOnly)
+        await open.close()
     }
 }

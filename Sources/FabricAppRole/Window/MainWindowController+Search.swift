@@ -97,8 +97,10 @@ struct SearchOrigin {
     let room: RoomId?
     /// Its timeline: the main timeline or a thread's view.
     let thread: ThreadSelection
-    /// Where it was read: the live end when pinned there, else the event at the middle of the visible rows.
-    let anchor: TimelineAnchor
+    /// The same reading place as Back, including the offset within a row.
+    let place: ReadingPlace?
+    /// A preview can scroll the original transcript without replacing its composer or subscriptions.
+    weak var original: TimelineModel?
     /// Whether a result was opened since, so the conversation shown is no longer the one above.
     var navigated = false
 }
@@ -208,7 +210,20 @@ extension MainWindowController {
                 await search.page.model.refreshIfReady()
             }
         }
-        presenter.arranged = { [weak self] in
+        presenter.keepsConversation = { [weak self, weak session, weak search] in
+            guard let self, let session, let search, self.session === session, self.search === search,
+                let origin = search.origin, origin.account == session.surface.key, let room = origin.room,
+                session.shownRoom == room, origin.thread == .main, timeline.model?.key.room == room,
+                timeline.model?.key.thread == .main, header.selectedTab == .messages, !pane.showsTabContent,
+                !paneCurtainShows, lockedSlots.state == .active, newMessage == nil, !activitySourceShown
+            else { return false }
+            return search.page.model.text.values(of: .in) == [room.rawValue]
+        }
+        presenter.arranged = { [weak self, weak presenter] in
+            // Reading alongside a query must not mark newly exposed rows read.
+            if let presenter, presenter.isOpen, presenter.arrangement == .beside {
+                self?.publisher.showsSearchPreview = true
+            }
             self?.followBesideClose()
         }
         let field = searchField
@@ -524,7 +539,8 @@ extension MainWindowController {
         if !search.isOpen {
             search.parked = nil
             search.landing = nil
-            search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main, anchor: readingAnchor())
+            search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main,
+                                         place: timeline.readingPlace(), original: timeline.model)
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
             shell.rail.litsChosenTab = false
         } else {
@@ -578,7 +594,13 @@ extension MainWindowController {
             return
         }
         if let room = origin.room {
-            session.show(room, anchor: origin.anchor, thread: origin.thread)
+            let place = origin.place
+            if let place, let original = origin.original, timeline.model === original, session.shownRoom == room,
+                timeline.restoreAfterPreview(place) {
+                return
+            }
+            let anchor = place?.pinned == false ? place?.event.map(TimelineAnchor.around) : nil
+            session.show(room, anchor: anchor ?? .liveEnd, thread: origin.thread, resuming: place)
         } else if session.shownRoom != nil {
             session.showNoRoom()
         }
@@ -656,29 +678,6 @@ extension MainWindowController {
         } else {
             search.returnFocus = .none
         }
-    }
-
-    /// Where the shown timeline is read: its live end when pinned there (or nothing shows), else the event nearest
-    /// the middle of the visible rows, which a timeline opened around it centres again.
-    private func readingAnchor() -> TimelineAnchor {
-        let table = timeline.table
-        let rows = timeline.displayed
-        guard !rows.isEmpty, let clip = table.enclosingScrollView?.contentView else {
-            return .liveEnd
-        }
-        let visible = clip.documentVisibleRect
-        guard visible.maxY < table.bounds.height - TimelineViewController.liveEdgeSlack else {
-            return .liveEnd
-        }
-        let middle = table.row(at: NSPoint(x: visible.midX, y: visible.midY))
-        let start = middle >= 0 ? middle : rows.count - 1
-        let order = (0..<rows.count).sorted { abs($0 - start) < abs($1 - start) }
-        for index in order {
-            if let event = rows[index].shownEvent {
-                return .around(event)
-            }
-        }
-        return .liveEnd
     }
 
     /// Whether Back returns to the results: below 980 pt a chosen result's conversation replaced them (DIR §4.4).
@@ -963,6 +962,13 @@ extension MainWindowController {
         {
             search.previewPreparation = nil
             supersedePendingNavigation()
+            // The first match can already be in the transcript alongside a room query.
+            // Keep that transcript and remember to return to the original reading place.
+            if !search.presenter.chosen {
+                search.origin?.navigated = true
+                search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
+                refreshNavigation()
+            }
             statistics.navigations += 1
             parts.recording.record(.navigated(.event(account, room, event)))
             timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
@@ -1037,7 +1043,7 @@ extension MainWindowController {
         // Take the words from the chosen card before closing search or changing
         // the query. A fast Return need not have opened a preview first.
         let marks = search.marks(of: event)
-        if thread == .main, publisher.showsSearchPreview, timeline.searchJump?.event == event,
+        if thread == .main, search.presenter.chosen, publisher.showsSearchPreview, timeline.searchJump?.event == event,
             session.shownRoom == room, header.selectedTab == .messages, !paneCurtainShows,
             lockedSlots.state == .active, isSignedIn(account) {
             commit {

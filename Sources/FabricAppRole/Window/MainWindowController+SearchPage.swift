@@ -59,6 +59,7 @@ extension MainWindowController {
         }
         model.textChanged = { [weak self] text in
             self?.searchField.show(text: text)
+            self?.search?.presenter.followLayout()
         }
         page.unresolvedChanged = { [weak self] query, filters in
             self?.searchField.showUnresolved(filters, in: query)

@@ -1090,6 +1090,19 @@ extension TimelineViewController {
         pendingPlace = place
     }
 
+    /// A match in the still-open transcript changed only the viewport. Put it
+    /// back in this frame, unless paging has already replaced the saved rows.
+    package func restoreAfterPreview(_ place: ReadingPlace) -> Bool {
+        guard model?.key == place.timeline, !displayed.isEmpty, table.numberOfRows == displayed.count,
+            place.pinned ? shownHoldsNewest : place.anchors.contains(where: { index(of: $0.row) != nil })
+        else { return false }
+        cancelMessageLanding()
+        let anchors = place.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) }
+        restore(AnchorCapture(edge: place.pinned ? .pinned : .unpinned, anchors: anchors, focusedView: nil))
+        placedAt = scrollView.contentView.bounds.minY
+        return true
+    }
+
     /// Turns an expected reading place into the kept reading of `model` when it is the place's conversation.
     func adoptExpectedPlace(for model: TimelineModel) {
         guard let place = pendingPlace else {
