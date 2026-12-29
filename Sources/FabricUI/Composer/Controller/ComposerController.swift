@@ -184,6 +184,10 @@ package final class ComposerController: NSObject {
     /// The number of the send whose text the box still shows, read-only to keys, until its row is drawn
     /// (`holdForSend()`); nil when the box holds no send.
     var heldSend: Int?
+    /// This editor left while a submission still owned its stored draft.
+    package internal(set) var handingOffSend = false
+    /// A rapid return to the same conversation can precede local recording.
+    package weak var previousWriter: ComposerController?
     /// Numbers the sends that hold the box, so a late word about an earlier send leaves a later hold alone.
     var sendHolds = 0
     /// Sends the person pressed while an earlier send of this composer was still being prepared or recorded, oldest

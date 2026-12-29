@@ -69,7 +69,8 @@ struct ComposerSendQueueTests {
 
     /// A send that fails to be recorded puts itself and every send waiting behind it back into the box, in order and
     /// before anything typed since, with the waiting chips back in the band; none of the waiting ones is sent.
-    @Test func failedSendTakesTheWaitingOnesBackInOrder() async {
+    @Test(arguments: [false, true])
+    func failedSendTakesTheWaitingOnesBackInOrder(leaving: Bool) async {
         let gate = ComposerGate()
         let fixture = ComposerControllerFixture(failing: .diskFull, sendGate: gate, openSends: false)
         let photo = ComposerAttachment.file(URL(fileURLWithPath: "/photo.png"))
@@ -82,6 +83,7 @@ struct ComposerSendQueueTests {
         fixture.pressReturn()
         let chipsAfterPress = fixture.controller.attachments
         fixture.type("typed since")
+        if leaving { fixture.controller.keepDraftNow() }
         gate.open()
         await fixture.controller.sendsSettled()
 

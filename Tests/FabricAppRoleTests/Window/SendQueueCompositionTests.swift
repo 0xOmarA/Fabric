@@ -39,6 +39,32 @@ struct SendQueueCompositionTests {
 
     // MARK: Unsent messages (A86)
 
+    @Test(arguments: ["", "One more thought."], [true, false])
+    func leavingOnReturnKeepsOnlyTheNextMessage(_ followUp: String, immediately: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(Self.room)
+        let composer = try #require(open.window.pane.composer)
+        let caret = NSRange(location: NSNotFound, length: 0)
+        open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$posted:fabric.test"}"#)
+        await open.scene.settled {
+            composer.textView.insertText("Have we shared the index?", replacementRange: caret)
+            composer.send()
+            if !followUp.isEmpty { composer.textView.insertText(followUp, replacementRange: caret) }
+            open.session.show(open.rooms[1], anchor: .liveEnd, thread: .main)
+            if immediately { open.session.show(Self.room, anchor: .liveEnd, thread: .main) }
+        }
+        await composer.sendsSettled()
+        await open.commandsSettled()
+        #expect(open.scene.transport.requests(.put, under: Self.sendPrefix).count == 1)
+        if !immediately {
+            #expect(open.window.pane.composer?.textView.string == "")
+            try await open.showRoomWithRows(Self.room)
+        }
+        let draft = open.window.pane.composer?.textView.string
+        await open.close()
+        #expect(draft == followUp, "composer returned with \(String(describing: draft))")
+    }
+
     /// Waiting on the server cannot turn a dated conversation into a brand new, undated DM.
     @Test func aPendingReplyKeepsItsDMDateAndSender() async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 2) { scene, account in

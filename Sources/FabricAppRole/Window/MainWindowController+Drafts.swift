@@ -11,8 +11,15 @@ extension MainWindowController {
     }
 
     private func checkpointDrafts(_ sessions: [AccountSession]) async -> Set<TimelineKey> {
-        for session in sessions { session.keepDrafts() }
-        return await draftKeeper?.saveHeld() ?? []
+        let pending = sessions.flatMap { $0.keepDrafts() }
+        if !pending.isEmpty {
+            await BoundedWait.first(of: {
+                for editor in pending { await editor.sendsSettled() }
+            }, within: AppComposition.quitQuestionReadBound, on: parts.time, orElse: ())
+        }
+        let stillRecording = pending.compactMap { $0.handingOffSend ? $0.draftKey : nil }
+        let unsaved = await draftKeeper?.saveHeld() ?? []
+        return unsaved.union(stillRecording)
     }
 
     /// Hands every message box's text to the drafts and tries each draft the file does not have once more. A draft that

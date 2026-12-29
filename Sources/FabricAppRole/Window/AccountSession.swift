@@ -1884,6 +1884,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.showSends(in: model)
+        composer.previousWriter = composers.allObjects.first { $0.handingOffSend && $0.draftKey == model.key }
         composer.distinguishMentions = { users in await candidates.distinguishing(users, in: room) }
         composer.signalSink = composing
         composer.activityOccurrences = { [weak composer, activityOccurrences = services.activityOccurrences] mode in
@@ -2714,11 +2715,12 @@ package final class AccountSession {
         }
     }
 
-    /// Hands the text of every message box the session made to the drafts now (Quit), so none waits on a timer.
-    package func keepDrafts() {
-        for composer in composers.allObjects {
-            composer.keepDraftNow()
-        }
+    /// Quit must include typing behind Return. Only local recording can delay
+    /// that handoff. Delivery and network uploads run independently.
+    package func keepDrafts() -> [ComposerController] {
+        let editors = composers.allObjects
+        for composer in editors { composer.keepDraftNow() }
+        return editors.filter(\.handingOffSend)
     }
 
     /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.

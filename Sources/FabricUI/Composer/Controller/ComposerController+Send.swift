@@ -213,6 +213,10 @@ extension ComposerController {
         guard let draftKey else {
             return
         }
+        if let previousWriter {
+            await previousWriter.sendsSettled()
+            self.previousWriter = nil
+        }
         let saved: PositionedDraftRead
         do {
             saved = try await drafts.draft(for: draftKey)
@@ -256,7 +260,7 @@ extension ComposerController {
     /// A previous send must still go through restoreDraft's transaction check.
     @discardableResult
     package func restorePreparedDraft(_ opening: DraftKeeper.Opening? = nil, mentionHandles: [UserId: Bool] = [:]) -> Bool {
-        guard !draftRestored, let draftKey, let keeper = drafts as? DraftKeeper,
+        guard !draftRestored, previousWriter == nil, let draftKey, let keeper = drafts as? DraftKeeper,
             let listed = opening.flatMap({ keeper.current($0, for: draftKey) }) ?? keeper.listedReply(for: draftKey) else { return false }
         let document: RichDocument
         let unsaved: Bool
@@ -375,8 +379,18 @@ extension ComposerController {
     /// with it. Nothing is handed when nothing changed since the draft was read or saved, so a composer let go before
     /// its draft was even read never empties it. Text in an input method's composition goes as it stands.
     package func keepDraftNow() {
+        guard let draftKey, !draftSendCheckPending else {
+            draftSaver.cancel()
+            return
+        }
+        // The old text is only on screen to meet its outgoing row. When leaving
+        // there will be no frame to meet. Release any typing behind Return now.
+        while let hold = heldSend { endSendHold(hold, clearing: true) }
         draftSaver.cancel()
-        guard let draftKey, !draftSendCheckPending else { return }
+        if sendsInFlight > 0 {
+            handingOffSend = true
+            return
+        }
         // The room saves its selection before detaching the editor. Deinit can run after the
         // surface belongs to another room, when this editor can no longer report a poll answer.
         guard draftChanged || textView.enclosingScrollView != nil else { return }
@@ -559,6 +573,11 @@ extension ComposerController {
         if model.room != nil, sendsInFlight == 0 { sendNextQueued() }
         guard sendsInFlight == 0 else {
             return
+        }
+        if handingOffSend {
+            handingOffSend = false
+            keepDraftNow()
+            guard sendsInFlight == 0 else { return }
         }
         let waiters = settleWaiters
         settleWaiters.removeAll()
