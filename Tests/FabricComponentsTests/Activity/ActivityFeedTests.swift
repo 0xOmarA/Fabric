@@ -7,6 +7,27 @@ import Testing
 /// Activity's notification components retain their state without a session or a frontmost window.
 @MainActor
 struct ActivityFeedTests {
+    @Test(arguments: [1, 2])
+    func aLateMentionStaysReadableAndOpensTheSamePersonWhenResized(lines: Int) throws {
+        let source = "@Alex has the files. " + String(repeating: "Collect a programme before the tour. ", count: 4)
+            + "For keys ask @Noor Patel at the door."
+        let pills = [
+            ActivityFeedPill(range: (source as NSString).range(of: "@Alex"), isOwnMention: false, linkIndex: 0),
+            ActivityFeedPill(range: (source as NSString).range(of: "@Noor Patel"), isOwnMention: true, linkIndex: 1)
+        ]
+        let preview = ActivityRowWords(source, pills: pills, style: .system, unread: true, lines: lines)
+        for width in [400, 1800, 330, 480, 1800] {
+            let rect = CGRect(x: 0, y: 0, width: CGFloat(width), height: 48)
+            let links = preview.links(in: rect)
+            let own = try #require(links.first { $0.0 == 1 })
+            #expect(own.2 == "@Noor Patel")
+            #expect(own.1.maxX <= rect.maxX && own.1.width > 50)
+            if width == 1800 { #expect(links.map(\.0) == [0, 1]) }
+            preview.applyColors(.system, unread: false)
+            #expect(preview.links(in: rect).first(where: { $0.0 == 1 })?.1 == own.1)
+        }
+    }
+
     @Test(arguments: [
         "The nightly build finished and the updated report is available.",
         "First line\nSecond line",

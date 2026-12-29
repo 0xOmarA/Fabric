@@ -19,6 +19,13 @@ enum ActivityPills {
         /// No opening marker can name a person or room in this projection.
         var isEmpty: Bool { entries.isEmpty }
 
+        /// Use the actual tagged name so a second person with the same
+        /// display name cannot be mistaken for the inbox's owner.
+        var ownMention: String? {
+            guard let own = entries.first(where: \.isOwn), case .known(let text) = name(for: own.target) else { return nil }
+            return text.revealForDisplay()
+        }
+
         init(people: [UserId], names: [String: UserText], rooms: [MentionTarget: UserText], own: UserId?) {
             entries = people.map { user in
                 let words = names[user.rawValue].map { "@" + $0.revealForDisplay() } ?? user.rawValue

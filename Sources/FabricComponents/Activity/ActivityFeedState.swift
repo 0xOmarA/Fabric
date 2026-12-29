@@ -67,6 +67,8 @@ package struct ActivityFeedRow {
     package var hasSenderLink: Bool
     package var context: String
     package var preview: String
+    /// A matching word in the message takes priority over a later mention while filtering.
+    package var searchMatch: NSRange?
     /// The localized reaction description's ranges, separate from the quoted message.
     package var reactionEmphasis: [NSRange]
     package var sourceBadge: String?
@@ -90,7 +92,7 @@ package struct ActivityFeedRow {
         pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
         absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false,
-        reactionEmphasis: [NSRange] = [], sourceBadge: String? = nil, allowsMarkUnread: Bool = true
+        reactionEmphasis: [NSRange] = [], sourceBadge: String? = nil, allowsMarkUnread: Bool = true, searchMatch: NSRange? = nil
     ) {
         self.heading = heading
         self.id = id
@@ -100,6 +102,7 @@ package struct ActivityFeedRow {
         self.hasSenderLink = hasSenderLink
         self.context = context
         self.preview = preview
+        self.searchMatch = searchMatch
         self.reactionEmphasis = reactionEmphasis
         self.sourceBadge = sourceBadge
         self.allowsMarkUnread = allowsMarkUnread

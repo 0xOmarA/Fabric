@@ -1068,6 +1068,9 @@ final class ActivityInboxController: ProgrammaticViewController {
         }
         let glyph = isInvitation ? ActivityReasons.invitation : reason
         if glyphs[glyph] == nil { glyphs[glyph] = ActivityFeedCopy.glyph(glyph, label: context) }
+        let match = search.split(whereSeparator: \.isWhitespace).lazy.compactMap { term in
+            text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        }.first
         return ActivityFeedRow(
             id: group.id, sender: sender, senderID: isInvitation ? preview.actor?.rawValue : nil,
             invitationRoom: isInvitation && available ? room : nil, context: context, preview: text, pills: pills,
@@ -1077,7 +1080,7 @@ final class ActivityInboxController: ProgrammaticViewController {
             avatar: portrait(for: preview), reason: glyphs[glyph],
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
             reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
-            allowsMarkUnread: preview.reaction == nil)
+            allowsMarkUnread: preview.reaction == nil, searchMatch: match.map { NSRange($0, in: text) })
     }
 
     /// Keeps the localized reaction description bold even where the quote comes first.

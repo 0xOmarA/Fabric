@@ -23,6 +23,34 @@ package enum PlainProjection {
     /// The most grapheme clusters a preview holds.
     package static let previewLimit = 200
 
+    /// Activity needs the same spoiler and fallback rules as a notification.
+    /// Preserve list boundaries and the whole original search prefix. A
+    /// late mention can add one more bounded passage to the local inbox.
+    package static func activityText(
+        of document: RichDocument, vocabulary: ProjectionVocabulary, names: some MentionNameLookup, near mention: String?
+    ) -> UserText {
+        let renderer = LineRenderer(purpose: .notification(vocabulary), names: names, maths: .source, marksLists: true)
+        let pieces = nonEmpty(renderer.lines(of: document.blocks))
+        var line = ""
+        for piece in pieces {
+            if let last = line.last {
+                // A hard break without punctuation separates two thoughts.
+                // A list marker supplies that separation itself.
+                let list = piece.first == "•" || piece.drop(while: \.isNumber).hasPrefix(".\u{00a0}")
+                line += list || last.isPunctuation ? " " : " · "
+            }
+            line += piece
+        }
+        let start = GraphemeTruncation.truncate(line, to: notificationLimit)
+        guard let mention, start != line, !start.contains(mention), let match = line.firstRange(of: mention) else { return UserText(start) }
+        let extended = GraphemeTruncation.truncate(line, to: 2 * notificationLimit)
+        if extended.contains(mention) { return UserText(extended) }
+        let context = line[..<match.lowerBound].suffix(notificationLimit / 3)
+        let word = context.firstIndex(where: \.isWhitespace).map { line.index(after: $0) } ?? match.lowerBound
+        let excerpt = GraphemeTruncation.truncate(String(line[word...].prefix(notificationLimit)), to: notificationLimit - 1)
+        return UserText(start + " " + excerpt)
+    }
+
     /// The authored words used for Activity's legacy mention and keyword decisions. Rich quote and code block content
     /// cannot address a person on behalf of the sender. Matrix reply fallbacks have already been stripped on parsing.
     package static func attentionText(of document: RichDocument) -> UserText {
@@ -109,6 +137,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
     let maths: ProjectedMaths
     /// Activity's legacy attention rules consider only authored prose.
     var ignoresQuotedMaterial = false
+    var marksLists = false
 
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
@@ -170,6 +199,13 @@ private struct LineRenderer<Names: MentionNameLookup> {
     /// The lines of one list item.
     private func listItem(_ item: [RichBlock], style: ListStyle, offset: Int) -> [String] {
         let inner = lines(of: item)
+        if marksLists, let first = inner.first {
+            let mark = switch style {
+            case .bulleted: "•"
+            case .numbered(let start): "\(start.number(at: offset))."
+            }
+            return [mark + "\u{00a0}" + first] + inner.dropFirst()
+        }
         switch purpose {
         case .export, .outgoingBody:
             let marker =

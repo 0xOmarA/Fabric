@@ -276,16 +276,15 @@ package struct NotificationContentBuilder: Sendable {
             guard let content, let message = try? RoomMessageContent(json: content) else {
                 return .hidden
             }
-            return preview(of: message, names: names)
+            return preview(of: message) {
+                PlainProjection.text(of: RichContent.document(for: message), for: .notification(vocabulary), names: names)
+            }
         default:
             return (try? content?.member("body").string()).map { .text(PlainProjection.line(of: $0, limit: PlainProjection.notificationLimit)) } ?? .hidden
         }
     }
 
-    func preview(of message: RoomMessageContent, document: RichDocument? = nil, names: any MentionNameLookup) -> MessagePreview {
-        let plain = { () -> UserText in
-            PlainProjection.text(of: document ?? RichContent.document(for: message), for: .notification(vocabulary), names: names)
-        }
+    func preview(of message: RoomMessageContent, plain: () -> UserText) -> MessagePreview {
         switch message.kind {
         case .text, .notice, .serverNotice, .unknown, .keyVerificationRequest: return .text(plain())
         case .emote: return .emote(plain())

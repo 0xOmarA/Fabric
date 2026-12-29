@@ -604,7 +604,10 @@ package struct ActivityInbox: Sendable {
         }
         // Slack's Activity draws a person as an "@Name" pill and a room as a "#room" one; the row is told where they are.
         let names = ActivityPills.Names(people: people, names: mentioned, rooms: rooms, own: user)
-        return ActivityPills.split(builder.preview(of: message, document: document, names: names), names: names)
+        let preview = builder.preview(of: message) {
+            PlainProjection.activityText(of: document, vocabulary: builder.vocabulary, names: names, near: names.ownMention)
+        }
+        return ActivityPills.split(preview, names: names)
     }
 }
 

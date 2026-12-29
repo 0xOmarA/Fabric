@@ -125,7 +125,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         if density == .dense {
             preview = 22.5 * style.scale
         } else {
-            let words = words ?? ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2, emphasis: row.reactionEmphasis)
+            let words = words ?? ActivityRowWords(row, style: style, density: .detailed)
             let reasonWidth = row.context.isEmpty && !row.preview.isEmpty && row.reason != nil ? previewReasonWidth : 0
             let end = reservesActions && !wide ? actionsInset : 20
             let textWidth = max(1, width - detailedTextX - end - reasonWidth - (selecting || row.checked ? selectionShift : 0))
@@ -156,11 +156,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         if density == .detailed, let measuredWords {
             // Keep the TextKit layout prepared at this row's actual width for drawing and link hit testing.
             words = measuredWords
-        } else if self.row?.preview != row.preview || self.row?.pills != row.pills || self.row?.unread != row.unread
+        } else if self.row?.preview != row.preview || self.row?.pills != row.pills || self.row?.unread != row.unread || self.row?.searchMatch != row.searchMatch
             || self.row?.reactionEmphasis != row.reactionEmphasis || self.density != density || self.style.scale != style.scale {
-            let preview = density == .dense ? row.invitationRoom ?? row.preview : row.preview
-            words = ActivityRowWords(preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1,
-                                     emphasis: density == .detailed ? row.reactionEmphasis : [])
+            words = ActivityRowWords(row, style: style, density: density)
         } else {
             words?.applyColors(style, unread: row.unread > 0)
         }
@@ -608,7 +606,9 @@ final class ActivityRowWords {
     private let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
     private let body: NSFont
     private let line: CGFloat
-    private let pills: [ActivityFeedPill]
+    private var pills: [ActivityFeedPill]
+    private var fullPreview: (text: NSAttributedString, pills: [ActivityFeedPill])?
+    private let focus: NSRange?
     private var pillFill: NSColor
     private var ownMentionFill: NSColor
     private var ink: NSColor
@@ -619,8 +619,14 @@ final class ActivityRowWords {
     private var narrowestSingleLine: CGFloat = .infinity
     private var checkedWrapBoundary = false
 
-    /// `text` with the person and room pills at `pills`.
-    init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int, emphasis: [NSRange] = []) {
+    convenience init(_ row: ActivityFeedRow, style: ActivityFeedStyle, density: ActivityFeedDensity) {
+        let preview = density == .dense ? row.invitationRoom ?? row.preview : row.preview
+        self.init(preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1,
+                  emphasis: density == .detailed ? row.reactionEmphasis : [], match: preview == row.preview ? row.searchMatch : nil)
+    }
+
+    init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int,
+         emphasis: [NSRange] = [], match: NSRange? = nil) {
         line = 22.5 * style.scale
         pillFill = style.pillFill
         ownMentionFill = style.ownMentionFill
@@ -639,13 +645,20 @@ final class ActivityRowWords {
         ])
         var pills: [ActivityFeedPill] = []
         let ns = flat as NSString
-        for range in emphasis where range.length > 0 && NSMaxRange(range) <= ns.length {
+        for range in emphasis + (match.map { [$0] } ?? []) where range.length > 0 && NSMaxRange(range) <= ns.length {
             string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
         }
         // Joining lines can move the words, so the pills only stand where the text kept its length.
         for pill in ns.length == (text as NSString).length ? found : [] {
             let range = pill.range
             guard range.length > 0, NSMaxRange(range) <= ns.length else { continue }
+            // Keep short display names together without changing their UTF-16 ranges.
+            if range.length < 60 {
+                let name = ns.substring(with: range)
+                if name.contains(" ") {
+                    string.mutableString.replaceCharacters(in: range, with: name.replacingOccurrences(of: " ", with: "\u{00a0}"))
+                }
+            }
             string.addAttribute(.foregroundColor, value: pill.isOwnMention ? style.ownMentionText : style.link, range: range)
             if ns.character(at: range.location) == 35 {
                 string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
@@ -661,6 +674,11 @@ final class ActivityRowWords {
             string.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: string.length))
         }
         self.pills = pills
+        if let match, match.length > 0, NSMaxRange(match) <= ns.length {
+            focus = pills.first(where: { NSIntersectionRange($0.range, match).length > 0 })?.range ?? match
+        } else {
+            focus = pills.first(where: \.isOwnMention)?.range
+        }
         storage = NSTextStorage(attributedString: string)
         container.lineFragmentPadding = 0
         container.maximumNumberOfLines = lines
@@ -674,6 +692,7 @@ final class ActivityRowWords {
         pillFill = style.pillFill
         ownMentionFill = style.ownMentionFill
         guard ink != bodyInk || linkInk != style.link || ownInk != style.ownMentionText else { return }
+        restoreFullPreview()
         ink = bodyInk
         linkInk = style.link
         ownInk = style.ownMentionText
@@ -694,16 +713,13 @@ final class ActivityRowWords {
             let glyphs = unsafe manager.glyphRange(forCharacterRange: pill.range, actualCharacterRange: nil)
             let shown = NSIntersectionRange(glyphs, visible)
             guard shown.length > 0 else { continue }
-            let text = (storage.string as NSString).substring(with: pill.range)
+            let text = (storage.string as NSString).substring(with: pill.range).replacingOccurrences(of: "\u{00a0}", with: " ")
             let font = unsafe storage.attribute(.font, at: pill.range.location, effectiveRange: nil) as? NSFont ?? body
             unsafe manager.enumerateLineFragments(forGlyphRange: shown) { line, _, _, lineGlyphs, _ in
-                let fragment = NSIntersectionRange(shown, lineGlyphs)
-                let truncated = self.manager.truncatedGlyphRange(inLineFragmentForGlyphAt: fragment.location)
-                let end = truncated.location == NSNotFound ? NSMaxRange(fragment) : min(NSMaxRange(fragment), truncated.location)
-                guard end > fragment.location else { return }
-                let drawn = NSRange(location: fragment.location, length: end - fragment.location)
+                let drawn = self.inkRange(NSIntersectionRange(shown, lineGlyphs))
+                guard drawn.length > 0 else { return }
                 let width = self.manager.boundingRect(forGlyphRange: drawn, in: self.container)
-                let baseline = line.minY + self.manager.location(forGlyphAt: fragment.location).y
+                let baseline = line.minY + self.manager.location(forGlyphAt: drawn.location).y
                 let frame = CGRect(x: rect.minX + width.minX, y: rect.minY + baseline - font.ascender,
                                    width: width.width, height: font.ascender - font.descender)
                 guard frame.width > 0 else { return }
@@ -715,10 +731,86 @@ final class ActivityRowWords {
 
     private func layout(width: CGFloat) {
         if container.size.width != width {
+            restoreFullPreview()
             container.size.width = width
             measuredHeight = nil
+            if let focus {
+                manager.ensureLayout(for: container)
+                showContext(around: focus)
+            }
         }
         manager.ensureLayout(for: container)
+    }
+
+    /// TextKit includes the characters it replaced with an ellipsis in its
+    /// glyph range. A hidden name should neither tint it nor take a click.
+    private func inkRange(_ fragment: NSRange) -> NSRange {
+        guard fragment.length > 0 else { return fragment }
+        let omitted = manager.truncatedGlyphRange(inLineFragmentForGlyphAt: fragment.location)
+        guard omitted.location != NSNotFound else { return fragment }
+        return NSRange(location: fragment.location, length: max(0, min(fragment.length, omitted.location - fragment.location)))
+    }
+
+    private func restoreFullPreview() {
+        guard let fullPreview else { return }
+        storage.setAttributedString(fullPreview.text)
+        pills = fullPreview.pills
+        self.fullPreview = nil
+        container.size.width = 0
+        measuredHeight = nil
+    }
+
+    /// Keep the opening line in the detailed feed and use the last line for
+    /// the actual mention if it would otherwise be cut off. Never turn a
+    /// partial link into a new target when the pane narrows.
+    private func showContext(around range: NSRange) {
+        let shown = manager.glyphRange(for: container)
+        guard shown.length > 0, range.location > 0 else { return }
+        let target = unsafe manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        guard inkRange(NSIntersectionRange(target, shown)).length < target.length else { return }
+        let text = storage.string as NSString
+        let before = text.substring(to: range.location)
+        // Work back from the name to the beginning of its sentence. Reserve
+        // room for the ellipsis and punctuation as well as the whole name.
+        let name = text.substring(with: range)
+        let font: [NSAttributedString.Key: Any] = [.font: body]
+        var left = container.size.width - (("… " + name + "?") as NSString).size(withAttributes: font).width - 8
+        var start = range.location
+        for word in before.split(whereSeparator: \.isWhitespace).reversed() {
+            if word == "·" || word == "•" || word == "…" { break }
+            if start < range.location, let last = word.last, ".!。！".contains(last) { break }
+            left -= ((String(word) + " ") as NSString).size(withAttributes: font).width
+            guard left >= 0 else { break }
+            start = before[..<word.startIndex].utf16.count
+        }
+        var end = 0
+        if container.maximumNumberOfLines > 1 {
+            var first = NSRange()
+            _ = unsafe manager.lineFragmentUsedRect(forGlyphAt: 0, effectiveRange: &first)
+            let line = unsafe manager.characterRange(forGlyphRange: first, actualGlyphRange: nil)
+            end = min(NSMaxRange(line), start)
+            let opening = text.substring(to: end)
+            if let stop = opening.lastIndex(where: { ".!。！?？؟".contains($0) }) {
+                end = opening[...stop].utf16.count
+            }
+            if let link = pills.first(where: { NSLocationInRange(end, $0.range) }) { end = link.range.location }
+        }
+        guard end < start else { return }
+        let cut = NSRange(location: end, length: start - end)
+        let replacement = end > 0 ? "\n… " : "… "
+        let delta = replacement.utf16.count - cut.length
+        fullPreview = (NSAttributedString(attributedString: storage), pills)
+        pills = pills.compactMap { pill in
+            if NSMaxRange(pill.range) <= end { return pill }
+            guard pill.range.location >= start else { return nil }
+            return ActivityFeedPill(range: NSRange(location: pill.range.location + delta, length: pill.range.length),
+                                    isOwnMention: pill.isOwnMention, linkIndex: pill.linkIndex)
+        }
+        var attributes = unsafe storage.attributes(at: 0, effectiveRange: nil)
+        attributes[.foregroundColor] = ink
+        attributes[.font] = body
+        attributes[.kern] = nil
+        storage.replaceCharacters(in: cut, with: NSAttributedString(string: replacement, attributes: attributes))
     }
 
     /// The words' height `width` wide: whole lines.
@@ -786,7 +878,8 @@ final class ActivityRowWords {
     private func drawPill(for glyphs: NSRange, in rect: CGRect) {
         guard glyphs.length > 0 else { return }
         unsafe manager.enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, lineGlyphs, _ in
-            let fragment = NSIntersectionRange(glyphs, lineGlyphs)
+            let fragment = self.inkRange(NSIntersectionRange(glyphs, lineGlyphs))
+            guard fragment.length > 0 else { return }
             let baseline = line.minY + self.manager.location(forGlyphAt: fragment.location).y
             let top = rect.minY + baseline - self.body.ascender - 1
             let height = self.body.ascender - self.body.descender + 2

@@ -8,6 +8,22 @@ import Testing
 /// An Activity preview says where its person and room pills are, as "@Name" and "#room", and nothing a sender typed
 /// passes for one.
 struct ActivityPillsTests {
+    @Test func anActivityPreviewKeepsListBoundariesAndALateMentionWithoutRevealingSpoilers() throws {
+        let me = try UserId("@me:example.org")
+        let names = ActivityPills.Names(people: [me], names: [me.rawValue: UserText("Maya Lee")], rooms: [:], own: me)
+        let words = ProjectionVocabulary(spoiler: "Spoiler", hiddenSpoiler: "Hidden", quote: "Quote", codeBlock: "Code", listItem: "Item")
+        let html = "<p>" + String(repeating: "🪴 Plans ", count: 24) + "courier " + String(repeating: " Plans ", count: 73) + "</p>"
+            + #"<ul><li>Paper</li><li>Ink</li></ul><p><span data-mx-spoiler>Surprise</span> Ask <a href="https://matrix.to/#/@me:example.org">Maya Lee</a> today.</p>"#
+        let text = PlainProjection.activityText(of: RichContent.document(html: html), vocabulary: words, names: names, near: names.ownMention)
+        let (preview, pills) = ActivityPills.split(text.revealForDisplay(), names: names)
+        #expect(preview.contains("courier") && preview.contains("… ") && preview.count <= 2 * PlainProjection.notificationLimit)
+        #expect(preview.contains("•\u{00a0}Paper •\u{00a0}Ink"))
+        #expect(!preview.contains("Surprise") && preview.contains("Spoiler"))
+        let pill = try #require(pills.first)
+        #expect(pill.isOwnMention && pill.target == .user(me))
+        #expect((preview as NSString).substring(with: NSRange(pill.range)) == "@Maya Lee")
+    }
+
     /// A named person reads "@Name", an unnamed one their ID, a named room its words; each lands where the text shows it,
     /// and the text keeps no mark.
     @Test func mentionsComeBackAsRangesOfTheirWords() throws {

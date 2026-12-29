@@ -310,7 +310,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         let currentRows = Dictionary(state.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         rowWords = rowWords.filter { id, _ in
             guard let old = previousRows[id], let new = currentRows[id] else { return false }
-            return old.preview == new.preview && old.pills == new.pills && old.reactionEmphasis == new.reactionEmphasis && (old.unread == 0) == (new.unread == 0)
+            return old.preview == new.preview && old.pills == new.pills && old.searchMatch == new.searchMatch
+                && old.reactionEmphasis == new.reactionEmphasis && (old.unread == 0) == (new.unread == 0)
         }
         let measuredChanges = measureRows(at: measuredRowWidth)
         let baseHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
@@ -348,7 +349,10 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         }
         if !sameRows || !resized.isEmpty {
             if let anchor, let index = index(of: anchor.id) {
-                scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + anchor.offset)))
+                // A pixel inside a detailed row can be halfway through the
+                // sender in Dense. Keep the same item, starting at its name.
+                let offset = previous.density == state.density ? anchor.offset : 0
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, table.rect(ofRow: index).minY + offset)))
             } else if resetOffset {
                 scroll.contentView.scroll(to: .zero)
             }
@@ -534,7 +538,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         var heights = state.rows.enumerated().map { index, row -> CGFloat in
             var words = rowWords[row.id]
             if detailed, words == nil {
-                let layout = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2, emphasis: row.reactionEmphasis)
+                let layout = ActivityRowWords(row, style: style, density: .detailed)
                 rowWords[row.id] = layout
                 words = layout
             }
