@@ -4,6 +4,7 @@ import FabricCore
 import FabricUI
 import Testing
 import FabricTestScratchTesting
+import FabricTestTime
 
 /// The message box's layout rules (DESIGN.md 3.11.2), Slack's numbers measured from its composer at 1x: how tall the
 /// box is, where the tools stand, how it grows and where it stops.
@@ -343,6 +344,40 @@ struct ComposerSurfaceTests {
             let row = try #require(rows.first as? ComposerFormattingRow)
             #expect(!row.isHiddenOrHasHiddenAncestor)
         }
+    }
+
+    @Test func selectingAPhraseOffersLocalToolsWithoutChangingTheSavedChoice() async {
+        let fixture = ComposerControllerFixture()
+        let window = ComposerSurfaceBehaviourTests.window()
+        defer { window.close() }
+        fixture.controller.window = window
+        let surface = Self.surface(fixture, formatting: false)
+        window.contentView?.addSubview(surface)
+        let view = fixture.controller.textView
+        #expect(window.makeFirstResponder(view))
+        fixture.type("Meet on the terrace.")
+        view.setSelectedRange(NSRange(location: 5, length: 14))
+        await fixture.time.advance(by: .milliseconds(100))
+        Self.lay(surface)
+        #expect(surface.formattingRow.isHidden)
+        await fixture.time.advance(by: .milliseconds(60))
+        Self.lay(surface)
+        #expect(!surface.formattingRow.isHidden)
+        view.toggleComposerItalic(nil)
+        Self.lay(surface)
+        #expect(!surface.formattingRow.isHidden)
+        #expect(view.selectedRange() == NSRange(location: 5, length: 14))
+        surface.formattingButton.performClick(nil)
+        Self.lay(surface)
+        #expect(surface.formattingRow.isHidden)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        view.setSelectedRange(NSRange(location: 0, length: 4))
+        await fixture.time.advance(by: .milliseconds(160))
+        Self.lay(surface)
+        #expect(!surface.formattingRow.isHidden)
+        view.selectAll(nil)
+        Self.lay(surface)
+        #expect(surface.formattingRow.isHidden)
     }
 
     /// The reveal leaves both the editor and the prefix where they are.
