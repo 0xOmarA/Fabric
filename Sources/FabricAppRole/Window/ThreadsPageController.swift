@@ -30,6 +30,7 @@ package final class ThreadsPageController: ProgrammaticViewController {
         let root = ThreadsPageView(header: header)
         addChild(threads)
         root.cards = threads.view
+        threads.onNewReplies = { [weak self] in self?.header.threadJump = $0 }
         threads.readingContextChanged = { [weak self] in self?.showContext($0) }
         root.setAccessibilityElement(true)
         root.setAccessibilityRole(.group)

@@ -514,6 +514,13 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private var latestCount: Int?
     private var offersLatest: Bool { latestCount != nil }
     package var onLatest: () -> Void = {}
+    package var threadJump: ThreadReplyJump? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let threadJump { addSubview(threadJump) }
+            needsLayout = true
+        }
+    }
     private let latest = FormButton(title: L10n.menuJumpToLatest(), style: .plain, font: FormKit.helpFont, ink: .link)
     private let latestIcon = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
     private let unread = FormButton(title: "", style: .plain, font: FormKit.helpFont, ink: .link)
@@ -874,7 +881,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     /// The parts the header places on its title and tab rows, each measured from its leading edge.
     private var parts: [NSView] {
         [star, titleHover, kindGlyph, kindMark, kindAvatar, name, audience, titleButton, seal, badge, facepileBox, callBox, bell, find, more, closeControl,
-         underline, latest, latestIcon, unread, unreadIcon, mention] + tabs
+         underline, latest, latestIcon, unread, unreadIcon, mention] + tabs + [threadJump].compactMap { $0 }
     }
 
     /// The close glyph's point size, whose ink matches Slack's 16 pt close box.
@@ -1423,6 +1430,8 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             x = (button.frame.maxX + gap).rounded(.up)
         }
         underline.isHidden = !underlined
+        threadJump?.isHidden = markedTab != .threads || content.tabs == .messagesOnly
+        threadJump?.place(end: width - 12, centre: labelCentre, available: width - (x - gap) - 16)
         let expandedWidth = offered.reduce(CGFloat(16)) { $0 + span($1.full ?? $1.icon, compact: $1.full == nil) + 4 }
         let expanded = expandedWidth <= width - (x - gap)
         var trailing = width - 12

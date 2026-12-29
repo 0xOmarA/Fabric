@@ -141,6 +141,7 @@ extension MainWindowController {
 
     /// Presents the chosen tab immediately and lets its local snapshot populate it.
     private func showTab(_ tab: HeaderTab) {
+        if tab != .threads { header.threadJump = nil }
         dismissMessagePickers()
         searchField.giveWay()
         if tab != .files, let files = filesTab, let key = timeline.model?.key, preparedTabs?.key == key,
@@ -228,6 +229,11 @@ extension MainWindowController {
             scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous, formatting: parts.formatting
         ) { [weak self] root in
             self?.openThread(root, in: conversation)
+        }
+        header.threadJump = nil
+        threads.onNewReplies = { [weak self, weak threads] button in
+            guard let self, let threads, threadsTab === threads else { return }
+            header.threadJump = button
         }
         configureThreadRows(in: threads, session: session)
         threads.openLink = { [weak self] target, timeline in self?.pane.open(target, in: timeline) }

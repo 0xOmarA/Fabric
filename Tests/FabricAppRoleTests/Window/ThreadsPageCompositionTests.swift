@@ -93,7 +93,7 @@ struct ThreadsPageCompositionTests {
     }
 
     /// The link puts the page over the conversation card: its header says Threads, and its cards are the account's two
-    /// threads, the newest reply first, from both rooms, each headed by its room's name. Alice's thread the account took
+    /// threads, the unread reply before the newer reply we wrote, each headed by its room's name. Alice's thread the account took
     /// no part in has no card, and the link shows as the current one.
     @Test func theThreadsLinkShowsEveryThreadTheAccountTookPartIn() async throws {
         let open = try await Self.launch()
@@ -111,9 +111,9 @@ struct ThreadsPageCompositionTests {
         let expectedRooms = open.rooms
         await open.close()
 
-        #expect(roots == [Self.theirs, Self.mine])
-        #expect(rooms == [expectedRooms[0], expectedRooms[1]])
-        #expect(names == ["Room 0", "Room 1"])
+        #expect(roots == [Self.mine, Self.theirs])
+        #expect(rooms == [expectedRooms[1], expectedRooms[0]])
+        #expect(names == ["Room 1", "Room 0"])
         #expect(over)
         #expect(title == L10n.threadsPageTitle())
         #expect(current == .threads)

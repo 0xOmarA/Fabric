@@ -27,7 +27,7 @@ nonisolated package struct ThreadsPagePlace: Hashable, Sendable {
 /// card flattened into its top, its rows, its "more" line and its bottom (`ThreadsTabRow`).
 ///
 /// Updates go through `TableUpdatePlan`, never `reloadData()`: a reply arriving in a
-/// thread replaces that card's rows and moves the card to the top while every row on screen keeps its place, the first
+/// thread updates that card in place for this visit, with a jump to offscreen replies in the header. Keep the first
 /// row in view held where it was (`keepingReadingPlace`). Selecting a row opens nothing and marks nothing read: the arrow
 /// keys move over the rows only, and nothing here reaches the window's attention publisher.
 ///
@@ -92,7 +92,55 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     var readingContextChanged: ((ThreadListItem?) -> Void)?
     private var readingContextRoot: EventId?
 
+    var onNewReplies: ((ThreadReplyJump?) -> Void)?
+    private var newReplies = IndexSet()
+    private var jump: ThreadReplyJump?
+
+    /// Track arrivals only for this visit. Seeing a preview clears its shortcut,
+    /// without publishing a read receipt or opening the thread.
+    private func noteArrivals(in target: [ThreadsTabRow], cards: [ThreadsTabCard]) {
+        guard !displayed.isEmpty else { return }
+        let waiting = Set(newReplies.compactMap { rows[$0].item?.shownEvent })
+        let known = Set(displayed.map(\.latest)).subtracting(waiting)
+        // Use the same boundary as the visible New line, including a room
+        // discussion without an account-wide notification.
+        let unread = Set(cards.lazy.filter { $0.newLine != nil }.map(\.thread.latest)).subtracting(known)
+        newReplies = IndexSet(target.indices.filter { index in
+            guard let event = target[index].item?.shownEvent else { return false }
+            return unread.contains(event)
+        })
+    }
+
+    private func updateReplyJump() {
+        guard !newReplies.isEmpty || jump != nil else { return }
+        let visible = scrollView.contentView.documentVisibleRect
+        guard table.numberOfRows == rows.count, !visible.isEmpty || newReplies.isEmpty else { return }
+        for row in newReplies {
+            if TimelineVisibility.isHalfVisible(table.rect(ofRow: row), in: visible) { newReplies.remove(row) }
+        }
+        let above = newReplies.first.map { table.rect(ofRow: $0).midY < visible.minY }
+        guard above != jump?.above else { return }
+        jump = above.map { ThreadReplyJump(above: $0) }
+        jump?.target = self
+        jump?.action = #selector(showNewReply)
+        onNewReplies?(jump)
+    }
+
+    @objc private func showNewReply() {
+        guard let row = newReplies.first, rows.indices.contains(row) else { return }
+        let reply = table.rect(ofRow: row)
+        let clip = scrollView.contentView
+        let top = rows.firstIndex { $0.id.root == rows[row].id.root } ?? row
+        let y = max(table.rect(ofRow: top).minY, reply.maxY - clip.bounds.height + Self.fieldMargin)
+        FormKit.window(of: view)?.makeFirstResponder(table)
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        clip.scroll(to: NSPoint(x: 0, y: min(y, reply.minY)))
+        scrollView.reflectScrolledClipView(clip)
+        updateReplyJump()
+    }
+
     func followReadingContext(refresh: Bool = false) {
+        updateReplyJump()
         guard let readingContextChanged else { return }
         let clip = scrollView.contentView.bounds
         let first = table.rows(in: clip).location
@@ -340,6 +388,21 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         table.keyMove = { [weak self] move in
             self?.key(move) ?? false
         }
+        table.typeInSelection = { [weak self] event, window in
+            guard let self else { return false }
+            let index = table.selectedRow
+            guard rows.indices.contains(index), let key = draftKey(rows[index].id.root),
+                  TimelineVisibility.isHalfVisible(table.rect(ofRow: index), in: table.visibleRect) else { return false }
+            if event.characters == " " {
+                let draft = replyingIn == rows[index].id.root ? replyComposer?.textView : draftLayout(rows[index].id.root)?.view
+                guard draft?.string.isEmpty == false else { return false }
+            }
+            reply(in: rows[index].id.root)
+            guard let editor = window.firstResponder as? ComposerTextView,
+                  let owner = editor.actions as? ComposerController, owner.draftKey == key else { return false }
+            TypingForward.deliver(event, to: editor, in: window)
+            return true
+        }
         table.cardMenu = { [weak self] row in
             self?.cardMenu(atRow: row)
         }
@@ -437,6 +500,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         }
         showEmptyState(false)
         showReadFailure(nil)
+        newReplies = []
+        updateReplyJump()
         displayed = []
         rows = []
         rowMeasurements = [:]
@@ -493,6 +558,23 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     }
 
     /// Applies the model's cards: the rows of every card through one diff, the rows on screen kept where they are.
+    /// While the list is open, update existing discussions in place. The next
+    /// visit starts in activity order. New threads still enter at their proper
+    /// end of the list, whether live or from an older page.
+    private func cardsInReadingOrder(_ cards: [ThreadsTabCard]) -> [ThreadsTabCard] {
+        if displayed.isEmpty {
+            // The combined inbox is for catching up. Keep activity order within each group.
+            guard showsConversation else { return cards }
+            return cards.filter { $0.thread.unread.count > 0 } + cards.filter { $0.thread.unread.count == 0 }
+        }
+        guard !cards.elementsEqual(displayed, by: { $0.id == $1.id }) else { return cards }
+        let byRoot = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let surviving = displayed.compactMap { byRoot[$0.id] }
+        let existing = Set(surviving.map(\.id))
+        var previous = surviving.makeIterator()
+        return cards.map { existing.contains($0.id) ? previous.next() ?? $0 : $0 }
+    }
+
     package func frame(_ tick: FrameTick) {
         frameRequested = false
         guard let model else {
@@ -507,14 +589,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
                 // Keep the same expansion while the send is local and once sync confirms it.
                 let limit = model.expandedReplies[root] ?? Self.cardReplies
                 cards[index] = cards[index].includingReplies(from: timeline, preview: limit, submitted: &submittedReplies)
-                // Promote the whole exchange once, in the same frame as its first
-                // local reply. The stored order takes over once that reply arrives.
-                if !submittedReplies.isEmpty, index != 0 {
-                    let sent = cards.remove(at: index)
-                    cards.insert(sent, at: 0)
-                }
             }
-            return (content, cards)
+            return (content, cardsInReadingOrder(cards))
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -525,7 +601,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             case .loaded(let output), .failedKeeping(let output, _): output
             case .loading, .failed: nil
             }
-        let items = output?.items ?? []
+        let items = cards.isEmpty ? output?.items ?? [] : cards.map(\.thread)
         let now = services.now()
         let locale = locale
         let today = (try? model.formatter.dayStamp(of: now)).map(TranscriptToday.known) ?? .unknown
@@ -582,6 +658,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             if showsMessageReceipts || !messageReceipts.isEmpty { refreshMountedMessageReceipts() }
         }
         let rowsChanged = target != rows
+        if rowsChanged { noteArrivals(in: target, cards: cards) }
         displayed = items
         if let root = replyingIn, rowsChanged { showReplySubject(of: root) }
         if rowsChanged { apply(target) }
@@ -1600,6 +1677,7 @@ package final class ThreadsTabTable: ThreadCardsTable {
 
     /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
     var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
+    var typeInSelection: (NSEvent, ShellWindow) -> Bool = { _, _ in false }
     /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
     var cardMenu: (Int) -> NSMenu? = { _ in nil }
     /// Told the row under the pointer as it moves over the table, nil when it leaves (the card's ⋯ follows it).
@@ -1669,11 +1747,11 @@ package final class ThreadsTabTable: ThreadCardsTable {
         }
     }
 
-    /// Return opens the selected row's thread, ⌥↓ and ⌥↑ move between cards; every other key as the table handles it.
+    /// Keep navigation on the list until the reader starts writing in a chosen discussion.
     package override func keyDown(with event: NSEvent) {
-        if let move = ThreadsTabKeyMove(event), keyMove(move) {
-            return
-        }
+        if let move = ThreadsTabKeyMove(event), keyMove(move) { return }
+        if let window = FormKit.window(of: self) as? ShellWindow, window.firstResponder === self, !window.isUnderSheet,
+           TypingForward.isTyping(event), typeInSelection(event, window) { return }
         super.keyDown(with: event)
     }
 }

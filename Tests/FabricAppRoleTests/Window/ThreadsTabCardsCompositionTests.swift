@@ -14,9 +14,8 @@ import Testing
 
 /// The Threads tab as Slack's Threads view (the owner's report of 2026-11-17: "quite bad and for sure doesn't match what
 /// Slack has"; DESIGN.md C54, `threads/028`): one card per thread, most recently active first, the root and two newest
-/// replies drawn by the conversation's own row view, "Show N more replies" for the rest; a reply arriving moves its card
-/// to the top while every row on screen keeps its view, its configuration and its place, update by update; the arrow
-/// keys open no thread.
+/// replies drawn by the conversation's own row view, "Show N more replies" for the rest; each arrival updates its own card
+/// while the other discussions keep their reading order and position.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabCardsCompositionTests {
@@ -149,10 +148,8 @@ struct ThreadsTabCardsCompositionTests {
         #expect(parts.contains("row $older-2:fabric.test"), "\(parts)")
     }
 
-    /// A reply arrives in the older thread: its card goes to the top with the new reply beside the previous one, and in
-    /// every update the table applied, every other row the person could see kept its row view, was not configured again
-    /// and stayed at its place on the screen (within a hundredth of a point: under any screen's pixel, over the
-    /// floating-point remainder of a scroll origin); the table was never reloaded.
+    /// An arrival should change the answer in its own card and keep the surrounding
+    /// messages in place. In particular a stationary pointer still addresses the same thread.
     @Test func aReplyArrivingKeepsEveryOtherRowStillUpdateByUpdate() async throws {
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
@@ -167,7 +164,7 @@ struct ThreadsTabCardsCompositionTests {
         let reloadsAfter = list.statistics.reloads
         await open.close()
 
-        #expect(after.first == "head older", "\(after)")
+        #expect(after.first == "head newer", "\(after)")
         #expect(after.contains("row $older-2:fabric.test"))
         #expect(after.contains("row $older-3:fabric.test"))
         #expect(!after.contains("row $older-1:fabric.test"))
@@ -218,6 +215,9 @@ struct ThreadsTabCardsCompositionTests {
     @Test func theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead() async throws {
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 1120, height: 515))
+        window.layoutIfNeeded()
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.receiptSync(batch: "s-read", at: "$older-2", thread: Self.older, and: ("$newer-1", Self.newer)))
         await open.scene.settle { !list.rows.contains(where: Self.isNewLine) }
         let readBefore = list.rows.map(Self.describe)
@@ -225,8 +225,18 @@ struct ThreadsTabCardsCompositionTests {
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
         await open.scene.settle { list.rows.contains(where: Self.isNewLine) }
         _ = await open.scene.rest()
-        let unread = list.rows.map(Self.describe)
+        let jump = try #require(open.window.header.threadJump)
+        #expect(!jump.above)
+        jump.performClick(nil)
+        let last = try EventId("$older-3:fabric.test")
+        let shown = try #require(list.rows.firstIndex { $0.item?.shownEvent == last })
+        #expect(list.table.visibleRect.contains(list.table.rect(ofRow: shown)))
+        #expect(open.window.header.threadJump == nil)
+        #expect(shown > 0 && list.rows[shown - 1].item?.id == .readMarker)
         let tinted = list.unreadSpans.flatMap { Array($0) }.map { Self.describe(list.rows[$0]) }
+        list.table.keyDown(with: try ComposerFocusRealWindowTests.key("h", window))
+        await open.scene.settle { list.replyComposer?.textView.string == "h" }
+        #expect(list.replyingIn == Self.older)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.receiptSync(batch: "s-read-again", at: "$older-3", thread: Self.older))
         await open.scene.settle { !list.rows.contains(where: Self.isNewLine) }
         let readAgain = list.rows.map(Self.describe)
@@ -234,11 +244,6 @@ struct ThreadsTabCardsCompositionTests {
         await open.close()
 
         #expect(!readBefore.contains("new"), "\(readBefore)")
-        #expect(
-            unread == [
-                "head older", "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "new", "row $older-3:fabric.test", "reply older", "bottom older", "gap older",
-                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "reply newer", "bottom newer", "gap newer",
-            ], "\(unread)")
         #expect(!readAgain.contains("new"), "\(readAgain)")
         #expect(tinted == ["row $older-3:fabric.test"], "\(tinted)")
         #expect(tintedAfterReading.isEmpty, "\(tintedAfterReading)")

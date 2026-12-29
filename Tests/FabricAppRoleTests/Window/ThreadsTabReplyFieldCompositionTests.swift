@@ -269,10 +269,9 @@ struct ThreadsTabReplyFieldCompositionTests {
         #expect(row.minY >= visible.minY - 1 && row.maxY <= visible.maxY + 1, "reply \(row) in \(visible)")
     }
 
-    /// Following only the editor when its card moves to the top left the latest message
-    /// above the window. Keep it visible, even when the whole card cannot fit.
+    /// The reader sees the new reply beside the editor without reordering the list.
     @Test(arguments: [480.0, 760.0])
-    func aPromotedReplyIncludesTheNewMessage(height: Double) async throws {
+    func aVisibleEditorKeepsTheNewMessageInView(height: Double) async throws {
         typealias Cards = ThreadsTabCardsCompositionTests
         let open = try await Cards.launch()
         let list = try await Cards.showThreadsTab(open)
@@ -290,7 +289,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         let index = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(latest)) })
         let reply = try #require(list.rows.firstIndex { $0.id.root == Cards.older && $0.id.place == .reply })
         let visible = list.table.visibleRect
-        #expect(list.rows.first?.id.root == Cards.older)
+        #expect(list.rows.first?.id.root == Cards.newer)
         #expect(visible.contains(list.table.rect(ofRow: index)))
         #expect(visible.contains(list.table.rect(ofRow: reply)))
         #expect(window.firstResponder === list.replyComposer?.textView)

@@ -47,14 +47,14 @@ struct ThreadsTabReplyCompositionTests {
         let beforeSync = list.rows.filter { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
         #expect(beforeSync.count == 1)
         #expect(composer.textView.string.isEmpty)
-        #expect(list.rows.first?.id.root == older)
+        #expect(list.rows.first?.id.root == ThreadsTabCardsCompositionTests.newer)
         let row = try #require(beforeSync.first?.item?.id)
         var appearances: [Int] = []
         list.didApply = { [weak list] in
             guard let list else { return }
             let matches = list.rows.filter { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
             appearances.append(matches.count)
-            #expect(list.rows.first?.id.root == older)
+            #expect(list.rows.first?.id.root == ThreadsTabCardsCompositionTests.newer)
         }
         let sender = open.account.userId.rawValue
         let echo = #"{"next_batch":"s-sent","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$sent:fabric.test","type":"m.room.message","sender":"\#(sender)","origin_server_ts":1700000500000,"content":{"msgtype":"m.text","body":"on my way","m.relates_to":{"rel_type":"m.thread","event_id":"\#(older.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(older.rawValue)"}}}}],"limited":false}}}}}"#
@@ -114,9 +114,8 @@ struct ThreadsTabReplyCompositionTests {
         await open.close()
     }
 
-    /// What is typed in a card's box stays there, in the same live composer, while a reply in the other thread moves
-    /// that thread's card to the top.
-    @Test func aDraftInACardsBoxStaysWhileTheCardsMove() async throws {
+    /// The next discussion should still be there after a new reply, even while composing in the first one.
+    @Test func aNewReplyLeavesTheDraftAndItsNeighboursInPlace() async throws {
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let newer = ThreadsTabCardsCompositionTests.newer
@@ -125,7 +124,9 @@ struct ThreadsTabReplyCompositionTests {
         composer.textView.insertText("keep me", replacementRange: NSRange(location: NSNotFound, length: 0))
 
         open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: ThreadsTabCardsCompositionTests.newReplySync)
-        await open.scene.settle { list.rows.first?.id.root == ThreadsTabCardsCompositionTests.older }
+        let latest = try EventId("$older-3:fabric.test")
+        await open.scene.settle { list.rows.contains { $0.item?.shownEvent == latest } }
+        #expect(list.rows.first?.id.root == newer)
         _ = await open.scene.rest()
         let stillLive = list.replyComposer === composer && list.replyingIn == newer
         let typed = composer.textView.string

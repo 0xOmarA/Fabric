@@ -1,5 +1,6 @@
 package import FabricComponents
 package import AppKit
+internal import FabricStrings
 
 /// The header of a page shown in the conversation card's place, as Slack's view header draws one with a title alone (its
 /// Threads view, the reference Slack, 2026-12-05): 49 pt on the card's background, the title in the conversation header's
@@ -15,6 +16,14 @@ package final class PageHeaderView: FlippedProgrammaticView {
     private static let labelPadding: CGFloat = 2
 
     package let title: NSTextField
+    /// A thread update can be reached without covering any part of the list.
+    package var threadJump: ThreadReplyJump? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let threadJump { addSubview(threadJump) }
+            needsLayout = true
+        }
+    }
     /// Whether the header draws its bottom line; a page whose tab strip draws one leaves it out, as Slack's Drafts & sent.
     package var showsBottomLine = true {
         didSet { needsDisplay = true }
@@ -64,7 +73,9 @@ package final class PageHeaderView: FlippedProgrammaticView {
         super.layout()
         let height = ceil(title.intrinsicContentSize.height)
         let start = titleLeading - Self.labelPadding
-        let width = max(bounds.width - 2 * start, 0)
+        let button = threadJump?.place(end: bounds.width - start, centre: bounds.midY, available: bounds.width - 2 * start - 100) ?? 0
+        LayoutMirror(self).apply(to: [threadJump].compactMap { $0 })
+        let width = max(bounds.width - 2 * start - button, 0)
         let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - start - width : start
         title.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .natural
         let y = titleLineTop.map { $0 + (22.5 - height) / 2 } ?? (bounds.height - height).rounded(.up) / 2
@@ -75,5 +86,34 @@ package final class PageHeaderView: FlippedProgrammaticView {
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+    }
+}
+
+/// Same destination and feedback in the room and account-wide thread headers.
+package final class ThreadReplyJump: FormButton {
+    package let above: Bool
+    private let label = L10n.threadNewReplies()
+    private var fullWidth: CGFloat = 0
+
+    package init(above: Bool) {
+        self.above = above
+        super.init(title: L10n.threadNewReplies(), style: .plain, font: FormKit.helpFont, ink: .link)
+        let arrow = above ? JumpPillKind.unreadAbove : .newBelow
+        if let icon = FabricSymbol.image(arrow.symbol) { leadingGlyph = (icon, 12, 3) }
+        setVoiceOverLabel(label)
+        toolTip = label
+        fullWidth = max(32, intrinsicContentSize.width + 12)
+    }
+
+    package required init?(coder: NSCoder) { nil }
+
+    @discardableResult
+    func place(end: CGFloat, centre: CGFloat, available: CGFloat) -> CGFloat {
+        let compact = fullWidth > available
+        let width = compact ? CGFloat(32) : fullWidth
+        let words = compact ? "" : label
+        if title != words { title = words }
+        frame = NSRect(x: end - width, y: centre - 15, width: width, height: 30)
+        return width + 8
     }
 }

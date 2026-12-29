@@ -126,17 +126,7 @@ package final class FocusCoordinator {
         else {
             return .notForwarded
         }
-        // The key that finished a pending sidebar opening has already passed through
-        // the window. Keep it with the following keys until the selection is restored.
-        if let shell = registrations[.mainComposer(room)]?.window as? ShellWindow,
-            let field = composer as? ComposerTextView, let controller = field.actions as? ComposerController {
-            if let answer = ReturningComposer.waitForDraft(in: controller) {
-                answer.keyDown(with: event)
-                return .forwarded
-            }
-            if shell.returningComposer?.take(event, in: shell) == true { return .forwarded }
-        }
-        composer.keyDown(with: event)
+        TypingForward.deliver(event, to: composer, in: registrations[.mainComposer(room)]?.window)
         return .forwarded
     }
 
@@ -178,8 +168,22 @@ package enum TypingForward: Equatable {
     /// The key was not typing, or no composer is active.
     case notForwarded
 
+    /// The first character that moved focus has already passed through the
+    /// window. Keep it with the following keys until the draft selection returns.
+    package static func deliver(_ event: NSEvent, to composer: NSView, in window: NSWindow?) {
+        if let shell = window as? ShellWindow,
+            let field = composer as? ComposerTextView, let controller = field.actions as? ComposerController {
+            if let answer = ReturningComposer.waitForDraft(in: controller) {
+                answer.keyDown(with: event)
+                return
+            }
+            if shell.returningComposer?.take(event, in: shell) == true { return }
+        }
+        composer.keyDown(with: event)
+    }
+
     /// Whether `event` types text: a key-down with characters, no Command or Control, not a function key.
-    static func isTyping(_ event: NSEvent) -> Bool {
+    package static func isTyping(_ event: NSEvent) -> Bool {
         guard event.type == .keyDown, !event.modifierFlags.contains(.command), !event.modifierFlags.contains(.control),
             let characters = event.characters, let first = characters.unicodeScalars.first
         else {
