@@ -120,13 +120,13 @@ package final class FocusCoordinator {
     /// is lost. Returns whether the event was forwarded; keys with Command or Control, function keys and keys
     /// without text are not typing.
     @discardableResult
-    package func forwardTyping(_ event: NSEvent) -> TypingForward {
+    package func forwardTyping(_ event: NSEvent, intent: ReturningComposer.Intent = .resume) -> TypingForward {
         guard TypingForward.isTyping(event), let room = activeRoom, case .focused = focus(.mainComposer(room)),
             let composer = registrations[.mainComposer(room)]?.view
         else {
             return .notForwarded
         }
-        TypingForward.deliver(event, to: composer, in: registrations[.mainComposer(room)]?.window)
+        TypingForward.deliver(event, to: composer, in: registrations[.mainComposer(room)]?.window, intent: intent)
         return .forwarded
     }
 
@@ -170,9 +170,19 @@ package enum TypingForward: Equatable {
 
     /// The first character that moved focus has already passed through the
     /// window. Keep it with the following keys until the draft selection returns.
-    package static func deliver(_ event: NSEvent, to composer: NSView, in window: NSWindow?) {
+    package static func deliver(_ event: NSEvent, to composer: NSView, in window: NSWindow?, intent: ReturningComposer.Intent = .resume) {
         if let shell = window as? ShellWindow,
             let field = composer as? ComposerTextView, let controller = field.actions as? ComposerController {
+            if case .answer = intent, let key = controller.draftKey, key.thread == .main,
+               !controller.isEditing, shell.returningComposer == nil, shell.firstResponder === field {
+                let pending = ReturningComposer(draft: key, reply: field, intent: .answer)
+                shell.returningComposer = pending
+                if pending.take(event, in: shell) {
+                    pending.resume(in: shell, composer: controller)
+                    return
+                }
+                shell.returningComposer = nil
+            }
             if let answer = ReturningComposer.waitForDraft(in: controller) {
                 answer.keyDown(with: event)
                 return

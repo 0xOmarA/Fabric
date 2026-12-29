@@ -60,23 +60,28 @@ package final class ReturningComposer {
     private weak var reply: ComposerTextView?
     /// Input intended for this exact edit must never fall through to a new post.
     private let edit: ComposerController?
-    private let fromSwitcher: Bool
+    package enum Intent {
+        case resume
+        case jump(following: String)
+        case answer
+    }
+    private let intent: Intent
     /// A prepared conversation can open synchronously inside the switcher's Return.
     private weak var landing: ComposerController?
     private var pasteSource: (name: NSPasteboard.Name, change: Int)?
     private var hasTextInput = false
 
-    /// Only a switcher supplies `following`, even when no words have arrived yet.
+    /// Starts before the destination or its saved draft is ready.
     package init(
-        navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil, following: String? = nil
+        navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil, intent: Intent = .resume
     ) {
         self.navigation = navigation
         self.draft = draft
         switchingAccounts = false
         self.edit = edit
         self.reply = edit?.textView ?? reply
-        fromSwitcher = following != nil
-        if let following, !following.isEmpty { keys.append(.text(following)) }
+        self.intent = intent
+        if case .jump(let words) = intent, !words.isEmpty { keys.append(.text(words)) }
     }
 
     /// An account with no previous conversation has no draft to receive the keys.
@@ -85,7 +90,7 @@ package final class ReturningComposer {
         self.draft = draft
         self.navigation = navigation
         switchingAccounts = true
-        fromSwitcher = false
+        intent = .resume
         edit = nil
         reply = previous
     }
@@ -215,7 +220,7 @@ package final class ReturningComposer {
         // Keep keys already behind Return together, even if the transcript and
         // draft were in memory. Deliver them immediately. If there are none,
         // ordinary editing resumes on the next turn, without a typing timeout.
-        if fromSwitcher, edit == nil, keys.isEmpty, landing == nil,
+        if case .jump = intent, edit == nil, keys.isEmpty, landing == nil,
            !composer.textView.string.isEmpty || !composer.attachments.isEmpty || composer.pollDraft != nil {
             landing = composer
             reply = composer.textView
@@ -233,7 +238,14 @@ package final class ReturningComposer {
             let board = composer.textView.pasteboardForReading()
             guard pasteSource == (board.name, board.changeCount) else { return }
         }
-        if fromSwitcher, edit == nil, keys.first?.startsMessage == true { composer.beginSwitcherMessage() }
+        if edit == nil {
+            switch intent {
+            case .resume: break
+            case .answer where keys.isEmpty: composer.setDraftAside()
+            case .jump, .answer:
+                if keys.first?.startsMessage == true { composer.beginSeparateMessage() }
+            }
+        }
         let editor = composer.resumePollAnswer(in: window) ?? composer.textView
         for key in keys {
             guard window.firstResponder === editor, !window.isUnderSheet else { break }

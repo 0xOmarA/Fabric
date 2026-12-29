@@ -653,14 +653,18 @@ package final class MainWindowController: NSWindowController {
         }
         window.typing = { [weak self] event in
             guard self?.roomBrowser == nil else { return .notHandled }
+            let intent: ReturningComposer.Intent
             if let self, let inbox = activityInbox, inbox.ownsKeyboardFocus {
                 guard activitySourceShown, inbox.activityFeed.canTypeInDetail else { return .notHandled }
                 if case .thread = inspector.content {
                     return threadCard.forwardTyping(event) == .handled ? .handled : .notHandled
                 }
+                intent = .answer
+            } else {
+                intent = .resume
             }
             self?.session?.finishOpeningForTyping()
-            return typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
+            return typingFocus.forwardTyping(event, intent: intent) == .forwarded ? .handled : .notHandled
         }
         registerComposerShortcuts(in: window)
         window.keyEquivalents = { [weak self] event in

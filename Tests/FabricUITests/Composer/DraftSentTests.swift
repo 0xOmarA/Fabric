@@ -166,7 +166,7 @@ struct DraftSentTests {
         #expect(first.setDraftAside())
         first.textView.insertText("I need to check first.", replacementRange: first.textView.selectedRange())
         first.textView.selectAll(nil)
-        first.beginSwitcherMessage()
+        first.beginSeparateMessage()
         first.textView.insertText("Meet us outside.", replacementRange: first.textView.selectedRange())
         first.send()
         await first.sendsSettled()

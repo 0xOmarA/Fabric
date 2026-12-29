@@ -350,7 +350,7 @@ extension ComposerController {
     /// If a second message is already set aside or the draft is too large,
     /// keep both pieces of text without replacing a saved selection. A queued
     /// Return must not send the combined contents.
-    func beginSwitcherMessage() {
+    func beginSeparateMessage() {
         guard !textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil else { return }
         if setDraftAside() { return }
         needsDraftReview = true

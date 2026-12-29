@@ -97,7 +97,8 @@ struct ActivityMentionsTests {
         await open.close()
     }
 
-    @Test func selectAllReplacesTheDraftWhereActivityWillType() async throws {
+    @Test(arguments: [true, false], [true, false])
+    func answeringFromActivityOnlyReplacesAnExplicitlySelectedDraft(replace: Bool, loaded: Bool) async throws {
         let (open, table, _) = try await inboxWithTwoMentions()
         let controller = open.window
         let window = try #require(controller.window as? ShellWindow)
@@ -107,13 +108,28 @@ struct ActivityMentionsTests {
         try #require(window.makeFirstResponder(table))
         try #require(row.accessibilityPerformPress())
         await open.scene.settle { controller.activitySourceShown && window.returningComposer == nil && inbox.activityFeed.canTypeInDetail }
-        let editor = try #require(controller.pane.composer?.textView)
+        let draft = try #require(controller.pane.composer)
+        let editor = draft.textView
+        if loaded { await open.scene.settle { draft.draftRestored } }
         editor.insertText("Save me a seat", replacementRange: editor.selectedRange())
         inbox.focusRows()
-        table.selectAll(nil)
-        #expect(window.firstResponder === editor)
+        #expect(inbox.activityFeed.canTypeInDetail)
+        if replace {
+            table.selectAll(nil)
+            #expect(window.firstResponder === editor)
+        }
         window.sendEvent(try ComposerFocusRealWindowTests.key("5", window, code: 23))
+        await open.scene.settle { draft.draftRestored && window.returningComposer == nil }
+        #expect(window.firstResponder === editor)
         #expect(editor.string == "5")
+        let surface = controller.pane.composerSurface
+        #expect(surface.noticeRow.sentence.stringValue.contains("Save me a seat") == !replace)
+        if !replace {
+            editor.selectAll(nil)
+            editor.deleteBackward(nil)
+            surface.draftRetry.performClick(nil)
+            #expect(editor.string == "Save me a seat")
+        }
         await open.close()
     }
 

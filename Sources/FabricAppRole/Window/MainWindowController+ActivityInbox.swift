@@ -305,7 +305,9 @@ extension MainWindowController {
                 if let shell = window as? ShellWindow, !shell.isUnderSheet, !shell.isComposing {
                     let key = TimelineKey(account: account, room: room, thread: replyRoot.map(ThreadSelection.thread) ?? .main)
                     let destination = replyRoot == nil ? self.timeline : threadCard.timeline
-                    shell.returningComposer = ReturningComposer(navigation: navigation, draft: key, edit: destination.returningEdit(for: key))
+                    shell.returningComposer = ReturningComposer(
+                        navigation: navigation, draft: key, edit: destination.returningEdit(for: key),
+                        intent: replyRoot == nil ? .answer : .resume)
                 }
                 tasks.spawn { [weak self, weak session] in
                     guard let session else { return }

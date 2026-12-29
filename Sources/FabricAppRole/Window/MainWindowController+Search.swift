@@ -444,7 +444,7 @@ extension MainWindowController {
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
-        shell.returningComposer = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), following: text)
+        shell.returningComposer = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: .jump(following: text))
         func land(_ opening: PreparedTimelineOpening?) {
             guard isLatestNavigation(ticket), shell.returningComposer?.navigation == ticket,
                 self.session === session, session.drawsInWindow else { return }
