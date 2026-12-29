@@ -107,21 +107,23 @@ struct SuiteAttentionCompositionTests {
     }
 
     @Test func aMessageArrivingUnderMarkAsUnreadCannotTurnItIntoAReadReceipt() async throws {
-        let standIn = SuiteAttention(.attended)
-        let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
+        // An already-read conversation, independent of any pending receipt
+        // from this window or the first sync of an empty timeline.
+        let open = try await Self.openRoom(standIn: SuiteAttention(.idle), messages: ["first"], receipt: EventId("$first"))
         let window = try #require(open.composition.window)
-        await open.scene.time.advance(by: AttentionFacts.seenDwell)
-        await open.scene.settle { Self.receipts(open.scene).count == 1 && window.shownReadState == .read }
-        standIn.set(.idle)
+        await open.scene.settle { window.shownReadState == .read }
         let menu = try #require(window.headerMenu())
         let item = try #require(menu.items.first { $0.action == FabricMenuAction.toggleRead.selector })
+        let session = try #require(window.session)
+        let room = try #require(session.shownRoom)
+        try #require(item.representedObject as? MenuCommand == .setRead(account: session.surface.key, room: room, read: false))
         try await Self.deliver("second", from: "s0", to: "s1", open)
-        #expect(window.shownReadState == .unread)
+        await open.scene.settle { window.shownReadState == .unread }
         window.router.perform(.toggleRead, sender: item)
         _ = await open.scene.rest()
         let receipts = Self.receipts(open.scene)
         await open.quit()
-        #expect(receipts == ["m.read $first"])
+        #expect(receipts.isEmpty)
     }
 
     /// The receipts the server received, as `<type> <event>`, in arrival order.
@@ -134,7 +136,7 @@ struct SuiteAttentionCompositionTests {
 
     /// A scene reading attention through `standIn`, signed in, with the room joined by its first `/sync` holding Alice's
     /// `messages`, the room open in the window with her messages shown. The server answers every receipt and read marker.
-    static func openRoom(standIn: SuiteAttention, messages: [String]) async throws -> StandInRoom {
+    static func openRoom(standIn: SuiteAttention, messages: [String], receipt: EventId? = nil) async throws -> StandInRoom {
         let scene = try AppScene(wire: .homeserver, attention: .standIn(standIn))
         _ = try await scene.signIn()
         let empty = ServerResponse.ok(try JSONDocument.parse(Array("{}".utf8)).root.decode(JSONValue.self))
@@ -143,7 +145,7 @@ struct SuiteAttentionCompositionTests {
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.settle { scene.syncParked(from: nil) }
-        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: room, messages: messages, joining: true)))
+        #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s0", room: room, messages: messages, joining: true, receipt: receipt)))
         await scene.settle { scene.syncParked(from: "s0") }
         let window = try #require(composition.window)
         let session = try #require(window.session)
