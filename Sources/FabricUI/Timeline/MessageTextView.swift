@@ -651,6 +651,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
                 }
             }
         }
+        var matchBoxes: [CGFloat: [CGRect]] = [:]
         let marked = matchedRanges
         if !marked.isEmpty {
             let fill = FabricColor.color(.searchMatchFill)
@@ -661,6 +662,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
                     if let line = prepared.lines.first(where: { $0.top <= box.midY && box.midY < $0.bottom }) {
                         box.origin.y = line.glyphTop
                         box.size.height = line.metrics.ascent + line.metrics.descent
+                        matchBoxes[line.origin.y, default: []].append(box)
                     }
                     MessageBodyInk.Decoration.plain.draw(in: box, fill: fill)
                 }
@@ -705,6 +707,14 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
             }
             let baseline = CGPoint(x: line.origin.x, y: line.origin.y)
             MessageBodyInk.draw(line.line, baseline: baseline, segments: segments, fallback: ink, bounds: bounds, in: context)
+            // Search cards already shape the match with its own ink. In the conversation
+            // keep the existing line breaks and use that ink only within the marked words.
+            if !matchBoxes.isEmpty, let boxes = matchBoxes[baseline.y], !lineInks.contains(where: { $0.role == .searchMatch }) {
+                context.saveGState()
+                context.clip(to: boxes)
+                MessageBodyInk.draw(line.line, baseline: baseline, segments: [], fallback: FabricColor.color(.searchMatchText).cgColor, bounds: bounds, in: context)
+                context.restoreGState()
+            }
         }
         // A formula without a colour of its own takes the body's ink, as the words around it do.
         MessageBodyInk.drawMaths(with: ink, in: context) { prepared.drawMaths(in: context) }

@@ -186,6 +186,7 @@ struct SearchPageWindowTests {
         let place = page.scrollOffset
         await open.scene.settled { page.commitChosen() }
         let closedOnReturn = !search.isOpen
+        let committed = SearchNavigationTests.rowView(of: target, in: controller.timeline)?.textView.matches
         await open.scene.settled { controller.perform(.back) }
         await open.scene.settle { search.isOpen }
         let back = (search.page === page, page.scrollOffset, page.chosen, window.firstResponder === page.document)
@@ -193,6 +194,7 @@ struct SearchPageWindowTests {
 
         #expect(around == [true, true])
         #expect(marked == ["message"])
+        #expect(committed == marked)
         #expect(place.y == 400)
         #expect(closedOnReturn)
         #expect(back.0)

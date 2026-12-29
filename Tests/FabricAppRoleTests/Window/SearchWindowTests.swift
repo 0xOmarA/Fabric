@@ -206,16 +206,11 @@ struct SearchWindowTests {
     /// main timeline with the thread card on the thread (3.8); `ThreadCardNavigationCompositionTests` pins the card's
     /// selection of the reply on that path.
     @Test func threadReplyResultOpensInItsThread() async throws {
-        let room = try RoomId("!room0:fabric.test")
-        let root = try EventId("$root:fabric.test")
-        let reply = SceneMessage(
-            room: room, id: "$reply:fabric.test", type: "m.room.message",
-            content: #"{"msgtype":"m.text","body":"zebra reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$root:fabric.test"}}}"#,
-            timestamp: 1_700_000_300_000)
-        let open = try await OpenWindow.launch(
-            rooms: 1, extra: [SceneMessage.text(root.rawValue, in: room, body: "thread root", at: 1_700_000_200_000), reply])
+        let open = try await ThreadCardCompositionTests.launch()
+        let room = open.rooms[0]
+        let root = ThreadCardCompositionTests.root
         let search = try #require(open.window.search)
-        await open.scene.settled { search.search(for: "zebra") }
+        await open.scene.settled { search.search(for: "reply") }
         await open.scene.settle { search.page.cards.count == 1 }
         let card = try #require(search.page.cards.first)
 
@@ -224,13 +219,18 @@ struct SearchWindowTests {
         let chosen = open.session.shownThread
         await open.scene.settled { search.page.commitChosen() }
         let window = open.window
-        await open.scene.settle { window.inspector.content == .thread(room, root: root) }
+        await open.scene.settle {
+            window.inspector.content == .thread(room, root: root) &&
+                SearchNavigationTests.rowView(of: card.result.record.event, in: window.threadCard.timeline)?.textView.text != nil
+        }
         let committed = (open.session.shownThread, window.inspector.content, window.split.isRightCardShown)
+        let marked = SearchNavigationTests.rowView(of: card.result.record.event, in: window.threadCard.timeline)?.textView.matches
         let isOpen = search.isOpen
         await open.close()
 
         #expect(card.result.record.threadRoot == root)
         #expect(chosen == .thread(root: root))
+        #expect(marked == ["reply"])
         #expect(committed.0 == .main)
         #expect(committed.1 == .thread(room, root: root))
         #expect(committed.2)

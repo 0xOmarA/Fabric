@@ -1021,6 +1021,7 @@ extension MainWindowController {
             searchField.clear()
             closeSearch(restore: false)
             leaveActivityForConversation(in: session)
+            threadCard.timeline.cancelMessageLanding()
             open()
             search.parked = parked(history.current)
             refreshNavigation()
@@ -1030,6 +1031,9 @@ extension MainWindowController {
             commit { navigate(to: destination) }
             return
         }
+        // Take the words from the chosen card before closing search or changing
+        // the query. A fast Return need not have opened a preview first.
+        let marks = search.marks(of: event)
         if thread == .main, publisher.showsSearchPreview, timeline.searchJump?.event == event,
             session.shownRoom == room, header.selectedTab == .messages, !paneCurtainShows,
             lockedSlots.state == .active, isSignedIn(account) {
@@ -1042,6 +1046,7 @@ extension MainWindowController {
                     show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event),
                          navigation: ticket, interactive: true)
                 }
+                timeline.flashSearchResult(event, marks: marks)
             }
             return
         }
@@ -1078,10 +1083,12 @@ extension MainWindowController {
                 self.show(room, of: account, anchor: anchor, thread: .main, record: .event(account, room, event),
                           navigation: ticket, interactive: true, prepared: parent)
                 if case .thread(let root) = thread {
-                    let jump = root == event ? nil : ThreadCardJump(event: event, landing: .flash, focusConversation: true)
+                    let jump = root == event ? nil : ThreadCardJump(event: event, landing: .flash, focusConversation: true, marks: marks)
                     let key = TimelineKey(account: account, room: room, thread: .main)
                     self.openThread(root, in: key, jump: jump, navigation: ticket, openings: (parent, replies))
+                    if root == event { self.timeline.flashSearchResult(event, marks: marks) }
                 } else {
+                    self.timeline.flashSearchResult(event, marks: marks)
                     self.resumeHistoryTyping(ticket, in: self.pane.composer)
                 }
             }

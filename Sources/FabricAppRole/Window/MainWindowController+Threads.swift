@@ -689,9 +689,9 @@ extension MainWindowController {
         if jump.landing == .edit {
             threadCard.timeline.editOriginal(jump.event)
         } else if jump.event != root {
-            threadCard.timeline.showOriginal(jump.event, flash: jump.landing == .flash, animate: animate)
+            threadCard.timeline.showOriginal(jump.event, flash: jump.landing == .flash, animate: animate, marks: jump.marks)
         } else if jump.landing == .flash {
-            threadCard.timeline.flashSearchResult(jump.event, marks: [])
+            threadCard.timeline.flashSearchResult(jump.event, marks: jump.marks)
         }
     }
 
@@ -958,12 +958,14 @@ struct ThreadCardJump {
     /// Whether to centre the adjoining transcript at the root after the root is available.
     let focusConversation: Bool
     let focusComposer: Bool
+    let marks: [String]
 
     /// A destination in a thread, optionally linked from the adjoining transcript.
-    init(event: EventId, landing: MessageLanding, focusConversation: Bool = false, focusComposer: Bool = true) {
+    init(event: EventId, landing: MessageLanding, focusConversation: Bool = false, focusComposer: Bool = true, marks: [String] = []) {
         self.event = event
         self.landing = landing
         self.focusConversation = focusConversation
         self.focusComposer = focusComposer && landing != .edit
+        self.marks = marks
     }
 }

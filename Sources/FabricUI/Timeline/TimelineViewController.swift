@@ -1758,9 +1758,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// as the timeline is shown: not found once the timeline reached its first row, not loaded when the request for the
     /// older rows failed. Asked while that request stands failed, Show Original asks for them again first, and says they
     /// could not be loaded only when that request fails too.
-    package func showOriginal(_ event: EventId, flash: Bool = false, animate: Bool = true) {
+    package func showOriginal(_ event: EventId, flash: Bool = false, animate: Bool = true, marks: [String] = []) {
         replyJumpScroll = nil
-        originalLanding = flash ? .flash(animate: animate) : .selection
+        // A search opens onto the match. Only a jump within the transcript
+        // needs to travel from the reader's previous position.
+        originalLanding = flash ? (animate && marks.isEmpty ? .animatedFlash : .flash(marks)) : .selection
         seekOriginal(event, asked: .byTheUser)
     }
 
@@ -1774,6 +1776,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     func stopSeekingOriginal() {
         pendingOriginal = nil
+        originalLanding = .selection
     }
 
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
@@ -1807,12 +1810,12 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             let item = displayed[index]
             guard item.shownEvent == event, offeredActions(for: item).contains(.edit), !view.isHiddenOrHasHiddenAncestor else { return }
             perform(.edit, on: item)
-        case .flash(animate: true):
+        case .animatedFlash:
             jumpToReplyOriginal(event, row: index, select: true)
-        case .flash(animate: false), .selection:
+        case .flash, .selection:
             table.scrollRowToVisible(index)
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-            if case .flash = originalLanding { flashSearchResult(event, marks: []) }
+            if case .flash(let marks) = originalLanding { flashSearchResult(event, marks: marks) }
         }
         originalShown = event
     }
@@ -1821,7 +1824,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         case selection
         /// Start editing the original message once its row becomes available.
         case edit
-        case flash(animate: Bool)
+        case animatedFlash
+        case flash([String])
     }
 
     /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,

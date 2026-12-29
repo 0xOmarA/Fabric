@@ -294,11 +294,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsEmptyFill
     /// 2.6.7; used by C67 the checked checkbox of the details, the Settings tab and the profile (`channel-header/043`)
     case checkboxOn
-    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`: across the root of the thread open beside the conversation, in
-    /// dark Slack's opaque `--dt_color-base-hgl-3`
+    /// A quiet selection behind the source of a side panel. Warm marks are
+    /// reserved for terms, mentions and pinned messages.
     case threadRootTint
-    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`: the open thread root's leading bar, clear in dark, where Slack
-    /// draws none
+    /// The open thread root's leading edge, visible in either appearance.
     case threadRootBar
     /// 2.6.8; used by C40
     case pinnedTint
@@ -962,8 +961,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .prefsDescriptionText: .init(.hex(0x393839), .hex(0xB9BABD), .hex(0x1D1A20), .hex(0xE3E4E5))
         case .prefsEmptyFill: .init(.hex(0xEAEAEA), .hex(0x2C2F33), .hex(0xE0E0E0), .hex(0x34373B))
         case .checkboxOn: .init(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
-        case .threadRootTint: .init(.hex(0xF2C744, alpha: 0.2), .hex(0x2F1E00), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
-        case .threadRootBar: .init(.hex(0x1264A3, alpha: 0.55), .white(0), .hex(0x1264A3), .hex(0x1D9BD1))
+        case .threadRootTint: .init(.hex(0x611F69, alpha: 0.055), .hex(0xCBA3E2, alpha: 0.075), .hex(0x611F69, alpha: 0.11), .hex(0xCBA3E2, alpha: 0.13))
+        case .threadRootBar: .init(.hex(0x803D8C, alpha: 0.68), .hex(0xCEA1DF, alpha: 0.7), .hex(0x611F69), .hex(0xE6B6FF))
         case .pinnedTint: .init(.hex(0xFCFAEF), .hex(0xF2C744, alpha: 0.1), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
         case .pinnedGlyph: .init(.hex(0x946510), .hex(0xE8912D), .hex(0x7A5300), .hex(0xF0B04C))
         case .pinnedLabel: .init(light: .role(.metaText), dark: .hex(0xE8E8E8, alpha: 0.7))
