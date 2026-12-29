@@ -155,6 +155,9 @@ struct PlainProjectionTests {
         let accessibility = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
         let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
         let unnamed = Fixtures.project(document, .accessibility(Fixtures.vocabulary))
+        let words = ProjectionVocabulary(spoiler: "", hiddenSpoiler: "", quote: "", codeBlock: "", listItem: "", messageLink: "Message link")
+        #expect(Fixtures.project(document, .preview(words)) == "see the first message or Message link")
+        #expect(Fixtures.project(document, .preview(words), names: names) == accessibility)
 
         #expect(accessibility == "see the first message, Message in Big Room or Message in Big Room")
         #expect(notification == accessibility)

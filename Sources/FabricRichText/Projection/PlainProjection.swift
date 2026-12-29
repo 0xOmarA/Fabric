@@ -238,6 +238,9 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return text(of: children)
         case .link(let target, let children):
             let visible = text(of: children)
+            // A Matrix permalink can parse as a mention rather than a web link.
+            // Its exact address already discloses the destination in the plain body.
+            if purpose.writesStructure, visible.utf8.elementsEqual(target.url.rawValue.utf8) { return visible }
             if purpose.isOutgoingBody, target.url.scheme == .mailto, target.url.rawValue == "mailto:" + visible { return visible }
             guard purpose.writesStructure, target.disclosure.differs || LinkScanner.wholeTextLink(visible) == nil
             else {
@@ -293,6 +296,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
         let identifier = Self.identifier(of: target)
         let fallback = visible.isEmpty ? identifier : visible
         guard case .known(let name) = names.name(for: target) else {
+            if case .event = target, case .preview(let words) = purpose, let label = words.messageLink { return label }
             switch purpose {
             case .notification, .preview, .accessibility, .searchResult:
                 return identifier

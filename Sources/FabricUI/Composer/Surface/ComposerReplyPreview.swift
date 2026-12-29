@@ -80,7 +80,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
     private static var words: ProjectionVocabulary {
         ProjectionVocabulary(
             spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
-            listItem: L10n.a11yListItem())
+            listItem: L10n.a11yListItem(), messageLink: L10n.messageLinkLabel())
     }
 
     /// The first line of `text`.

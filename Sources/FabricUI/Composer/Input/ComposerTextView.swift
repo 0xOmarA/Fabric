@@ -142,7 +142,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// Restyles the existing native storage without moving the caret, replacing attachments, or recording a draft edit.
     package func setTextSize(_ pointSize: Double) {
         guard typography.pointSize != pointSize else { return }
-        typography = ComposerTypography(pointSize: pointSize)
+        typography = ComposerTypography(pointSize: pointSize, linkedRoomName: typography.linkedRoomName)
         inlineCodeLayout.typography = typography
         let format = InlineFormat(attributes: typingAttributes)
         if let storage {

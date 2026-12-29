@@ -565,7 +565,7 @@ extension MainWindowController {
         return ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: nil, drafts: UnsavedDrafts(), suggestions: SlashCommandSuggestions(),
-                typography: ComposerTypography(pointSize: textLayout.style.textSize.points), time: session.surface.time,
+                typography: session.composerTypography(pointSize: textLayout.style.textSize.points), time: session.surface.time,
                 presentation: parts.presentation))
     }
 

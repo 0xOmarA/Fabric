@@ -424,6 +424,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case mentionsOlderLoading
     case mentionsOlderFailed
     case mentionsOlderRetry
+    case messageLinkLabel
     case menuMentionsFilter
     case menuShowJoinsAndLeaves
     case menuEnterFullScreen
@@ -2981,6 +2982,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .mentionsOlderLoading: return .literal("Loading older mentions…")
         case .mentionsOlderFailed: return .literal("Older mentions couldn't be loaded from the server.")
         case .mentionsOlderRetry: return .literal("Try Again")
+        case .messageLinkLabel: return .literal("[Message link]")
         case .menuMentionsFilter: return .literal("Mentions")
         case .menuShowJoinsAndLeaves: return .literal("Show Joins and Leaves")
         case .menuEnterFullScreen: return .literal("Enter Full Screen")

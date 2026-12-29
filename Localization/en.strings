@@ -1589,6 +1589,9 @@
 /* The button under the Mentions list's end line that asks the server for older mentions again. */
 "mentionsOlderRetry" = "Try Again";
 
+/* A bare link to a message in a short preview without the linked conversation's name. */
+"messageLinkLabel" = "[Message link]";
+
 /* The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name. */
 /* @args conversation:user */
 "messagePillName" = "Message in %1$@";

@@ -1,6 +1,7 @@
 internal import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricRichText
+internal import FabricStrings
 internal import FabricTextLayout
 
 /// How the composer draws its document: the fonts and paragraph styles that make each format and block visible.
@@ -14,9 +15,12 @@ package struct ComposerTypography {
     /// The body point size.
     package let pointSize: Double
 
-    /// Typography at `pointSize` points.
-    package init(pointSize: Double) {
+    /// The writing account's own names, used only when drawing a message link.
+    let linkedRoomName: @MainActor (RoomId) -> UserText?
+
+    package init(pointSize: Double, linkedRoomName: @escaping @MainActor (RoomId) -> UserText? = { _ in nil }) {
         self.pointSize = pointSize
+        self.linkedRoomName = linkedRoomName
     }
 
     /// The composer's text, 14 pt on 21 pt lines (DESIGN.md 3.11.3, `composerText`).
@@ -32,6 +36,15 @@ package struct ComposerTypography {
         NSAttributedString(string: value, attributes: attributes(for: format, in: paragraph))
     }
 
+    /// Only abbreviate a complete, unmodified message address for a conversation we can identify.
+    /// The attachment represents the address itself, even in a saved draft or a copy to another app.
+    func messageChip(_ text: String) -> LinkChipAttachment? {
+        guard text.hasPrefix("https://matrix.to/#/!"), let target = MentionTarget.fromLink(text),
+              case .event(.id(let room), _, _) = target, target.matrixToURL == text,
+              let name = linkedRoomName(room), let url = try? LinkURL(text) else { return nil }
+        return LinkChipAttachment(url: url, label: L10n.messagePillName(conversation: name))
+    }
+
     /// Makes an indivisible native attachment with the attributes of its surrounding text.
     func attachmentText(_ value: NSTextAttachment, in paragraph: ComposerParagraph?) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: NSAttributedString(attachment: value))
@@ -39,6 +52,8 @@ package struct ComposerTypography {
         result.addAttributes(style, range: NSRange(location: 0, length: result.length))
         if let pill = value as? PillAttachment, case .user(let user) = pill.target {
             result.addAttribute(.toolTip, value: user.rawValue, range: NSRange(location: 0, length: result.length))
+        } else if let chip = value as? LinkChipAttachment {
+            result.addAttribute(.toolTip, value: chip.url.shownAddress, range: NSRange(location: 0, length: result.length))
         }
         return result
     }

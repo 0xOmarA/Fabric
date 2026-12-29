@@ -5,6 +5,7 @@ internal import FabricStringsBase
 
 /// Strings without substitutions. Translation keys and their English fallbacks are compiled together.
 enum L10n: String, CaseIterable, Sendable, L10nKeyed {
+    case messageLinkLabel
     case a11ySpoiler
     case a11yHiddenSpoiler
     case a11yQuote
@@ -19,6 +20,7 @@ enum L10n: String, CaseIterable, Sendable, L10nKeyed {
 
     var base: L10nTemplate {
         switch self {
+        case .messageLinkLabel: return .literal("[Message link]")
         case .a11ySpoiler: return .literal("spoiler")
         case .a11yHiddenSpoiler: return .literal("spoiler, hidden")
         case .a11yQuote: return .literal("quote")

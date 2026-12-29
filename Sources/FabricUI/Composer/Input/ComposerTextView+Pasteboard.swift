@@ -117,6 +117,9 @@ extension ComposerTextView {
             actions?.composer(self, offersToSendAsFile: text)
         } else if linkingSelection, selection.length > 0, !pastingIntoCode, let url = try? LinkURL(text) {
             applyLink(url, to: selection)
+        } else if linkingSelection, selection.length == 0, let chip = typography.messageChip(text),
+                  !pastingIntoCode, selectionFormatting.styles.isEmpty, link(containing: selection) == nil {
+            pasteRun(typography.attachmentText(chip, in: replacementParagraph), over: selection)
         } else if linkingSelection, let document = pastedMarkdown(text, at: selection) {
             let end = NSMaxRange(selection)
             let hasSuffix = end < NSMaxRange(paragraphRange(at: end))
@@ -126,11 +129,14 @@ extension ComposerTextView {
             if let storage, let address = link(containing: selection), selection != address.range {
                 format.followsAddress = ComposerRuns.runs(of: storage, in: address.range).first?.format.followsAddress == true
             }
-            let inserted = typography.text(text, format: format, in: replacementParagraph)
-            asUserEdit {
-                replace(selection, with: inserted, restoring: selection)
-                setSelectedRange(NSRange(location: selection.location + inserted.length, length: 0))
-            }
+            pasteRun(typography.text(text, format: format, in: replacementParagraph), over: selection)
+        }
+    }
+
+    private func pasteRun(_ inserted: NSAttributedString, over selection: NSRange) {
+        asUserEdit {
+            replace(selection, with: inserted, restoring: selection)
+            setSelectedRange(NSRange(location: selection.location + inserted.length, length: 0))
         }
     }
 

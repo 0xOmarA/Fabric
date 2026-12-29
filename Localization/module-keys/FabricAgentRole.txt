@@ -7,3 +7,4 @@ a11yHiddenSpoiler
 a11yListItem
 a11yQuote
 a11ySpoiler
+messageLinkLabel

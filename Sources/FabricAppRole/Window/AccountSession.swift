@@ -1887,6 +1887,17 @@ package final class AccountSession {
         }
     }
 
+    func composerTypography(pointSize: Double) -> ComposerTypography {
+        ComposerTypography(pointSize: pointSize) { [weak self] id in
+            // The source room may be outside the destination's list (for instance, in DMs).
+            guard let self else { return nil }
+            let title = preparedHeader(for: id)?.name.map { RoomTitle($0, locale: services.locale) }
+                ?? listModel.content.items.first(where: { $0.id == id })?.title
+            guard case .plain(let name) = title else { return nil }
+            return name
+        }
+    }
+
     /// Bind the editor to the timeline that will display its sends. Each host restores its draft when ready.
     private func makeComposer(for model: TimelineModel) -> ComposerController {
         let room = model.room
@@ -1902,7 +1913,7 @@ package final class AccountSession {
                     people: surface.admin.people(for: capabilities.current), packs: surface.imagePacks, locale: services.locale,
                     presence: { [weak self] users in self?.suggestionPresence(of: users) ?? [:] },
                     recent: { [weak reactions = services.timeline.environment.reactions] in await MainActor.run { reactions?.recent ?? [] } }),
-                typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
+                typography: composerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,
                 sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.showSends(in: model)

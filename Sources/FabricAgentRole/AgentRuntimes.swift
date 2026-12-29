@@ -99,7 +99,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     private static var vocabulary: ProjectionVocabulary {
         ProjectionVocabulary(
             spoiler: L10n.a11ySpoiler(), hiddenSpoiler: L10n.a11yHiddenSpoiler(), quote: L10n.a11yQuote(), codeBlock: L10n.a11yCodeBlock(),
-            listItem: L10n.a11yListItem())
+            listItem: L10n.a11yListItem(), messageLink: L10n.messageLinkLabel())
     }
 }
 

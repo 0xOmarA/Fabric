@@ -137,13 +137,16 @@ struct ComposerDocumentWriter {
         case .text(let text, let format):
             return typography.text(text, format: format, in: block)
         case .pill(let target, let display):
+            if case .event = target, display == target.matrixToURL, let chip = typography.messageChip(display) {
+                return typography.attachmentText(chip, in: block)
+            }
             let showID: Bool = if case .user(let user) = target { handles.contains(user) } else { false }
             return typography.attachmentText(PillAttachment(target: target, displayText: display, showID: showID), in: block)
         case .emote(let emote):
             let attachment = EmoteAttachment(source: emote.source, alt: emote.alt, title: emote.title)
             return typography.attachmentText(attachment, in: block)
         case .linkChip(let url):
-            return typography.attachmentText(LinkChipAttachment(url: url), in: block)
+            return typography.attachmentText(typography.messageChip(url.rawValue) ?? LinkChipAttachment(url: url), in: block)
         case .lineBreak:
             return typography.text("\n", in: block)
         }

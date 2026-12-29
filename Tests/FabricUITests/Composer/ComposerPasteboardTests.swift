@@ -41,6 +41,40 @@ struct ComposerPasteboardTests {
         #expect(target.view.document == RichDocument(blocks: [.paragraph([.text("ask "), .mention(.user(ComposerFixture.alice), [.text("Alice")])])]))
     }
 
+    @Test func aLocalMessageNameNeverBecomesClipboardOrDraftText() throws {
+        let room = try RoomId("!room:example.org")
+        let address = "https://matrix.to/#/!room:example.org/$post?via=example.org"
+        let typography = ComposerTypography(pointSize: 14) { $0 == room ? UserText("Private planning") : nil }
+        let view = ComposerTextView(typography: typography)
+        view.setTextSize(16)
+        view.paste(.plain(address), changeCount: 1)
+        #expect(view.string.utf16.count == 1)
+        #expect(view.attributedString().containsAttachments)
+        #expect(OutgoingText(draft: view.document, names: NoMentionNames()).body == address)
+        let board = TestPasteboard()
+        view.selectAll(nil)
+        _ = view.writeSelection(to: board.board, types: view.writablePasteboardTypes)
+        #expect(board.board.string(forType: .string) == address)
+        let html = try #require(board.board.string(forType: .html))
+        #expect(!html.contains("Private planning"))
+        let restored = ComposerSerializer.attributedString(from: RichContent.document(html: html), typography: typography)
+        #expect(restored.length == 1)
+        #expect(ComposerSerializer.document(from: restored) == view.document)
+
+        let literal = ComposerTextView(typography: typography)
+        literal.pasteboardForReading = { board.board }
+        literal.pasteAsPlainText(nil)
+        #expect(literal.string == address)
+        let unknown = ComposerTextView(typography: .standard)
+        unknown.paste(.plain(address), changeCount: 2)
+        #expect(unknown.string == address)
+        let coded = ComposerTextView(typography: typography)
+        coded.insert(RichDocument(blocks: [.paragraph([.styled(.code, [.text("prefix")])])]))
+        coded.setSelectedRange(NSRange(location: 3, length: 0))
+        coded.paste(.plain(address), changeCount: 3)
+        #expect(coded.string == "pre" + address + "fix")
+    }
+
     /// A pill archives and unarchives with secure coding, target and display text intact.
     @Test func pillArchivesWithSecureCoding() throws {
         let room = try RoomId("!room:example.org")

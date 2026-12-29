@@ -12,12 +12,15 @@ internal import FabricRichText
 nonisolated final class LinkChipAttachment: NSTextAttachment {
     /// The address, which is also the link's text.
     let url: LinkURL
+    /// A local drawing hint. Never archived or used as the link's text.
+    private let label: String?
 
     /// Chips decode only their own classes.
     override static var supportsSecureCoding: Bool { true }
 
-    init(url: LinkURL) {
+    init(url: LinkURL, label: String? = nil) {
         self.url = url
+        self.label = label
         super.init(data: nil, ofType: nil)
         configureGlyph()
     }
@@ -28,6 +31,7 @@ nonisolated final class LinkChipAttachment: NSTextAttachment {
             return nil
         }
         self.url = url
+        label = nil
         super.init(data: nil, ofType: nil)
         configureGlyph()
     }
@@ -53,7 +57,7 @@ nonisolated final class LinkChipAttachment: NSTextAttachment {
     /// The chip at most `widest` across.
     private func glyph(widest: CGFloat) -> (image: NSImage, bounds: CGRect) {
         ComposerLinkChipGlyph.render(
-            ComposerLinkChipGlyph.label(of: url.rawValue), font: FabricFont.font(.composerText), ink: FabricColor.color(.link),
+            label ?? ComposerLinkChipGlyph.label(of: url.rawValue), font: FabricFont.font(.composerText), ink: FabricColor.color(.link),
             fill: FabricColor.color(.activityPillFill), widest: widest)
     }
 

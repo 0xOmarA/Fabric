@@ -60,22 +60,30 @@ package struct ProjectionVocabulary: Sendable, Hashable {
     package let codeBlock: String
     /// Announces a list item, such as "list item".
     package let listItem: String
+    /// Compact wording for a bare event link in a preview that knows no local room name.
+    package let messageLink: String?
     /// Whether an accessibility projection reads the spoilers' words (the person revealed every spoiler of the message)
     /// or announces each as hidden.
     package let spoilers: SpoilerSpeech
 
-    package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String, spoilers: SpoilerSpeech = .hidden) {
+    package init(
+        spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String,
+        messageLink: String? = nil, spoilers: SpoilerSpeech = .hidden
+    ) {
         self.spoiler = spoiler
         self.hiddenSpoiler = hiddenSpoiler
         self.quote = quote
         self.codeBlock = codeBlock
         self.listItem = listItem
+        self.messageLink = messageLink
         self.spoilers = spoilers
     }
 
     /// The same words, reading the spoilers as `spoilers` says.
     package func reading(_ spoilers: SpoilerSpeech) -> ProjectionVocabulary {
-        ProjectionVocabulary(spoiler: spoiler, hiddenSpoiler: hiddenSpoiler, quote: quote, codeBlock: codeBlock, listItem: listItem, spoilers: spoilers)
+        ProjectionVocabulary(
+            spoiler: spoiler, hiddenSpoiler: hiddenSpoiler, quote: quote, codeBlock: codeBlock, listItem: listItem,
+            messageLink: messageLink, spoilers: spoilers)
     }
 }
 
