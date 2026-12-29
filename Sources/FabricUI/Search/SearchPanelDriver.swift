@@ -24,6 +24,8 @@ package struct SearchPanelFeeds {
     package var resolveConversation: (String) async -> SearchConversation? = { _ in nil }
     /// The account's recently opened conversations, newest first.
     package var recentRooms: () -> [RoomId] = { [] }
+    /// Only a main conversation draft will be in the editor when a jump lands.
+    package var hasDraft: (RoomId) -> Bool = { _ in false }
     /// The switcher can prepare the highlighted local conversation before Return confirms it.
     package var prepareJump: (RoomId) -> Void = { _ in }
     /// Now, which date values count from and R12 weighs openings at.
@@ -519,6 +521,7 @@ package final class SearchPanelDriver {
         field.completion = ""
         let section = SearchPanelSection(header: .draftDestination, rows: matches)
         panel.show(SearchPanelContent(chips: [], sections: [section], footer: true), selection: .row(index ?? 0))
+        refreshDrafts()
         placed()
     }
 
@@ -563,6 +566,7 @@ package final class SearchPanelDriver {
         }
         panel.softSelection = !showsShortcutFilters
         panel.show(content, selection: kept)
+        refreshDrafts()
         if let row = panel.chipRow {
             let text = SearchFilterText(reading.text)
             for view in row.chipViews {
@@ -570,6 +574,20 @@ package final class SearchPanelDriver {
             }
         }
         placed()
+    }
+
+    /// Show that opening a result will resume writing before the user leaves
+    /// the switcher. Never put the contents of a draft into a suggestion.
+    package func refreshDrafts() {
+        guard !panel.isHidden else { return }
+        for view in panel.rowViews {
+            switch view.row {
+            case .conversation(let room, _), .recentConversation(let room):
+                view.hasDraft = room.membership == .joined && room.mark != .space && feeds.hasDraft(room.room)
+            default: break
+            }
+        }
+        field.completion = completion() ?? ""
     }
 
     /// Rebuilds the visible actions after an account capability check finishes.
@@ -1056,7 +1074,10 @@ package final class SearchPanelDriver {
             return nil
         }
         if case .query = panel.content.rows[index] { return L10n.searchFieldCompletionSearch() }
-        return selectedCompletion.map { L10n.searchFieldCompletion(rest: UserText($0.suffix)) }
+        guard let match = selectedCompletion else { return nil }
+        return panel.rowViews.indices.contains(index) && panel.rowViews[index].hasDraft
+            ? L10n.searchFieldCompletionDraft(rest: UserText(match.suffix))
+            : L10n.searchFieldCompletion(rest: UserText(match.suffix))
     }
 
     /// The text after the matched prefix. Folding can change length (e.g. ß and ss), so take

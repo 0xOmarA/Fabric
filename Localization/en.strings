@@ -6357,6 +6357,13 @@
 /* @args rest:user */
 "searchFieldCompletion" = "%1$@ — Open";
 
+/* The selected conversation's name suffix when opening it will resume an unsent message. */
+/* @args rest:user */
+"searchFieldCompletionDraft" = "%1$@ — Resume draft";
+
+/* Beside a conversation in the switcher when it has an unsent message. */
+"searchConversationDraft" = "Draft";
+
 /* Slack's completion drawn after the caret in the search field while the query's row is highlighted: what Return does. Starts with a space. */
 "searchFieldCompletionSearch" = " — Search";
 

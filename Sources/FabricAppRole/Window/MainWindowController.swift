@@ -1065,6 +1065,7 @@ package final class MainWindowController: NSWindowController {
         }
         session.replyDraftsChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
+            searchField.driver.refreshDrafts()
             pane.composerSurface.draftDestinations = session.draftDestinations
             threadCard.composerSurface.draftDestinations = session.draftDestinations
             timeline.draftDestinations = session.draftDestinations

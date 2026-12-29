@@ -367,6 +367,9 @@ extension MainWindowController {
         feeds.recentRooms = { [weak self] in
             self?.recentRooms(of: key) ?? []
         }
+        feeds.hasDraft = { [weak session] room in
+            session?.draftDestinations.contains(TimelineKey(account: key, room: room, thread: .main)) == true
+        }
         feeds.prepareJump = { [weak session] room in
             session?.prepareConversationJump(to: room)
         }

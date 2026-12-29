@@ -462,6 +462,9 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     /// The context, filter clause or person address.
     private var subtitle = ""
     private var identity: String?
+    var hasDraft = false {
+        didSet { if hasDraft != oldValue { apply() } }
+    }
     /// Whether the leading glyph is on a tile.
     private var tiled = false
     /// Whether the leading part is the supplied portrait.
@@ -585,14 +588,18 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             if identity == nil, conversation.hasKnownName, case .conversation(_, let query) = row {
                 spokenIdentity = conversation.matchedAddress(for: query)
             }
-            inlineSubtitle = conversation.mark == .space || identity != nil
+            if hasDraft {
+                subtitle = subtitle.isEmpty ? L10n.searchConversationDraft() : subtitle + " · " + L10n.searchConversationDraft()
+            }
+            inlineSubtitle = conversation.mark == .space || identity != nil || hasDraft
         default: inlineSubtitle = false
         }
         show(
             title: text, subtitle: subtitle, symbol: image, tiled: tiled,
             showsPortrait: showsAvatar, inlineSubtitle: inlineSubtitle, removable: isRecentSearch,
             accessibilityKind: SearchPanelWords.kind(of: row),
-            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery) + (spokenIdentity.map { ", " + $0 } ?? ""))
+            accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery) + (spokenIdentity.map { ", " + $0 } ?? "")
+                + (hasDraft ? ", " + L10n.searchConversationDraft() : ""))
     }
 
     /// Whether the row is a recent search.

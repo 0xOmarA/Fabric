@@ -222,6 +222,28 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
+    @Test func aJumpWarnsAboutResumingADraftWithoutRevealingItsContents() async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let window = try #require(open.window.window as? ShellWindow)
+        let composer = try #require(open.window.pane.composer)
+        let key = try #require(composer.draftKey)
+        await open.scene.settle { composer.draftRestored }
+        composer.textView.insertText("Unfinished proposal", replacementRange: composer.textView.selectedRange())
+        composer.keepDraftNow()
+        try await open.showRoomWithRows(open.rooms[1])
+        await open.scene.settle { open.window.pane.composerSurface.draftDestinations.contains(key) }
+        #expect(window.shortcuts.perform("navigation.switcher"))
+        await Self.typeWithoutRefocusing("Room 0", open, field)
+        let match = try #require(field.driver.panel.rowViews.first)
+        #expect(field.field.completion.hasSuffix(" — Resume draft"))
+        #expect(match.accessibilityLabel()?.contains("Draft") == true)
+        #expect(match.accessibilityLabel()?.contains("proposal") == false)
+        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        await open.scene.settle { open.window.pane.composer?.textView.string == "Unfinished proposal" }
+        #expect(open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
     /// Starting another jump on the results page must never append to the submitted query. Cancelling
     /// the jump leaves those results and their query intact, while choosing a room closes them.
     @Test func switcherWorksOverSearchResultsAndCanGiveTheQueryBack() async throws {
