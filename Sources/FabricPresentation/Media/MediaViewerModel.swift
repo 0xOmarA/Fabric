@@ -10,6 +10,8 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
     package let kind: MediaViewerKind
     /// The message as the timeline holds it, which the window fetches the original of.
     package let media: MediaItem
+    /// File search can mix rooms and threads in a single sequence.
+    package var searchOrigin: TimelineKey?
     /// The declared size in pixels (`info.w`, `info.h`), when the event gives a valid one.
     package let declaredSize: MediaViewerSize?
 

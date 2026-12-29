@@ -98,10 +98,21 @@ package final class SearchCardPresenter {
         let arrangement = currentArrangement(windowWidth: width)
         let layout = ShellRootController.layout(width: width, fullScreen: false)
         let resized = arrangement == .beside && abs(cardWidth(for: layout) - appliedWidth) >= 0.5
-        guard arrangement != self.arrangement || layout != host.layout || resized else {
+        // Closing a stacked profile can restore the conversation the split view
+        // normally owns. While searching, the results are the pane to restore.
+        let changedPanes = arrangement == .resultsOnly
+            && (!split.conversationItem.isCollapsed || item.isCollapsed != detailCoversResults(width))
+        guard arrangement != self.arrangement || layout != host.layout || resized || changedPanes else {
             return
         }
         arrange(windowWidth: width, now: false)
+    }
+
+    private func detailCoversResults(_ width: CGFloat) -> Bool {
+        guard split.isRightCardShown else { return false }
+        let list = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
+        return width < SearchLayout.stackBelow
+            || split.splitView.bounds.width - list < SearchLayout.minimumWidth + MainSplitViewController.contentMinimum + SearchLayout.gap
     }
 
     /// The results card's width in the content area now, with its leading inset.
@@ -206,9 +217,14 @@ package final class SearchCardPresenter {
             host.isTrailing = false
         case .resultsOnly:
             appliedWidth = 0
+            let covered = detailCoversResults(width)
+            if !covered { item.isCollapsed = false }
             split.conversationItem.canCollapse = true
             split.conversationItem.isCollapsed = true
-            item.isCollapsed = false
+            if covered {
+                split.keepFocus(outOf: host.view, into: split.rightCardItem.viewController.view)
+                item.isCollapsed = true
+            }
             item.minimumThickness = SearchLayout.minimumWidth
             item.maximumThickness = NSSplitViewItem.unspecifiedDimension
             host.trailingInset = gutter

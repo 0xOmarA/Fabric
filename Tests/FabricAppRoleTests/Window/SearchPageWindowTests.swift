@@ -23,6 +23,91 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchPageWindowTests {
+    @Test func filesBrowseOnlyMatchingImagesAndReturnToTheLastPicture() async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let names = ["print-one", "other", "print-two"]
+        let extra = names.enumerated().map { index, name in
+            MediaViewerWindowTests.media("$\(name):fabric.test", name: name, type: "m.image", at: Int64(index))
+        }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 0, extra: extra)
+        let window = try #require(open.window.window)
+        try await open.showRoomWithRows(room)
+        let hits = try names.reversed().map { name in
+            SampleSearchMessage(
+                event: try EventId("$\(name):fabric.test"), room: room, sender: AppScene.alice, sent: Date(timeIntervalSince1970: 1_700_000_100),
+                text: name, files: [SearchAttachment(name: name + ".png", kind: .visual)])
+        }
+        let page = try await Self.usePage(in: open, corpus: Self.fixture(rooms: [room], messages: hits), query: "print") {
+            $0.cards.count == 2
+        }
+        await open.scene.settled { page.model.choose(SearchResultKind.files) }
+        await open.scene.settle { page.fileRows.count == 2 && page.model.items.count == 2 }
+        window.makeFirstResponder(page.document)
+        page.step(1)
+        #expect(MediaViewer.showing(in: window) == nil)
+        page.commitChosen()
+        let viewer = try #require(MediaViewer.showing(in: window))
+        #expect(viewer.sequence.items.map(\.id.rawValue) == ["$print-two:fabric.test", "$print-one:fabric.test"])
+        viewer.perform(.next)
+        viewer.close()
+        #expect(page.fileRows.map { $0.row.isAccessibilitySelected() } == [false, true])
+        #expect(window.firstResponder === page.document)
+        await open.close()
+    }
+
+    @Test func profileFromPeopleReturnsToResultsWithoutRevealingThePreviousRoom() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        try await open.showRoomWithRows(open.rooms[0])
+        let search = try #require(controller.search)
+        let page = try await Self.usePage(in: open, corpus: Self.corpus(of: open.rooms, messages: 3), query: "message") {
+            !$0.cards.isEmpty
+        }
+        await open.scene.settled { page.model.search("Alice", showing: .people) }
+        await open.scene.settle { page.canEnterResults && page.cards.isEmpty }
+        for width in [493, 1_040] {
+            SearchWindowTests.resize(window, to: NSSize(width: width, height: 670))
+            window.makeFirstResponder(page.document)
+            if page.selectedPerson == nil { page.step(1) }
+            #expect(page.selectedPerson == AppScene.alice)
+            let result = try #require(page.document.subviews.compactMap { $0 as? SearchPanelRowView }.first)
+            let frame = result.convert(result.bounds, to: nil)
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            let outside = CGPoint(x: frame.midX, y: frame.maxY + 8)
+            let press = try #require(SearchResultsPointerWindowTests.mouse(.leftMouseDown, at: point, in: window))
+            let drag = try #require(SearchResultsPointerWindowTests.mouse(.leftMouseDragged, at: outside, in: window))
+            let release = try #require(SearchResultsPointerWindowTests.mouse(.leftMouseUp, at: point, in: window))
+            result.mouseDown(with: press)
+            result.mouseDragged(with: drag)
+            result.mouseUp(with: release)
+            #expect(controller.details.panel == nil)
+            await open.scene.settled { page.commitChosen() }
+            window.layoutIfNeeded()
+            #expect(controller.details.panel != nil && controller.split.isRightCardShown)
+            #expect(search.presenter.item.isCollapsed == (width == 493))
+            #expect(controller.split.conversationItem.isCollapsed)
+            #expect(!controller.searchField.focused)
+            if width == 1_040 {
+                for size in [920, 865, 493, 880, 1_050, 1_210, 1_040] {
+                    SearchWindowTests.resize(window, to: NSSize(width: size, height: 670))
+                    await open.scene.settled {}
+                    #expect(controller.details.panel != nil && controller.split.isRightCardShown, "Profile at \(size)")
+                    #expect(search.presenter.item.isCollapsed == (size < 980), "Results at \(size)")
+                    #expect(controller.split.conversationItem.isCollapsed, "Previous room at \(size)")
+                    #expect(!controller.conversationCard.headerLent, "Hidden room header at \(size)")
+                }
+            }
+            let escape = try #require(WindowFocusOrderTests.escape(in: window))
+            await open.scene.settled { window.sendEvent(escape) }
+            window.layoutIfNeeded()
+            #expect(search.isOpen && !search.presenter.item.isCollapsed)
+            #expect(controller.split.conversationItem.isCollapsed && !controller.split.isRightCardShown)
+            #expect(window.firstResponder === page.document && page.selectedPerson == AppScene.alice)
+        }
+        await open.close()
+    }
+
     /// Mistake: a hit opening somewhere else than its event (no neighbours around it), its words not marked, or Back
     /// building the page anew (scrolled to the top, the choice lost).
     @Test func aHitOpensAmongItsNeighboursAndBackReturnsToTheSamePlace() async throws {

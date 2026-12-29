@@ -79,13 +79,30 @@ extension MainWindowController {
         page.savedFile = { [weak self] media, result in
             self?.saveMedia(media, in: TimelineKey(account: account, room: result.record.room, thread: .main))
         }
-        page.openedFile = { [weak self] media, result in
-            self?.openMedia(media, in: TimelineKey(account: account, room: result.record.room, thread: .main))
+        page.openedFile = { [weak self] media, room in
+            self?.openMedia(media, in: TimelineKey(account: account, room: room, thread: .main))
+        }
+        page.openedPictures = { [weak self] sequence in
+            self?.openSearchPictures(sequence)
+        }
+        page.openedFileMessage = { [weak self] hit in
+            guard self?.session?.surface.key == account else { return }
+            self?.commitSearchResult(.event(account, hit.room, hit.event, hit.thread))
+        }
+        page.openedProfile = { [weak self, weak page, weak session] person in
+            guard let self, let session, self.session === session, search?.page === page, session.drawsInWindow else { return }
+            parts.recording.record(.navigated(.profile(account, person.user)))
+            openDirectoryProfile(person, in: session)
+        }
+        page.openedSpace = { [weak self] space in
+            guard self?.session?.surface.key == account else { return }
+            self?.presentSpaceExplorer(of: space.room, titled: SearchWords.conversationName(space))
         }
         page.copiedLink = { [weak self] result in
             self?.pane.copyLink(to: result.record.event, in: result.record.room)
         }
         page.openedConversation = { [weak self] room in
+            guard self?.session?.surface.key == account else { return }
             self?.commitSearchResult(.room(account, .room(room), via: []))
         }
         page.loadHistory = { [weak self, weak session, weak page] room in
@@ -103,8 +120,14 @@ extension MainWindowController {
             default: return true
             }
         }
-        page.escaped = { [weak self] in
-            self?.searchField.escape()
+        page.escaped = { [weak self, weak page] in
+            guard let self else { return }
+            if let user = page?.selectedPerson, details.panelPerson?.user == user, details.panel != nil {
+                closeRightCard()
+                if let page, search?.page === page { window?.makeFirstResponder(page.document) }
+            } else {
+                searchField.escape()
+            }
         }
         page.chooseDateRange = { [weak self, weak session] initial, chosen in
             guard let self, let session else {
@@ -157,7 +180,7 @@ extension MainWindowController {
         for (command, step) in steps {
             dispatcher.register(
                 command, isInScope: { [weak self] in self?.search?.isOpen == true },
-                isEnabled: { [weak self] in self?.search?.page.cards.isEmpty == false },
+                isEnabled: { [weak self] in self?.search?.page.hasResults == true },
                 perform: { [weak self] in self?.search?.page.step(step, wrapping: true) })
         }
     }

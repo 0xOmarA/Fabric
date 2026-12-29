@@ -38,8 +38,9 @@ extension MainWindowController {
     ) -> Bool {
         guard let session, session.surface.key == account, let window, let sequence else { return false }
         statistics.mediaOpens += 1
+        let followsRoom = !linkPicture && files == nil && sequence.current.searchOrigin == nil
         let source = WindowMediaViewerSource(
-            window: self, room: room, account: account, gallery: linkPicture || files != nil ? nil : galleryContext(of: session),
+            window: self, room: room, account: account, gallery: followsRoom ? galleryContext(of: session) : nil,
             drawn: drawn, openingThreadReply: reply)
         mediaViewerSource = source
         let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source, weak files] in
@@ -58,6 +59,11 @@ extension MainWindowController {
     func openLinkPicture(_ picture: MediaItem, in timeline: TimelineKey, drawn: CGImage?) {
         guard let item = MediaViewerItem(picture) else { return }
         showViewer(MediaViewerSequence(items: [item], index: 0), room: timeline.room, account: timeline.account, linkPicture: true, drawn: drawn)
+    }
+
+    func openSearchPictures(_ sequence: MediaViewerSequence) {
+        guard let first = sequence.current.searchOrigin, session?.surface.key == first.account, search?.isOpen == true else { return }
+        showViewer(sequence, room: first.room, account: first.account)
     }
 
     /// The toolbar rests while a media viewer shows in the window and works again once none does (B-120).
@@ -282,7 +288,12 @@ final class WindowMediaViewerSource: MediaViewerSource {
         case .copy:
             window.copyImage(entry, account: account)
         case .showInConversation:
-            window.showPinnedMessage(item.id, in: room, of: account)
+            if let origin = item.searchOrigin {
+                guard origin.account == account, window.session?.surface.key == account else { return }
+                window.commitSearchResult(.event(account, origin.room, item.id, origin.thread))
+            } else {
+                window.showPinnedMessage(item.id, in: room, of: account)
+            }
         case .openInApp:
             window.openInApp(entry, account: account)
         case .share:
@@ -325,6 +336,9 @@ final class WindowMediaViewerSource: MediaViewerSource {
         kept = []
         guard let item, let window else {
             return
+        }
+        if item.searchOrigin?.account == account, window.session?.surface.key == account, window.search?.isOpen == true {
+            window.search?.page.revealFile(item.id)
         }
         for timeline in [window.pane.timeline, window.threadCard.timeline] {
             if let media = timeline.environment.media {

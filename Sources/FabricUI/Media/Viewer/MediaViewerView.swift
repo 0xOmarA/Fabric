@@ -78,7 +78,7 @@ package final class MediaViewerView: MediaViewerPane {
         avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, actions: Set<MediaViewerCommand> = [.save, .copy],
         place: MediaViewerPlace? = nil
     ) {
-        senderPicture.show(person: item.sender, photo: item.media.header.senderAvatar, in: room, from: avatars)
+        senderPicture.show(person: item.sender, photo: item.media.header.senderAvatar, in: item.searchOrigin?.room ?? room, from: avatars)
         let isImage = item.kind == .image
         let content = MediaViewerContent(
             name: item.fileName,

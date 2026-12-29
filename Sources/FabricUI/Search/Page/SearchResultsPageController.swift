@@ -42,7 +42,11 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// Saves a result's file (its file card's Download).
     package var savedFile: (MediaItem, SearchMessageResult) -> Void = { _, _ in }
     /// Opens a result's file in the viewer (its file card's File details).
-    package var openedFile: (MediaItem, SearchMessageResult) -> Void = { _, _ in }
+    package var openedFile: (MediaItem, RoomId) -> Void = { _, _ in }
+    package var openedPictures: (MediaViewerSequence) -> Void = { _ in }
+    package var openedFileMessage: (SearchFileHit) -> Void = { _ in }
+    package var openedProfile: (SearchPerson) -> Void = { _ in }
+    package var openedSpace: (SearchConversation) -> Void = { _ in }
     /// The result whose hover menu is open.
     private var menuResult: SearchMessageResult?
     /// The submitted query and the clauses the resolver could not identify.
@@ -144,6 +148,20 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     private var unreadableDateDraft = false
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
+    /// Files and directory results have no message preview. Keep the selected
+    /// identity across a refresh but never the position of a disappeared row.
+    private var rowItems: [SearchResultItem] = []
+    private var rowLabels: [RoomId: RoomListItem.AddressLabel] = [:]
+    private var rowQuery = ""
+    private var selectedRow: SearchPageRow.Key?
+    package var selectedPerson: UserId? {
+        if case .person(let person) = selectedRow { return person }
+        return nil
+    }
+    private var selectedIndex: Int? {
+        guard let selectedRow else { return nil }
+        return rowItems.firstIndex { SearchPageRow.key($0) == selectedRow }
+    }
     /// The Files kind's rows with the event that carries each file, in the page's order: their leads show the file's
     /// picture as its conversation has it (C-62).
     package private(set) var fileRows: [(event: EventId, row: SearchPageFileCard)] = []
@@ -880,20 +898,40 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let line: String? = if case .shown(let shown) = state, !items.isEmpty { SearchPageWords.rankedLine(shown.page.ranked, locale: locale) } else { nil }
         rankedLine.isHidden = line == nil
         rankedLine.stringValue = line ?? ""
+        // An image or coverage update can refresh the page without changing a
+        // result. Preserve the native rows, including a press or accessibility focus.
+        let listed = kind == .messages ? [] : items
+        let names = listed.isEmpty ? [:] : labels
+        let terms = listed.isEmpty ? "" : model.text.clearingFilters().text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard listed != rowItems || names != rowLabels || terms != rowQuery else {
+            showFilePictures()
+            return
+        }
+        rowItems = listed
+        rowQuery = terms
+        rowLabels = names
         rows.forEach { $0.removeFromSuperview() }
         let sharedStyle = RelativeTimeStyle(formatter: TimeFormatter(calendar: model.calendar, locale: locale))
         var files: [(event: EventId, row: SearchPageFileCard)] = []
-        rows = items.compactMap { item in
-            let row = SearchPageRow.make(item, now: model.now, style: sharedStyle, labels: labels)
+        rows = rowItems.enumerated().compactMap { index, item in
+            guard let row = SearchPageRow.make(item, now: model.now, style: sharedStyle, labels: labels, query: terms, avatars: avatars) else { return nil }
+            let activate: () -> Void = { [weak self, weak row] in
+                guard let self, let row, rows.indices.contains(index), rows[index] === row else { return }
+                chooseRow(index, open: true)
+            }
             if case .file(let hit) = item, let card = row as? SearchPageFileCard {
                 files.append((hit.event, card))
+                card.openResult = activate
+            } else if let suggestion = row as? SearchPanelRowView {
+                suggestion.pressed = activate
             }
+            SearchPageRow.select(row, selected: selectedRow == SearchPageRow.key(item))
             return row
         }
+        if case .shown = state, selectedIndex == nil { selectedRow = nil }
         fileRows = files
         rows.forEach(addContent)
         showFilePictures()
-        _ = kind
     }
 
     /// Retain the document only for a changed filter of the same query, category and order.
@@ -1073,7 +1111,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         case .download:
             if let media { savedFile(media, card.result) }
         case .details:
-            if let media { openedFile(media, card.result) }
+            if let media { openedFile(media, card.result.record.room) }
         case .share:
             act(.forward, on: card.result, from: button)
         case .more:
@@ -1248,7 +1286,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             dispatcher.register(command, isInScope: isCurrent, isEnabled: { [weak self] in self?.model.kind != kind },
                                 perform: { [weak self] in self?.model.choose(kind) })
         }
-        dispatcher.register(SearchCallFileShortcuts.openSearchResult, isInScope: isCurrent, isEnabled: { [weak self] in self?.chosen != nil },
+        dispatcher.register(SearchCallFileShortcuts.openSearchResult, isInScope: isCurrent, isEnabled: { [weak self] in self?.hasSelection == true },
                             perform: { [weak self] in self?.commitChosen() })
         dispatcher.register(SearchCallFileShortcuts.closeSearchResults, isInScope: isCurrent, isEnabled: { true },
                             perform: { [weak self] in self?.escaped() })
@@ -1351,6 +1389,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// Selects the event now or when its card comes into view. Navigation belongs to the caller.
     package func select(_ event: EventId?) {
         cancelPendingStep()
+        if let index = selectedIndex { SearchPageRow.select(rows[index], selected: false) }
+        selectedRow = nil
         guard chosen != event else { return }
         if let chosen { built[chosen]?.chosen = false }
         chosen = event
@@ -1406,10 +1446,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// A Down immediately following Return belongs to the submitted query, even if
     /// the result list hasn't caught up or is still showing the previous query.
     package var canEnterResults: Bool {
-        if case .loading(let request, _) = model.state { return request.kind == .messages }
+        if case .loading = model.state { return true }
         followIfStale()
-        return !cards.isEmpty
+        return hasResults
     }
+
+    package var hasResults: Bool { !cards.isEmpty || !rows.isEmpty }
+    private var hasSelection: Bool { selectedIndex != nil || (chosen.map { built[$0] != nil } ?? false) }
 
     package func cancelPendingStep() {
         pendingStep = nil
@@ -1419,9 +1462,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         guard let pendingStep, displayedRequest == request,
             case .shown(let shown) = model.state, shown.request == request else { return }
         cancelPendingStep()
-        guard pendingStep.request == request, !cards.isEmpty,
+        guard pendingStep.request == request, hasResults,
             FormKit.window(of: document)?.firstResponder === document, !document.isHiddenOrHasHiddenAncestor
         else { return }
+        if !rows.isEmpty {
+            chooseRow(min(pendingStep.index, rows.count - 1), open: pendingStep.commit)
+            return
+        }
         let card = cards[min(pendingStep.index, cards.count - 1)]
         if pendingStep.commit {
             // Back must find the same selected row even if the preview never needed to open.
@@ -1440,22 +1487,78 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             if !pending.commit { pendingStep?.index = max(0, pending.index + step) }
             return
         }
-        if case .loading(let request, _) = model.state, request.kind == .messages {
+        if case .loading(let request, _) = model.state {
             if step > 0, FormKit.window(of: document)?.firstResponder === document { pendingStep = (request, 0, false) }
             return
         }
         followIfStale()
-        guard !cards.isEmpty else {
+        let count = rows.isEmpty ? cards.count : rows.count
+        guard count > 0 else { return }
+        let current = rows.isEmpty ? cards.firstIndex { $0.result.record.event == chosen } : selectedIndex
+        var index = current.map { $0 + step } ?? (step > 0 ? 0 : count - 1)
+        if wrapping, !(0..<count).contains(index) { index = step > 0 ? 0 : count - 1 }
+        guard (0..<count).contains(index) else { return }
+        if rows.isEmpty { self.step(to: cards[index]) }
+        else { chooseRow(index, open: false) }
+    }
+
+    /// Moving the highlight never navigates or requests an attachment.
+    private func chooseRow(_ index: Int, open: Bool) {
+        guard rows.indices.contains(index), rowItems.indices.contains(index),
+            case .shown(let shown) = model.state, shown.request == displayedRequest else { return }
+        let item = rowItems[index]
+        let row = rows[index]
+        select(nil)
+        selectedRow = SearchPageRow.key(item)
+        SearchPageRow.select(row, selected: true)
+        row.scrollToVisible(row.bounds)
+        guard open else {
+            if case .running = screenReader?.state, let label = row.accessibilityLabel() {
+                poster?.announce(label, priority: .medium, from: row)
+            }
             return
         }
-        var index = cards.firstIndex { $0.result.record.event == chosen }.map { $0 + step } ?? (step > 0 ? 0 : cards.count - 1)
-        if wrapping, !cards.indices.contains(index) {
-            index = step > 0 ? 0 : cards.count - 1
+        FormKit.window(of: document)?.makeFirstResponder(document)
+        switch item {
+        case .conversation(let hit):
+            let room = hit.conversation
+            if room.mark == .space && room.membership == .joined { openedSpace(room) }
+            else { openedConversation(room.room) }
+        case .person(let hit): openedProfile(SearchPerson(user: hit.user, name: hit.name))
+        case .file(let file):
+            if let pictures = pictures(opening: file.event) {
+                openedPictures(pictures)
+            } else if case .media(let media)? = model.item(of: file.event)?.content {
+                openedFile(media, file.room)
+            } else {
+                openedFileMessage(file)
+            }
+        case .message: break
         }
-        guard cards.indices.contains(index) else {
-            return
+    }
+
+    /// Page through the readable pictures in result order, without falling back
+    /// to unrelated media from the room that happened to contain the first hit.
+    private func pictures(opening event: EventId) -> MediaViewerSequence? {
+        guard let account = messageRows?.account else { return nil }
+        let pictures = rowItems.compactMap { hit -> MediaViewerItem? in
+            guard case .file(let file) = hit, case .media(let media)? = model.item(of: file.event)?.content,
+                var picture = MediaViewerItem(media), picture.id == file.event
+            else { return nil }
+            picture.searchOrigin = TimelineKey(account: account, room: file.room, thread: file.thread)
+            return picture
         }
-        self.step(to: cards[index])
+        guard let index = pictures.firstIndex(where: { $0.id == event }) else { return nil }
+        return MediaViewerSequence(items: pictures, index: index)
+    }
+
+    /// Return from the viewer to the last picture visited, even after paging.
+    package func revealFile(_ event: EventId) {
+        guard let index = rowItems.firstIndex(where: { SearchPageRow.key($0) == .file(event) }) else { return }
+        select(nil)
+        selectedRow = .file(event)
+        SearchPageRow.select(rows[index], selected: true)
+        rows[index].scrollToVisible(rows[index].bounds)
     }
 
     private func step(to card: SearchPageCardView) {
@@ -1470,6 +1573,10 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package func commitChosen() {
         if pendingStep != nil {
             pendingStep?.commit = true
+            return
+        }
+        if let index = selectedIndex {
+            chooseRow(index, open: true)
             return
         }
         guard let card = cards.first(where: { $0.result.record.event == chosen }) else {
@@ -2251,15 +2358,38 @@ package final class SearchArcSpinner: ProgressArcView {
     }
 }
 
-/// The rows of the Files, Conversations and People kinds. A file is DESIGN 3.6.3's 52 pt row: its 36 pt lead, its name
-/// and "sender · conversation · date"; the next piece of the page draws the others as 3.6.3 says.
+/// Files use their attachment card. People and conversations use the same
+/// identity, highlighting and spoken descriptions as the toolbar suggestions.
 enum SearchPageRow {
+    enum Key: Hashable {
+        case file(EventId)
+        case room(RoomId)
+        case person(UserId)
+    }
+
+    static func key(_ item: SearchResultItem) -> Key? {
+        switch item {
+        case .message: nil
+        case .file(let file): .file(file.event)
+        case .conversation(let hit): .room(hit.conversation.room)
+        case .person(let hit): .person(hit.user)
+        }
+    }
+
+    @MainActor
+    static func select(_ row: NSView, selected: Bool) {
+        row.setAccessibilitySelected(selected)
+        (row as? SearchPageFileCard)?.chosen = selected
+        (row as? SearchPanelRowView)?.selected = selected
+    }
+
     /// A row for `item`, when it is not a message; a file's date is written for `now` in `style`.
     @MainActor
     static func make(
-        _ item: SearchResultItem, now: Date, style: RelativeTimeStyle, labels: [RoomId: RoomListItem.AddressLabel] = [:]
+        _ item: SearchResultItem, now: Date, style: RelativeTimeStyle, labels: [RoomId: RoomListItem.AddressLabel],
+        query: String, avatars: (any RoomAvatarImages)?
     ) -> NSView? {
-        let label = searchLabel(FabricFont.font(size: 14, weight: .semibold, design: .standard))
+        let suggestion: SearchPanelRow
         switch item {
         case .message: return nil
         case .file(let file):
@@ -2273,17 +2403,18 @@ enum SearchPageRow {
             }
             return row
         case .conversation(let hit):
-            let room = hit.conversation
-            let address = labels[room.room]
-            label.stringValue = (address.map { $0.compact + " · " } ?? "") + room.name
-            if let address {
-                label.toolTip = address.full
-                label.setVoiceOverLabel(room.name + ", " + address.full)
-            }
-        case .person(let person): label.stringValue = person.name
+            suggestion = .conversation(hit.conversation, query: query)
+        case .person(let hit):
+            suggestion = .person(SearchPerson(user: hit.user, name: hit.name), query: query)
         }
-        label.textColor = FabricColor.color(.bodyText)
-        return label
+        let row = SearchPanelRowView(suggestion, label: SearchPanelWords.value, avatars: avatars)
+        row.useAsResult()
+        if case .conversation(let hit) = item, let address = labels[hit.conversation.room] {
+            row.show(suggestion, addresses: [hit.conversation.room: address.compact])
+            row.toolTip = address.full
+            row.setAccessibilityLabel(hit.conversation.name + ", " + address.full)
+        }
+        return row
     }
 
     /// The height `row` is laid out at.

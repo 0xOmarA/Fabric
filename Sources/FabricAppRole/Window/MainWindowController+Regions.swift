@@ -41,7 +41,17 @@ extension MainWindowController {
         }
         if details.panel != nil {
             let focusWasInCard = focusedRegion == .rightCard
+            let fromSearch = search?.isOpen == true && search?.page.selectedPerson != nil
+            let coveredResults = search?.presenter.item.isCollapsed == true
             closeDetails()
+            if fromSearch, let search {
+                focus.unregister(.rightCard)
+                search.presenter.arrange(windowWidth: window?.frame.width ?? 0)
+                if coveredResults || focusWasInCard || !(window?.firstResponder is NSView) {
+                    window?.makeFirstResponder(search.page.document)
+                }
+                return
+            }
             // A compact profile replaces Directories entirely. Resume on the same person, or the
             // search if they disappeared. Leave a still-visible field or sidebar focus alone.
             if let directoryPage, focusWasInCard || !(window?.firstResponder is NSView) {

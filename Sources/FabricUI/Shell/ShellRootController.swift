@@ -290,7 +290,8 @@ package final class ShellRootController: ProgrammaticViewController {
             layout: layout, isLeadingPane: stacked && !listShown || apart, isTrailingPane: true,
             follows: stacked ? (listShown ? .listPane : .field) : apart ? .field : .card, standsApart: apart,
             activityDetail: activityDetail && stacked)
-        placeConversationHeader(besideRightCard: rightShown && !stacked && !docked, top: activityHeaderHeight)
+        let sharesHeader = rightShown && !stacked && !docked && !split.conversationItem.isCollapsed
+        placeConversationHeader(besideRightCard: sharesHeader, top: activityHeaderHeight)
         placeSidebarDivider(shown: listShown, top: activityHeaderHeight)
     }
 

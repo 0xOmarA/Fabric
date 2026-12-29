@@ -62,6 +62,20 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
     private var showsAvatar = false
     /// Called when the row is clicked.
     package var pressed: () -> Void = {}
+    private var standalone = false
+    private var hovered = false
+    private var press = ClickRelease()
+
+    /// On the full results page there is no enclosing suggestion list to
+    /// handle pointer feedback. Its keyboard selection stays put on hover.
+    package func useAsResult() {
+        guard !standalone else { return }
+        standalone = true
+        soft = true
+        layer?.cornerRadius = 6
+        setAccessibilityRole(.button)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited], owner: self))
+    }
     /// Called when the cross is clicked.
     package var removePressed: () -> Void = {} {
         didSet {
@@ -200,8 +214,13 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
-            let selected = self.selected && !soft
-            layer?.backgroundColor = self.selected ? (soft ? colors.soft : colors.selection).cgColor : CGColor.clear
+            let selected = press.pressed || (self.selected && !soft)
+            let fill: NSColor = selected ? colors.selection : self.selected || hovered ? colors.soft : .clear
+            layer?.backgroundColor = fill.cgColor
+            if standalone {
+                layer?.borderColor = colors.selection.cgColor
+                layer?.borderWidth = self.selected ? 1.5 : 0
+            }
             keycap?.colours = (colors.keycap, colors.body, colors.keycapEdge)
             tile.layer?.backgroundColor = colors.tile.cgColor
             let ink = selected ? colors.selectedInk : colors.body
@@ -241,7 +260,37 @@ open class SearchSuggestionRow: FlippedProgrammaticView {
 
     /// A click acts on the row; the cross takes its own presses (`hitTest(_:)`) and removes on their release.
     override public func mouseDown(with event: NSEvent) {
-        pressed()
+        guard standalone else { pressed(); return }
+        press.press(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
+        refreshColours()
+    }
+
+    override public func mouseEntered(with event: NSEvent) {
+        guard standalone else { super.mouseEntered(with: event); return }
+        hovered = true
+        refreshColours()
+    }
+
+    override public func mouseExited(with event: NSEvent) {
+        guard standalone else { super.mouseExited(with: event); return }
+        hovered = false
+        press.press(inside: false)
+        refreshColours()
+    }
+
+    override public func mouseDragged(with event: NSEvent) {
+        guard standalone else { super.mouseDragged(with: event); return }
+        if press.pressed && !bounds.contains(convert(event.locationInWindow, from: nil)) {
+            press.press(inside: false)
+            refreshColours()
+        }
+    }
+
+    override public func mouseUp(with event: NSEvent) {
+        guard standalone else { super.mouseUp(with: event); return }
+        let activate = press.release(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
+        refreshColours()
+        if activate { pressed() }
     }
 
     /// An Accessibility press acts on the row as a click does.

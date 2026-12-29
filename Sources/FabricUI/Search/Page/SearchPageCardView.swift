@@ -316,6 +316,19 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
     private let actions: RowActionsBar?
     /// The second line's words: who shared the file and when.
     private let sharedBy: String
+    /// A standalone Files result opens on release. The copy embedded in a
+    /// message result keeps its own action bar.
+    var openResult: (() -> Void)? {
+        didSet { setAccessibilityRole(openResult == nil ? .staticText : .button) }
+    }
+    private var press = ClickRelease()
+    private var hovered = false
+    var chosen = false {
+        didSet { updatePlate() }
+    }
+    private func updatePlate() {
+        plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
+    }
     /// Told when one of the hovered card's actions is pressed, with its button, and with the card itself for a click.
     package var acted: (SearchPageFileAction, NSView) -> Void = { _, _ in }
 
@@ -441,7 +454,8 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
 
     /// The pointer came over the card: its edge lightens and its actions show.
     override package func mouseEntered(with event: NSEvent) {
-        plate.state = .hovered
+        hovered = true
+        updatePlate()
         guard let actions else { return }
         actions.isHidden = false
         shared.attributedStringValue = Self.viewHint(of: file.name)
@@ -449,19 +463,50 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
 
     /// The pointer left the card.
     override package func mouseExited(with event: NSEvent) {
-        plate.state = .resting
+        hovered = false
+        updatePlate()
         guard let actions else { return }
         actions.isHidden = true
         shared.stringValue = sharedBy
     }
 
-    /// A click on a card that offers actions opens its file, as Slack's does.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return openResult == nil ? hit : self
+    }
+
     override package func mouseDown(with event: NSEvent) {
+        if openResult != nil {
+            press.press(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
+            updatePlate()
+            return
+        }
         guard actions != nil else {
             super.mouseDown(with: event)
             return
         }
         acted(.details, self)
+    }
+
+    override package func mouseDragged(with event: NSEvent) {
+        guard openResult != nil else { super.mouseDragged(with: event); return }
+        if !bounds.contains(convert(event.locationInWindow, from: nil)) {
+            press.press(inside: false)
+            updatePlate()
+        }
+    }
+
+    override package func mouseUp(with event: NSEvent) {
+        guard let openResult else { super.mouseUp(with: event); return }
+        let activate = press.release(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
+        updatePlate()
+        if activate { openResult() }
+    }
+
+    override package func accessibilityPerformPress() -> Bool {
+        guard let openResult else { return super.accessibilityPerformPress() }
+        openResult()
+        return true
     }
 
     /// The hovered card's second line, as Slack's reads: "View PNG in Fabric", the file's kind in bold.

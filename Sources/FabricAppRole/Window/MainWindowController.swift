@@ -628,8 +628,8 @@ package final class MainWindowController: NSWindowController {
         // `search`, so switching accounts adds nothing to the hook.
         let placeCards = split.layoutChanged
         split.layoutChanged = { [weak self] in
-            placeCards()
             self?.search?.presenter.followLayout()
+            placeCards()
             // Keep View unread messages reachable if resizing hid the list.
             if let self, unreadsList != nil, session?.shownRoom == nil {
                 session?.updateFirstConversationCard()
@@ -652,6 +652,14 @@ package final class MainWindowController: NSWindowController {
         // Escape clears a directory search before leaving. Threads and Drafts & sent are destinations and stay.
         window.paneEscape = { [weak self] in
             guard let self, directoryPage != nil || roomBrowser?.page.isDestination != true else { return false }
+            // A compact profile can leave the window itself focused, even
+            // after the results reappear beside it on resize.
+            if let search, search.isOpen, search.page.selectedPerson != nil,
+                search.presenter.item.isCollapsed || self.window?.firstResponder === self.window,
+                details.panel?.pages.isEmpty == true, split.isRightCardShown, !searchField.focused {
+                closeRightCard()
+                return true
+            }
             if directoryPage != nil, details.panel != nil, split.isRightCardShown {
                 closeRightCard()
                 return true

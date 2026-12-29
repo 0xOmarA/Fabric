@@ -590,6 +590,41 @@ struct SearchPageViewTests {
         #expect(Set(files.map(\.event)).isSubset(of: Set(asked)))
         #expect(first.row.shared.stringValue.hasPrefix("\(files[0].sender.name) · \(files[0].roomName) · "))
         #expect(!glyphFirst && first.row.lead.showsPicture)
+        var opened: [EventId] = []
+        page.openedFileMessage = { opened.append($0.event) }
+        #expect(page.canEnterResults)
+        page.step(1)
+        #expect(opened.isEmpty && first.row.isAccessibilitySelected())
+        page.commitChosen()
+        #expect(opened == [first.event])
+        #expect(first.row.accessibilityPerformPress())
+        #expect(opened == [first.event, first.event])
+    }
+
+    @Test func directoryResultsOpenTheSelectedIdentityAndIgnoreReplacedRows() async throws {
+        let page = try Self.loadedPage()
+        var profiles: [UserId] = []
+        var rooms: [RoomId] = []
+        page.openedProfile = { profiles.append($0.user) }
+        page.openedConversation = { rooms.append($0) }
+        page.model.search("Chen", showing: .people)
+        await Self.shown(page)
+        let last = try #require(page.rows.last)
+        #expect(page.rows.count == 2 && page.canEnterResults)
+        page.step(1)
+        page.step(1)
+        #expect(profiles.isEmpty && last.isAccessibilitySelected())
+        page.commitChosen()
+        let profile = try #require(profiles.first)
+        #expect(last.accessibilityLabel()?.contains(profile.rawValue) == true)
+        page.model.search("product", showing: .conversations)
+        await Self.shown(page)
+        _ = last.accessibilityPerformPress()
+        page.commitChosen()
+        #expect(profiles == [profile] && rooms.isEmpty)
+        let room = try #require(page.rows.first)
+        #expect(room.accessibilityPerformPress())
+        #expect(rooms == [try RoomId("!product:example.org")])
     }
 
     /// The real window's check (2026-11-19: Find Next changed nothing an assistive application could read). Mistake: the

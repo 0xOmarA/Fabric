@@ -290,7 +290,9 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Gives the card its preferred width, or as much of it as fits beside the conversation after a resize.
     package func fitRightCardWidth(layoutNow: Bool = true) {
-        guard !exchangingRightCard, isRightCardShown, !rightCardStacked else {
+        // With a profile over compact search there is no visible conversation
+        // divider to move. Positioning it can collapse the profile itself.
+        guard !exchangingRightCard, isRightCardShown, !rightCardStacked, !conversationItem.isCollapsed else {
             return
         }
         if layoutNow { splitView.layoutSubtreeIfNeeded() }
@@ -478,7 +480,7 @@ package final class MainSplitViewController: NSSplitViewController {
             if listItem.maximumThickness != maximum { listItem.maximumThickness = maximum }
         }
         let rightWidth: CGFloat?
-        if isRightCardShown, !rightCardStacked {
+        if isRightCardShown, !rightCardStacked, !conversationItem.isCollapsed {
             let oldList = listItem.isCollapsed ? 0 : max(listItem.minimumThickness, listItem.viewController.view.frame.width)
             let preceding = leadingWidth() - oldList + (listWidth ?? oldList)
             let available = splitWidth - preceding - Self.contentMinimum - trailingGutter
@@ -579,7 +581,7 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     /// Focus inside `pane` goes to `next`'s first view that takes keyboard focus, or to the window itself.
-    private func keepFocus(outOf pane: NSView, into next: NSView?) {
+    func keepFocus(outOf pane: NSView, into next: NSView?) {
         guard let window = FormKit.window(of: view), let focused = window.firstResponder as? NSView, focused.isDescendant(of: pane) else {
             return
         }
