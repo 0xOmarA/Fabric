@@ -1841,6 +1841,19 @@ package final class AccountSession {
         keepSelection(room, restoring: nil)
     }
 
+    /// An Activity detail can cover the very conversation Back returns to.
+    /// Keep its live transcript, text selection and typing history together.
+    func resumeAfterActivity(_ place: ReadingPlace) -> Bool {
+        guard drawsInWindow, case .room(let room, let model, let composer) = shown, model.thread == .main,
+              services.timeline.model === model, services.pane.composer === composer, !services.pane.showsTabContent,
+              services.timeline.restoreAfterPreview(place) else { return false }
+        chooseConversation(room, composer: composer, focus: true)
+        watchForEvent(of: .liveEnd, in: room)
+        services.visited(HistoryEntry(account: surface.key, room: room), LeftPlaces(main: nil))
+        keepSelection(room, restoring: nil)
+        return true
+    }
+
     /// A preview is already a live message list. Accepting it only needs to make
     /// this a real visit and focus the existing editor, preserving its draft.
     func acceptPreview(_ event: EventId, in room: RoomId) -> Bool {

@@ -68,6 +68,9 @@ extension MainWindowController {
         guard let session, session.surface.key == entry.account, session.ui.isLive,
             lockedSlots.state == .active else { return }
         guard let activity = entry.activity else {
+            // An inbox thread belongs to its Activity visit, even when the
+            // person is returning to the same conversation underneath it.
+            if activitySourceShown { closeThread(returningToActivity: false) }
             leaveActivityForConversation(in: session)
             if entry.sidebar == .people, session.listView.tab != .directMessages {
                 session.chooseView(.directMessages, restoringConversation: false)

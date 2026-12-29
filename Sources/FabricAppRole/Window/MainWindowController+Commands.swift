@@ -280,7 +280,7 @@ extension MainWindowController: MenuCommandHandling {
             refreshNavigation()
             return
         }
-        showHistoryEntry(entry, direction: direction)
+        showHistoryEntry(entry, direction: direction, resumingInput: left?.activity != nil && entry.activity == nil)
     }
 
     /// Shows an account's retained history entry without recording a new visit.
@@ -386,7 +386,14 @@ extension MainWindowController: MenuCommandHandling {
         let entry = page.entry
         let key = page.place.timeline
         guard isLatestNavigation(ticket), session?.surface.key == entry.account, lockedSlots.state == .active else { return }
+        let leavingFeed = activityInbox != nil && entry.activity == nil
         restoreActivityLayout(for: entry)
+        if leavingFeed, entry.threadPlace == nil, entry.target.tab == .messages, isSignedIn(entry.account),
+            session?.resumeAfterActivity(page.place) == true {
+            parts.recording.record(.navigated(.room(entry.account, entry.room)))
+            resumeHistoryTyping(ticket, in: pane.composer)
+            return
+        }
         show(entry.room, of: entry.account, anchor: page.anchor, thread: .main, record: .room(entry.account, entry.room),
              navigation: ticket, interactive: true, prepared: page.parent, resuming: page.place) { [weak self] _ in
             guard let self, self.isLatestNavigation(ticket) else { return }

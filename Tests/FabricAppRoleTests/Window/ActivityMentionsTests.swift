@@ -73,6 +73,48 @@ struct ActivityMentionsTests {
         #expect(rows == 2)
     }
 
+    @Test func backFromAnActivityReplyResumesTheRoomItCovered() async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 2, laterMessages: 2)
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        SearchWindowTests.resize(shell, to: NSSize(width: 1290, height: 815))
+        try await open.showRoomWithRows(open.rooms[0])
+        let room = try #require(controller.pane.composer)
+        await open.scene.settle { room.draftRestored && controller.timeline.readingPlace() != nil }
+        try #require(shell.makeFirstResponder(room.textView))
+        room.textView.insertText("Meet at nine.", replacementRange: room.textView.selectedRange())
+        room.textView.setSelectedRange(NSRange(location: 8, length: 4))
+        open.scene.transport.answer(.get, "/_matrix/client/v3/notifications", status: 200, body: #"""
+            {"notifications":[{"actions":["notify",{"set_tweak":"highlight"}],"read":false,"room_id":"!room0:fabric.test",
+              "ts":1700000200000,"event":{"event_id":"$reply:fabric.test","sender":"@alice:fabric.test",
+              "type":"m.room.message","origin_server_ts":1700000200000,
+              "content":{"msgtype":"m.text","body":"reply 0","m.mentions":{"user_ids":["@me:fabric.test"]},
+                "m.relates_to":{"rel_type":"m.thread","event_id":"$root:fabric.test"}}}}]}
+            """#)
+        controller.perform(.mentions)
+        let inbox = try #require(controller.activityInbox)
+        func older() -> NSButton? {
+            inbox.activityFeed.subviews.compactMap { $0 as? NSButton }.first {
+                !$0.isHidden && $0.isEnabled && $0.title == L10n.activityInboxLoadOlderMentions()
+            }
+        }
+        await open.scene.settle { older() != nil }
+        older()?.performClick(nil)
+        await open.scene.settle { inbox.adjacentActivity(.next, unreadOnly: false) != nil }
+        inbox.stepActivity(.next, unreadOnly: false)
+        await open.scene.settle { controller.threadCard.content?.root == ThreadCardCompositionTests.root }
+        inbox.focusRows()
+        controller.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("5", shell, code: 23))
+        await open.scene.settle { controller.activityInbox == nil && shell.returningComposer == nil }
+
+        #expect(controller.threadCard.content == nil)
+        #expect(controller.pane.composer === room)
+        #expect(shell.firstResponder === room.textView)
+        #expect(room.textView.string == "Meet at 5.")
+        await open.close()
+    }
+
     @Test func anActivityViewNameNeedsAnExplicitCommit() throws {
         let editor = ActivityViewNameController(title: "Printing", summary: "Threads", excludesSearch: false)
         var saved: [String] = []
