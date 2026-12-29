@@ -737,7 +737,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         placeStickyDate()
         if displayed.isEmpty, model != nil {
             requestFrame()
-        } else if resized, case .known(let intro) = rowContext.intro, !intro.setup.isEmpty, intro.setupViewportHeight != frame.height {
+        } else if resized, case .known(let intro) = rowContext.intro, !intro.setup.isEmpty, !intro.hasMessages, intro.setupViewportHeight != frame.height {
             requestFrame()
         }
         widthMayHaveChanged()
@@ -1275,13 +1275,15 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// The rows of `items` that show a message: text, media, a location, a poll, a call, a removed message or one that
     /// cannot be read yet.
     static func messageRowCount(of items: [TimelineItem]) -> Int {
-        items.reduce(0) { count, item in
-            switch item.content {
-            case .message, .media, .location, .poll, .call, .redacted, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice, .outgoing:
-                count + 1
-            case .windowEdge, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
-                count
-            }
+        items.count(where: isMessageRow)
+    }
+
+    private nonisolated static func isMessageRow(_ item: TimelineItem) -> Bool {
+        switch item.content {
+        case .message, .media, .location, .poll, .call, .redacted, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice, .outgoing:
+            true
+        case .windowEdge, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+            false
         }
     }
 
@@ -1735,11 +1737,13 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         guard case .known(var intro) = model.intro?.state else { return .unknown }
         if let inviter = intro.invitation {
             intro.inviterShownByActions = inviter.user == inviterAtActions
+        } else if !intro.isOneToOne {
+            intro.hasMessages = rows.contains(where: Self.isMessageRow)
         }
         if !intro.setup.isEmpty {
             if model.key.thread == .main, let created = intro.creation, today == .known(created.day) {
                 intro.setup.removeAll { !$0.available(to: model.capabilities.current) }
-                intro.setupViewportHeight = scrollView.frame.height
+                intro.setupViewportHeight = intro.hasMessages ? nil : scrollView.frame.height
             } else {
                 intro.setup = []
             }

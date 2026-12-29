@@ -44,6 +44,8 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     package var creation: IntroCreation?
     /// Applicable setup steps for a new room. The timeline filters these by day and live permissions before layout.
     package var setup: [IntroSetup] = []
+    /// Once the conversation has started, its messages take precedence over setup.
+    package var hasMessages = false
     /// The visible height in which to fit the heading and first-day actions.
     package var setupViewportHeight: CGFloat?
     /// The creator sees how many people named by a private group's heading still have an invitation.

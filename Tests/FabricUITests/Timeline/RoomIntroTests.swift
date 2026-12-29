@@ -49,6 +49,19 @@ struct RoomIntroTests {
 
     static let width: CGFloat = 900
 
+    @Test func theFirstPostGivesTheConversationSpaceWithoutTakingAwayItsActions() throws {
+        var intro = try Self.intro("Van and keys", access: .closed)
+        intro.creation = try Self.creation(on: Self.today, own: true)
+        intro.setup = [.invite, .topic]
+        let welcome = Self.drawn(intro, today: .known(Self.today))
+        intro.hasMessages = true
+        let underway = Self.drawn(intro, today: .known(Self.today))
+        #expect(underway.height < welcome.height)
+        #expect(underway.drawing.setupCards.map(\.step) == [.invite, .topic])
+        #expect(underway.drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() })
+        #expect(underway.drawing.setupCards.allSatisfy { $0.frame.maxY <= underway.height })
+    }
+
     @Test(arguments: [CGFloat(238), 375, 380, 392, 421, 525])
     func firstDayActionsFitBelowAMultilineTitle(viewport: CGFloat) throws {
         var intro = try Self.intro("Opening week · gallery and print schedule · Saturday morning workshops", access: .closed)

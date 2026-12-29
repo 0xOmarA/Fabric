@@ -1207,27 +1207,33 @@ nonisolated package enum TimelineRowLines {
         let leading = TimelineRowMetrics.introInset
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         let glyph: SlackGlyph = intro.access == .closed ? .padlock : .hash
-        let compact = width < 400
+        let compact = intro.hasMessages || width < 400
         let font = compact ? RowLineStyle.introTitle.font : RowLineStyle.roomIntroTitle.font
         let box = font.pointSize
         let boxX = leading - (glyph == .padlock ? RoomIntroTokens.privateTitleShift : 0)
-        let lineTop = RoomIntroTokens.top(at: textWidth)
+        let lineTop = intro.hasMessages ? 24 : RoomIntroTokens.top(at: textWidth)
         let lineHeight: CGFloat = compact ? 24 : RoomIntroTokens.titleLine
         let titleBaseline: CGFloat = compact ? 20 : RoomIntroTokens.titleBaseline
-        drawing.marks.append(
-            RowMark(
-                frame: NSRect(x: boxX, y: lineTop + (lineHeight - box) / 2, width: box, height: box),
-                shape: .slackGlyph(glyph, width: RoomIntroTokens.glyphWidth(glyph, box: box), colour: .bodyText)))
-        let nameX = boxX + box + RoomIntroTokens.boxToName
-        let nameWidth = max(leading + width - nameX, 0)
-        let titleLines = TranscriptNoticeLayout.wrappedLines(title, font: font, width: nameWidth, limit: 3)
-        for (index, text) in titleLines.enumerated() {
-            let top = lineTop + CGFloat(index) * lineHeight
-            drawing.lines.append(RowLine(
-                text: text, frame: NSRect(x: nameX, y: top, width: nameWidth, height: lineHeight), style: .roomIntroTitle,
-                baseline: top + titleBaseline, font: font))
+        let sentenceTop: CGFloat
+        if intro.hasMessages, intro.creation != nil, !intro.direct {
+            // The conversation header already names this room.
+            sentenceTop = lineTop
+        } else {
+            drawing.marks.append(
+                RowMark(
+                    frame: NSRect(x: boxX, y: lineTop + (lineHeight - box) / 2, width: box, height: box),
+                    shape: .slackGlyph(glyph, width: RoomIntroTokens.glyphWidth(glyph, box: box), colour: .bodyText)))
+            let nameX = boxX + box + RoomIntroTokens.boxToName
+            let nameWidth = max(leading + width - nameX, 0)
+            let titleLines = TranscriptNoticeLayout.wrappedLines(title, font: font, width: nameWidth, limit: 3)
+            for (index, text) in titleLines.enumerated() {
+                let top = lineTop + CGFloat(index) * lineHeight
+                drawing.lines.append(RowLine(
+                    text: text, frame: NSRect(x: nameX, y: top, width: nameWidth, height: lineHeight), style: .roomIntroTitle,
+                    baseline: top + titleBaseline, font: font))
+            }
+            sentenceTop = lineTop + lineHeight * CGFloat(max(1, titleLines.count)) + (compact ? 2 : RoomIntroTokens.titleToSentence)
         }
-        let sentenceTop = lineTop + lineHeight * CGFloat(max(1, titleLines.count)) + (compact ? 2 : RoomIntroTokens.titleToSentence)
         let sentenceEnd = roomIntroSentence(intro, today: today, locale: locale, x: leading, top: sentenceTop, width: width, compact: compact, into: &drawing)
         let encryptionTop = sentenceEnd + (compact ? 4 : RoomIntroTokens.sentenceToEncryption)
         encryptionLine(intro.encryption, x: leading, top: encryptionTop, width: width, into: &drawing)
@@ -1236,8 +1242,9 @@ nonisolated package enum TimelineRowLines {
         // At the top of an empty room the leading blank margin can scroll away.
         let available = intro.setupViewportHeight.map { $0 - (textBottom - lineTop) - RoomIntroTokens.visibleTop - RoomIntroTokens.bottom }
         drawing.setupCards = IntroSetupCard.layout(
-            intro.setup, x: leading, after: textBottom, width: width, available: intro.pendingGroupInvitations == nil ? available : 0)
-        let bottom = compact && drawing.setupCards.isEmpty ? 8 : RoomIntroTokens.bottom
+            intro.setup, x: leading, after: textBottom, width: width, available: intro.pendingGroupInvitations == nil ? available : 0,
+            compact: intro.hasMessages)
+        let bottom: CGFloat = intro.hasMessages ? 12 : compact && drawing.setupCards.isEmpty ? 8 : RoomIntroTokens.bottom
         return ((drawing.setupCards.last?.frame.maxY ?? textBottom) + bottom).rounded(.up)
     }
 

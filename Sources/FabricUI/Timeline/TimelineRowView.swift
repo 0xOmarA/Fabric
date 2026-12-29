@@ -100,7 +100,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// A single focus and pointer target over the portrait, name and profile link.
     private var profileButton: IntroProfileButtonView?
     /// Created only for the single introduction row that needs them.
-    private var setupButtons: [IntroSetupButton] = []
+    private var setupButtons: [(step: IntroSetup, view: ActionButtonView)] = []
     /// The click target over the run's sender picture: opens their profile (3.13.3).
     package let senderPictureTarget = SenderTargetView()
     /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
@@ -314,7 +314,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, activityDisclosureButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, downloadButton,
             editedTip,
-        ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets + setupButtons
+        ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets + setupButtons.map(\.view)
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -1796,7 +1796,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         if let dateButton = datePill?.menuButton {
             views.append(dateButton)
         }
-        views.append(contentsOf: setupButtons)
+        views.append(contentsOf: setupButtons.map(\.view))
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
         let controls = ([gapButton, profileButton] as [NSView?]) + pollButtons + [pollEndButton, inlineActionButton, activityDisclosureButton]
         for button in controls.compactMap({ $0 }) where !button.isHidden {
@@ -2109,28 +2109,29 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// Reuse the actual controls on relayout so a resize or unrelated sync preserves focus and pointer tracking.
     private func layoutSetup(_ cards: [IntroSetupCard]) {
-        if setupButtons.map(\.step) != cards.map(\.step) {
+        if setupButtons.map(\.step) != cards.map(\.step) || (setupButtons.first?.view is SidebarOutlinedButton) != (cards.first?.compact == true) {
             clearSetup()
             setupButtons = cards.map { card in
-                let button = IntroSetupButton(step: card.step)
+                let button = card.makeButton()
                 button.target = self
                 button.action = #selector(beginSetup(_:))
-                return button
+                return (card.step, button)
             }
         }
         for (button, card) in zip(setupButtons, cards) {
-            button.frame = card.frame
+            button.view.frame = card.frame
         }
     }
 
     private func clearSetup() {
-        for button in setupButtons { button.removeFromSuperview() }
+        for button in setupButtons { button.view.removeFromSuperview() }
         setupButtons.removeAll()
     }
 
-    @objc private func beginSetup(_ sender: IntroSetupButton) {
-        guard let configuration, case .known(let intro) = configuration.context.intro, setupButtons.contains(sender) else { return }
-        configuration.handler?.startSetup(sender.step, in: intro.room)
+    @objc private func beginSetup(_ sender: ActionButtonView) {
+        guard let configuration, case .known(let intro) = configuration.context.intro,
+            let action = setupButtons.first(where: { $0.view === sender }) else { return }
+        configuration.handler?.startSetup(action.step, in: intro.room)
     }
 
     /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).
