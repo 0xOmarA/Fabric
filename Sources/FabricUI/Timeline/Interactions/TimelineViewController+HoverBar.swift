@@ -109,11 +109,18 @@ extension TimelineViewController {
         let remaining = right ? bar.minX - point.x : point.x - bar.maxX
         let travel = right ? point.x - previous.x : previous.x - point.x
         let rise = point.y - previous.y
-        // Once a wrapped first line has pushed the bar up, a shallow diagonal can cross
-        // the boundary well before the trailing edge. Keep it only on a path into the strip.
-        guard remaining > 0, travel > abs(rise), point.y >= bar.minY - 2, point.y <= bar.maxY + 2 else { return false }
-        let crossing = point.y + rise * remaining / travel
-        guard crossing >= bar.minY - 2, crossing <= bar.maxY + 2 else { return false }
+        if point.y < bar.minY, rise > 0, let row = hoveredRow, bar.minY > row.convert(row.bounds, to: nil).maxY {
+            // A dense transcript can leave a line of text between the row
+            // and its actions. The pointer can enter from below or the side.
+            let slope = (point.x - previous.x) / rise
+            let near = point.x + slope * (bar.minY - point.y)
+            let far = point.x + slope * (bar.maxY - point.y)
+            guard max(near, far) >= bar.minX - 2, min(near, far) <= bar.maxX + 2 else { return false }
+        } else {
+            guard remaining > 0, travel > abs(rise), point.y >= bar.minY - 2, point.y <= bar.maxY + 2 else { return false }
+            let crossing = point.y + rise * remaining / travel
+            guard crossing >= bar.minY - 2, crossing <= bar.maxY + 2 else { return false }
+        }
         cancelApproach()
         let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
         let deadline = clock.now.advanced(by: MotionToken.hoverBarLinger.duration)
@@ -617,10 +624,12 @@ extension TimelineViewController {
 
     /// A continuation starts with text where a first message usually has a short header.
     /// Find the nearest free interval in the trailing column, including the visible parts
-    /// of neighbouring rows. Stay in touch with this message so its controls can be reached.
+    /// of neighbouring rows. Prefer touching this message, reaching at most
+    /// one line higher if two adjacent rows both fill the column.
     private func clearActionFrame(_ ideal: CGRect, on row: CGRect, viewport: CGRect, floor: CGFloat) -> CGRect {
         let bar = table.convert(ideal, from: view)
-        let top = max(viewport.minY + floor, row.minY - bar.height)
+        let extra = TimelineRowMetrics.headerHeight + TimelineRowMetrics.runTop + TimelineRowMetrics.runBottom
+        let top = max(viewport.minY + floor, row.minY - bar.height - extra)
         let bottom = min(viewport.maxY, row.maxY + bar.height / 2, max(viewport.minY, row.minY) + bar.height * 2)
         guard top + bar.height <= bottom else { return ideal }
         let band = CGRect(x: bar.minX, y: top, width: bar.width, height: bottom - top)
@@ -645,14 +654,21 @@ extension TimelineViewController {
         guard occupied.contains(where: { $0.intersects(bar) }) else { return ideal }
         var best: CGRect?
         var start = top
+        func priority(_ rect: CGRect) -> (CGFloat, CGFloat, CGFloat) {
+            let gap = max(0, row.minY - rect.maxY, rect.minY - row.maxY)
+            return (gap, -rect.height, abs(rect.minY - bar.minY))
+        }
         func consider(until end: CGFloat) {
-            // Tighten only the padding if two paragraphs leave just enough room for
-            // the buttons. The actions, their centres and their hit areas stay intact.
-            let height = min(bar.height, ((end - start) * 2).rounded(.down) / 2)
-            guard height >= TimelineHoverBar.cellSide else { return }
-            let y = max(start, min(bar.minY, end - height))
-            if let best, height < best.height || (height == best.height && abs(y - bar.minY) >= abs(best.minY - bar.minY)) { return }
-            best = CGRect(x: bar.minX, y: y, width: bar.width, height: height)
+            // A short last line can leave room for the full set of actions
+            // at the header's button height. Keep every horizontal target.
+            let lower = (start * 2).rounded(.up) / 2
+            let upper = (end * 2).rounded(.down) / 2
+            let height = min(bar.height, upper - lower)
+            guard height >= TimelineHoverBar.minimumHeight else { return }
+            let y = max(lower, min(bar.minY, upper - height))
+            let candidate = CGRect(x: bar.minX, y: y, width: bar.width, height: height)
+            if let best, priority(best) <= priority(candidate) { return }
+            best = candidate
         }
         for frame in occupied.sorted(by: { $0.minY < $1.minY }) {
             consider(until: frame.minY)

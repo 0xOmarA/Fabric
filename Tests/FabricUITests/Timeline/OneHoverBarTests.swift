@@ -106,6 +106,46 @@ struct OneHoverBarTests {
         }
     }
 
+    @Test(arguments: [1, 2])
+    func aDenseConversationKeepsTheActionsReadableAndReachable(note: Int) async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Proofs", members: [ListsStore.alice])
+        let lines = [
+            "Can we keep one printed copy at reception for the evening shift?",
+            "Please check the online edition before we archive the marked-up copies.",
+            "The photographer has sent permission for online use. Please update the credits.",
+        ]
+        try await store.sync(lines.enumerated().map { index, body in
+            ListsMessage("$note\(index)", in: Self.room, from: ListsStore.alice, body: body, at: 1_700_000_000_000 + Int64(index) * 1_000)
+        })
+        let window = TimelineWindow(store: store, manualMotion: true)
+        window.window.setContentSize(NSSize(width: 594, height: 340))
+        _ = await window.show(Self.room)
+        await window.run { HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
+        let id = TimelineRowID.item(.event(try EventId("$note\(note)")))
+        let row = try #require(window.rowViews().values.first { $0.item?.id == id })
+        let point = row.convert(CGPoint(x: 120, y: row.bounds.midY), to: nil)
+        let path = PointerPath(window: window.window)
+        path.move(to: point)
+        window.layout()
+        let bar = window.timeline.hoverBar
+        #expect(!bar.isHidden && bar.cells.count >= 5)
+        for view in window.rowViews().values {
+            let local = view.convert(bar.bounds, from: bar)
+            #expect(!view.overlayObstacles(in: local).contains { $0.intersects(local) })
+        }
+        let reply = try #require(bar.button(for: .reply))
+        let target = reply.convert(CGPoint(x: reply.bounds.midX, y: reply.bounds.midY), to: nil)
+        for step in 1...12 {
+            let progress = CGFloat(step) / 12
+            path.move(to: CGPoint(x: point.x + (target.x - point.x) * progress, y: point.y + (target.y - point.y) * progress))
+        }
+        _ = path.press(at: target)
+        #expect(window.actions.performed.last == PerformedAction(action: .reply, row: id))
+        window.close()
+        await store.release()
+    }
+
     /// One-click reactions start off, as Slack ships them: the hovered message's bar is Add Reaction, Reply in Thread,
     /// Forward, Reply and More, with no separator, while the first, second and third reaction shortcuts still find the
     /// recent emoji. Turned on, the bar draws the three before Add Reaction.

@@ -67,6 +67,8 @@ package final class TimelineHoverBar: ProgrammaticView {
 
     package static let height = HoverBarMetrics.height
     package static let cellSide = HoverBarMetrics.cell
+    /// The height of a compact action in the window header.
+    package static let minimumHeight = IconButtonShape.header.side
     package static let separatorHeight = HoverBarMetrics.separatorHeight
     /// The space either side of a separator.
     package static let separatorSpace = HoverBarMetrics.separatorSpace
@@ -206,13 +208,14 @@ package final class TimelineHoverBar: ProgrammaticView {
         content.frame = bounds
         let positions = Self.separatorPositions(of: cells)
         var x = Self.inset
+        let height = min(bounds.height, Self.cellSide)
         separators = []
         for (index, button) in buttons.enumerated() {
             if positions.contains(index) {
                 separators.append(x + Self.separatorSpace)
                 x += Self.separatorSpace * 2 + HoverBarMetrics.stroke
             }
-            button.frame = CGRect(x: x, y: (bounds.height - Self.cellSide) / 2, width: Self.cellSide, height: Self.cellSide)
+            button.frame = CGRect(x: x, y: (bounds.height - height) / 2, width: Self.cellSide, height: height)
             x += Self.cellSide
         }
         content.separators = separators
