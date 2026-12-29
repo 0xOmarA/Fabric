@@ -352,6 +352,8 @@ final class DetailsSheetRelay {
 package struct DetailsPage {
     package let title: String
     package let body: NSView
+    /// A panel can cover a keyboard-focused control when it pushes a page.
+    weak var returnFocus: NSView?
     /// The person page's profile, which the window updates as the person's photo arrives; nil for other pages.
     package let profile: ProfileBodyView?
     /// A page of cards (Encryption, Shared Conversations, Add Conversations…), which the window shows new cards in.

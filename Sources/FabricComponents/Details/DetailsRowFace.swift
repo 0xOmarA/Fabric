@@ -305,7 +305,7 @@ open class DetailsRowFace: FlippedProgrammaticView {
                 right = detail.frame.minX - DetailsRowMetrics.trailingGap
             }
             if let symbol, let image = symbol.image {
-                let size = (symbol as? DetailsDisclosureMark)?.intrinsicContentSize ?? image.size
+                let size = CGSize(width: min(image.size.width, 2 * DetailsRowMetrics.symbolCentre), height: image.size.height)
                 symbol.frame = CGRect(
                     x: (inset + DetailsRowMetrics.symbolCentre - size.width / 2).rounded(), y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
             }

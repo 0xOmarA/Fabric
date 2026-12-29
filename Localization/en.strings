@@ -6812,6 +6812,15 @@
 /* The title of the profile panel. */
 "detailsProfile" = "Profile";
 
+/* Scrolls the open profile without activating a person or account action. */
+"profileScrollDown" = "Show more profile details";
+
+/* Returns to the name and portrait at the top of a scrolling profile. */
+"profileScrollTop" = "Back to top of profile";
+
+/* The profile already identifies the person when their name is too long to repeat in this action. */
+"profileVerifyIdentity" = "Verify identity…";
+
 /* The caption over the Person kind's card of rows that act on the one-to-one conversation. */
 "detailsThisConversation" = "This conversation";
 

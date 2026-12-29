@@ -46,14 +46,15 @@ package final class ProfileBodyView: ProfileDocument {
         self.command = command
         super.init(
             inset: inset, photo: PersonPictureView(size: .profile(availableWidth: 0)),
-            name: detailsLabel("", font: DetailsType.profileName, lines: 2),
-            userID: detailsLabel("", font: DetailsType.identity, selectable: true), presence: detailsLabel("", font: DetailsType.identity),
+            name: detailsLabel("", font: DetailsType.profileName, lines: 6),
+            userID: detailsLabel("", font: DetailsType.identity, lines: 0, selectable: true), presence: detailsLabel("", font: DetailsType.identity),
             status: detailsLabel("", font: DetailsType.identity, lines: 2),
             localTime: detailsLabel("", font: DetailsType.identity),
             serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2),
             contactCaption: detailsLabel(L10n.detailsContactInformation(), font: DetailsType.caption),
             contactLabel: detailsLabel(L10n.detailsMatrixID(), font: DetailsType.link))
-        userID.lineBreakMode = .byTruncatingMiddle
+        userID.lineBreakMode = .byCharWrapping
+        userID.cell?.truncatesLastVisibleLine = false
         clock.image = IconOutline.clock.image(side: ProfileDocumentMetrics.glyphSide)
         contactGlyph.image = IconOutline.mention.image(side: ProfileDocumentMetrics.glyphSide)
         contactCaption.setVoiceOverHeading()
@@ -355,8 +356,9 @@ package final class ProfilePanelController: ProgrammaticViewController {
     /// scroller style's included.
     package let scrollView: NSScrollView
     package let body: ProfileBodyView
-    /// Shows that the profile continues below the viewport.
-    private let moreBelow = WindowFieldSurface.EdgeFade(edge: .bottom)
+    /// A dedicated target outside the scrolling rows. A press here can never
+    /// activate Verify or Shared conversations as the profile moves.
+    private let scrollButton = IconButton(symbol: SymbolUse(.chevronDown, 12, .semibold), label: L10n.profileScrollDown(), shape: .sectionHeading)
     /// Moves the overflow cue as the reader scrolls.
     private var scrolling: NotificationObservation?
     /// The pages pushed over the profile (Encryption, Shared Conversations), innermost last.
@@ -381,12 +383,21 @@ package final class ProfilePanelController: ProgrammaticViewController {
     }
 
     /// Pushes `page` over the profile: the header shows its title and the back button.
-    package func push(_ page: DetailsPage) {
-        (pages.last?.body ?? scrollView).isHidden = true
+    package func push(_ next: DetailsPage) {
+        let previous = pages.last?.body ?? scrollView
+        var page = next
+        header.showPage(page.title)
+        // AppKit otherwise transfers focus to the toolbar as soon as the
+        // focused control disappears, which opens Search over the new page.
+        if let window = FormKit.window(of: previous), let focused = window.firstResponder as? NSView,
+           focused === scrollButton || focused.isDescendant(of: previous) {
+            page.returnFocus = focused
+            if !window.makeFirstResponder(header.back) { window.makeFirstResponder(nil) }
+        }
+        previous.isHidden = true
         pages.append(page)
         view.addSubview(page.body)
-        header.showPage(page.title)
-        moreBelow.isHidden = true
+        scrollButton.isHidden = true
         view.needsLayout = true
     }
 
@@ -395,8 +406,14 @@ package final class ProfilePanelController: ProgrammaticViewController {
         guard let page = pages.popLast() else {
             return
         }
-        page.body.removeFromSuperview()
         (pages.last?.body ?? scrollView).isHidden = false
+        updateOverflowCue()
+        if let window = FormKit.window(of: page.body), let focused = window.firstResponder as? NSView,
+           focused === header.back || focused.isDescendant(of: page.body) {
+            let target = page.returnFocus.flatMap { !$0.isHiddenOrHasHiddenAncestor && FormKit.window(of: $0) === window ? $0 : nil }
+            if !window.makeFirstResponder(target) { window.makeFirstResponder(nil) }
+        }
+        page.body.removeFromSuperview()
         header.showPage(pages.last?.title)
         view.needsLayout = true
     }
@@ -412,14 +429,15 @@ package final class ProfilePanelController: ProgrammaticViewController {
             (FabricColor.resolved(.cardBackground, in: DesignAppearance(native)).color, nil)
         }
         container.addSubview(scrollView)
-        moreBelow.isHidden = true
-        moreBelow.useField(container) { [weak container] context, rect in
-            guard let container else { return }
-            let appearance = DesignAppearance(container.effectiveAppearance)
-            context.setFillColor(FabricColor.resolved(.cardBackground, in: appearance).color.cgColor)
-            context.fill(rect)
+        scrollButton.isHidden = true
+        scrollButton.target = self
+        scrollButton.action = #selector(scrollProfile)
+        scrollButton.accessibilityPress = { [weak self] in
+            guard let self, !scrollButton.isHidden else { return false }
+            scrollProfile()
+            return true
         }
-        container.addSubview(moreBelow)
+        container.addSubview(scrollButton)
         scrollView.contentView.postsBoundsChangedNotifications = true
         scrolling = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
@@ -456,19 +474,51 @@ package final class ProfilePanelController: ProgrammaticViewController {
         if embedsHeader {
             header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top)
         }
-        scrollView.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
+        let region = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top, 0))
+        if body.panelHeight != region.height {
+            body.panelHeight = region.height
+            body.needsLayout = true
+        }
+        let scroller = max(0, scrollView.frame.width - scrollView.contentSize.width)
+        let overflow = body.height(forWidth: max(1, region.width - scroller)) > region.height + 0.5
+        let reach = overflow ? min(26, region.height) : 0
+        scrollView.frame = CGRect(x: 0, y: top, width: region.width, height: region.height - reach)
         scrollView.tile()
-        let reach = min(12, scrollView.frame.height)
-        moreBelow.frame = CGRect(x: scrollView.frame.minX, y: scrollView.frame.maxY - reach, width: scrollView.contentSize.width, height: reach)
+        scrollButton.frame = CGRect(x: region.midX - 24, y: scrollView.frame.maxY, width: 48, height: reach)
         updateOverflowCue()
         for page in pages {
-            page.body.frame = scrollView.frame
+            page.body.frame = region
         }
     }
 
-    /// Lets the last row read in full when it reaches the end.
+    private var atBottom: Bool {
+        scrollView.documentVisibleRect.maxY >= body.bounds.maxY - 0.5
+    }
+
+    /// Retain one row of context when the profile takes more than two pages.
+    @objc private func scrollProfile() {
+        guard pages.isEmpty else { return }
+        let clip = scrollView.contentView
+        let distance = atBottom ? -clip.bounds.minY : max(1, clip.bounds.height - DetailsRowMetrics.row)
+        let next = clip.bounds.offsetBy(dx: 0, dy: distance)
+        clip.scroll(to: clip.constrainBoundsRect(next).origin)
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// Keep the native button and its focus when the last row comes into
+    /// view. Hiding a focused button here can send the keyboard to Search.
     private func updateOverflowCue() {
-        moreBelow.isHidden = !pages.isEmpty || scrollView.documentVisibleRect.maxY >= body.bounds.maxY - 0.5
+        let hidden = !pages.isEmpty || scrollButton.frame.height == 0
+        if hidden, let window = FormKit.window(of: scrollButton), window.firstResponder === scrollButton {
+            window.makeFirstResponder(nil)
+        }
+        scrollButton.isHidden = hidden
+        guard !hidden else { return }
+        let label = atBottom ? L10n.profileScrollTop() : L10n.profileScrollDown()
+        guard scrollButton.toolTip != label else { return }
+        scrollButton.image = FabricSymbol.image(SymbolUse(atBottom ? .chevronUp : .chevronDown, 12, .semibold))
+        scrollButton.setVoiceOverLabel(label)
+        scrollButton.toolTip = label
     }
 
     /// Escape closes the panel.

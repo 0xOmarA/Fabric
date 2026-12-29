@@ -44,10 +44,8 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let lastSectionPadding: CGFloat = 24
     /// The rule between sections.
     package static let rule: CGFloat = 1
-    /// A section caption's line, and the space under it.
+    /// A section caption's line.
     package static let captionLine: CGFloat = 22.5
-    /// Space from a caption's line to its section's rows.
-    package static let captionGap: CGFloat = 16
     /// A contact row's glyph tile.
     package static let tileSize = CGSize(width: 36, height: 37)
     /// The tile's corners.
@@ -64,6 +62,9 @@ nonisolated package enum ProfileDocumentMetrics {
     /// Initial document proposal before it is placed in a clip view.
     package static let initialSize = CGSize(width: 400, height: 800)
     package static let shortPanePortrait: CGFloat = 120
+    package static let inlinePortrait: CGFloat = 80
+    /// Keep the name readable when the panel is tall and narrow.
+    package static let minimumNameWidth: CGFloat = 176
 
     /// Keep a stable portrait while the photo loads. Leave most of a short
     /// panel for the person's identity, actions and shared conversations.
@@ -76,6 +77,7 @@ nonisolated package enum ProfileDocumentMetrics {
 
 /// The profile identity, commands and sections shared by a side panel and a page.
 open class ProfileDocument: FlippedProgrammaticView {
+    private typealias M = ProfileDocumentMetrics
     /// How the pane presents the person's presence.
     package enum PresenceLook: Equatable {
         /// No mark next to the text.
@@ -104,6 +106,9 @@ open class ProfileDocument: FlippedProgrammaticView {
     package let inset: CGFloat
     /// The person picture shares the same identity and resolution logic as other surfaces.
     package let photo: PersonPictureView
+    /// The panel's available height before reserving a scroll button. The
+    /// picture should not change layout as that button appears or disappears.
+    package var panelHeight: CGFloat?
     /// The name.
     package let name: NSTextField
     /// A separate trailing slot keeps the verification seal visible when the name truncates.
@@ -225,61 +230,89 @@ open class ProfileDocument: FlippedProgrammaticView {
         return CGRect(x: x - ProfileDocumentMetrics.fieldInset, y: y + (line - size.height) / 2, width: max(min(width, ceil(size.width)), 0), height: size.height)
     }
 
+    private func placePortrait(in rect: CGRect) {
+        photo.pictureSize = .profile(availableWidth: rect.width + PersonPictureTokens.profileMargin)
+        photo.frame = rect
+        guard let photoAction else { return }
+        let size = photoAction.fittingSize
+        photoAction.frame = CGRect(
+            x: rect.maxX - M.photoActionInset - size.width, y: rect.minY + M.photoActionInset, width: size.width, height: size.height)
+    }
+
+    /// Prefer a line break at the server boundary when both parts fit on
+    /// their own. The label still holds one unmodified, selectable address.
+    private func addressMeasure(available: CGFloat) -> CGFloat {
+        let address = userID.attributedStringValue
+        let inset = 2 * M.fieldInset
+        guard address.size().width + inset > available else { return available }
+        let colon = (address.string as NSString).range(of: ":")
+        guard colon.location != NSNotFound else { return available }
+        let length = NSMaxRange(colon)
+        let handle = address.attributedSubstring(from: NSRange(location: 0, length: length)).size().width
+        let server = address.attributedSubstring(from: NSRange(location: length, length: address.length - length)).size().width
+        return handle >= server ? min(available, handle.rounded(.up) + inset) : available
+    }
+
     /// Places every part at `width` when `apply`, and returns the height they take.
     package func layoutProfile(width: CGFloat, apply: Bool) -> CGFloat {
-        typealias M = ProfileDocumentMetrics
         let textWidth = max(width - 2 * inset, 0)
-        let height = enclosingScrollView?.contentView.bounds.height
-        let side = M.portraitSide(width: width, visibleHeight: height)
-        let compact = height.map { $0 > 0 && $0 < 560 } ?? false
-        let padding = compact ? M.sectionPadding / 2 : M.sectionPadding
+        let height = panelHeight ?? enclosingScrollView?.contentView.bounds.height
+        // Expand the same arrangement from the shortest useful panel to a
+        // full portrait. Switching stacks at a height breakpoint displaced
+        // Message by more than a hundred points during a one-point resize.
+        let expansion = min(1, max(0, ((height ?? 740) - 440) / 300))
+        let padding = (M.sectionPadding * (1 + expansion) / 2).rounded()
+        let beside = height != nil && textWidth >= M.inlinePortrait + M.sectionPadding + M.minimumNameWidth && photoAction == nil && nameAction == nil
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
+        let portrait = (M.inlinePortrait + expansion * (M.photoMaximum - M.inlinePortrait)).rounded()
+        let side = beside ? min(portrait, textWidth - M.sectionPadding - M.minimumNameWidth) : M.portraitSide(width: width, visibleHeight: height)
+        let offset = beside ? side + M.sectionPadding : 0
+        let start = inset + (rtl ? 0 : offset)
+        let identityWidth = textWidth - offset
         var y = M.photoTop
-        let photoFrame = CGRect(x: ((width - side) / 2).rounded(), y: y, width: side, height: side)
-        if apply {
-            photo.pictureSize = .profile(availableWidth: side + PersonPictureTokens.profileMargin)
-            photo.frame = photoFrame
-            if let photoAction {
-                let size = photoAction.fittingSize
-                photoAction.frame = CGRect(
-                    x: photoFrame.maxX - M.photoActionInset - size.width, y: photoFrame.minY + M.photoActionInset, width: size.width, height: size.height)
-            }
-        }
-        y = photoFrame.maxY + M.nameGap
+        let photoX = beside ? (rtl ? width - inset - side : inset) : ((width - side) / 2).rounded()
+        let photoFrame = CGRect(x: photoX, y: y, width: side, height: side)
+        if apply { placePortrait(in: photoFrame) }
         let actionWidth = nameAction.map { $0.fittingSize.width + M.actionSpacing } ?? 0
         let markWidth = nameMark.image == nil ? 0 : nameMark.intrinsicContentSize.width + 4
-        let textRoom = max(0, textWidth - actionWidth - markWidth)
+        let textRoom = max(0, identityWidth - actionWidth - markWidth)
         let nameHeight = max(name.sizeThatFits(CGSize(width: textRoom, height: .greatestFiniteMagnitude)).height, 0)
         let nameLines = max(M.nameLine, nameHeight)
+        let gap = beside ? M.identityGap / 2 : M.identityGap
+        let identityHeight = nameLines + (presence.stringValue.isEmpty ? 0 : gap + M.presenceBlock)
+        y = beside ? y + max(0, ((side - identityHeight) / 2).rounded()) : photoFrame.maxY + M.nameGap
         if apply {
-            let rtl = userInterfaceLayoutDirection == .rightToLeft
             let nameWidth = nameHeight > M.nameLine ? textRoom : min(textRoom, ceil(name.fittingSize.width))
-            name.frame = CGRect(x: inset - M.fieldInset + (rtl ? textRoom - nameWidth + actionWidth + markWidth : 0),
+            name.frame = CGRect(x: start - M.fieldInset + (rtl ? textRoom - nameWidth + actionWidth + markWidth : 0),
                                 y: y + (min(nameLines, M.nameLine) - min(nameHeight, M.nameLine)) / 2, width: nameWidth, height: nameHeight)
             if markWidth > 0 {
                 let used = min(textRoom, ceil(name.attributedStringValue.size().width))
                 let size = nameMark.intrinsicContentSize
-                let x = rtl ? inset + textWidth - actionWidth - used - markWidth : inset + used + 4
+                let x = rtl ? start + identityWidth - actionWidth - used - markWidth : start + used + 4
                 nameMark.frame = CGRect(x: x, y: y + (M.nameLine - size.height) / 2, width: size.width, height: size.height)
             }
-            if let nameAction {
-                let size = nameAction.fittingSize
+            if let edit = nameAction {
+                let size = edit.fittingSize
                 let x = rtl ? inset : inset + textWidth - size.width
                 // The link's words sit a point higher in its frame than Slack's in its line.
-                nameAction.frame = CGRect(x: x, y: y + (M.nameLine - size.height) / 2 + 1, width: size.width, height: size.height)
+                edit.frame = CGRect(x: x, y: y + (M.nameLine - size.height) / 2 + 1, width: size.width, height: size.height)
             }
         }
-        y += nameLines + M.identityGap
+        y += nameLines + gap
         presence.isHidden = presence.stringValue.isEmpty
         presenceMark.isHidden = presence.isHidden || presenceLook == .none
-        var lastBottom = y - M.identityGap
+        var lastBottom = y - gap
         if !presence.isHidden {
-            let textX = inset + (presenceMark.isHidden ? 0 : M.glyphSide + M.identityTextGap)
             if apply {
-                presence.frame = lineFrame(presence, x: textX, y: y, line: M.line, width: inset + textWidth - textX)
+                let mark = presenceMark.isHidden ? 0 : M.glyphSide + M.identityTextGap
+                var line = lineFrame(presence, x: start + mark, y: y, line: M.line, width: identityWidth - mark)
+                if rtl { line.origin.x = start + identityWidth - mark - line.width + M.fieldInset }
+                presence.frame = line
                 if !presenceMark.isHidden {
                     CATransaction.begin()
                     CATransaction.setDisableActions(true)
-                    let glyph = CGRect(x: inset, y: y + (M.presenceBlock - M.glyphSide) / 2 + 0.2, width: M.glyphSide, height: M.glyphSide)
+                    let glyph = CGRect(x: rtl ? start + identityWidth - M.glyphSide : start, y: y + (M.presenceBlock - M.glyphSide) / 2 + 0.2,
+                                       width: M.glyphSide, height: M.glyphSide)
                     presenceMark.frame = glyph
                     let dot: CGFloat = presenceLook == .away ? 9 : 10
                     let path = CGMutablePath()
@@ -291,6 +324,10 @@ open class ProfileDocument: FlippedProgrammaticView {
             lastBottom = y + M.presenceBlock
             y = lastBottom + M.lineGap
         }
+        if beside {
+            lastBottom = max(lastBottom, photoFrame.maxY)
+            y = lastBottom + M.lineGap
+        }
         status.isHidden = status.stringValue.isEmpty
         if !status.isHidden {
             let height = max(status.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height, M.line)
@@ -299,7 +336,7 @@ open class ProfileDocument: FlippedProgrammaticView {
             }
             lastBottom = y + height
             y = lastBottom + M.lineGap
-        } else if !presence.isHidden {
+        } else if !presence.isHidden && !beside {
             // Slack keeps its empty status block's space under the presence.
             lastBottom += M.lineGap
             y = lastBottom + M.lineGap
@@ -359,7 +396,11 @@ open class ProfileDocument: FlippedProgrammaticView {
         if apply {
             contactCaption.frame = lineFrame(contactCaption, x: inset, y: y, line: M.captionLine, width: textWidth)
         }
-        y += M.captionLine + (compact ? M.captionGap / 2 : M.captionGap)
+        y += M.captionLine + padding
+        // The profile is where readers can check the complete account ID.
+        // Wrap the original selectable string without inserting any characters.
+        let idWidth = addressMeasure(available: max(1, textWidth - M.contactText))
+        let idHeight = userID.sizeThatFits(CGSize(width: idWidth, height: .greatestFiniteMagnitude)).height.rounded(.up)
         if apply {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -369,9 +410,10 @@ open class ProfileDocument: FlippedProgrammaticView {
                 x: inset + M.tileGlyphOrigin.x, y: y + 0.75 + M.tileGlyphOrigin.y, width: M.glyphSide, height: M.glyphSide)
             let x = inset + M.contactText
             contactLabel.frame = lineFrame(contactLabel, x: x, y: y, line: M.contactLabelLine, width: inset + textWidth - x)
-            userID.frame = lineFrame(userID, x: x, y: y + M.contactValueTop, line: M.line, width: inset + textWidth - x)
+            let top = y + M.contactValueTop + max(0, (M.line - idHeight) / 2)
+            userID.frame = CGRect(x: x - M.fieldInset, y: top, width: idWidth, height: idHeight)
         }
-        y += M.contactRow
+        y += M.contactRow + max(0, idHeight - M.line)
         for section in sections {
             y += padding
             rule()

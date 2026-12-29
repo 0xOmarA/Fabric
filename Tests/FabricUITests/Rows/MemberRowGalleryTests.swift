@@ -58,7 +58,7 @@ struct MemberRowGalleryTests {
         if state.selected {
             view.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
-        row.isEmphasized = state.focused
+        if state.focused { #expect(window.makeFirstResponder(view.table)) }
         row.layoutSubtreeIfNeeded()
         let frame = host.convert(view.table.rect(ofRow: index), from: view.table)
         let bitmap = try PixelGrid(ComponentGallery.bitmap(of: host))

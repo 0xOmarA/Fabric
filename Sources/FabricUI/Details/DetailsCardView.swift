@@ -264,14 +264,13 @@ package final class DetailsRowView: DetailsRowFace {
         case .disclosure(let disclosure):
             // Slack's action rows: Bold words after a leading glyph, no chevron.
             title = detailsLabel(disclosure.title, font: DetailsType.label)
+            symbol = disclosure.symbol.map { Self.glyph($0) }
             if disclosure.command == .sharedConversations {
                 let count = detailsLabel(disclosure.value ?? "", font: DetailsType.row)
                 count.isHidden = disclosure.value == nil
                 detail = count
-                symbol = disclosure.symbol.map { DetailsDisclosureMark(image: FabricSymbol.image(SymbolUse($0, DetailsDisclosureMark.side))) }
             } else {
                 detail = disclosure.value.map { detailsLabel($0, font: DetailsType.row) }
-                symbol = disclosure.symbol.map { Self.glyph($0) }
             }
             subtitle = disclosure.subtitle.map { detailsLabel($0, font: DetailsType.meta) }
         case .notificationLevel(let text, let level, let menu):
@@ -477,6 +476,11 @@ package final class DetailsRowView: DetailsRowFace {
     override package func layout() {
         applyColours()
         super.layout()
+        if case .action(let text, _, _, .verify) = row, let font = title.font {
+            let fits = (text as NSString).size(withAttributes: [.font: font]).width + 4 <= title.bounds.width
+            let caption = fits ? text : L10n.profileVerifyIdentity()
+            if title.stringValue != caption { title.stringValue = caption }
+        }
         if case .label = row {
             placeTopicLinks()
         }

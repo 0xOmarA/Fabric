@@ -311,8 +311,7 @@ struct DetailsSheetTests {
         #expect(!pills.contains { $0.symbol == .phone })
     }
 
-    /// In a short window (760 × 480: the profile shows about 400 pt of its body) the portrait is at most 120 pt, so the
-    /// name, presence and the action buttons show without scrolling.
+    /// In a short window the identity sits beside the portrait, keeping the actions visible.
     @Test func aShortProfileKeepsItsActionsInSight() throws {
         let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap)).cgContext
@@ -338,12 +337,70 @@ struct DetailsSheetTests {
         let visible = short.scrollView.contentView.documentVisibleRect
         let buttons = short.body.subviews.compactMap { $0 as? NSButton }.filter { !$0.isHidden }
 
-        #expect(shortPhoto == ProfileDocumentMetrics.shortPanePortrait, "\(String(describing: shortPhoto))")
+        #expect(shortPhoto == ProfileDocumentMetrics.inlinePortrait)
+        #expect(short.body.name.frame.minX > short.body.photo.frame.maxX)
+        #expect(short.body.presence.frame.minX > short.body.photo.frame.maxX)
         #expect(tallPhoto == ProfileDocumentMetrics.photoMaximum, "\(String(describing: tallPhoto))")
         #expect(!buttons.isEmpty && buttons.allSatisfy { visible.contains($0.frame) }, "visible \(visible), buttons \(buttons.map(\.frame))")
+        let message = try #require(short.body.buttons.first)
+        func position(_ height: CGFloat) -> CGFloat {
+            short.view.frame.size.height = height
+            short.view.layoutSubtreeIfNeeded()
+            short.body.layoutSubtreeIfNeeded()
+            return message.frame.minY
+        }
+        let before = position(608)
+        let after = position(609)
+        #expect(abs(after - before) <= 1)
     }
 
-    /// The portrait is centered under the profile heading. The name follows the pane inset.
+    @Test func shortProfileScrollControlCannotPressAnActionUnderIt() throws {
+        let id = "@marina.print.workshop.technical.coordination:publications.example.org"
+        let content = ProfileContent(
+            photo: .person(id), name: "Marina Alexandra Hassan and the Design Team", userID: id,
+            isVerified: true, presence: .online, status: "Reviewing the revised print and delivery schedule today.",
+            localTime: ProfileLocalTime(time: "4:25 PM"), buttons: [.message, .overflow],
+            cards: [DetailsCard(rows: [
+                .disclosure(DetailsDisclosureRow(title: "Verify", command: .verify)),
+                .disclosure(DetailsDisclosureRow(title: "Shared conversations", command: .sharedConversations)),
+            ])])
+        var commands: [DetailsCommand] = []
+        let panel = ProfilePanelController(content: content) { commands.append($0) }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 400), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentViewController = panel
+        let view = panel.view
+        window.setContentSize(NSSize(width: 320, height: 400))
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        panel.body.layoutSubtreeIfNeeded()
+        let arrow = try #require(view.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == L10n.profileScrollDown() })
+        let point = view.convert(CGPoint(x: arrow.frame.midX, y: arrow.frame.midY), to: nil)
+        #expect(!arrow.isHidden && !panel.scrollView.frame.intersects(arrow.frame))
+        #expect(view.hitTest(point) === arrow)
+        #expect(panel.body.name.frame.maxX <= panel.body.nameMark.frame.minX)
+        #expect(panel.body.status.frame.minY > panel.body.photo.frame.maxY)
+        #expect(panel.body.userID.isSelectable && panel.body.userID.stringValue == id)
+        #expect(panel.body.userID.frame.height > ProfileDocumentMetrics.line)
+        let firstSection = try #require(panel.body.cardViews.first)
+        #expect(panel.body.userID.frame.maxY < firstSection.frame.minY)
+        let cell = try #require(arrow.cell as? NSButtonCell)
+        #expect(window.makeFirstResponder(arrow))
+        #expect(cell.accessibilityPerformPress())
+        #expect(panel.scrollView.documentVisibleRect.minY > 0)
+        #expect(arrow.accessibilityLabel() == L10n.profileScrollTop())
+        #expect(view.hitTest(point) === arrow && window.firstResponder === arrow)
+        let offset = panel.scrollView.documentVisibleRect
+        panel.push(DetailsPage(title: "Shared conversations", body: NSView()))
+        #expect(window.firstResponder === panel.header.back)
+        panel.pop()
+        #expect(window.firstResponder === arrow && panel.scrollView.documentVisibleRect == offset)
+        #expect(cell.accessibilityPerformPress())
+        #expect(panel.scrollView.documentVisibleRect.minY == 0 && commands.isEmpty)
+    }
+
+    /// A wide panel keeps the portrait beside the name. A very narrow page stacks them.
     @Test func detailsGeometryMatchesSpec() throws {
         let bitmap = try #require(FabricComponents.Bitmap.transparent(pixelsWide: 8, pixelsHigh: 8))
         let picture = try #require(bitmap.cgImage)
@@ -365,9 +422,9 @@ struct DetailsSheetTests {
         #expect(abs(wide.titleLabel.frame.midY - 24.5) <= 1)
         #expect(photo?.frame.size == CGSize(width: 176, height: 176))
         #expect(photo?.layer?.sublayers?.first?.cornerRadius == 8)
-        #expect(photo?.frame.origin == CGPoint(x: 112, y: 16))
-        #expect(abs(wide.body.name.frame.minY - (16 + 176 + 12)) < 0.5)
-        #expect(wide.body.name.frame.minX == 14)
+        #expect(photo?.frame.origin == CGPoint(x: 16, y: 16))
+        #expect(wide.body.name.frame.minX > wide.body.photo.frame.maxX)
+        #expect(wide.body.name.frame.midY < wide.body.photo.frame.maxY)
         #expect(narrowPhoto?.frame.width == 176)
         #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 8)
     }

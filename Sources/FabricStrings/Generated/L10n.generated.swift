@@ -1655,6 +1655,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case detailsRoleAdmin
     case detailsRoleModerator
     case detailsProfile
+    case profileScrollDown
+    case profileScrollTop
+    case profileVerifyIdentity
     case detailsThisConversation
     case detailsNotifications
     case detailsWronglyListedOne
@@ -4207,6 +4210,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .detailsRoleAdmin: return .literal("Admin")
         case .detailsRoleModerator: return .literal("Moderator")
         case .detailsProfile: return .literal("Profile")
+        case .profileScrollDown: return .literal("Show more profile details")
+        case .profileScrollTop: return .literal("Back to top of profile")
+        case .profileVerifyIdentity: return .literal("Verify identity…")
         case .detailsThisConversation: return .literal("This conversation")
         case .detailsNotifications: return .literal("Notifications")
         case .detailsWronglyListedOne: return .literal("One of their devices has keys that don't check out, so it can't read what you send. Signing in again on it fixes it.")

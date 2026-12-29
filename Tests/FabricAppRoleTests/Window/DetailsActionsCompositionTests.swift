@@ -439,7 +439,7 @@ struct DetailsActionsCompositionTests {
         }
         let sharing = try #require(panel.body.cardViews.flatMap(\.rowViews).first { $0.rowCommand == .sharedConversations })
         sharing.layoutSubtreeIfNeeded()
-        let mark = sharing.subviews.compactMap { $0 as? DetailsDisclosureMark }.first
+        let mark = try #require(sharing.symbol)
         let count = sharing.detail
 
         let menu = try #require(panel.body.overflowMenu?())
@@ -463,7 +463,7 @@ struct DetailsActionsCompositionTests {
         #expect(copied == Self.carol.rawValue)
         #expect(asked == [L10n.detailsBlockQuestion(name: UserText("Carol Chen"))])
         #expect(kinds.contains("sync.sharedDocumentEdit"))
-        #expect(mark?.image != nil && mark?.frame.size == CGSize(width: 15, height: 15))
+        #expect(mark.image != nil && mark.frame.width > 0 && mark.frame.width <= 2 * DetailsRowMetrics.symbolCentre)
         #expect(count?.isHidden == false && count?.stringValue == "1")
         #expect(pageTitle == L10n.detailsSharedConversations())
         #expect(shared == [.openConversation(Self.direct)])
