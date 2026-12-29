@@ -131,6 +131,45 @@ struct ThreadsTabReplyFieldCompositionTests {
         await open.close()
     }
 
+    @Test func changingTheOpenThreadKeepsTheNextCardStillAndItsDraftIntact() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
+        let window = try #require(open.window.window)
+        window.setContentSize(CGSize(width: 1380, height: 868))
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let first = ThreadsTabCardsCompositionTests.newer
+        let second = ThreadsTabCardsCompositionTests.older
+        list.openThread(first)
+        await open.scene.settle { open.window.threadCard.content?.root == first }
+        let panel = try #require(open.window.threadCard.composer)
+        let file = ComposerAttachment.file(URL(fileURLWithPath: "/review-notes.txt"))
+        panel.attach([file])
+        let message = "Meet at four\nPlease bring the proofs."
+        let hour = NSRange(location: 8, length: 4)
+        panel.textView.insertText(message, replacementRange: panel.textView.selectedRange())
+        panel.textView.setSelectedRange(hour)
+        _ = await open.scene.rest()
+        let index = try #require(list.rows.firstIndex { $0.item?.shownEvent == second })
+        let before = list.table.rect(ofRow: index).minY
+        list.openThread(second)
+        await open.scene.settle { open.window.threadCard.content?.root == second }
+        _ = await open.scene.rest()
+        #expect(list.table.rect(ofRow: index).minY == before)
+        let slot = try #require(list.rows.firstIndex { $0.id.root == first && $0.id.place == .reply })
+        let row = try #require(list.table.rowView(atRow: slot, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        let controls = TestViews.descendants(of: row)
+        let box = try #require(controls.compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        #expect(box.surface.placeholderField.stringValue.contains("review-notes.txt"))
+        let resume = try #require(controls.compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
+        #expect(resume.accessibilityLabel()?.contains("review-notes.txt") == true)
+        #expect(resume.accessibilityLabel()?.contains("bring the proofs") == true)
+        resume.performClick(nil)
+        let resumed = try #require(list.replyComposer)
+        #expect(resumed.textView.string == message && resumed.textView.selectedRange() == hour)
+        #expect(resumed.attachments == [file])
+        await open.close()
+    }
+
     /// Returning to a cached zoom level must update the message ink, row heights
     /// and draft together. A changed composer alone can mask a stale conversation.
     @Test func resettingZoomRestoresTheMessageAboveAReply() async throws {

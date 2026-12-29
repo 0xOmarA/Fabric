@@ -502,11 +502,13 @@ package final class MainWindowController: NSWindowController {
         shell.split.preferredRightCardWidth = preferences.rightCardWidth
         shell.split.rightCardWidthChanged = { preferences.rightCardWidth = $0 }
         let threadHeader = threadCard.header
-        let docking = shell
-        inspector.contentChanged = { [weak docking] in docking?.rightCardDocks = $0 == .shortcuts }
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, taskActivity: taskActivity)
         super.init(window: window)
+        inspector.contentChanged = { [weak self] content in
+            self?.shell.rightCardDocks = content == .shortcuts
+            self?.threadsTab?.showPanel(content)
+        }
         shell.split.rightCardStackChanged = { [weak self] stacked in
             threadHeader.stacked = stacked
             guard !stacked, let self, let directory = directoryPage, details.panel != nil else { return }

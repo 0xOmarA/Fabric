@@ -28,7 +28,7 @@ extension ThreadListViewController {
     func replyHeight(of root: EventId) -> CGFloat {
         let gaps = ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap
         guard replyingIn == root else {
-            if let preview = draftLayout(root) {
+            if panelRoot == nil, let preview = draftLayout(root) {
                 let width = max(table.bounds.width - 2 * Self.replyFieldInset, 1)
                 let height = max(scrollView.contentSize.height, 1)
                 return preview.glassHeight(width: width, cardHeight: height, windowHeight: FormKit.window(of: view)?.contentView?.bounds.height) + gaps

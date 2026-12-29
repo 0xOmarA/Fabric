@@ -213,6 +213,27 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     weak var replyHost: (any ComposerHost & ComposerPrompting)?
     /// The card whose reply box holds the live composer, nil while every box is at rest.
     package internal(set) var replyingIn: EventId?
+    /// The side panel already shows this thread's reply editor.
+    private(set) var panelRoot: EventId?
+
+    func showPanel(_ content: InspectorContent) {
+        let next: EventId?
+        if case .thread(let room, let root) = content, model?.room == room {
+            next = root
+        } else {
+            next = nil
+        }
+        guard next != panelRoot else { return }
+        let prior = panelRoot
+        panelRoot = next
+        table.needsDisplay = true
+        let splitChanged = prior == nil || next == nil
+        if splitChanged { restingBoxesChanged() }
+        reconfigure(IndexSet(rows.indices.filter { index in
+            let row = rows[index]
+            return row.id.place == .reply && (splitChanged || row.id.root == prior || row.id.root == next)
+        }))
+    }
     /// The history position awaiting both rows and a measured viewport.
     var returningTo: ThreadsPagePlace?
     /// The drafts to display while the shared reply editor is in another card.
@@ -228,7 +249,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         let previous = replyDrafts
         replyDrafts = drafts
         draftLayouts = draftLayouts.filter { drafts[$0.key] == $0.value.draft }
-        for row in rows where row.id.place == .reply && row.id.root != replyingIn {
+        for row in rows where row.id.place == .reply && row.id.root != replyingIn && row.id.root != panelRoot {
             guard let key = draftKey(row.id.root), drafts[key] != previous[key] else { continue }
             replyHeightChanged(row.id.root)
         }
@@ -368,6 +389,10 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         table.setAccessibilityLabel(AppCopy.threadsLabel)
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
+        }
+        table.isOpenBeside = { [weak self] index in
+            guard let self, let panelRoot, rows.indices.contains(index) else { return false }
+            return rows[index].id.root == panelRoot
         }
         // A reply begun from a card names its message as the card shows it.
         replySurface.replyPreview = { [weak self] event in
@@ -1075,10 +1100,14 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
                 actions: { [weak self] in self?.cardActions(of: root) },
                 head: head(of: row.part))
             if case .reply = row.part {
+                if panelRoot == root {
+                    chrome.showReplyInPanel { [weak self] in self?.openThread(root) }
+                    return
+                }
                 // The card being typed in hosts the live composer; every other card its box at rest.
                 let draft = replyingIn == root ? nil : draftLayout(root)
                 chrome.showReply(
-                    replyingIn == root ? replyDrop : nil, resting: replySurface.formatting, draft: draft,
+                    replyingIn == root ? replyDrop : nil, resting: replySurface.formatting, draft: draft, compact: panelRoot != nil,
                     openDrafts: replySurface.openDrafts, attachmentLimit: replySurface.attachmentLimit, pointSize: services.textLayout.style.textSize.points
                 ) { [weak self] in
                     guard let self else { return nil }
@@ -1871,10 +1900,17 @@ final class ThreadsTabChromeRow: NSTableRowView {
         face?.frame = bounds
     }
 
+    /// Focus the open reply instead of displaying a second, stale copy of the draft.
+    func showReplyInPanel(_ focus: @escaping () -> Void) {
+        showReply(nil)
+        face?.onMore = focus
+        face?.showHeading(nil, more: L10n.threadsReplyBeside())
+    }
+
     /// Updates the component's reply slot without rebuilding its native targets: the live editor, or, with `press`, the
     /// box at rest, made following `formatting` the first time the row rests a box.
     func showReply(
-        _ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, draft: ComposerDraftPreview? = nil,
+        _ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, draft: ComposerDraftPreview? = nil, compact: Bool = false,
         openDrafts: (() -> Void)? = nil, attachmentLimit: @escaping () -> Int64? = { nil },
         pointSize: Double? = nil, press: (() -> ComposerSurfaceView?)? = nil
     ) {
@@ -1886,13 +1922,11 @@ final class ThreadsTabChromeRow: NSTableRowView {
             box.activate = press
             box.surface.openDrafts = openDrafts
             box.surface.attachmentLimit = attachmentLimit
-            box.surface.restingDraft = live == nil ? draft : nil
+            box.surface.showRestingDraft(live == nil ? draft : nil, compact: compact)
             if let pointSize { box.surface.setTextSize(pointSize) }
         }
-        face.replyValue = draft.map { preview in
-            let parts = [L10n.a11yRoomDraft(), preview.view.string] + preview.draft.fileNames
-            return parts.filter { !$0.isEmpty }.joined(separator: ", ")
-        }
+        let label = draft.map { [L10n.newMessageResumeDraft(), $0.excerpt].filter { !$0.isEmpty }.joined(separator: ", ") }
+        face.setReplyLabel(label ?? L10n.actionReplyInThread())
         face.showReply(live, press: press.map { open in { _ = open() } })
     }
 

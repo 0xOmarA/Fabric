@@ -30,9 +30,10 @@ package final class ThreadCardRowFace: ProgrammaticView {
     private let linkInk: NSColor
     /// The native reply target used until a live editor arrives.
     private let rest: ThreadReplyRestButton
-    /// VoiceOver can tell a saved reply from an empty editor before entering it.
-    package var replyValue: String? {
-        didSet { rest.setAccessibilityValue(replyValue) }
+    /// A button exposes its control state as its value. Name the draft in the label.
+    package func setReplyLabel(_ text: String) {
+        rest.setAccessibilityLabel(text)
+        rest.cell?.setAccessibilityLabel(text)
     }
     /// The box's look at rest, which the host gives (the message box as it rests), under the resting target and in the
     /// live editor's frame, shown while the row rests.

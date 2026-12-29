@@ -273,6 +273,7 @@ extension MainWindowController {
             model = makeThreadsModel(for: room, in: session)
         }
         threads.show(model)
+        threads.showPanel(inspector.content)
         pane.showTabContent(threads)
     }
 

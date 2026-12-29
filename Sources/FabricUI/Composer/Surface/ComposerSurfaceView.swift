@@ -672,6 +672,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         didSet { updatePreview(from: oldValue) }
     }
 
+    /// Keep inactive replies one line high beside a thread, even when a draft
+    /// acquires more lines in the panel. Activating one restores its full editor.
+    private var draftExcerpt: String?
+
+    package func showRestingDraft(_ preview: ComposerDraftPreview?, compact: Bool) {
+        let excerpt = compact ? preview?.excerpt : nil
+        if draftExcerpt != excerpt {
+            draftExcerpt = excerpt
+            fittedPlaceholder = nil
+            needsLayout = true
+        }
+        restingDraft = compact ? nil : preview
+    }
+
     /// Detach a reused preview from its previous card before mounting it with the current selection of files.
     private func updatePreview(from oldValue: ComposerDraftPreview?) {
         guard restingDraft !== oldValue else { return }
@@ -1422,10 +1436,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if let fitted = fittedPlaceholder, fitted.subject == subject, fitted.purpose == purpose, fitted.width == textFrame.width {
             placeholder = fitted.value
         } else {
-            let full = composer?.needsRecipient == nil
-                ? ComposerPlaceholder(subject: subject, purpose: purpose)
-                : ComposerPlaceholder(lead: L10n.newMessagePaneTitle(), glyph: nil, name: nil, suffix: nil)
-            let ink: ColourRole = .composerPlaceholder
+            let full: ComposerPlaceholder
+            if let draftExcerpt {
+                full = ComposerPlaceholder(lead: L10n.searchConversationDraft() + " ·", glyph: nil, name: draftExcerpt, suffix: nil)
+            } else if composer?.needsRecipient == nil {
+                full = ComposerPlaceholder(subject: subject, purpose: purpose)
+            } else {
+                full = ComposerPlaceholder(lead: L10n.newMessagePaneTitle(), glyph: nil, name: nil, suffix: nil)
+            }
+            let ink: ColourRole = draftExcerpt == nil ? .composerPlaceholder : .composerText
             var visual = full
             if protectionInHeader { visual.suffix = nil }
             placeholder = visual.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
@@ -2214,6 +2233,8 @@ package final class ComposerDraftPreview {
     package private(set) var mentionHandles: () -> [UserId: Bool] = { [:] }
     /// The snapshot represented by this preview, checked again when an action activates the editor.
     package let draft: DraftListing
+    /// The compact and spoken versions share one spoiler-safe description.
+    package private(set) lazy var excerpt = ComposerReplyPreview.excerpt(draft.document, files: draft.fileNames).revealForDisplay()
     /// Read-only formatted text laid out by the same view used for editing.
     package let view: ComposerTextView
     /// Attachment descriptions used to reserve the same chip rows as the live editor.

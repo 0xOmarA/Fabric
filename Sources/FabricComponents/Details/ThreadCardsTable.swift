@@ -5,6 +5,8 @@ public import AppKit
 open class ThreadCardsTable: TimelineTableSurface {
     /// The current row intervals of cards ordered from top to bottom.
     package var cardSpans: () -> [ClosedRange<Int>] = { [] }
+    /// The card whose full conversation is visible beside the list.
+    package var isOpenBeside: (Int) -> Bool = { _ in false }
     /// Intervals tinted as unread within a card.
     package var unreadSpans: () -> [ClosedRange<Int>] = { [] }
     /// The row whose band takes the hovered message's wash, a card's top over its hovered root, as Slack's wash runs up
@@ -42,7 +44,8 @@ open class ThreadCardsTable: TimelineTableSurface {
             var washes: [CGRect] = []
             if let washed = washedRow, span.contains(washed.row) { washes = [rect(ofRow: washed.row)] }
             ActivityCard.draw(
-                in: frame, state: .rest, palette: colours, unreadBands: bands, washBands: washes, wash: washedRow?.wash,
+                in: frame, state: isOpenBeside(span.lowerBound) ? .selected : .rest, palette: colours,
+                unreadBands: bands, washBands: washes, wash: washedRow?.wash,
                 radius: ActivityCardGeometry.threadRadius)
         }
     }

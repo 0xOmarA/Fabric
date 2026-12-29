@@ -18,7 +18,7 @@ extension ActivityCard.Palette {
     package static func threads(contrast: ContrastSetting = .standard) -> Self {
         Self(
             fill: FabricColor.color(.fixed(.cardBackground), contrast: contrast), border: FabricColor.color(.fixed(.threadsCardEdge), contrast: contrast),
-            hover: FabricColor.color(.fixed(.rowHover), contrast: contrast), selection: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast),
+            hover: FabricColor.color(.fixed(.rowHover), contrast: contrast), selection: FabricColor.color(.fixed(.threadRootTint), contrast: contrast),
             focus: FabricColor.color(.fixed(.focusRing), contrast: contrast), unread: FabricColor.color(.fixed(.threadsUnreadTint), contrast: contrast))
     }
 }

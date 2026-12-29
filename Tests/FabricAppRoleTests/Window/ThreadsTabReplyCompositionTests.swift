@@ -1,11 +1,13 @@
 import AppKit
 import FabricAPI
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestViews
 import FabricUI
 import Foundation
 import Testing
@@ -154,6 +156,14 @@ struct ThreadsTabReplyCompositionTests {
         let inPanel = window.threadCard.composer?.textView.string
         let cardLetGo = list.replyingIn == nil
         let panelComposer = try #require(window.threadCard.composer)
+        let index = try #require(list.rows.firstIndex { $0.id.root == older && $0.id.place == .reply })
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        let controls = TestViews.descendants(of: row).compactMap { $0 as? NSButton }.filter { !$0.isHiddenOrHasHiddenAncestor }
+        #expect(!controls.contains { $0 is ThreadReplyRestButton })
+        let link = try #require(controls.first { $0.accessibilityLabel() == "Reply in side panel" })
+        window.window?.makeFirstResponder(list.table)
+        link.performClick(nil)
+        #expect(window.window?.firstResponder === panelComposer.textView)
         panelComposer.textView.insertText("from the panel", replacementRange: NSRange(location: 0, length: panelComposer.textView.string.utf16.count))
         window.closeThread()
         list.reply(in: older)

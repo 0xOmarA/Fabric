@@ -2728,6 +2728,9 @@
 /* The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words). */
 "threadsTabEmptyLine" = "Replies in threads you follow appear here.";
 
+/* This thread is already open. Focus the single reply editor beside the list. */
+"threadsReplyBeside" = "Reply in side panel";
+
 /* Threads tab: inline weather line when the stored thread list cannot be read. */
 "threadsTabReadFailed" = "Fabric couldn’t read this conversation’s threads.";
 

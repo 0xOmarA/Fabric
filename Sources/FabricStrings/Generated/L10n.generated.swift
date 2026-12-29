@@ -731,6 +731,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case pinsTabEmpty
     case threadsTabEmptyEmoji
     case threadsTabEmptyLine
+    case threadsReplyBeside
     case threadsTabReadFailed
     case threadsTabPeopleYou
     case threadsTabPeopleJustYou
@@ -3307,6 +3308,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .pinsTabEmpty: return .literal("No Pinned Messages")
         case .threadsTabEmptyEmoji: return .literal("🧵")
         case .threadsTabEmptyLine: return .literal("Replies in threads you follow appear here.")
+        case .threadsReplyBeside: return .literal("Reply in side panel")
         case .threadsTabReadFailed: return .literal("Fabric couldn’t read this conversation’s threads.")
         case .threadsTabPeopleYou: return .literal("you")
         case .threadsTabPeopleJustYou: return .literal("Just you")
