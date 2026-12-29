@@ -441,7 +441,10 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         let previewTop = commentTop + commentSpace - reduce - (comment == nil ? 0 : tighten)
         preview.frame = NSRect(x: inset, y: previewTop, width: width, height: previewHeight)
         content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: preview.frame.maxY + ForwardModalLayout.documentInset)
-        list.frame = list.frame(under: face, endingBy: footerTop - 4)
+        // Keep both the focus ring and the source visible while choosing.
+        // The comment and the suggestions share the space between them.
+        let end = comment == nil ? footerTop - 4 : min(footerTop - 4, documentTop + previewTop - 3)
+        list.frame = list.frame(under: face, endingBy: end)
     }
 
     /// Draws the card and its heading.
@@ -811,8 +814,8 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     private static let top: CGFloat = 12.5
     /// The space under the last visible row.
     private static let bottom: CGFloat = 12
-    /// How far the panel overlaps the field's lower edge.
-    private static let overlap: CGFloat = 4.5
+    /// Clearance below the recipient field's focus ring.
+    private static let fieldGap: CGFloat = 6
 
     /// An empty panel, with people's pictures read from `avatars`.
     init(avatars: (any RoomAvatarImages)?) {
@@ -897,7 +900,10 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
             if rows[index] == nil {
                 let recipient = shown[index]
                 let row = ForwardRecipientRow(recipient, avatars: avatars)
-                row.onClick = { [weak self] in self?.onChoose(recipient) }
+                row.pressed = { [weak self] in
+                    guard let self, shown.indices.contains(index), shown[index] == recipient else { return }
+                    onChoose(recipient)
+                }
                 row.onHover = { [weak self] in self?.highlight(index, reveal: false) }
                 rows[index] = row
                 rowColumn.addSubview(row)
@@ -910,7 +916,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     /// The panel's frame for a field whose face is `face`, in the same coordinates.
     func frame(under face: NSRect, endingBy limit: CGFloat) -> NSRect {
         let overhang = RecipientSuggestionsSurface.overhang
-        let top = face.maxY - Self.overlap
+        let top = face.maxY + Self.fieldGap
         return NSRect(x: face.minX - overhang, y: top, width: face.width + 2 * overhang, height: panelHeight(available: limit - top))
     }
 
@@ -942,7 +948,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
 /// One result: the conversation's avatar or glyph and its name in bold; highlighted, Slack's lighter fill and the
 /// "Enter" keycap at the trailing edge.
 @MainActor
-package final class ForwardRecipientRow: FlippedProgrammaticView {
+package final class ForwardRecipientRow: SearchSuggestionControl {
     /// The conversation.
     package let recipient: ForwardRecipient
     /// The avatar or glyph.
@@ -962,8 +968,6 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
     private let keycap = EnterKeycapView(
         title: L10n.forwardModalEnter(), font: FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard), height: 22,
         padding: 6)
-    /// Hears a click.
-    var onClick: () -> Void = {}
     /// Hears the pointer arrive.
     var onHover: () -> Void = {}
 
@@ -1033,10 +1037,14 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
         name.frame = NSRect(x: Self.nameLeading, y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
     }
 
-    /// Slack's highlight.
+    /// The picture, label and keycap form one continuous target.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
     package override func draw(_ dirtyRect: NSRect) {
-        guard isHighlighted else { return }
-        FabricColor.color(.cardHighlight).setFill()
+        guard held || isHighlighted else { return }
+        FabricColor.color(held ? .suggestionPressed : .cardHighlight).setFill()
         bounds.fill()
     }
 
@@ -1055,15 +1063,6 @@ package final class ForwardRecipientRow: FlippedProgrammaticView {
 
     /// A keyboard move may have changed the highlight while the pointer stayed inside this row.
     package override func mouseMoved(with event: NSEvent) { mouseEntered(with: event) }
-
-    /// A click chooses the row.
-    package override func mouseDown(with event: NSEvent) { onClick() }
-
-    /// VoiceOver chooses the row.
-    package override func accessibilityPerformPress() -> Bool {
-        onClick()
-        return true
-    }
 }
 
 /// The comment box, Slack's: the message box's formatting bar along its top, the comment in the composer's own editor,

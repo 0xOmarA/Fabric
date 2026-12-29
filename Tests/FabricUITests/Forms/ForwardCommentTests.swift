@@ -92,8 +92,10 @@ struct ForwardCommentTests {
         let first = try #require(card.list.rows.first { $0.key == 0 }?.value)
         let scroller = try #require(first.enclosingScrollView)
         let viewport = scroller.contentView.bounds
-        #expect(viewport.height == 7 * first.frame.height)
-        #expect(card.list.rows[6]?.frame.maxY == viewport.maxY)
+        let visible = Int(viewport.height / first.frame.height)
+        #expect(visible >= 3 && card.list.rows[visible - 1]?.frame.maxY == viewport.maxY)
+        let preview = card.convert(card.preview.bounds, from: card.preview)
+        #expect(card.list.frame.maxY < preview.minY && card.list.frame.minY > card.box.frame.maxY)
         _ = card.control(card.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveUp(_:)))
         #expect(card.list.highlighted == 999)
         #expect(card.list.rows[999]?.isHighlighted == true)
@@ -139,6 +141,29 @@ struct ForwardCommentTests {
             #expect(chip.accessibilityLabel()?.contains(address) == true)
             #expect(card.chosen?.room == recipients[index].room)
         }
+    }
+
+    @Test func aPressCanLeaveARecipientWithoutChangingTheDestination() throws {
+        let other = ForwardRecipient(room: try RoomId("!next:example.org"), name: "Next", face: .room(.open))
+        let (modal, _, window) = try Self.modal(others: [other]) { _ in }
+        defer { modal.close(.cancelled) }
+        let card = modal.card
+        let chip = try #require(card.box.input.chip)
+        #expect(chip.accessibilityPerformPress())
+        window.layoutIfNeeded()
+        let row = try #require(card.list.rows[1])
+        let here = row.convert(NSPoint(x: 72, y: row.bounds.midY), to: nil)
+        let away = row.convert(NSPoint(x: 72, y: -6), to: nil)
+        let down = try SearchRecentCrossTests.event(.leftMouseDown, at: here, in: window)
+        let release = try SearchRecentCrossTests.event(.leftMouseUp, at: here, in: window)
+        #expect(window.contentView?.hitTest(here) === row)
+        row.mouseDown(with: down)
+        #expect(card.chosen?.room == Self.destination && !card.list.isHidden)
+        row.mouseUp(with: try SearchRecentCrossTests.event(.leftMouseUp, at: away, in: window))
+        #expect(card.chosen?.room == Self.destination)
+        row.mouseDown(with: down)
+        row.mouseUp(with: release)
+        #expect(card.chosen?.room == other.room && card.list.isHidden)
     }
 
     @Test func pressingTheChipReopensAtTheChosenConversation() throws {

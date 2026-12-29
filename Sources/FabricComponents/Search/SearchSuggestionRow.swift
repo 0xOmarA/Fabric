@@ -35,8 +35,8 @@ open class SearchSuggestionControl: FlippedProgrammaticView {
     package var pressed: () -> Void = {}
     private lazy var gesture = PressGesture(face: { [weak self] _ in self?.refreshColours() }) { [weak self] in self?.pressed() }
 
-    var held: Bool { gesture.isPressed }
-    func refreshColours() {}
+    package var held: Bool { gesture.isPressed }
+    func refreshColours() { needsDisplay = true }
 
     func cancelPress() { gesture.cancel() }
 
@@ -54,7 +54,8 @@ open class SearchSuggestionControl: FlippedProgrammaticView {
     }
 
     override public func mouseUp(with event: NSEvent) {
-        gesture.up(inside: !isHiddenOrHasHiddenAncestor && visibleRect.contains(convert(event.locationInWindow, from: nil)))
+        let face = bounds.intersection(visibleRect)
+        gesture.up(inside: !isHiddenOrHasHiddenAncestor && face.contains(convert(event.locationInWindow, from: nil)))
     }
 
     override public func accessibilityPerformPress() -> Bool {
