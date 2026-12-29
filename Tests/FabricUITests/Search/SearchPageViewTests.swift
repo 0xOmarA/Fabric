@@ -115,8 +115,8 @@ struct SearchPageViewTests {
         }
     }
 
-    /// V3N-7: the lines under the filters read from the layout's leading edge as the filters do: right to left, "Sorted
-    /// by", its sort, the count and the coverage note with its shield take the mirrored places of the left-to-right
+    /// V3N-7: the lines under the filters read from the layout's leading edge as the filters do: right to left,
+    /// the sort, the count and the coverage note with its shield take the mirrored places of the left-to-right
     /// page. Fails if one keeps its left-to-right place (the shield stood at the left, 1,200 pt from its sentence).
     @Test func theLinesUnderTheFiltersMirrorRightToLeft() async throws {
         let page = try Self.loadedPage()
@@ -445,7 +445,7 @@ struct SearchPageViewTests {
         #expect(one.sortButton.cell?.accessibilityValue() as? String == "Newest")
         #expect(!one.sortButton.isEnabled)
         #expect(every.sortButton.cell?.accessibilityLabel() == "Sorted by")
-        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most relevant (default)")
+        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most relevant")
         every.model.choose(.oldest)
         let menu = every.sortMenu()
         #expect(menu.items.first(where: { $0.state == .on })?.representedObject as? SearchPageSort == .oldest)
@@ -694,7 +694,8 @@ struct SearchPageViewTests {
         #expect(page.categoryPicker.frame.minY == from.frame.minY)
         #expect(page.categoryPicker.frame.maxX + 8 == from.frame.minX)
         #expect(page.countLine.frame.minX == page.titleLabel.frame.minX)
-        #expect(page.countLine.frame.minY >= page.sortButton.frame.maxY, "the count under the sort line, as Slack's")
+        #expect(page.countLine.frame.midY == page.sortButton.frame.midY)
+        #expect(page.countLine.frame.maxX < page.sortButton.frame.minX)
     }
 
     /// Mistake: a bounded page that does not say so, or says it somewhere other than after its last result.

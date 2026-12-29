@@ -75,10 +75,6 @@ nonisolated package enum SearchPageMetrics {
     static let otherRowHeight: CGFloat = 46
     /// The inset after the choice name or its address.
     static let facetTrailingInset: CGFloat = 12
-    /// Clear Filters sits on the chip's optical centre line.
-    package static let clearHeight: CGFloat = 18
-    /// The gap before the word or phrase describing the current sort.
-    package static let sortLabelGap: CGFloat = 4
     /// The search-in-progress indicator in the metadata row.
     package static let countSpinnerSide: CGFloat = 12
     /// The stroke of the static search arc.
@@ -91,10 +87,8 @@ nonisolated package enum SearchPageMetrics {
     package static let countSpinnerGap: CGFloat = 6
     /// The space between the filters and the metadata.
     package static let sortTop: CGFloat = 10
-    /// The sort line's height.
+    /// The shared result count and sort line.
     package static let sortLine: CGFloat = 24
-    /// The count line's height.
-    package static let countLine: CGFloat = 19.5
     /// The older-mention note's height.
     package static let metaLine: CGFloat = 17
     /// The space between the count line and the coverage note.
@@ -137,8 +131,6 @@ nonisolated package enum SearchPageMetrics {
     static let foldGap: CGFloat = 4
     /// The empty state's title top under the sort line's top.
     static let emptyBelowSort: CGFloat = 120
-    /// Where the sort menu's corner stands from the bottom leading corner of "Sorted by".
-    static let sortMenuDrop = CGPoint(x: 1.5, y: -2)
     /// A file card under a result's text, as Slack's: its width and height, the space above the first and between
     /// cards, the lead's inset, the words' leading edge, the name's and second line's tops, the lead's corners, and the
     /// first card's top under the sender's baseline when the message has no text, the hover actions' inset and their More's width.

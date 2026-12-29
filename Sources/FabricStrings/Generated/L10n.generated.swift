@@ -4015,7 +4015,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageMoreDirectOnly: return .literal("A direct message")
         case .searchPageClearFilters: return .literal("Clear Filters")
         case .searchPageSortedBy: return .literal("Sorted by")
-        case .searchPageSortRelevant: return .literal("Most relevant (default)")
+        case .searchPageSortRelevant: return .literal("Most relevant")
         case .searchPageSortNewest: return .literal("Newest")
         case .searchPageSortOldest: return .literal("Oldest")
         case .searchPageCountOne: return .literal("1 result")

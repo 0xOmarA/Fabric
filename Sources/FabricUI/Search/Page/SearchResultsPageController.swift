@@ -118,8 +118,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package let clearFilters = SearchPageLink()
     /// The sort's name and chevron, a pop-up button over the sorts.
     package let sortButton = SearchPageLink()
-    /// "Sorted by" before the sort's name.
-    package let sortPrefix = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The count line.
     package let countLine = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The spinner before "Searching…".
@@ -271,9 +269,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         clearFilters.target = self
         clearFilters.action = #selector(clearPressed(_:))
         countLine.textColor = FabricColor.color(.searchSecondaryText)
-        sortPrefix.textColor = FabricColor.color(.searchQuietText)
-        sortPrefix.stringValue = L10n.searchPageSortedBy()
-        sortPrefix.hideFromVoiceOver()
         olderMentionNote.textColor = FabricColor.color(.metaText)
         olderMentionNote.stringValue = L10n.searchPageOlderMention()
         olderMentionNote.isHidden = true
@@ -293,7 +288,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
         for view in [
-            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortPrefix, sortButton, spinner, countLine,
+            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortButton, spinner, countLine,
             olderMentionNote, noteGlyph, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
             emptyGlyph, candidates,
         ] as [NSView] {
@@ -492,7 +487,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         sortButton.setVoiceOverValue(SearchPageWords.sort(model.sort))
         let showsSort = kind == .messages || kind == .files
         sortButton.isHidden = !showsSort
-        sortPrefix.isHidden = !showsSort
         switch state {
         case .loading, .idle:
             unresolvedChanged(text.text, [])
@@ -1634,8 +1628,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let defaultSort = model.sorts.contains(.relevance) ? .relevance : model.sorts.first
         for sort in model.sorts {
             let name = SearchPageWords.sort(sort)
-            // Relevance's own name already says it is the default, as Slack's does.
-            let title = sort == defaultSort && sort != .relevance ? L10n.searchPageDefaultSort(order: name) : name
+            let title = sort == defaultSort ? L10n.searchPageDefaultSort(order: name) : name
             let item = NSMenuItem(title: title, action: #selector(sortChosen(_:)), keyEquivalent: "")
             item.identifier = MenuCard.option
             item.target = self
@@ -1959,14 +1952,9 @@ package final class SearchResultsPageController: ProgrammaticViewController {
 
     /// The sort's pop-up was pressed.
     @objc private func sortPressed(_ sender: NSView) {
-        // Slack's menu hangs from the whole sort line, "Sorted by" included, over the line's lower edge.
-        guard !sortPrefix.isHidden else {
-            pop(sortMenu(), under: sender)
-            return
-        }
-        let drop = SearchPageMetrics.sortMenuDrop
+        let x = document.userInterfaceLayoutDirection == .rightToLeft ? 0 : sender.bounds.width - SearchPageMetrics.menuWidth
         sortButton.opened = true
-        popMenu(sortMenu(), in: sortPrefix, at: CGPoint(x: drop.x, y: sortPrefix.bounds.height + drop.y)) { [weak self] in
+        popMenu(sortMenu(), in: sender, at: CGPoint(x: x, y: sender.bounds.height + 4)) { [weak self] in
             self?.sortButton.opened = false
         }
     }
@@ -2183,11 +2171,16 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         let inset: CGFloat = 0
         let lineWidth = column
         let pad = SearchPageMetrics.labelPadding
-        page.titleLabel.frame = CGRect(x: left + inset - pad, y: SearchPageMetrics.titleTop, width: lineWidth + pad, height: 24)
         // Wrap in reading order and mirror the physical frame of each control together.
         let mirrorsFilters = userInterfaceLayoutDirection == .rightToLeft
         let lineStart = left + inset
         let lineEnd = lineStart + lineWidth
+        // Keep Clear Filters out of the chip flow. Adding a room filter should
+        // not push the first match down a line or move the remaining controls.
+        let clearWidth = page.clearFilters.isHidden ? 0 : min(page.clearFilters.intrinsicContentSize.width, lineWidth * 0.4)
+        let reserved = clearWidth == 0 ? 0 : clearWidth + SearchPageMetrics.chipGap
+        page.titleLabel.frame = CGRect(x: lineStart - pad, y: SearchPageMetrics.titleTop, width: max(0, lineWidth + pad - reserved), height: 24)
+        page.clearFilters.frame = CGRect(x: lineEnd - clearWidth, y: SearchPageMetrics.titleTop, width: clearWidth, height: 24)
         var x = lineStart
         var y = SearchPageMetrics.titleRow + SearchPageMetrics.rowTop
         let place: (CGFloat, CGFloat) -> CGRect = { viewWidth, height in
@@ -2230,9 +2223,6 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
                 }
             }
         }
-        if !page.clearFilters.isHidden {
-            page.clearFilters.frame = place(page.clearFilters.intrinsicContentSize.width, SearchPageMetrics.clearHeight)
-        }
         y += SearchPageMetrics.chipHeight
         if !page.olderMentionNote.isHidden {
             y += SearchPageMetrics.noteTop
@@ -2240,22 +2230,17 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
             y += SearchPageMetrics.metaLine
         }
         y += SearchPageMetrics.sortTop
-        if !page.sortButton.isHidden {
-            let prefixFont = page.sortPrefix.font ?? FabricFont.font(size: 13, weight: .regular, design: .standard)
-            let prefixWidth = (page.sortPrefix.stringValue as NSString).size(withAttributes: [.font: prefixFont]).width
-            page.sortPrefix.frame = CGRect(x: left + inset - pad, y: y + (SearchPageMetrics.sortLine - 17) / 2, width: ceil(prefixWidth) + 2 * pad, height: 17)
-            let sortX = left + inset + prefixWidth + SearchPageMetrics.sortLabelGap
-            let sortWidth = min(page.sortButton.intrinsicContentSize.width, max(lineWidth - (sortX - left), 0))
-            page.sortButton.frame = CGRect(x: sortX, y: y, width: sortWidth, height: SearchPageMetrics.sortLine)
-            y += SearchPageMetrics.sortLine
-        }
-        let countX = left + inset + (page.spinner.isHidden ? 0 : SearchPageMetrics.countSpinnerSide + SearchPageMetrics.countSpinnerGap)
+        let sortWidth = page.sortButton.isHidden ? 0 : min(page.sortButton.intrinsicContentSize.width, lineWidth / 2)
+        let rowHeight = SearchPageMetrics.sortLine
+        page.sortButton.frame = CGRect(x: lineEnd - sortWidth, y: y, width: sortWidth, height: rowHeight)
+        let countX = lineStart + (page.spinner.isHidden ? 0 : SearchPageMetrics.countSpinnerSide + SearchPageMetrics.countSpinnerGap)
         if !page.spinner.isHidden {
             let side = SearchPageMetrics.countSpinnerSide
-            page.spinner.frame = CGRect(x: left + inset, y: y + (SearchPageMetrics.countLine - side) / 2, width: side, height: side)
+            page.spinner.frame = CGRect(x: lineStart, y: y + (rowHeight - side) / 2, width: side, height: side)
         }
-        page.countLine.frame = CGRect(x: countX - pad, y: y + 1, width: max(left + inset + lineWidth - countX + pad, 0), height: 17)
-        y += SearchPageMetrics.countLine
+        let countWidth = lineEnd - sortWidth - SearchPageMetrics.chipGap - countX + pad
+        page.countLine.frame = CGRect(x: countX - pad, y: y + (rowHeight - 17) / 2, width: max(countWidth, 0), height: 17)
+        y += rowHeight
         if !page.note.isHidden {
             page.noteGlyph.frame = CGRect(x: left + inset, y: y + 2, width: 13, height: 14)
             let noteWidth = lineWidth - 19
@@ -2267,7 +2252,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
         // sentence).
         if mirrorsFilters {
-            for view in [page.olderMentionNote, page.sortPrefix, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.note]
+            for view in [page.titleLabel, page.clearFilters, page.olderMentionNote, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.note]
             where !view.isHidden {
                 view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
             }
@@ -2315,7 +2300,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         if !page.emptyTitle.isHidden {
             let minimum = y + SearchPageMetrics.stateGap
             // Slack's empty state stands a fixed way under the sort line, not in the middle of the pane.
-            let underSort = page.sortPrefix.isHidden ? minimum : page.sortPrefix.frame.minY + SearchPageMetrics.emptyBelowSort
+            let underSort = page.sortButton.isHidden ? minimum : page.sortButton.frame.minY + SearchPageMetrics.emptyBelowSort
             y = max(minimum, underSort)
             let width = min(SearchPageMetrics.stateColumn, lineWidth)
             let titleHeight: CGFloat

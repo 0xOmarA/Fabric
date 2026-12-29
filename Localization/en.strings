@@ -5998,7 +5998,7 @@
 "searchPageSortedBy" = "Sorted by";
 
 /* Sort of the results page: most relevant first, the default. */
-"searchPageSortRelevant" = "Most relevant (default)";
+"searchPageSortRelevant" = "Most relevant";
 
 /* The default order identified in the open menu. */
 /* @args order:text */
