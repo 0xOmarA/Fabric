@@ -97,7 +97,7 @@ struct EncryptedFilesCapabilityTests {
 
             try await app.openMedia(sent)
             let viewing = try app.session.viewing
-            try await app.settle("the file open in Quick Look") { viewing.quickLookWindows == 1 }
+            try await app.settle("the file open in Quick Look") { viewing.quickLookWindows == 1 && viewing.quickLookShown.first?.shownURL != nil }
             let viewer = try #require(viewing.quickLookShown.first)
             let shown = try #require(viewer.shownURL)
             let folder = shown.deletingLastPathComponent()

@@ -311,14 +311,14 @@ struct FilesTabCompositionTests {
         tab.openItem(at: 1)
         let viewer = MediaViewer.showing(in: window.window)
         _ = await open.scene.rest()
-        let pictures = (viewer?.sequence.current.id.rawValue, viewer?.sequence.items.map(\.id.rawValue), window.quickLooks.isEmpty)
+        let pictures = (viewer?.sequence.current.id.rawValue, viewer?.sequence.items.map(\.id.rawValue), open.session.viewing.quickLookShown.isEmpty)
         viewer?.close()
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let documents = tab.shownEntries.map(\.id.rawValue)
         tab.openItem(at: 0)
-        await open.scene.settle { !window.quickLooks.isEmpty }
-        let series = window.quickLooks.first?.series
+        await open.scene.settle { !open.session.viewing.quickLookShown.isEmpty }
+        let series = open.session.viewing.quickLookShown.first?.series
         await open.close()
 
         #expect(all == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test", "$report:fabric.test"])

@@ -505,7 +505,7 @@ package final class AccountSession {
     }
 
     /// Registers with the account's scope the containers that open windows of their own: the media viewers (each
-    /// releasing its decrypted file; a file still being fetched opens none), the call window and ring mirror (never
+    /// releasing its decrypted file and cancelling any pending preview), the call window and ring mirror (never
     /// again) and the suggestions and emoji pickers of every composer the session made (the shown room's, the thread
     /// card's and the edits in place made from them), so the account's departure closes them all.
     private func ownWindows() {
@@ -661,7 +661,7 @@ package final class AccountSession {
         }
     }
 
-    /// The messages whose media the window shows besides `viewing`'s windows (its media viewer and its Quick Look series),
+    /// The messages whose media the window shows besides `viewing`'s windows (its in-place media viewer),
     /// which the window sets.
     package var shownMediaElsewhere: @MainActor () -> [EventId] = { [] }
     /// Takes the media of the deleted messages among `shownMediaElsewhere` off the window, which the window sets.

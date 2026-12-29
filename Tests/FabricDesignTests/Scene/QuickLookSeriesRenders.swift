@@ -46,8 +46,10 @@ struct QuickLookSeriesRenders {
             let series = try #require(QuickLookSeries(entries: entries, index: 0))
             let source = Documents()
             let preview = QuickLookSeriesWindowController(
-                series: series, clock: TimeSourceInstantClock(scene.time.timeSource),
-                open: source.open, onClose: { _ in })
+                series: series, time: scene.time.timeSource, open: { file, progress in
+                    progress(.downloading(0.5))
+                    return await source.open(file)
+                }, onClose: { _ in })
             let controller = try #require(preview)
             let window = try #require(controller.window)
             defer {
@@ -62,6 +64,7 @@ struct QuickLookSeriesRenders {
             await scene.operate("scene.quickLookNext") { controller.step(.next) }
             await scene.advance(by: .milliseconds(150))
             try await scene.settle("next document waits with progress") { controller.pane.phase == .loading(showProgress: true) }
+            #expect(controller.pane.progressBar.progress == 0.5)
             let loading = try await Self.capture("document-loading", controller: controller, in: scene)
             source.answer(.failure(.unavailable(.network(.serverUnavailable(status: 503)))))
             try await scene.settle("next document failed") { controller.pane.phase == .unavailable }

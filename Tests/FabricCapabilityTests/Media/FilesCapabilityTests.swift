@@ -75,7 +75,7 @@ struct FilesCapabilityTests {
             try await app.settle("Bob's file in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
             try await app.openMedia(sent)
             let viewing = try app.session.viewing
-            try await app.settle("the file open in Quick Look") { viewing.quickLookWindows == 1 }
+            try await app.settle("the file open in Quick Look") { viewing.quickLookWindows == 1 && viewing.quickLookShown.first?.shownURL != nil }
 
             let shown = try app.shownMedia().filter { $0.sender == bob.user }
             let media = try #require(url.split(separator: "/").last.map(String.init))

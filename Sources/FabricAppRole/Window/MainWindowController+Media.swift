@@ -61,9 +61,13 @@ extension MainWindowController {
             return
         }
         statistics.mediaOpens += 1
+        if entry.kind == .file {
+            showQuickLook([entry], at: 0, account: timeline.account)
+            return
+        }
         let viewing = session.viewing
         session.ui.spawn { [weak self] ui in
-            switch await viewing.open(entry) {
+            switch await viewing.play(entry) {
             case .shown:
                 self?.statistics.mediaFilesOpened += 1
             case .failed(let failure):
@@ -117,7 +121,7 @@ extension MainWindowController {
     /// Quick Look over `entries` from the one at `index`: the Files tab's items in their shown order (DESIGN.md 3.26.1),
     /// opened as a photo group's are.
     func openQuickLook(_ entries: [MediaItem], at index: Int, account: AccountKey) {
-        guard entries.indices.contains(index) else {
+        guard session?.surface.key == account, entries.indices.contains(index) else {
             return
         }
         askBeforeOpening(entries) { [weak self] in self?.showQuickLook(entries, at: index, account: account) }
@@ -128,35 +132,14 @@ extension MainWindowController {
         guard let session, session.surface.key == account, let series = QuickLookSeries(entries: entries, index: index) else {
             return
         }
-        let opener = session.mediaOpener
-        let ui = session.ui
-        let shown = PresentationSlot()
-        let controller = QuickLookSeriesWindowController(series: series, clock: parts.clock) { entry in
-            do throws(MediaOpenFailure) {
-                return .success(try await opener.openToView(entry))
-            } catch {
-                return .failure(error)
-            }
-        } onOpened: { [weak self] in
+        session.viewing.preview(series, time: parts.time) { [weak self] in
             self?.statistics.mediaFilesOpened += 1
         } onFailure: { [weak self] failure in
             self?.statistics.mediaOpenFailures += 1
             Log.media.notice("a document preview did not open: \(cases: failure)")
         } onRetry: { [weak self] in
             self?.statistics.mediaRetries += 1
-        } onClose: { [weak self] closed in
-            self?.quickLooks.removeAll { $0 === closed }
-            shown.presentation?.end()
         }
-        guard let controller else {
-            return
-        }
-        shown.presentation = ui.open(controller, as: .mediaViewers)
-        guard shown.presentation != nil else {
-            controller.window?.close()
-            return
-        }
-        quickLooks.append(controller)
     }
 
     /// Sends `files` to the composer's room, which may differ from the last room open behind Threads, one media

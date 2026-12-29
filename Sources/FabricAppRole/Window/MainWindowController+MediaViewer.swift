@@ -96,23 +96,14 @@ extension MainWindowController {
         return showViewer(MediaViewerSequence(items: [opening], index: 0), room: room, account: account)
     }
 
-    /// The messages whose pictures or files the media viewer and the Quick Look series show now.
+    /// Standalone windows belong to the account. Only the in-place viewer belongs to this window.
     func mediaEventsShown() -> [EventId] {
-        (MediaViewer.showing(in: window)?.sequence.items.map(\.id) ?? []) + quickLooks.flatMap { $0.series.entries.map(\.id) }
+        MediaViewer.showing(in: window)?.sequence.items.map(\.id) ?? []
     }
 
-    /// Takes the media of `events`, messages someone deleted, off the window (DC 8.7): the media viewer drops their
-    /// pictures and the Quick Look series drops their documents. Each keeps its current item if it still exists, moves
-    /// to a neighbour if it was removed, and closes when its last item is gone.
     func removeDeletedMedia(_ events: Set<EventId>) {
-        if let viewer = MediaViewer.showing(in: window) {
-            for event in events {
-                viewer.remove(event)
-            }
-        }
-        for series in quickLooks {
-            series.remove(events)
-        }
+        guard let viewer = MediaViewer.showing(in: window) else { return }
+        for event in events { viewer.remove(event) }
     }
 
     /// Closes the media viewer immediately when the main window has another destination.

@@ -2,7 +2,8 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
-package import FabricRuntime
+internal import FabricRuntime
+internal import FabricStrings
 package import QuickLookUI
 
 /// The files Quick Look shows one at a time, from the one chosen (DESIGN.md 3.6.2, 3.6.5): a Files tab's files, the All
@@ -70,9 +71,10 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     /// The plaintext shown by Quick Look.
     private var shown: OpenedFile?
     /// Fetches the selected file again when requested.
-    private let open: @MainActor (MediaItem) async -> Result<OpenedFile, MediaOpenFailure>
+    package typealias Open = @MainActor (MediaItem, @escaping @MainActor (MediaViewerProgress) -> Void) async -> Result<OpenedFile, MediaOpenFailure>
+    private let open: Open
     /// The fetch and the delay before progress is drawn.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The current selection's load. Old results and old Retry buttons cannot replace it.
     private var generation: UInt64 = 0
     /// Informs the account owner of a load outcome.
@@ -88,8 +90,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
 
     /// Fetch the selected file and keep its progress and recovery in this window.
     package init?(
-        series: QuickLookSeries, clock: any InstantClock = TimeSourceInstantClock(.system),
-        open: @escaping @MainActor (MediaItem) async -> Result<OpenedFile, MediaOpenFailure>,
+        series: QuickLookSeries, time: TimeSource = .system, open: @escaping Open,
         onOpened: @escaping () -> Void = {},
         onFailure: @escaping (MediaOpenFailure) -> Void = { _ in },
         onRetry: @escaping () -> Void = {},
@@ -104,10 +105,11 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         self.onFailure = onFailure
         self.onRetry = onRetry
         self.onClose = onClose
-        self.clock = clock
+        clock = TimeSourceInstantClock(time)
+        tasks = ModelTasks(taskActivity: time.activity)
         preview = view
         view.shouldCloseWithWindow = true
-        pane = DocumentPreviewPane(preview: view, waiting: MediaStrings.viewerLoading) {
+        pane = DocumentPreviewPane(preview: view, waiting: L10n.mediaOpeningFile()) {
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         }
         let window = NativeMediaPreviewWindow(.quickLook, title: series.current.shownName, content: pane)
@@ -119,6 +121,20 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
 
     /// Controllers are built in code.
     required init?(coder: NSCoder) { nil }
+
+    /// A loading or unavailable document never supplies bytes to the renderer.
+    package var shownURL: URL? { shown?.url }
+
+    /// Reopening the same document keeps its download or reading position.
+    /// Use the neighbours of the list the person most recently opened it from.
+    func resume(_ requested: QuickLookSeries) -> Bool {
+        let item = requested.current
+        guard series.current.id == item.id, series.current.media == item.media, series.current.shownName == item.shownName else {
+            return false
+        }
+        series = requested
+        return true
+    }
 
     /// Step one item without leaving the previous file under a new title.
     package func step(_ way: QuickLookStep) {
@@ -158,7 +174,14 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         }
         tasks.spawn { [weak self, open] in
             defer { progress.cancel() }
-            let result = await open(entry)
+            let result = await open(entry) { [weak self] progress in
+                guard let self, self.generation == request else { return }
+                switch progress {
+                case .waiting: self.pane.progressBar.progress = nil
+                case .downloading(let fraction): self.pane.progressBar.progress = fraction
+                case .finishing: self.pane.progressBar.progress = 1
+                }
+            }
             guard let self, self.generation == request else {
                 if case .success(let file) = result { file.close() }
                 return
@@ -212,8 +235,8 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     /// Arrows page. Escape and Space close the series.
     private func handle(_ event: NSEvent) -> Bool {
         switch event.specialKey {
-        case .leftArrow?: step(.previous)
-        case .rightArrow?: step(.next)
+        case .leftArrow? where series.entries.count > 1: step(.previous)
+        case .rightArrow? where series.entries.count > 1: step(.next)
         default:
             guard event.keyCode == 53 || event.charactersIgnoringModifiers == " " else {
                 return false
@@ -223,4 +246,23 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
         }
         return true
     }
+}
+
+/// A Quick Look item over a local file.
+///
+/// Quick Look reads the item's URL and title from its own queues, so the class is not main-actor isolated: it
+/// holds two immutable values and nothing else.
+nonisolated final class PreviewItem: NSObject, QLPreviewItem {
+    /// The file.
+    let url: URL
+    let title: String
+
+    /// An item for `url` titled `title`.
+    init(url: URL, title: String) {
+        self.url = url
+        self.title = title
+    }
+
+    var previewItemURL: URL? { url }
+    var previewItemTitle: String? { title }
 }

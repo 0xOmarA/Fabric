@@ -8,6 +8,7 @@ import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
+import QuickLookUI
 import Testing
 
 /// Received files in the production window (hostile-input audit A5 and its media findings): every file Fabric writes
@@ -128,7 +129,11 @@ struct ReceivedFileSafetyCompositionTests {
         let fetchedWhenCancelled = open.scene.transport.paths.filter { $0.contains("fabric.test/run") }.count
         prompts.confirmation = .confirmed
         try await Self.openRow("$run:fabric.test", in: open)
-        await open.scene.settle { open.window.statistics.mediaFilesOpened == 1 }
+        await open.scene.settle { open.window.statistics.mediaFilesOpened + open.window.statistics.mediaOpenFailures > 0 }
+        let stats = open.window.statistics
+        let files = open.session.viewing.quickLookShown
+        #expect(files.count == 1 && files.first?.shownURL != nil)
+        #expect(stats.mediaOpens == 1 && stats.mediaFilesOpened == 1 && stats.mediaOpenFailures == 0)
         let question = prompts.confirmations.last
         await open.close()
 
@@ -139,17 +144,16 @@ struct ReceivedFileSafetyCompositionTests {
         #expect(question?.message == "Open “run.command”?")
     }
 
-    /// An SVG sent as `photo.png` with `image/png`: opening it shows nothing and says why; Quick Look gets no file.
+    /// An SVG sent as `photo.png` with `image/png`: the window explains the refusal and Quick Look gets no file.
     @Test func webContentSentAsAnImageNeverReachesQuickLook() async throws {
         let open = try await Self.launch("$svg:fabric.test", content: Self.svgAsPhoto, media: "svg", bytes: Self.svg)
 
         try await Self.openRow("$svg:fabric.test", in: open)
         await open.scene.settle { open.window.statistics.mediaOpenFailures == 1 }
-        let shown = open.session.viewing.quickLookShown.count
-        let told = open.scene.prompts.informations
+        let preview = try #require(open.session.viewing.quickLookShown.first)
+        let state = try #require(preview.pane.subviews.compactMap { $0 as? TextStateView }.first)
+        #expect(preview.shownURL == nil && preview.preview.previewItem == nil)
+        #expect(state.buttons.isEmpty && state.accessibilityLabel() == L10n.mediaOpenWebContent())
         await open.close()
-
-        #expect(shown == 0)
-        #expect(told == [L10n.mediaOpenWebContent()])
     }
 }

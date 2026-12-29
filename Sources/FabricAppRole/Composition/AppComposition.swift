@@ -345,9 +345,6 @@ package final class AppComposition {
     /// file it shows, and every decrypted or rewritten file its media still hold is deleted (ES 1.5.6), so nothing the
     /// app decrypted stays in the temporary folder after it ends. A copy saved with Save to File… is elsewhere and stays.
     private func closeMediaAtQuit() {
-        for controller in window?.quickLooks ?? [] {
-            controller.window?.close()
-        }
         for session in sessions.values {
             session.viewing.closeAll()
             session.surface.releaseMediaFiles()

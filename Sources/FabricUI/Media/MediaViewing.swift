@@ -8,22 +8,50 @@ package final class MediaViewing {
     private let opener: MediaOpener
     private let presentation: SurfacePresentation
     private var closed = false
-    private var shown: [(event: EventId, window: NSWindowController)] = []
+    private var players: [(event: EventId, window: AVMediaViewerController)] = []
+    package private(set) var quickLookShown: [QuickLookSeriesWindowController] = []
 
     package init(opener: MediaOpener, presentation: SurfacePresentation) {
         self.opener = opener
         self.presentation = presentation
     }
 
-    package var quickLookShown: [QuickLookWindowController] {
-        shown.compactMap { $0.window as? QuickLookWindowController }
+    package var quickLookWindows: Int { quickLookShown.count }
+    package var playerWindows: Int { players.count }
+    package var shownEvents: [EventId] {
+        players.map(\.event) + quickLookShown.flatMap { $0.series.entries.map(\.id) }
     }
 
-    package var quickLookWindows: Int { quickLookShown.count }
-    package var playerWindows: Int { shown.count - quickLookWindows }
-    package var shownEvents: [EventId] { shown.map(\.event) }
+    /// Show the document at the time of the click. Waiting, retry and cancellation
+    /// belong to that window, even if the person moves on to another conversation.
+    package func preview(
+        _ series: QuickLookSeries, time: TimeSource = .system,
+        onOpened: @escaping () -> Void = {}, onFailure: @escaping (MediaOpenFailure) -> Void = { _ in },
+        onRetry: @escaping () -> Void = {}
+    ) {
+        guard !closed else { return }
+        for existing in quickLookShown where existing.resume(series) {
+            presentation.orderFront(existing, as: .mediaViewer)
+            return
+        }
+        let controller = QuickLookSeriesWindowController(series: series, time: time, open: { [opener] entry, progress in
+            do throws(MediaOpenFailure) {
+                return .success(try await opener.openToView(entry, progress: progress))
+            } catch {
+                return .failure(error)
+            }
+        }, onOpened: onOpened, onFailure: onFailure, onRetry: onRetry) { [weak self] closed in
+            self?.quickLookShown.removeAll { $0 === closed }
+        }
+        guard let controller else {
+            onFailure(.notAFile)
+            return
+        }
+        quickLookShown.append(controller)
+        presentation.orderFront(controller, as: .mediaViewer)
+    }
 
-    package func open(_ entry: MediaItem) async -> MediaViewingOutcome {
+    package func play(_ entry: MediaItem) async -> MediaViewingOutcome {
         guard !closed else { return .closed }
         let file: OpenedFile
         do {
@@ -35,34 +63,29 @@ package final class MediaViewing {
             file.close()
             return .closed
         }
-        let onClose: (NSWindowController) -> Void = { [weak self] controller in
-            self?.shown.removeAll { $0.window === controller }
+        let controller = AVMediaViewerController(file: file) { [weak self] closed in
+            self?.players.removeAll { $0.window === closed }
         }
-        let window: NSWindowController? = switch entry.kind {
-        case .video, .audio: AVMediaViewerController(file: file, onClose: onClose)
-        case .image, .file, .sticker: QuickLookWindowController(file: file, onClose: onClose)
-        }
-        guard let window else {
+        guard let controller else {
             file.close()
             return .failed(.notAFile)
         }
-        shown.append((entry.id, window))
-        presentation.orderFront(window, as: .mediaViewer)
-        (window as? AVMediaViewerController)?.startPlayback(for: presentation)
+        players.append((entry.id, controller))
+        presentation.orderFront(controller, as: .mediaViewer)
+        controller.startPlayback(for: presentation)
         return .shown
     }
 
-    @discardableResult
-    package func close(showing events: Set<EventId>) -> Int {
-        let closing = shown.filter { events.contains($0.event) }
-        for entry in closing { entry.window.window?.close() }
-        return closing.count
+    /// A redacted document disappears from the current preview and its neighbours.
+    package func close(showing events: Set<EventId>) {
+        for entry in players where events.contains(entry.event) { entry.window.window?.close() }
+        for controller in quickLookShown { controller.remove(events) }
     }
 
     package func closeAll() {
         closed = true
-        for entry in shown { entry.window.window?.close() }
-        shown.removeAll()
+        for entry in players { entry.window.window?.close() }
+        for controller in quickLookShown { controller.window?.close() }
     }
 }
 

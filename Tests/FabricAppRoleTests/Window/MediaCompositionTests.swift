@@ -93,18 +93,22 @@ struct MediaCompositionTests {
         let refused = #"{"errcode":"M_FORBIDDEN","error":"Refused"}"#
         open.scene.transport.answerOnce(.get, path, status: 403, body: refused)
         open.scene.transport.answer(.get, pathPrefix: path, status: 200, bytes: Array(Self.png))
-        open.scene.prompts.retryAnswer = .tryAgain
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
 
         open.window.pane.openRow(row, in: open.timelineKey)
+        await open.scene.settle { open.window.statistics.mediaOpenFailures == 1 }
+        let preview = try #require(open.session.viewing.quickLookShown.first)
+        let state = try #require(preview.pane.subviews.compactMap { $0 as? TextStateView }.first)
+        let retry = try #require(state.buttons.first)
+        retry.performClick(nil)
         await open.scene.settle { open.window.statistics.mediaFilesOpened == 1 }
         let asked = open.scene.transport.paths.filter { $0.contains("/media/download/fabric.test/late") }.count
-        let offers = open.scene.prompts.retryOffers
+        #expect(open.session.viewing.quickLookShown.first === preview && preview.shownURL != nil)
+        #expect(open.scene.prompts.retryOffers.isEmpty)
         await open.close()
 
         #expect(asked == 2)
-        #expect(offers.count == 1)
         #expect(open.window.statistics.mediaOpenFailures == 1)
         #expect(open.window.statistics.mediaRetries == 1)
     }
@@ -115,7 +119,6 @@ struct MediaCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.document("$gone:fabric.test", media: "gone")])
         let path = "/_matrix/client/v1/media/download/fabric.test/gone"
         open.scene.transport.answer(.get, pathPrefix: path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#)
-        open.scene.prompts.retryAnswer = .tryAgain
         try await open.showRoomWithRows(open.rooms[0])
         let row = try #require(open.window.timeline.displayed.first { if case .media = $0.content { true } else { false } })
         let connection = MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation
@@ -123,13 +126,14 @@ struct MediaCompositionTests {
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.scene.settle { open.window.statistics.mediaOpenFailures == 1 }
         let asked = open.scene.transport.paths.filter { $0.contains("/media/download/fabric.test/gone") }.count
-        let said = open.scene.prompts.informations
-        let offers = open.scene.prompts.retryOffers
+        let preview = try #require(open.session.viewing.quickLookShown.first)
+        let state = try #require(preview.pane.subviews.compactMap { $0 as? TextStateView }.first)
+        let message = try #require(state.bodyLabel?.stringValue)
+        #expect(preview.shownURL == nil && state.buttons.isEmpty)
+        #expect(open.scene.prompts.informations.isEmpty && open.scene.prompts.retryOffers.isEmpty)
         await open.close()
 
-        #expect(asked == 1)
-        #expect(offers.isEmpty)
-        #expect(said.count == 1 && said.first != connection && said.first?.isEmpty == false)
+        #expect(asked == 1 && !message.isEmpty && message != connection)
         #expect(open.window.statistics.mediaRetries == 0)
     }
 

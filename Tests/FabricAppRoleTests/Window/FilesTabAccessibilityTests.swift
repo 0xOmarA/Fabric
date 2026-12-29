@@ -40,7 +40,7 @@ struct FilesTabAccessibilityTests {
         let pressed = lastItem?.perform("AXPress") ?? false
         await open.scene.settle { MediaViewer.showing(in: window.window) != nil }
         let viewer = MediaViewer.showing(in: window.window)
-        let opened = (viewer?.sequence.current.id, window.quickLooks.isEmpty)
+        let opened = (viewer?.sequence.current.id, open.session.viewing.quickLookShown.isEmpty)
         viewer?.close()
         let selected = tab.grid.selectionIndexPaths.first?.item
         let lastLoaded = tab.itemView(of: last.id).map { view in

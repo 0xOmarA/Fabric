@@ -15,7 +15,8 @@ package final class DocumentPreviewPane: ProgrammaticView {
     /// The view supplied by the system renderer.
     package let preview: NSView
     /// The waiting affordance, with a name from the host.
-    package let progress = NSProgressIndicator()
+    package let progressBar = MediaViewerProgressBar()
+    private let loadingTitle: NSTextField
     /// The current phase, independent of previous items.
     package private(set) var phase: Phase = .loading(showProgress: false)
     /// Whether the indicator should animate.
@@ -27,15 +28,17 @@ package final class DocumentPreviewPane: ProgrammaticView {
     package init(preview: NSView, waiting: String, reducesMotion: @escaping () -> Bool) {
         self.preview = preview
         self.reducesMotion = reducesMotion
+        loadingTitle = NSTextField(labelWithString: waiting)
         super.init(frame: NativeMediaPreviewWindow.Kind.quickLook.frame)
         addSubview(preview)
-        addSubview(progress)
-        progress.style = .spinning
-        progress.controlSize = .small
-        progress.isIndeterminate = true
-        progress.isDisplayedWhenStopped = true
-        progress.setAccessibilityLabel(waiting)
-        progress.identifier = NSUserInterfaceItemIdentifier("fabric.design.quick-look-progress")
+        addSubview(progressBar)
+        addSubview(loadingTitle)
+        loadingTitle.alignment = .center
+        loadingTitle.textColor = .secondaryLabelColor
+        loadingTitle.setAccessibilityElement(false)
+        loadingTitle.cell?.setAccessibilityElement(false)
+        progressBar.setAccessibilityLabel(waiting)
+        progressBar.identifier = NSUserInterfaceItemIdentifier("fabric.design.quick-look-progress")
         update(.loading(showProgress: false))
     }
 
@@ -51,12 +54,10 @@ package final class DocumentPreviewPane: ProgrammaticView {
         case .ready: false
         case .unavailable: failure != nil
         }
-        progress.isHidden = phase != .loading(showProgress: true)
-        if progress.isHidden || reducesMotion() {
-            progress.stopAnimation(nil)
-        } else {
-            progress.startAnimation(nil)
-        }
+        progressBar.isHidden = phase != .loading(showProgress: true)
+        loadingTitle.isHidden = progressBar.isHidden
+        if progressBar.isHidden { progressBar.progress = nil }
+        progressBar.reducesMotion = reducesMotion()
     }
 
     /// Replaces the native renderer with an explanation and action in this window.
@@ -68,12 +69,25 @@ package final class DocumentPreviewPane: ProgrammaticView {
         update(.unavailable)
     }
 
-    /// Keep the system preview on the full rect and center the waiting mark.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// Keep the system preview full size, including after a slow request.
     override package func layout() {
         super.layout()
         preview.frame = bounds
         failure?.frame = bounds
-        let side = NativeMediaPreviewMetrics.progressSide
-        progress.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        let width = min(bounds.width, MediaViewerMetrics.loadingBarWidth)
+        let gap = MediaViewerMetrics.loadingLabelGap
+        let height = loadingTitle.fittingSize.height
+        let y = floor(bounds.midY + (gap + MediaViewerMetrics.barHeight - height) / 2)
+        loadingTitle.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
+        progressBar.frame = CGRect(x: floor(bounds.midX - width / 2), y: loadingTitle.frame.minY - gap - MediaViewerMetrics.barHeight,
+            width: width, height: MediaViewerMetrics.barHeight)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            progressBar.apply(track: .tertiaryLabelColor, fill: .labelColor)
+        }
     }
 }

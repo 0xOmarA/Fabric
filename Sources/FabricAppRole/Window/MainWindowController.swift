@@ -341,8 +341,6 @@ package final class MainWindowController: NSWindowController {
     }
     /// Follows the window's appearance, so the transcript's baked ink follows light and dark.
     private var appearanceObservation: NSKeyValueObservation?
-    /// The Quick Look windows search opened over a series of files, kept until the user closes them.
-    var quickLooks: [QuickLookSeriesWindowController] = []
     /// What the window gives the media viewer showing now (DESIGN.md C71), kept while it shows.
     var mediaViewerSource: WindowMediaViewerSource?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the

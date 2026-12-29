@@ -245,8 +245,8 @@ struct FilesTabPointerTests {
         let documentItems = documentMenu.items.map(\.title)
         let quickLook = try #require(documentMenu.items.first)
         tab.mediaMenuChosen(quickLook)
-        await open.scene.settle { !window.quickLooks.isEmpty }
-        let series = window.quickLooks.first?.series
+        await open.scene.settle { !open.session.viewing.quickLookShown.isEmpty }
+        let series = open.session.viewing.quickLookShown.first?.series
         await open.close()
 
         let every = [

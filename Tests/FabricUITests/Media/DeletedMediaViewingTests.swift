@@ -21,13 +21,13 @@ struct DeletedMediaViewingTests {
             let viewing = MediaViewing(opener: opener, presentation: .offscreen(SurfaceRecorder()))
             let deleted = try Self.picture("$deleted:example.org", uri: "mxc://example.org/deleted")
             let kept = try Self.picture("$kept:example.org", uri: "mxc://example.org/kept")
-            _ = await viewing.open(deleted)
-            _ = await viewing.open(kept)
+            defer { viewing.closeAll() }
+            viewing.preview(try #require(QuickLookSeries(entries: [deleted], index: 0)))
+            viewing.preview(try #require(QuickLookSeries(entries: [kept], index: 0)))
             try #require(viewing.quickLookWindows == 2, "both pictures show")
 
-            let closed = viewing.close(showing: [deleted.id])
+            viewing.close(showing: [deleted.id])
 
-            #expect(closed == 1)
             #expect(viewing.quickLookWindows == 1)
             #expect(viewing.shownEvents == [kept.id])
         }

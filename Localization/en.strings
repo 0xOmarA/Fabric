@@ -1153,6 +1153,9 @@
 /* What VoiceOver says of the loading bar while the full picture is on its way. */
 "mediaViewerLoading" = "Loading the full picture";
 
+/* A document is on the way to its Quick Look window. */
+"mediaOpeningFile" = "Opening file…";
+
 /* What VoiceOver adds to the picture's name while it is fitted to the space. */
 "mediaViewerFitted" = "fitted";
 

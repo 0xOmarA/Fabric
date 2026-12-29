@@ -31,6 +31,9 @@ struct MediaPlaintextCompositionTests {
         let copies = Self.copies(in: opened.area)
         let viewer = try #require(open.session.viewing.quickLookShown.first)
 
+        #expect(viewer.window?.title == "report.txt")
+        let shown = try #require(viewer.shownURL)
+        #expect(try Data(contentsOf: shown) == Self.original)
         viewer.window?.close()
         await open.scene.settle { Self.copies(in: opened.area).isEmpty }
         let after = Self.copies(in: opened.area)
@@ -83,6 +86,33 @@ struct MediaPlaintextCompositionTests {
         #expect(copies.count == 2)
         #expect(after.isEmpty)
         #expect(followed.isEmpty)
+    }
+
+    /// The second click must keep the same pending window. Closing it cancels
+    /// the request, even if an encrypted response arrives afterwards.
+    @Test func closingAPendingPreviewStopsBothOpens() async throws {
+        let started = try await Self.startOpeningEncryptedFile(download: .held)
+        let open = started.open
+        let viewing = open.session.viewing
+        let first = try #require(viewing.quickLookShown.first)
+        let row = try SignedOutAccountCompositionTests.mediaRow("$secret:fabric.test", in: open.window)
+        open.window.pane.openRow(row, in: open.timelineKey)
+        #expect(viewing.quickLookShown.count == 1 && viewing.quickLookShown.first === first)
+        #expect(first.shownURL == nil)
+        let preview = try #require(first.window)
+        let escape = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: preview.windowNumber,
+            context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53)
+        preview.sendEvent(try #require(escape))
+        #expect(viewing.quickLookShown.isEmpty)
+        for path in Self.downloadPaths {
+            open.scene.transport.answer(.get, pathPrefix: path, status: 200, bytes: started.ciphertext)
+        }
+        let answered = await open.scene.rest()
+        #expect(answered == .resting)
+        #expect(viewing.quickLookShown.isEmpty && first.shownURL == nil)
+        #expect(Self.copies(in: started.area).isEmpty && started.area.openFiles.isEmpty)
+        await open.close()
     }
 
     /// The account signs out while the encrypted original it is opening is still downloading, and the download is answered
@@ -176,14 +206,12 @@ struct MediaPlaintextCompositionTests {
     static let downloadPaths = ["/_matrix/client/v1/media/download/fabric.test/secret", "/_matrix/media/v3/download/fabric.test/secret"]
 
     /// Launches with one room holding an encrypted file message whose ciphertext the server serves, opens it from the
-    /// timeline and waits until its decrypted copy is in the temporary area and the viewer window shows it: the copy is
-    /// written before the window opens (`MediaViewing.open` shows the file once the repository handed it over), so a
-    /// test that waited for the copy alone could find no viewer yet.
+    /// timeline and waits until the window has actually handed the decrypted file to Quick Look.
     static func openEncryptedFile() async throws -> OpenedEncryptedFile {
         let started = try await startOpeningEncryptedFile(download: .served)
         let open = started.open
         let viewing = open.session.viewing
-        await open.scene.settle { !copies(in: started.area).isEmpty && !viewing.quickLookShown.isEmpty }
+        await open.scene.settle { viewing.quickLookShown.first?.shownURL != nil }
         return OpenedEncryptedFile(open: open, area: started.area)
     }
 

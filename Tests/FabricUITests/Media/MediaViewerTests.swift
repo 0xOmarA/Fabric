@@ -59,26 +59,6 @@ struct MediaViewerTests {
         #expect(visible == false)
     }
 
-    /// A Quick Look window previews the local file it was given, and closing it deletes the decrypted temporary
-    /// file and tells its owner once.
-    @Test func quickLookWindowPreviewsTheFileAndDeletesItsPlaintextOnClose() throws {
-        let temporary = try temporaryFile(Data("report".utf8))
-        let file = OpenedFile(kind: .file, title: "report.txt", plaintext: .temporary(temporary))
-        var closed = 0
-        let controller = QuickLookWindowController(file: file) { _ in closed += 1 }
-
-        let shown = controller?.shownURL
-        let existedBefore = FileManager.default.fileExists(atPath: temporary.url.path(percentEncoded: false))
-        controller?.window?.close()
-        let existsAfter = FileManager.default.fileExists(atPath: temporary.url.path(percentEncoded: false))
-
-        #expect(shown == temporary.url)
-        #expect(controller?.window?.title == "report.txt")
-        #expect(existedBefore)
-        #expect(!existsAfter)
-        #expect(closed == 1)
-    }
-
     /// The player window plays the file's URL, pauses and detaches the player when it closes, and deletes a
     /// temporary file it owned; a cache file is left where it is.
     @Test func playerWindowReleasesItsTemporaryFileOnCloseAndLeavesCacheFilesAlone() throws {
@@ -120,14 +100,24 @@ struct MediaViewerTests {
 
     /// Bytes in memory are not a file any viewer can read: no window is made for them and their plaintext is
     /// released.
-    @Test func plaintextInMemoryIsNotShownByAnyViewer() throws {
+    @Test func plaintextInMemoryIsNotShownByAnyViewer() async throws {
         let file = OpenedFile(kind: .image, title: "memory", plaintext: .memory(Data("bytes".utf8)))
 
-        let quickLook = QuickLookWindowController(file: file) { _ in }
+        let item = try DeletedMediaViewingTests.picture("$memory:example.org", uri: "mxc://example.org/memory")
+        let series = try #require(QuickLookSeries(entries: [item], index: 0))
+        let (results, outcome) = AsyncStream<MediaOpenFailure?>.makeStream()
+        let controller = QuickLookSeriesWindowController(
+            series: series, open: { _, _ in .success(file) }, onOpened: { outcome.yield(nil) },
+            onFailure: { outcome.yield($0) }, onClose: { _ in outcome.finish() })
+        let quickLook = try #require(controller)
+        defer { quickLook.window?.close() }
+        var statuses = results.makeAsyncIterator()
+        let failed = await statuses.next()
         let player = AVMediaViewerController(file: file) { _ in }
 
         #expect(file.url == nil)
-        #expect(quickLook == nil)
+        #expect(failed == .some(.notAFile))
+        #expect(quickLook.shownURL == nil)
         #expect(player == nil)
     }
 }

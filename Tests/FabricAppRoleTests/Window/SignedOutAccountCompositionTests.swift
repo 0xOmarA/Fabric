@@ -291,6 +291,7 @@ struct SignedOutAccountCompositionTests {
         window.navigate(to: .room(open.account.key, .room(open.rooms[0]), via: []))
         await open.scene.settle { window.session?.surface.key == open.account.key && window.shownFacts?.room == open.rooms[0] }
         let before = (first.viewing.quickLookWindows, second.viewing.quickLookWindows)
+        let waiting = second.viewing.quickLookShown.filter { $0.shownURL == nil }.map { $0.series.current.id.rawValue }
 
         try await Self.retireTheSecondAccount(in: open)
         await open.scene.settle { second.viewing.quickLookWindows == 0 }
@@ -300,7 +301,7 @@ struct SignedOutAccountCompositionTests {
         await open.close()
 
         #expect(before.0 == 1)
-        #expect(before.1 == 1)
+        #expect(before.1 == 2 && waiting == ["$late:fabric.test"])
         #expect(after.0 == 1)
         #expect(after.1 == 0)
         #expect(after.2 == 0)

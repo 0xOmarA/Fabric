@@ -290,6 +290,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case mediaViewerFailedPicture
     case mediaViewerFailedVideo
     case mediaViewerLoading
+    case mediaOpeningFile
     case mediaViewerFitted
     case mediaViewerAvailableAfterDownload
     case mediaViewerPlay
@@ -2864,6 +2865,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .mediaViewerFailedPicture: return .literal("Couldn’t load this picture")
         case .mediaViewerFailedVideo: return .literal("Couldn’t load this video")
         case .mediaViewerLoading: return .literal("Loading the full picture")
+        case .mediaOpeningFile: return .literal("Opening file…")
         case .mediaViewerFitted: return .literal("fitted")
         case .mediaViewerAvailableAfterDownload: return .literal("Available when the download finishes")
         case .mediaViewerPlay: return .literal("Play")
