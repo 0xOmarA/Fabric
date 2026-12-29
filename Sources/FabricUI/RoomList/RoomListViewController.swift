@@ -348,8 +348,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
     }
 
-    /// Warms a likely next conversation only on physical pointer movement.
-    package var roomUnderPointerChanged: (RoomId?) -> Void = { _ in }
+    /// Prepare the likely destination of a pointer movement or a Find command.
+    package var prepareConversation: (RoomId) -> Void = { _ in }
 
     /// The conversations immediately before and after the selected row, in display order.
     package var nearbyConversations: [RoomId] {
@@ -376,9 +376,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 // next target. Only real movement renews the hold, never a layout
                 // change or another message. The existing timer checks it again.
                 if case .held = pending { pending = .held(since: environment.clock.now()) }
-                roomUnderPointerChanged(room)
-            } else {
-                roomUnderPointerChanged(nil)
+                prepareConversation(room)
             }
         }
         table.didTrackClick = { [weak self] in
@@ -481,6 +479,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         findField.moveMatch = { [weak self] step in
             guard let self, let matches = self.directMatches else { return false }
             matches.moveHighlight(step)
+            if let target = matches.current { self.prepareConversation(target.room) }
             if let row = matches.rows[matches.highlighted] {
                 self.environment.poster.post(.focusedUIElementChanged, for: row)
             }
@@ -899,6 +898,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: .zero, size: clip.bounds.size)).origin)
         scrollView.reflectScrolledClipView(clip)
         if query.isEmpty { revealSelectedRow() }
+        else if let first = rows.lazy.compactMap(\.item).first { prepareConversation(first.id) }
         updateEmptyList()
     }
 
@@ -987,6 +987,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         if newQuery {
             panel.show(candidates)
+            if let first = panel.current { prepareConversation(first.room) }
         } else {
             panel.refresh(candidates)
         }

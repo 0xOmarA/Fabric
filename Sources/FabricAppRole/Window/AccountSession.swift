@@ -391,8 +391,8 @@ package final class AccountSession {
         opener = { [weak self] room, origin in
             self?.openFromConversationList(room, origin: origin)
         }
-        list.roomUnderPointerChanged = { [weak self] room in
-            if let room { self?.prepareConversations([room], after: .milliseconds(50)) }
+        list.prepareConversation = { [weak self] room in
+            self?.prepareConversations([room], after: .milliseconds(50))
         }
         list.onFilterChange = { [weak self] filter in
             self?.announce(filter.announcement)
@@ -1577,7 +1577,9 @@ package final class AccountSession {
         } else {
             afterReading = nil
         }
-        if origin == .pointer || afterReading != nil || readingStop(in: room) != nil {
+        // Return in Find and a pointer click both commit to a destination.
+        // Keep the old transcript until the local page can replace it.
+        if origin != .selection || afterReading != nil || readingStop(in: room) != nil {
             openWithLocalPage(room, origin: origin, afterReading: afterReading)
         } else {
             open(room, origin: origin)
