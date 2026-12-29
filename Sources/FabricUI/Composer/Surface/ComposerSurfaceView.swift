@@ -14,7 +14,7 @@ internal import FabricTextLayout
 /// typing line and the new-line hint while there is text).
 ///
 /// One `NSGlassEffectContainerView` holds one regular `NSGlassEffectView`: Liquid Glass is the one way the box differs
-/// from Slack's. Everything inside the glass is plain, top to bottom: the context bands (notice, upload, reply),
+/// from Slack's. Everything inside the glass is plain, top to bottom: the context bands (notice, reply),
 /// text, attachments and a single tool row with inline formatting and Send at the far right. Send is drawn inside the glass, so it reads as part of the composer's one surface. A bar
 /// that replaces the composer ([C60]) takes the same glass. In a right-to-left language every part inside the box and
 /// in the strip is measured from the right edge (DESIGN.md 3.0): + at the right, Send at the far left.
@@ -181,16 +181,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var showPeople: (([UserId]) -> Void)?
     /// Verify This Mac… on the trust row, while this Mac is not verified.
     package var verifyThisMac: (() -> Void)?
-    /// The upload summary in the band above the box.
-    package let uploadPill = ComposerUploadPill()
-    /// The card that draws the upload summary above the composer's field chrome.
-    package weak var overlayHost: NSView? {
-        didSet {
-            uploadPill.removeFromSuperview()
-            overlayHost?.addSubview(uploadPill)
-            needsLayout = true
-        }
-    }
+    /// Progress uses the same strip in every editor, including replies inside the scrolling Threads list.
+    package let uploadStatus = ComposerUploadStatus()
     /// The conversation card that takes files dropped on it, whose drags the bound message box passes on.
     package weak var dropCard: ConversationDropView? {
         didSet {
@@ -247,13 +239,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let typingLine = TypingLineView()
     /// The new-line hint, Slack's "Shift + Return to add a new line", on the strip's trailing side while there is text.
     package let returnHint = ComposerAccessoryText.hintLabel()
-    /// The card's own uploads running, which the upload pill shows.
+    /// Upload progress changes the status line without measuring the draft or resizing the transcript.
     package var uploads: ComposerUploads? {
         didSet {
-            guard uploads != oldValue else {
-                return
+            guard uploads != oldValue else { return }
+            if let uploads {
+                uploadStatus.show(uploads)
+                // End the handoff from the submitted chips once a file is uploading.
+                if showingSubmittedFiles { refresh() }
             }
-            refresh()
+            if uploads?.label != oldValue?.label { layoutStrip(width: bounds.width) }
         }
     }
     /// The bar in the composer's place, if any.
@@ -448,6 +443,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
         strip.addSubview(typingLine)
         strip.addSubview(returnHint)
+        uploadStatus.isHidden = true
+        strip.addSubview(uploadStatus)
         addSubview(strip)
     }
 
@@ -586,7 +583,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package func showTyping(_ members: [TypingMember]) {
         typingLine.show(members)
         typingWidth = typingLine.preferredWidth
-        needsLayout = true
+        layoutStrip(width: bounds.width)
     }
 
     /// The card's transcript changed: a reply row waiting for its original, or showing one that changed (deleted,
@@ -620,17 +617,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
-    /// The space for the upload summary and its separation from the field.
-    private var uploadBandHeight: CGFloat {
-        guard uploads != nil, overlayHost != nil, replacement == nil else { return 0 }
-        return ComposerUploadPill.height + ComposerUploadPill.gapAboveBox
-    }
-
-    /// The accessory's height in a card `cardHeight` tall, including any upload summary and the bottom strip.
+    /// The field and the reserved strip beneath it.
     package func accessoryHeight(cardHeight: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
         let size = measure(width: bounds.width)
-        let height = size.glassHeight + uploadBandHeight
+        let height = size.glassHeight
         reportedHeight = height
         return height + bottomInset
     }
@@ -718,7 +709,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(innerWidth, 1))
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
-            let availableHeight = max(cardHeight - uploadBandHeight, 0)
+            let availableHeight = max(cardHeight, 0)
             let viewport = ComposerPollChoiceList.viewportHeight(
                 target: availableHeight * ComposerLayout.capShare - fixed, available: availableHeight - bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
@@ -849,9 +840,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             needsLayout = true
             return
         }
-        if let uploads {
-            uploadPill.show(uploads)
-        }
         if let target = replyTarget {
             showReply(target)
         }
@@ -890,7 +878,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refreshHint()
         needsLayout = true
         let size = measure(width: bounds.width)
-        let height = size.glassHeight + uploadBandHeight
+        let height = size.glassHeight
         if height != reportedHeight {
             statistics.hostLayouts &+= 1
             heightChanged()
@@ -1182,7 +1170,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
         let fills = fillRows
         let lineHeight = fieldTypography.lineHeight(of: nil)
-        let available = max(cardHeight - uploadBandHeight, 0)
+        let available = max(cardHeight, 0)
         let space = ComposerLayout.EditorSpace(
             fillRows: fills, chipRows: chipRows, cardHeight: available, windowHeight: windowHeight, line: lineHeight, inset: bottomInset)
         guard let view = composer?.textView, let text = view.storage, text.length > 0 || view.trailingParagraph != nil, textWidth > 0 else {
@@ -1218,7 +1206,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         fieldChrome.place(in: glassFrame, focus: fieldFocus)
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
-        layoutUploadPill(glassFrame: glassFrame)
         let tools: [NSView] = [
             textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, draftsButton,
             arrowSendButton, labeledSendButton,
@@ -1361,32 +1348,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// Centres the summary in the reserved space above the field so the transcript stays clear.
-    private func layoutUploadPill(glassFrame: CGRect) {
-        guard let host = overlayHost, uploads != nil, replacement == nil, !isHiddenOrHasHiddenAncestor else {
-            uploadPill.isHidden = true
-            return
-        }
-        uploadPill.isHidden = false
-        let width = uploadPill.width(limit: glassFrame.width)
-        let local = CGRect(
-            x: (glassFrame.midX - width / 2).rounded(), y: glassFrame.minY - ComposerUploadPill.gapAboveBox - ComposerUploadPill.height, width: width,
-            height: ComposerUploadPill.height)
-        uploadPill.frame = host.convert(convert(local, to: nil), from: nil)
-    }
-
-    /// A hidden surface hides its pill.
-    override package func viewDidHide() {
-        super.viewDidHide()
-        uploadPill.isHidden = true
-    }
-
-    /// A surface shown again places its pill again.
-    override package func viewDidUnhide() {
-        super.viewDidUnhide()
-        needsLayout = true
-    }
-
     /// Whether two fill rows are the same row.
     private static func sameKind(_ lhs: ComposerFillRow, _ rhs: ComposerFillRow) -> Bool {
         switch (lhs, rhs) {
@@ -1463,18 +1424,26 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // The reason's line says what the server can read, so it never gives way to the typing line, which is cut instead.
         let reason = shownHint?.reason == true
         let preparing = (shownHint?.preparing ?? 0) > 0
-        let availableTypingWidth = reason || preparing ? max(hintFrame.minX - sideInset - 16, 0) : inner
-        let typingWidth = min(typingWidth, availableTypingWidth)
+        let trailing = width - sideInset
+        let end = reason ? max(sideInset, hintFrame.minX - 16) : trailing
+        let room = max(0, end - sideInset)
+        // Leave the start of a typing notice visible alongside the upload. A
+        // moderation warning always keeps its entire width.
+        let statusWidth = uploads == nil || preparing ? 0 : uploadStatus.width(limit: room - min(typingWidth, room / 3))
+        uploadStatus.isHidden = statusWidth == 0
+        uploadStatus.frame = CGRect(x: end - statusWidth, y: 0, width: statusWidth, height: ComposerLayout.stripHeight)
+        let typingLimit = statusWidth > 0 ? max(0, room - statusWidth - 16)
+            : (reason || preparing ? max(0, hintFrame.minX - sideInset - 16) : inner)
+        let typingWidth = min(typingWidth, typingLimit)
         typingLine.frame = CGRect(x: sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
-        // The shortcut describes the editor that will actually receive Return.
         let keyHintFits = (textFocused || composer?.window == nil) && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         let showsHint = preparing || (sendability.sends && sendability.hasText && (reason || keyHintFits))
-        returnHint.isHidden = !showsHint
+        returnHint.isHidden = !showsHint || (statusWidth > 0 && !reason)
         returnHint.frame = hintFrame
         let mirror = LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
         returnHint.alignment = mirror.rightToLeft ? .left : .right
-        mirror.apply(to: [typingLine, returnHint])
+        mirror.apply(to: [typingLine, returnHint, uploadStatus])
     }
 
     // MARK: Actions

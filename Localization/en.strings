@@ -3551,11 +3551,11 @@
 /* Accessibility label and tooltip of the overflow cell at the end of a narrow message box's tool row, which opens the tools that don't fit. */
 "composerMoreTools" = "More";
 
-/* The composer's upload pill while one own file uploads; the argument is the file's name. */
+/* The composer's upload status while one own file uploads; the argument is the file's name. */
 /* @args name:text */
 "composerUploadingOne" = "Uploading %1$@";
 
-/* The composer's upload pill while several own files upload; the argument is how many. */
+/* The composer's upload status while several own files upload; the argument is how many. */
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 
@@ -7763,7 +7763,7 @@
 /* The control on a cancelled-upload notice that removes the notice for good. */
 "timelineFixDismiss" = "Dismiss";
 
-/* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
+/* The composer's upload status once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
 "composerUploadFinishing" = "Finishing…";
 
 /* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */

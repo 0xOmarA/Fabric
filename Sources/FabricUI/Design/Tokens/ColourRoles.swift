@@ -664,8 +664,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// (`--dt_color-ctr-sec`), opaque, so the box reads a step lighter than the pane whatever the glass picks up; none in
     /// light, where the glass over the white card is Slack's white
     case composerBody
-    /// 2.6.10; used by C56: Slack's upload toast above the message box (`composer/020`)
-    case uploadPill
     /// 2.6.10; used by C56: an attachment chip's tile for a PDF, Slack's red (`composer/009`); C42 file cards
     case fileTilePDF
     /// 2.6.10; used by C56: an attachment chip's tile for any other file, Slack's blue (`composer/020`); C42 file cards
@@ -1131,7 +1129,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .suggestionMatchSelected: .constant(.hex(0xECC75D))
         case .suggestionMatchSelectedText: .init(standard: .hex(0x1E4D87), increased: .hex(0x0B3A70))
         case .composerBody: .init(.white(0), .hex(0x1D2024), .white(0), .hex(0x1A1D21, alpha: 0.6))
-        case .uploadPill: .init(standard: .hex(0x2E639E), increased: .hex(0x1E4D80))
         case .fileTilePDF: .init(standard: .hex(0xE01E5A), increased: .hex(0xB8134A))
         case .fileTileGeneric: .init(standard: .hex(0x4A99CC), increased: .hex(0x2B76A8))
         case .fileTileText: .overriding(.fileTileGeneric, standardDark: .hex(0x1D9BD1))

@@ -224,7 +224,7 @@ extension MainWindowController {
     /// said too, and nothing is sent.
     ///
     /// The file is an upload of the card whose row the user chose Send as File in (DESIGN.md 3.11.8: "sent from this
-    /// card"): noted on that card's timeline before it is sent, it shows in that card's upload pill, the thread card's
+    /// card"): noted on that card's timeline before it is sent, it shows in that card's upload status, the thread card's
     /// for a message of a thread (one the conversation's box sent with Reply in Thread included, whose row shows only
     /// there); a file never recorded has its note dropped again.
     func sendAsFile(_ file: FileToSend, placement: MessagePlacement, replacing transaction: TransactionId, in timeline: TimelineKey) {

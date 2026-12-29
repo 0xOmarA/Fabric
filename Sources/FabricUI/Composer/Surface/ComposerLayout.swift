@@ -3,8 +3,7 @@ internal import FabricComponents
 package import Foundation
 
 /// A band across the top of the message box (DESIGN.md 3.11.8), in the order they stack: the context rows Slack attaches
-/// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
-/// above the box (`ComposerUploadPill`, `composer/020`).
+/// to its box (a notice, the message replied to) and the formatting bar. Upload progress shares the strip below the box.
 nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The trust row wraps the full verification message at the available width.
     case trust(lines: Int)

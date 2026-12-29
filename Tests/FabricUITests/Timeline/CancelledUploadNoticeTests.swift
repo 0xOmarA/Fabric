@@ -11,7 +11,7 @@ import Testing
 @testable import FabricPresentation
 
 /// The notice where an own message was whose upload the user cancelled after its file reached the server (DESIGN 3.11.8,
-/// owner's words of 2026-11-13), and the composer pill's last stretch: a quiet notice, never red, with the owner's title
+/// owner's words of 2026-11-13), and the composer status's last stretch: a quiet notice, never red, with the owner's title
 /// and explanation for what the server kept, Dismiss as its one control, the same words for VoiceOver, read out when the
 /// notice takes the place of the uploading message; and "Finishing…" in place of 100% while every byte has gone and the
 /// server has not answered.
@@ -118,19 +118,19 @@ struct CancelledUploadNoticeTests {
         #expect(atOpening.isEmpty)
     }
 
-    /// The pill reads the share while bytes go and "Finishing…" once all went, for the eye and for VoiceOver alike.
-    @Test func pillSaysFinishingOnceEveryByteWent() {
-        let pill = ComposerUploadPill()
+    /// The status reads the share while bytes go and "Finishing…" once all went, for the eye and for VoiceOver alike.
+    @Test func statusSaysFinishingOnceEveryByteWent() {
+        let status = ComposerUploadStatus()
         let label = L10n.composerUploadingOne(name: "report.pdf")
 
-        pill.show(ComposerUploads(label: label, fraction: 0.4))
-        let going = (pill.percentage.stringValue, pill.accessibilityValue() as? String)
-        pill.show(ComposerUploads(label: label, fraction: 1))
-        let finishing = (pill.percentage.stringValue, pill.accessibilityValue() as? String)
+        status.show(ComposerUploads(label: label, fraction: 0.4))
+        let going = (status.percentage.stringValue, status.accessibilityValue() as? String)
+        status.show(ComposerUploads(label: label, fraction: 1))
+        let finishing = (status.percentage.stringValue, status.accessibilityValue() as? String)
 
         #expect(going.0 == "40%" && going.1 == "40%")
         #expect(finishing.0 == "Finishing…" && finishing.1 == "Finishing…")
-        #expect(pill.accessibilityLabel() == label)
+        #expect(status.accessibilityLabel() == label)
     }
 
     /// The notice of `left` for a file named report.pdf, in transaction `id`, starting a run of the account named Noor.

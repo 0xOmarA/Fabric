@@ -122,7 +122,7 @@ package final class TimelineModel: Observable {
     /// sync commit land in either order, and a message must never leave the list between them.
     private var placedEchoes: [PlacedEcho] = []
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
-    /// card (Reply in Thread), they show in no row of this timeline but in its card's upload pill.
+    /// card (Reply in Thread), they show in no row of this timeline but in its card's upload status.
     private var recordedThreadUploads: [OutgoingEchoItem] = []
     /// The uploads this timeline's card started (`noteCardUploads`): its composer's files and the files Send as File sent
     /// from its rows. They tell the conversation card's uploads into a thread from the thread card's, and the thread
@@ -412,7 +412,7 @@ package final class TimelineModel: Observable {
     }
 
     /// The echoes uploading now that were sent from this timeline's card, each with its live figure, for the composer's
-    /// upload pill (DESIGN.md 3.11.8). For the main timeline: every upload of the main timeline, and those its card sent
+    /// upload status (DESIGN.md 3.11.8). For the main timeline: every upload of the main timeline, and those its card sent
     /// into the room's threads (`noteCardUploads`), whose rows show in no timeline of this card. For a thread: only the
     /// uploads its own card sent (`noteCardUploads`), never one the conversation's box sent into the thread.
     package var cardUploads: [TimelineItem] {

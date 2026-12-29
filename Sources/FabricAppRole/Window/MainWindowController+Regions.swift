@@ -134,7 +134,7 @@ extension MainWindowController {
     private static func composerParts(text: NSView?, box: ComposerSurfaceView) -> [NSView] {
         var parts = text.map { [$0] } ?? []
         if let poll = box.installedPoll, !poll.isHiddenOrHasHiddenAncestor {
-            parts += [box.uploadPill, box.trustRow, box.noticeRow, box.replyRow, poll, poll.choiceList]
+            parts += [box.uploadStatus, box.trustRow, box.noticeRow, box.replyRow, poll, poll.choiceList]
         }
         return parts + [box]
     }

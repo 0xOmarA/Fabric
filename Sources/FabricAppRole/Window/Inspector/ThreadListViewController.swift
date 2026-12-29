@@ -347,7 +347,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         container.addSubview(scrollView)
         view = container
         installCardBar(in: container)
-        replySurface.overlayHost = container
         replyDrop.dropSurface = replySurface
         replySurface.frame = replyDrop.bounds
         replySurface.autoresizingMask = [.width, .height]

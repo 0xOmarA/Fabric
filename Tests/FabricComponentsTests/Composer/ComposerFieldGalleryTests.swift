@@ -298,23 +298,23 @@ struct ComposerFieldGalleryTests {
         #expect(pressMiddle.greenComponent > 0.8 && pressMiddle.alphaComponent == 1)
     }
 
-    /// Progress changes retain the value column and the pill's height through the finishing state.
+    /// Progress changes retain the value column and the line's height through the finishing state.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func uploadPillDoesNotMoveWhenProgressReachesFinishing(appearance: ComponentGalleryAppearance) throws {
-        let font = NSFont.systemFont(ofSize: 15, weight: .bold)
-        let pill = ComposerUploadProgress(captionFont: font, valueFont: font, ink: .white, fill: .blue, finishing: "Finishing", complete: "100%")
-        pill.show(caption: "Uploading notes.txt", value: "2%")
-        let width = pill.width(limit: 320)
-        let size = CGSize(width: width, height: 28)
+    func uploadStatusDoesNotMoveWhenProgressReachesFinishing(appearance: ComponentGalleryAppearance) throws {
+        let font = NSFont.systemFont(ofSize: 12, weight: .bold)
+        let status = ComposerUploadProgress(captionFont: font, valueFont: font, ink: .white, valueInk: .white, finishing: "Finishing", complete: "100%")
+        status.show(caption: "Uploading notes.txt", value: "2%")
+        let width = status.width(limit: 320)
+        let size = CGSize(width: width, height: 16)
 
-        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pill })
-        let column = pill.percentage.frame
-        pill.show(caption: "Uploading notes.txt", value: "Finishing")
-        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in pill })
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in status })
+        let column = status.percentage.frame
+        status.show(caption: "Uploading notes.txt", value: "Finishing")
+        _ = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in status })
 
-        #expect(pill.percentage.frame == column && width == pill.width(limit: 320))
-        #expect(column.height == 20 && column.maxX == width - 16)
-        #expect(pill.accessibilityValue() as? String == "Finishing")
+        #expect(status.percentage.frame == column && width == status.width(limit: 320))
+        #expect(column.height == 16 && column.maxX == width)
+        #expect(status.accessibilityValue() as? String == "Finishing")
     }
 
     /// As recipients wrap, the input keeps the 32 pt chip pitch and a complete native text line.

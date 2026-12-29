@@ -64,6 +64,7 @@ struct ModerationReasonLineTests {
         ComposerSurfaceTests.lay(surface)
 
         surface.showTyping(try TypingLineTests.members(3))
+        surface.uploads = ComposerUploads(label: L10n.composerUploadingOne(name: "list.csv"), fraction: 0.8)
         ComposerSurfaceTests.lay(surface)
 
         #expect(!surface.returnHint.isHidden)

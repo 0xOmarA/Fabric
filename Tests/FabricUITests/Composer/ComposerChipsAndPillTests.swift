@@ -6,9 +6,7 @@ import FabricStrings
 import FabricUI
 import Testing
 
-/// Slack's attachment chips and upload toast in the message box (DESIGN.md 3.11.8, `composer/009`, `020`): a file's
-/// coloured file-type tile with a white glyph and its type under its name; the upload pill centred above the box, which
-/// keeps its height while files upload.
+/// Attachment previews and progress during the next draft.
 @MainActor
 struct ComposerChipsAndPillTests {
     /// The chip of a file at `path`, 2.4 MB, laid out at its size.
@@ -71,37 +69,34 @@ struct ComposerChipsAndPillTests {
         #expect(surface.sendButton.isEnabled && surface.noticeRow.sentence.stringValue.isEmpty)
     }
 
-    /// The upload summary has a reserved band so the file card in the transcript stays visible.
-    @Test func uploadPillReservesSpaceAboveTheBox() {
+    /// Sending another file must not displace the next draft or compete with a typing notice.
+    @Test func progressSharesTheTypingStripWithoutRemeasuringTheDraft() throws {
         let fixture = ComposerControllerFixture()
-        let host = ComposerFlippedView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
-        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference())
-        surface.frame = CGRect(x: 0, y: 450, width: 900, height: 100)
-        host.addSubview(surface)
-        surface.overlayHost = host
-        surface.bind(fixture.controller)
+        let surface = ComposerSurfaceTests.surface(fixture, width: 560)
+        fixture.controller.textView.insertText("The second print goes to reception.", replacementRange: NSRange(location: 0, length: 0))
+        surface.showTyping(try TypingLineTests.members(1))
         ComposerSurfaceTests.lay(surface)
+        let status = surface.uploadStatus
         let resting = surface.glassContainer.frame
-        let restingHeight = surface.frame.height
+        let height = surface.frame.height
+        let stats = surface.statistics
+        #expect(status.isHidden && !surface.returnHint.isHidden)
 
-        surface.uploads = ComposerUploads(label: L10n.composerUploadingOne(name: "launch-plan.pdf"), fraction: 0.4)
-        ComposerSurfaceTests.lay(surface)
-        let glass = surface.convert(surface.glassContainer.frame, to: host)
-        let pill = surface.uploadPill
-        let uploading = (shown: !pill.isHidden, frame: pill.frame, rows: surface.fillRows, box: surface.glassContainer.frame, height: surface.frame.height)
+        let caption = L10n.composerUploadingOne(name: "launch-plan.pdf")
+        for fraction in [0.01, 0.4, 1] {
+            surface.uploads = ComposerUploads(label: caption, fraction: fraction)
+            surface.layoutSubtreeIfNeeded()
+            #expect(status.isDescendant(of: surface.strip) && !status.isHidden && surface.returnHint.isHidden)
+            #expect(!surface.typingLine.isHidden && surface.typingLine.frame.maxX < status.frame.minX)
+            #expect(status.accessibilityLabel() == caption)
+            #expect(surface.glassContainer.frame == resting)
+        }
         surface.uploads = nil
-        ComposerSurfaceTests.lay(surface)
+        surface.layoutSubtreeIfNeeded()
 
-        #expect(host.subviews.contains { $0 === pill })
-        #expect(uploading.shown && uploading.rows.isEmpty && uploading.box.size == resting.size)
-        #expect(uploading.height == restingHeight + 42 && surface.frame.height == restingHeight)
-        #expect(uploading.frame.minY >= surface.frame.minY)
-        #expect(uploading.frame.height == 28 && abs(uploading.frame.maxY - (glass.minY - 14)) < 0.5, "\(uploading.frame) over \(glass)")
-        #expect(abs(uploading.frame.midX - glass.midX) <= 1, "\(uploading.frame) over \(glass)")
-        #expect(pill.label.stringValue == L10n.composerUploadingOne(name: "launch-plan.pdf") && pill.percentage.stringValue == "40%")
-        #expect(pill.colours().fill == FabricColor.color(.uploadPill) && pill.plateRadius == 14)
-        #expect(FabricColor.resolved(.uploadPill, in: .light).hex == 0x2E639E)
-        #expect(pill.isHidden)
+        #expect(status.isHidden && !surface.returnHint.isHidden)
+        #expect(surface.statistics.hostLayouts == stats.hostLayouts && surface.statistics.textMeasures == stats.textMeasures)
+        #expect(surface.accessoryHeight(cardHeight: 700) == height)
     }
 
     /// The edit's Cancel is Slack's small outlined button: its 1 pt outline is Slack's lighter grey (`composer/047`:

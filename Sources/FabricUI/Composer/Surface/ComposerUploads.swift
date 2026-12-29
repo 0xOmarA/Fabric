@@ -6,14 +6,14 @@ internal import FabricStrings
 internal import FabricSync
 internal import FabricTextLayout
 
-/// What the composer's upload pill says (DESIGN.md 3.11.8, Slack's `composer/020`): while any own upload of the card is
+/// What the composer's upload status says (DESIGN.md 3.11.8, Slack's `composer/020`): while any own upload of the card is
 /// running, "Uploading design.pdf" or "Uploading 3 files" with the combined share of bytes sent, and "Finishing…" in
 /// place of 100% once every byte has gone and the server has not answered yet.
 ///
 /// The share counts the bytes the system's networking took from the app (URL loading's `didSendBodyData`); no system API
 /// tells a client which of them the server acknowledged, and the connection's buffers can hold megabytes, so a body
 /// handed over whole may still be on its way. That is why the last stretch says "Finishing…" rather than 100%: the
-/// upload is done only when the server answers, and then the pill goes.
+/// upload is done only when the server answers, and then the status clears.
 ///
 /// ```swift
 /// let uploads = ComposerUploads(items: timeline.displayed) // nil when nothing uploads
@@ -54,29 +54,23 @@ nonisolated package struct ComposerUploads: Sendable, Equatable {
         fraction >= 1
     }
 
-    /// What the pill's trailing end says: the percentage, "40%", or "Finishing…" once every byte went.
+    /// What the status line shows: the percentage, "40%", or "Finishing…" once every byte went.
     package var percentage: String {
         finishing ? L10n.composerUploadFinishing() : fraction.formatted(.percent.precision(.fractionLength(0)))
     }
 }
 
-/// Projects the current upload batch into the kit's progress pill.
-package final class ComposerUploadPill: ComposerUploadProgress {
-    /// The aggregate fraction the host last supplied.
-    package private(set) var fraction = 0.0
-
-    /// Supplies the app's upload roles and its finishing label.
+/// A compact caption and a stable, high-contrast value beside the typing notice.
+package final class ComposerUploadStatus: ComposerUploadProgress {
     package init() {
         super.init(
-            captionFont: FabricFont.font(size: Self.fontSize, weight: .bold, design: .standard),
-            valueFont: FabricFont.font(size: Self.fontSize, weight: .bold, design: .monospacedDigits),
-            ink: FabricColor.color(.onPrimary), fill: FabricColor.color(.uploadPill),
+            captionFont: FabricFont.font(size: 12, weight: .regular, design: .standard),
+            valueFont: FabricFont.font(size: 12, weight: .bold, design: .monospacedDigits),
+            ink: FabricColor.color(.headerSecondary), valueInk: FabricColor.color(.bodyText),
             finishing: L10n.composerUploadFinishing(), complete: "100%")
     }
 
-    /// Shows the progress and spoken value of the current batch.
     package func show(_ uploads: ComposerUploads) {
-        fraction = uploads.fraction
         show(caption: uploads.label, value: uploads.percentage)
     }
 }

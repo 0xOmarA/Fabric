@@ -10736,12 +10736,12 @@ extension L10n {
         resolver.render(key: L10nFormat.composerReviewFiles, arguments: [.integer(count)])
     }
 
-    /// The composer's upload pill while one own file uploads; the argument is the file's name.
+    /// The composer's upload status while one own file uploads; the argument is the file's name.
     package static func composerUploadingOne(name: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerUploadingOne, arguments: [.plain(name)])
     }
 
-    /// The composer's upload pill while several own files upload; the argument is how many.
+    /// The composer's upload status while several own files upload; the argument is how many.
     package static func composerUploadingMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerUploadingMany, arguments: [.integer(count)])
     }

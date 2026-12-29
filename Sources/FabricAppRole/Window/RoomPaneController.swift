@@ -155,7 +155,7 @@ package final class RoomPaneController: ProgrammaticViewController {
         finished()
     }
     /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the thread model that
-    /// composer came with, which the card's upload pill follows, so its files count as that card's uploads whether or not
+    /// composer came with, which the card's upload status follows, so its files count as that card's uploads whether or not
     /// the card's timeline shows a model at the moment of the send.
     package var threadCardTimeline: (ComposerController) -> TimelineModel? = { _ in nil }
     weak var replyCard: ThreadCardController?
@@ -197,7 +197,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
     /// The Copy Link reads still running.
     private let linkReads = ModelTasks()
-    /// Keeps the composer's upload pill on the uploads sent from this card (DESIGN.md 3.11.8).
+    /// Keeps the composer's upload status on the uploads sent from this card (DESIGN.md 3.11.8).
     private let uploads: ComposerUploadsFollower
     package var inlineEditor: InlineEditor? { timeline.activeEditor }
 
@@ -287,7 +287,6 @@ package final class RoomPaneController: ProgrammaticViewController {
         firstMessageNote.translatesAutoresizingMaskIntoConstraints = true
         body.addSubview(firstMessageNote)
         firstMessageNote.isHidden = true
-        composerSurface.overlayHost = body
         body.dropSurface = composerSurface
         body.addSubview(status)
         view = container
@@ -1040,7 +1039,7 @@ extension RoomPaneController: ComposerHost {
 
     /// Sends `files` from `composer`, placed as `placement` says, each with a transaction of its own. The sends are noted
     /// first on the timeline of the card the composer belongs to (the conversation's or the thread card's), so each
-    /// card's upload pill shows the uploads sent from that card and no other's (DESIGN.md 3.11.8: "sent from this card"):
+    /// card's upload status shows the uploads sent from that card and no other's (DESIGN.md 3.11.8: "sent from this card"):
     /// the conversation's shows those it sends into a thread (Reply in Thread), the thread card's never shows them. A
     /// send that is never recorded has its note dropped again.
     private func send(_ files: [FileToSend], from composer: ComposerController, placement: MessagePlacement) {

@@ -22,7 +22,6 @@ struct ConversationDropTests {
         let surface = ComposerSurfaceTests.surface(fixture)
         surface.show(subject: ComposerSubject(name: "design-review", glyph: .number, notEncrypted: false))
         card.addSubview(surface)
-        surface.overlayHost = card
         card.dropSurface = surface
         return (card, surface)
     }

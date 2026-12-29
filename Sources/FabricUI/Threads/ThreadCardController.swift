@@ -30,9 +30,9 @@ package final class ThreadCardController: ProgrammaticViewController {
     package let composerSurface: ComposerSurfaceView
     /// The thread's composer, while a thread is shown.
     package private(set) var composer: ComposerController?
-    /// The thread's timeline model the composer came with, which the box's upload pill follows: the card the composer's
+    /// The thread's timeline model the composer came with, which the box's upload status follows: the card the composer's
     /// sends count as uploads of (DESIGN.md 3.11.8). It is the composer's own, whatever the card's timeline shows at the
-    /// moment a send is made, so a file sent from the box is always noted where the pill looks.
+    /// moment a send is made, so a file sent from the box is always tracked on the correct timeline.
     package private(set) var composerTimeline: TimelineModel?
     package private(set) var content: ThreadCardContent?
     /// Feedback shown instead of rows until the root can be drawn.
@@ -48,7 +48,7 @@ package final class ThreadCardController: ProgrammaticViewController {
     /// Called when ⋯ is pressed, with the button to anchor the root's menu to.
     package var onMore: (NSView) -> Void = { _ in }
     package var inlineEditor: InlineEditor? { timeline.activeEditor }
-    /// Keeps the box's upload pill on the uploads sent from this card (DESIGN.md 3.11.8): its composer's files and Send
+    /// Keeps the box's upload status on the uploads sent from this card (DESIGN.md 3.11.8): its composer's files and Send
     /// as File on its rows, never the files the conversation's box sends into the thread.
     private let uploads: ComposerUploadsFollower
 
@@ -97,7 +97,6 @@ package final class ThreadCardController: ProgrammaticViewController {
         container.addSubview(composerSurface)
         rootState.isHidden = true
         container.addSubview(rootState)
-        composerSurface.overlayHost = container
         header.onClose = { [weak self] in
             self?.onClose()
         }

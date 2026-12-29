@@ -1,21 +1,8 @@
 public import AppKit
 
-/// A C56 progress pill above the composer stays the same width while its label and percentage update.
-open class ComposerUploadProgress: ComposerSurfacePlate {
-    /// The independent overlay's height and distance from the field.
-    package static let height: CGFloat = 28
-    /// The space between the bottom of the pill and the glass.
-    package static let gapAboveBox: CGFloat = 14
-    /// The caption's leading padding.
-    private static let leading: CGFloat = 24
-    /// The percentage's trailing padding.
-    private static let trailing: CGFloat = 16
-    /// The space between caption and percentage.
-    private static let gap: CGFloat = 40
-    /// The native labels' line height.
-    private static let lineHeight: CGFloat = 20
-    /// The measured upload typography.
-    package static let fontSize: CGFloat = 15
+/// A one-line upload status with room reserved for the final progress value.
+open class ComposerUploadProgress: FlippedProgrammaticView {
+    private static let gap: CGFloat = 6
 
     /// The visible upload caption.
     package let label = NSTextField(labelWithString: "")
@@ -24,11 +11,11 @@ open class ComposerUploadProgress: ComposerSurfacePlate {
     /// The width held for this locale's longest value.
     private let valueWidth: CGFloat
 
-    /// Creates the progress pill with localized finishing text and the host's theme.
-    package init(captionFont: NSFont, valueFont: NSFont, ink: NSColor, fill: NSColor, finishing: String, complete: String) {
+    /// Creates the progress line with localized finishing text and the host's theme.
+    package init(captionFont: NSFont, valueFont: NSFont, ink: NSColor, valueInk: NSColor, finishing: String, complete: String) {
         let widest = [complete, finishing].map { ($0 as NSString).size(withAttributes: [.font: valueFont]).width }.max() ?? 0
         valueWidth = widest.rounded(.up) + 2 * ComposerFieldMetrics.placeholderInset
-        super.init(radius: Self.height / 2) { (fill, nil) }
+        super.init(frame: .zero)
         for field in [label, percentage] {
             field.font = captionFont
             field.textColor = ink
@@ -36,7 +23,7 @@ open class ComposerUploadProgress: ComposerSurfacePlate {
             addSubview(field)
         }
         label.lineBreakMode = .byTruncatingMiddle
-        percentage.alignment = .right
+        percentage.textColor = valueInk
         percentage.font = valueFont
         identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-upload")
         setAccessibilityElement(true)
@@ -54,16 +41,20 @@ open class ComposerUploadProgress: ComposerSurfacePlate {
 
     /// Fits the displayed caption and the reserved value column within the composer width.
     package func width(limit: CGFloat) -> CGFloat {
+        guard limit >= valueWidth else { return 0 }
         let title = label.attributedStringValue.size().width.rounded(.up) + 2 * ComposerFieldMetrics.placeholderInset
-        return min(Self.leading + title + Self.gap + valueWidth + Self.trailing, max(limit, 0))
+        return min(title + Self.gap + valueWidth, limit)
     }
 
     /// Places the caption and value above the same baseline.
     override public func layout() {
         super.layout()
-        let top = ((bounds.height - Self.lineHeight) / 2).rounded()
-        percentage.frame = CGRect(x: bounds.width - Self.trailing - valueWidth, y: top, width: valueWidth, height: Self.lineHeight)
-        label.frame = CGRect(
-            x: Self.leading, y: top, width: max(percentage.frame.minX - Self.gap - Self.leading, 0), height: Self.lineHeight)
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
+        let value = min(valueWidth, bounds.width)
+        let caption = max(0, bounds.width - value - Self.gap)
+        percentage.alignment = rtl ? .left : .right
+        label.alignment = percentage.alignment
+        percentage.frame = CGRect(x: rtl ? 0 : bounds.width - value, y: 0, width: value, height: bounds.height)
+        label.frame = CGRect(x: rtl ? bounds.width - caption : 0, y: 0, width: caption, height: bounds.height)
     }
 }
