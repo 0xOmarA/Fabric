@@ -251,14 +251,14 @@ package final class RoomListModel: Observable {
         query.update(next)
     }
 
-    /// Searching or filtering walks the entire scope. Ask for a full page
-    /// instead of rebuilding each intermediate 60-row prefix on the way.
-    package func loadMore(filtering: Bool = false) {
+    /// Search, filters and explicit distant destinations can skip intermediate
+    /// 60-row prefixes. Ordinary scrolling keeps its small page.
+    package func loadMore(fullPage: Bool = false) {
         var next = query.parameters
         guard loadedParameters == next, case .loaded(let loaded) = storedContent, case .available = loaded.value.more else {
             return
         }
-        next.rowCount += filtering ? PageLimit.maximum : Self.pageRows
+        next.rowCount += fullPage ? PageLimit.maximum : Self.pageRows
         query.update(next)
     }
 

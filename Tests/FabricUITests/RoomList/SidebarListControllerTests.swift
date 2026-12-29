@@ -665,6 +665,34 @@ struct SidebarListControllerTests {
         scroll.reflectScrolledClipView(clip)
         list.select(room)
         #expect(clip.documentVisibleRect.minY == visible.minY + 7)
+
+        // A restored room near the end should leave space for later account
+        // notices without pinning the whole sidebar to the last item.
+        let restored = Self.drawn(list)[41]
+        list.select(restored)
+        list.revealJoinedRoom(restored)
+        let selected = table.rect(ofRow: table.selectedRow)
+        await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+        #expect(clip.documentVisibleRect.maxY >= selected.maxY + selected.height)
+        // An early resize can bring the native clip right to its end.
+        clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.height)).origin)
+        let previousTop = clip.documentVisibleRect.minY
+        let firstVisible = table.rect(ofRow: table.rows(in: clip.documentVisibleRect).location)
+        list.footerHeight = 64
+        let aligned = clip.documentVisibleRect.minY
+        #expect(aligned >= previousTop && aligned <= firstVisible.maxY)
+        #expect(aligned == table.rect(ofRow: table.rows(in: clip.documentVisibleRect).location).minY)
+        list.footerHeight = 92
+        #expect(clip.documentVisibleRect.contains(selected))
+        #expect(clip.documentVisibleRect.minY == aligned)
+
+        // A person's own trip to the bottom should still follow the last row.
+        let sidebar = try #require(scroll as? ListScrollView)
+        sidebar.onWheel?()
+        clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.height)).origin)
+        let end = clip.documentVisibleRect.maxY
+        list.footerHeight += 28
+        #expect(clip.documentVisibleRect.maxY == end)
         window.close()
         await store.release()
     }

@@ -1133,6 +1133,12 @@ package final class MainWindowController: NSWindowController {
         if restoring, let initialRoom {
             unchosenRoom = initialRoom
             session.show(initialRoom, anchor: session.openingAnchor(for: initialRoom), thread: .main)
+            // The transcript can open before Home has its rows. Reveal the
+            // existing selection when those rows arrive without visiting it again.
+            if !session.list.displayed.contains(where: { $0.id == initialRoom }) {
+                session.listModel.revealRoom(initialRoom)
+            }
+            session.list.revealJoinedRoom(initialRoom)
         } else if restoring, let room = session.shownRoom {
             // A search result shown beside the results is no visit (3.6.5): the account comes back to its history's
             // conversation, not to the old search's preview.

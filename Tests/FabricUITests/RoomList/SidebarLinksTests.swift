@@ -30,6 +30,30 @@ struct SidebarLinksTests {
         return (window, store)
     }
 
+    @Test func shrinkingPastTheStarredHintDoesNotCutThroughThreads() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (0..<12).map { SidebarListControllerTests.id("studio\($0)") }
+        try await store.joinAll(rooms.map { ListsRoom(room: $0, name: SidebarListControllerTests.name(of: $0)) })
+        let host = RoomListWindow(store: store)
+        let list = host.list
+        list.setDensity(.compact)
+        list.links = Self.links
+        await host.run { list.displayed.count == rooms.count && host.scheduler.state == .paused }
+        let first = try #require(SidebarListControllerTests.drawn(list).first)
+        list.select(first)
+        let table = list.table
+        list.footerHeight = 127
+        host.window.setContentSize(NSSize(width: 183, height: 440))
+        host.window.layoutIfNeeded()
+        let top = table.rows(in: table.visibleRect).location
+        #expect(abs(table.visibleRect.minY - table.rect(ofRow: top).minY) < 0.5)
+        let scroll = try #require(table.enclosingScrollView)
+        let visibleBottom = scroll.contentView.documentVisibleRect.maxY - scroll.contentInsets.bottom
+        #expect(visibleBottom >= table.rect(ofRow: table.selectedRow).maxY)
+        host.close()
+        await store.release()
+    }
+
     /// Reinstating the offscreen empty Starred hint must keep the visible
     /// conversation at its old position, including its native hit target.
     @Test func resizingAboveAScrolledListKeepsTheRoomsAligned() async throws {

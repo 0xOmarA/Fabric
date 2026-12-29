@@ -390,6 +390,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         table.localDrag = { [weak self] in self?.localDrag(phase: $0, row: $1) }
         scrollView.show(table, endInset: SidebarViewportLayout.endInset)
+        scrollView.onWheel = { [weak self] in self?.personScrolled() }
         scrollView.verticalScrollElasticity = .none
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.useConversationAppearance()
@@ -531,6 +532,15 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 self?.updateMentionsCapsule()
             }
         }
+        frameObservations.append(NotificationObservation(
+            center: .default, names: [NSScrollView.willStartLiveScrollNotification], object: scrollView, delivery: .duringPost
+        ) { [weak self] in self?.personScrolled() })
+    }
+
+    /// A wheel, trackpad or scrollbar gesture takes precedence over a pending jump.
+    private func personScrolled() {
+        pendingJoinedReveal = nil
+        revealedRow = nil
     }
 
     /// The empty Starred header stays a drop target even where the coaching row would push rooms out of sight.
@@ -539,14 +549,19 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Frames the header and list down to the window's footer and tracks the pointer over the list.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        frameList()
+        // Lay out the rows that will actually occupy the shorter pane before
+        // deciding how far the selection needs to scroll.
         let fits = view.bounds.height >= 580
+        let resizedSelection = fits != showsFavouritesHint && table.selectedRow >= 0
+            && listVisibleRect.contains(table.rect(ofRow: table.selectedRow))
         if fits != showsFavouritesHint {
             showsFavouritesHint = fits
             if rows.contains(where: { $0.id == .header(.favourites) }) {
                 reloadRows(keepingScrollPosition: true, rebuildTable: true)
             }
         }
+        frameList()
+        if resizedSelection { revealSelectedRow() }
         remeasurePreviews()
         if tracking == nil {
             let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
@@ -556,6 +571,13 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         hover.recompute()
         updateMentionsCapsule()
+        // The landing may have been clamped while the window was still
+        // growing. Don't leave the tail of the Starred instructions by itself.
+        if let revealedRow, rows.indices.contains(table.selectedRow), rows[table.selectedRow].id == revealedRow,
+            let first = visibleRows.first, rows.indices.contains(first),
+            case .hint = rows[first], table.rect(ofRow: first).minY < listVisibleRect.minY {
+            revealSelectedRow(alignAfterClamp: true)
+        }
         revealJoinedRoomIfReady()
         loadMoreIfNeeded()
     }
@@ -592,7 +614,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// field's band: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
         let clip = scrollView.contentView
+        // A resize can put the clip at its end during a jump. Keep the
+        // destination still when the account notices arrive underneath it.
         let wasAtEnd = listIsAtEnd
+        let followEnd = revealedRow == nil && wasAtEnd
         let previous = listVisibleRect
         let inset = FabricMetric.listRowInset
         let content = Self.innerBounds(of: view.bounds)
@@ -629,16 +654,18 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         if scrollView.scrollerInsets.top != top { scrollView.scrollerInsets.top = top }
         if scrollView.frame != scrollFrame {
             scrollView.frame = scrollFrame
-            if wasAtEnd {
+            if followEnd {
                 clip.scroll(to: listEnd)
                 scrollView.reflectScrolledClipView(clip)
             }
         }
         // Keep the open row visible when a resize or a new footer takes away space. A wheel scroll
         // can move the unread capsule between edges and must never snap back to the selection.
-        if !updatingCapsule, !wasAtEnd, viewport.height < previous.height, table.selectedRow >= 0 {
+        if !updatingCapsule, !followEnd, viewport.height < previous.height, table.selectedRow >= 0 {
             let row = table.rect(ofRow: table.selectedRow)
-            if row.minY >= previous.minY, row.maxY <= previous.maxY { revealSelectedRow() }
+            if row.minY >= previous.minY, row.maxY <= previous.maxY {
+                revealSelectedRow(alignAfterClamp: wasAtEnd)
+            }
         }
         footerEdge.frame = layout.footerRule
         footerEdge.isHidden = !layout.showsFooterRule
@@ -1167,10 +1194,16 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             guard self.isViewLoaded, FormKit.window(of: self.view) != nil, !self.view.isHiddenOrHasHiddenAncestor,
                   let room = self.pendingJoinedReveal, let index = self.row(of: room),
                   case .room(let item, let section) = self.rows[index], item.section != .invites, item.standing == .member else { return }
+            // A room fetched separately can be the temporary last row of the
+            // first page. Place it with its neighbours when the page arrives.
+            if item.unreadBeyondPage, let model = self.model, case .loaded(let page) = model.content, page.value.more == .available {
+                model.loadMore(fullPage: true)
+                return
+            }
             self.pendingJoinedReveal = nil
             self.view.layoutSubtreeIfNeeded()
             self.revealedRow = self.rows[index].id
-            self.revealSelectedRow(in: section)
+            self.revealSelectedRow(in: section, keepingContext: true)
         }
     }
 
@@ -2024,27 +2057,42 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// Reveal the open row after navigation. When the room moves to another section (B-106), include its
     /// header too if both fit. Live updates keep their scroll anchor unless the selection changes sections.
-    private func revealSelectedRow(in section: SidebarSectionID? = nil) {
+    private func revealSelectedRow(in section: SidebarSectionID? = nil, keepingContext: Bool = false, alignAfterClamp: Bool = false) {
         guard let selectedRoom, let index = row(of: selectedRoom) else {
             return
         }
         let row = table.rect(ofRow: index)
+        // AppKit's document rect includes the bottom inset. Keep the entire
+        // selection in the part of the clip that paints the rows.
+        var viewport = listVisibleRect
+        viewport.size.height = max(0, viewport.height - scrollView.contentInsets.bottom)
         var target = row
         if let section, let header = rows.firstIndex(where: { $0.id == .header(section) }) {
             let sectionStart = table.rect(ofRow: header).union(row)
-            if sectionStart.height <= listVisibleRect.height { target = sectionStart }
+            let roomForHeader = keepingContext ? viewport.height / 2 : viewport.height
+            if sectionStart.height <= roomForHeader { target = sectionStart }
         }
-        let viewport = listVisibleRect
-        guard viewport.height > 0, target.minY < viewport.minY || target.maxY > viewport.maxY else { return }
+        if keepingContext {
+            // A distant destination is easier to locate with neighbours on both sides.
+            target.size.height += max(0, (viewport.height - target.height) / 2)
+        }
+        guard viewport.height > 0 else { return }
+        let outside = target.minY < viewport.minY || target.maxY > viewport.maxY
+        // An earlier reveal may have been clamped to the end. With a shorter
+        // viewport we can now clear the clipped first row without losing the destination.
+        guard outside || (alignAfterClamp && revealedRow == rows[index].id) else { return }
         var top = target.minY
         if target.minY >= viewport.minY {
-            top = target.maxY - viewport.height
+            top = max(viewport.minY, target.maxY - viewport.height)
             // Don't strand a partial name, or an inviter without the room,
             // below Find when revealing a selection farther down the list.
             let first = table.row(at: NSPoint(x: viewport.midX, y: top))
             if rows.indices.contains(first) {
                 let frame = table.rect(ofRow: first)
-                if frame.minY < top, frame.maxY <= target.minY { top = frame.maxY }
+                if frame.minY < top - 0.5, frame.maxY <= target.minY,
+                   outside || frame.maxY - topCapsuleBand <= listEnd.y {
+                    top = frame.maxY
+                }
             }
         }
         scrollList(to: top - topCapsuleBand)
@@ -2150,7 +2198,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         guard filter.isOn || !findText.isEmpty || table.bounds.height - visible.maxY < visible.height else {
             return
         }
-        model.loadMore(filtering: filter.isOn || !findText.isEmpty)
+        model.loadMore(fullPage: filter.isOn || !findText.isEmpty)
     }
 
     /// Shows standard or compact rows (the app keeps compact; tests ask for standard rows to draw every room's avatar):

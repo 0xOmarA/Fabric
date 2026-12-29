@@ -71,6 +71,23 @@ struct LaunchTellsNobodyTests {
         #expect(newLine, "the restored conversation lost its New line")
     }
 
+    @Test(arguments: [38, 97])
+    func theRememberedConversationAppearsWithoutMarkingItRead(index: Int) async throws {
+        let target = try RoomId("!room\(index):fabric.test")
+        let open = try await OpenWindow.launch(rooms: index + 4, messages: 1, attention: .standIn(SuiteAttention(.attended))) { scene, account in
+            try await scene.select(target, of: account.key)
+        }
+        let list = open.session.list
+        await open.scene.settle { open.session.shownRoom == target && list.row(of: target) != nil }
+        await Self.attendLong(open)
+        let selected = try #require(list.row(of: target))
+        let row = list.table.rect(ofRow: selected)
+        #expect(list.table.selectedRow == selected)
+        #expect(list.table.visibleRect.contains(row), "Restored room at \(row), viewport \(list.table.visibleRect)")
+        #expect(Self.toldOthers(open).isEmpty)
+        await open.close()
+    }
+
     /// The restored conversation counts as seen once the person clicks in it: from then its rows dwell as any shown
     /// conversation's do, and the receipt for its newest message goes.
     @Test func aClickInTheRestoredConversationCountsItAsSeen() async throws {
