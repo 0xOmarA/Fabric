@@ -574,6 +574,14 @@ package final class RoomPaneController: ProgrammaticViewController {
         tab.removeFromParent()
     }
 
+    /// If the list is still loading, let the normal reveal take focus from
+    /// the window unless the person has already moved on.
+    func focusChosenTab() {
+        guard let tabContent else { focusComposer(); return }
+        if tabWaits { hostWindow?.makeFirstResponder(nil) }
+        else { focusTabContent(tabContent) }
+    }
+
     /// Shows the tab's content, or the message list and the composer, as `tabCovers` says.
     private func showTabOrMessages() {
         guard isViewLoaded else {

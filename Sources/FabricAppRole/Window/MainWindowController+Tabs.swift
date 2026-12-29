@@ -98,12 +98,17 @@ extension MainWindowController {
     /// shows its content, and the history records it as a step of the shown conversation, so Back shows the tab shown
     /// before and Forward this one again.
     func chooseTab(_ tab: HeaderTab) {
-        guard header.shows(tab), tab != header.selectedTab, let session, let room = session.shownRoom else {
-            header.select(tab)
-            return
+        guard header.shows(tab) else { return }
+        if tab != header.selectedTab, let session, let room = session.shownRoom {
+            visit(HistoryEntry(account: session.surface.key, room: room, target: HistoryTarget(tab: tab)), leaving: readingPlaces())
         }
-        visit(HistoryEntry(account: session.surface.key, room: room, target: HistoryTarget(tab: tab)), leaving: readingPlaces())
         header.select(tab)
+        // Choosing the main pane is a change of keyboard destination even
+        // when the reply beside it stays visible. Background updates aren't.
+        if case .thread = inspector.content, split.isRightCardShown,
+           let focused = window?.firstResponder as? NSView, focused.isDescendant(of: threadCard.view) {
+            pane.focusChosenTab()
+        }
         refreshNavigation()
     }
 

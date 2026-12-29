@@ -19,6 +19,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HeaderTabsCompositionTests {
+    /// Looking for a file while answering someone must leave the reply intact.
+    @Test func theChosenTabTakesTypingFromAnOpenThread() async throws {
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let reply = try #require(controller.threadCard.composer)
+        window.keyboardNavigation = { false }
+        try #require(window.makeFirstResponder(reply.textView))
+        reply.textView.insertText("I’ll find that badge.", replacementRange: reply.textView.selectedRange())
+        let files = try #require(HeaderTab.allCases.firstIndex(of: .files))
+        controller.header.tabs[files].performClick(nil)
+        await open.scene.settle { controller.filesTab?.view.isHiddenOrHasHiddenAncestor == false }
+        let query = try #require(controller.filesTab?.searchField)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        #expect(editor === query.currentEditor())
+        editor.insertText("studio", replacementRange: editor.selectedRange())
+        #expect(query.stringValue == "studio")
+        #expect(reply.textView.string == "I’ll find that badge.")
+        let messages = try #require(HeaderTab.allCases.firstIndex(of: .messages))
+        controller.header.tabs[messages].performClick(nil)
+        #expect(controller.threadCard.composer === reply)
+        #expect(window.firstResponder === controller.pane.composer?.textView)
+        await open.close()
+    }
+
     /// Switching away from the focused composer keeps Search closed through delayed tab loading.
     @Test(arguments: [HeaderTab.threads, .pins, .files], [false, true])
     func aTabReplacesTheFocusedComposerWithoutOpeningSearch(tab: HeaderTab, keyboardNavigation: Bool) async throws {
