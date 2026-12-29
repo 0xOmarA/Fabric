@@ -87,15 +87,8 @@ package final class HealthLinesView: StatusLineStackView {
             let count = fitted.folded
             let more = prior.last.flatMap { $0.line == nil ? $0 : nil }
                 ?? HealthLineRowView(moreCount: count, palette: palette) { [weak self] row in self?.showAll(from: row) }
-            let remaining = lines.filter { !visible.contains($0) }
-            let permission = remaining.compactMap { line -> String? in
-                switch line.button?.action {
-                case .fix(.requestNotificationPermission): L10n.healthAllowNotifications()
-                case .fix(.openNotificationPermissionSettings): L10n.healthNotificationsOff()
-                default: nil
-                }
-            }.first
-            let title = permission ?? L10n.healthMoreNotices(count: count)
+            let containsPermission = lines.contains { $0.glyph == .notifications && !visible.contains($0) }
+            let title = containsPermission ? L10n.healthNotificationsAndMore() : L10n.healthMoreNotices(count: count)
             let spoken = count > 1 ? L10n.healthNoticeSummary(subject: title, count: count) : title
             more.updateOverflow(text: title, spoken: spoken)
             next.append(more)
@@ -300,6 +293,9 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         let anchor = RowAnchor()
         let artwork = Self.artwork(line.glyph, palette: palette)
         let button = line.button.map { ContentLinkButton(title: $0.title, font: Self.actionFont, ink: palette.link, underline: .always, role: .status) }
+        if line.button?.action == .fix(.openNotificationPermissionSettings) {
+            button?.setVoiceOverLabel(L10n.healthOpenNotificationSettings())
+        }
         button?.toolTip = line.help
         button?.setAccessibilityHelp(line.help)
         let close = line.dismissal != nil && dismiss != nil ? Self.dismissButton(on: palette) : nil
@@ -429,6 +425,7 @@ package final class HealthLineRowView: StatusLineView, PointerHoverable {
         switch glyph {
         case .waiting: Artwork(glyph: .waiting, tint: nil)
         case .offline: Artwork(glyph: symbol(.wifiSlash), tint: palette.meta)
+        case .notifications: Artwork(glyph: symbol(.bell), tint: palette.meta)
         case .weather: Artwork(glyph: symbol(.exclamationmarkTriangle), tint: palette.meta)
         case .attention: Artwork(glyph: symbol(.exclamationmarkTriangleFill, opaqueTint: palette == .listPane), tint: .fixed(.warningGlyph))
         case .syncing: Artwork(glyph: symbol(.arrowTriangle2Circlepath), tint: palette.meta)

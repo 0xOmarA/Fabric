@@ -47,8 +47,9 @@ struct NotificationsBannerTests {
         /// The optional shorter copy used for notification permission in the sidebar.
         var compactPermissionCopy: (text: String, link: String)? {
             switch self {
-            case .permission: ("Fabric needs your permission to show notifications.", "Allow notifications…")
-            case .denied, .alertsOff, .authorized: ("Notifications are off for Fabric.", "Open Notification Settings…")
+            case .permission: ("Allow notifications…", "Allow notifications…")
+            case .alertsOff: ("Alerts off", "Settings…")
+            case .denied, .authorized: ("Notifications off", "Settings…")
             case .verification, .identitySetup, .recoverySetup, .recoveryKey, .backup: nil
             }
         }

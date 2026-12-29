@@ -8,12 +8,41 @@ import Testing
 
 @testable import FabricUI
 
-/// The health area's surfaces drawn as Slack draws its own (DESIGN.md 3.20.2): a footer line's action is Slack's link,
-/// never the system's push button; Details… and "N more…" open Fabric's drawn card, never the system's popover; and a
-/// notifications permission problem is Slack's banner along the window's foot, not a footer line.
+/// Account notices, their direct actions and the card for additional notices.
 @MainActor
 struct HealthSurfacesTests {
     static let wording = HealthWording(server: "example.org", user: "@you:example.org")
+
+    @Test(arguments: [1, 2])
+    func theSamePermissionActionWorksBesideRecoveryAtEitherSidebarHeight(_ limit: Int) throws {
+        final class Actions: BannerActions {
+            var received: [BannerButton] = []
+            func perform(_ button: BannerButton) { received.append(button) }
+        }
+        let actions = Actions()
+        let footer = HealthLinesView(actions: actions)
+        footer.rowLimit = limit
+        var dismissed: [HealthBanner] = []
+        footer.dismissed = { dismissed.append($0) }
+        let permission = HealthBanner.delivery(.notificationsNotAuthorized(.notDetermined))
+        let recovery = HealthLine.of(.recoveryNotSetUp, wording: Self.wording)
+        let request = HealthLine.of(permission, wording: Self.wording)
+        footer.show([recovery, request])
+        #expect(footer.rows.first?.line == recovery)
+        let row = try #require(footer.rows.last)
+        row.setFrameSize(NSSize(width: 275, height: row.rowHeight(forWidth: 275)))
+        row.layout()
+        let close = try #require(row.dismissButton)
+        let link = try #require(row.button)
+        #expect(row.line == request && link.title == "Allow notifications…")
+        #expect(!close.frame.isEmpty && close.frame.minX > link.frame.maxX)
+        link.performClick(nil)
+        close.performClick(nil)
+        #expect(actions.received == [.requestNotificationPermission])
+        #expect(dismissed == [permission])
+        footer.show([recovery, request, HealthLine.offline])
+        #expect(footer.rows.last?.button?.title == "Notifications and more…")
+    }
 
     /// A footer line's action on the list pane is Slack's sidebar link: borderless, 12.5 pt Lato Bold, underlined, in the
     /// pane's text colour, no key equivalent; in the drawn list of every line it is the `link` blue.

@@ -2494,6 +2494,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerTrustWronglyListedHelp
     case healthAllowNotifications
     case healthNotificationsOff
+    case healthAlertsOff
+    case healthNotificationsAndMore
     case syncPauseOffline
     case syncPauseConnection
     case syncPausePower
@@ -5065,7 +5067,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .peopleSearchFirstEight: return .literal("Showing the first 8 matches. Type more of the name to narrow the list.")
         case .composerTrustWronglyListedHelp: return .literal("Fabric couldn’t verify the keys for those devices. Other eligible devices still receive messages.")
         case .healthAllowNotifications: return .literal("Allow notifications…")
-        case .healthNotificationsOff: return .literal("Notifications are off…")
+        case .healthNotificationsOff: return .literal("Notifications off")
+        case .healthAlertsOff: return .literal("Alerts off")
+        case .healthNotificationsAndMore: return .literal("Notifications and more…")
         case .syncPauseOffline: return .literal("History resumes when Fabric reconnects to the server.")
         case .syncPauseConnection: return .literal("History resumes on an unrestricted connection.")
         case .syncPausePower: return .literal("History resumes when Low Power Mode is off.")

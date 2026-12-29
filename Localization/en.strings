@@ -9851,7 +9851,13 @@
 "healthAllowNotifications" = "Allow notifications…";
 
 /* Help and actions for account and conversation status. */
-"healthNotificationsOff" = "Notifications are off…";
+"healthNotificationsOff" = "Notifications off";
+
+/* System Settings allows notifications but alerts are off. */
+"healthAlertsOff" = "Alerts off";
+
+/* Opens several account notices including a notification permission reminder. */
+"healthNotificationsAndMore" = "Notifications and more…";
 
 /* Help and actions for account and conversation status. */
 /* @args subject:text, count:int */

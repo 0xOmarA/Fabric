@@ -259,6 +259,9 @@ open class StatusLineView: FlippedProgrammaticView {
             let y = ((Self.height - size.height) / 2).rounded()
             if placement != .line {
                 result.button = CGRect(x: metrics.textLeading, y: y, width: min(size.width, textWidth), height: size.height)
+                if dismissControl != nil {
+                    result.dismiss = trailingDismissFrame(width: width, glyph: glyphFrame)
+                }
                 return result
             }
 

@@ -181,6 +181,8 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         case weather
         /// Tier 2: the filled triangle, multicolour.
         case attention
+        /// Notification permission is a preference, separate from account warnings.
+        case notifications
         /// The history sync: `arrow.triangle.2.circlepath`, still, so a sync of hours draws no animation.
         case syncing
     }
@@ -256,6 +258,11 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return (pinned + others, 0)
         }
         let kept = max(room - 1, pinned.isEmpty ? 1 : 0)
+        // One compact permission action fits where the disclosure would go.
+        // Never turn "Allow notifications…" into an unrelated two-step menu.
+        if others.count == kept + 1, others.last?.glyph == .notifications {
+            return (pinned + others, 0)
+        }
         return (pinned + others.prefix(kept), others.count - kept)
     }
 

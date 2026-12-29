@@ -19,22 +19,6 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
     /// A complete shorter sentence the window's foot band shows when the full one does not fit its width; nil cuts it.
     package let shortSentence: String?
 
-    /// The two placements of a reminder whose action is available.
-    private init(
-        sentence: String, link: String, fix: BannerButton, glyph: String, sidebarSentence: String? = nil,
-        sidebarLink: String? = nil, sidebarDismissal: HealthBanner? = nil, sidebarWrapsFullText: Bool = false, sidebarPinned: Bool = false,
-        shortSentence: String? = nil
-    ) {
-        self.shortSentence = shortSentence
-        self.sentence = sentence
-        self.link = link
-        self.fix = fix
-        self.glyph = glyph
-        sidebarLine = HealthLine(
-            glyph: .attention, text: sidebarSentence ?? sentence, button: (sidebarLink ?? link, .fix(fix)),
-            dismissal: sidebarDismissal, wrapsFullText: sidebarWrapsFullText, pinned: sidebarPinned)
-    }
-
     /// The reminder for a chosen account fact, if it can occupy the window's foot.
     package static func of(_ banner: HealthBanner) -> NotificationsBannerContent? {
         switch banner {
@@ -57,8 +41,10 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             let needsYouNow = banner == .thisMacUnverified || banner == .identitySetupNeedsYou
             return NotificationsBannerContent(
                 sentence: sentence, link: link, fix: fix, glyph: "\u{1F512}",
-                sidebarSentence: recovery ? "Recovery key missing" : nil, sidebarDismissal: dismissal, sidebarWrapsFullText: recovery || needsYouNow,
-                sidebarPinned: needsYouNow, shortSentence: banner == .thisMacUnverified ? L10n.bannerThisMacUnverifiedShort() : nil)
+                sidebarLine: HealthLine(
+                    glyph: .attention, text: recovery ? "Recovery key missing" : sentence, button: (link, .fix(fix)),
+                    dismissal: dismissal, wrapsFullText: recovery || needsYouNow, pinned: needsYouNow, help: recovery ? sentence : nil),
+                shortSentence: banner == .thisMacUnverified ? L10n.bannerThisMacUnverifiedShort() : nil)
         case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved, .forwardFailure:
             return nil
         }
@@ -69,14 +55,19 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
         guard case .notificationsNotAuthorized(let authorization) = problem, let fix = BannerContent.button(for: problem) else {
             return nil
         }
-        let sentence = switch authorization {
-        case .notDetermined: BannerCopy.notificationsBannerAsk
-        case .denied, .alertsOff, .authorized: BannerCopy.notificationsBannerOff
+        let asking = authorization == .notDetermined
+        let text = switch authorization {
+        case .notDetermined: L10n.healthAllowNotifications()
+        case .alertsOff: L10n.healthAlertsOff()
+        case .denied, .authorized: L10n.healthNotificationsOff()
         }
+        let action = asking ? text : L10n.menuSettings()
         return NotificationsBannerContent(
-            sentence: sentence, link: authorization == .notDetermined ? BannerCopy.notificationsBannerLink : L10n.healthOpenNotificationSettings(),
-            fix: fix, glyph: "\u{1F514}", sidebarSentence: sentence,
-            sidebarLink: authorization == .notDetermined ? L10n.healthAllowNotifications() : L10n.healthOpenNotificationSettings(),
-            sidebarDismissal: .delivery(problem))
+            sentence: asking ? BannerCopy.notificationsBannerAsk : BannerCopy.notificationsBannerOff,
+            link: asking ? BannerCopy.notificationsBannerLink : L10n.healthOpenNotificationSettings(), fix: fix, glyph: "\u{1F514}",
+            sidebarLine: HealthLine(
+                glyph: .notifications, text: text, button: (action, .fix(fix)), dismissal: .delivery(problem),
+                help: asking ? BannerCopy.notificationsBannerAsk : BannerCopy.delivery(problem)),
+            shortSentence: nil)
     }
 }
