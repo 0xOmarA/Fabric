@@ -4630,11 +4630,10 @@
 /* @args count:int */
 "timelineMentionsAboveMany" = "%1$d unseen mentions";
 
-/* The sentence under a room's name at the top of its history, as Slack's channel foreword writes it (DESIGN 3.8.1); the argument is the room's name, drawn in bold after the room's hash or padlock. */
-/* @args room:user */
-"timelineIntroRoom" = "This is the very beginning of the %1$@ room.";
+/* The start of a room when no creator or creation date is available. */
+"timelineIntroRoom" = "This is the beginning of the conversation.";
 
-/* The sentence a room's intro starts with, before "This is the very beginning of the … room.", when the account created the room today, as Slack's channel foreword writes it ("You created this channel today."). */
+/* Creation shown below the title of a room made today. */
 "timelineIntroCreatedByYouToday" = "You created this room today.";
 
 /* The sentence a room's intro starts with when the account created the room the day before today, as Slack's channel foreword writes it. */

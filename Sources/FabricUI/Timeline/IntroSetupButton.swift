@@ -9,7 +9,7 @@ nonisolated struct IntroSetupCard: Equatable {
     let step: IntroSetup
     let frame: CGRect
 
-    static func layout(_ steps: [IntroSetup], x: CGFloat, after bottom: CGFloat, width: CGFloat, compact: Bool) -> [Self] {
+    static func layout(_ steps: [IntroSetup], x: CGFloat, after bottom: CGFloat, width: CGFloat, available height: CGFloat?) -> [Self] {
         guard !steps.isEmpty else { return [] }
         let gap: CGFloat = 16
         let y = (bottom + 16).rounded(.up)
@@ -20,8 +20,10 @@ nonisolated struct IntroSetupCard: Equatable {
             }
         }
         let side = min(available, 180)
+        let room = ((height ?? .infinity) - (y - bottom)).rounded(.down)
+        let cardHeight = min(231, max(44, room))
         return steps.enumerated().map { index, step in
-            Self(step: step, frame: CGRect(x: x + CGFloat(index) * (side + gap), y: y, width: side, height: compact ? 44 : 231))
+            Self(step: step, frame: CGRect(x: x + CGFloat(index) * (side + gap), y: y, width: side, height: cardHeight))
         }
     }
 }
@@ -49,7 +51,7 @@ final class IntroSetupButton: KeyStopButton, PointerHoverable {
         title = ""
         isBordered = false
         wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        layerContentsRedrawPolicy = .duringViewResize
         activatesFocusedReturn = true
         setVoiceOverLabel(label)
         hover.install(on: self)
@@ -96,8 +98,7 @@ final class IntroSetupButton: KeyStopButton, PointerHoverable {
         case (.invite, false): 0xF5EBF7
         case (.topic, false): 0xE4F6F6
         }
-        let compact = bounds.height < 100
-        let radius: CGFloat = compact ? 8 : 12
+        let radius = min(12, max(8, bounds.height / 6))
         let frame = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
         SRGBValue(hex: fill).color.setFill()
         frame.fill()
@@ -111,12 +112,18 @@ final class IntroSetupButton: KeyStopButton, PointerHoverable {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         style.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .left
-        let y = compact ? (bounds.height - 19) / 2 : 17
+        let y = min(17, (bounds.height - 19) / 2)
         (label as NSString).draw(in: CGRect(x: 12, y: y, width: max(0, bounds.width - 24), height: 23),
             withAttributes: [.font: font, .foregroundColor: ink, .paragraphStyle: style])
-        if !compact, let artwork {
-            let height = bounds.width * artwork.size.height / artwork.size.width
-            artwork.draw(in: CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let room = bounds.height - 40
+        if room > 24, let artwork {
+            // The people fit as a group. The topic's hands extend to the
+            // sides, so let the bottom edge of the card crop the sleeves.
+            let visible = step == .topic ? 0.7 : 1.0
+            let scale = min(bounds.width / artwork.size.width, room / (visible * artwork.size.height))
+            let size = CGSize(width: artwork.size.width * scale, height: artwork.size.height * scale)
+            let rect = CGRect(x: bounds.midX - size.width / 2, y: max(40, bounds.maxY - size.height), width: size.width, height: size.height)
+            artwork.draw(in: rect, from: .zero, operation: .sourceOver, fraction: min(1, (room - 24) / 20), respectFlipped: true, hints: nil)
         }
         if isHighlighted {
             ink.withAlphaComponent(0.09).setFill()

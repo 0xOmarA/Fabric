@@ -1200,6 +1200,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case a11ySendingSlowed
     case timelineUnreadAboveOne
     case timelineMentionsAboveOne
+    case timelineIntroRoom
     case timelineIntroCreatedByYouToday
     case timelineIntroCreatedByYouYesterday
     case timelineIntroViewProfile
@@ -3750,6 +3751,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .a11ySendingSlowed: return .literal("sending, the server asked Fabric to slow down")
         case .timelineUnreadAboveOne: return .literal("1 new message")
         case .timelineMentionsAboveOne: return .literal("1 unseen mention")
+        case .timelineIntroRoom: return .literal("This is the beginning of the conversation.")
         case .timelineIntroCreatedByYouToday: return .literal("You created this room today.")
         case .timelineIntroCreatedByYouYesterday: return .literal("You created this room yesterday.")
         case .timelineIntroViewProfile: return .literal("View Profile")
@@ -5361,7 +5363,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case timelineNewMessagesSinceAtLeast
     case timelineUnreadAboveMany
     case timelineMentionsAboveMany
-    case timelineIntroRoom
     case timelineIntroCreatedByYouOn
     case timelineIntroCreatedToday
     case timelineIntroCreatedYesterday
@@ -7221,12 +7222,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" unseen mentions"),
-            ])
-        case .timelineIntroRoom:
-            return L10nTemplate(segments: [
-                .literal("This is the very beginning of the "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" room."),
             ])
         case .timelineIntroCreatedByYouOn:
             return L10nTemplate(segments: [
@@ -11135,11 +11130,6 @@ extension L10n {
     /// The VoiceOver label of the jump pill shown while unseen mentions of the account lie above the visible rows (DESIGN C62).
     package static func timelineMentionsAboveMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.timelineMentionsAboveMany, arguments: [.integer(count)])
-    }
-
-    /// The sentence under a room's name at the top of its history, as Slack's channel foreword writes it (DESIGN 3.8.1); the argument is the room's name, drawn in bold after the room's hash or padlock.
-    package static func timelineIntroRoom(room: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.timelineIntroRoom, arguments: [.user(room)])
     }
 
     /// The sentence a room's intro starts with when the account created the room on an earlier day, as Slack's channel foreword writes it; the argument is the day ("December 4th", with its year when it is another year's).

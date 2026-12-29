@@ -24,10 +24,6 @@ nonisolated package enum RoomIntroTokens {
     package static let encryptionLine: CGFloat = 18
     /// The last part to the row's bottom: the foreword's 16 pt margin and the 9 pt label row over the day divider.
     package static let bottom: CGFloat = 25
-    /// The glyph's box in the title: its words' 28 pt.
-    package static let titleBox: CGFloat = 28
-    /// The glyph's box in the sentence: its words' 17.6 pt.
-    package static let sentenceBox: CGFloat = 17.6
     /// The glyph's box to the name.
     package static let boxToName: CGFloat = 2
     /// How far a private room's title starts before the sentence (Slack's `margin-left: -6px`), so the padlock's ink

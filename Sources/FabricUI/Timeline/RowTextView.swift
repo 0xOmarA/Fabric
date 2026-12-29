@@ -96,8 +96,6 @@ nonisolated package enum RowLineStyle: Equatable {
     case roomIntroTitle
     /// A room intro's sentence (Slack's foreword description).
     case roomIntroSentence
-    /// The room's name in that sentence, in Bold.
-    case roomIntroName
     /// The person who created the room, named in that sentence as Slack's member mention: the sentence's size and
     /// weight in the link colour, on the mention pill.
     case roomIntroMention
@@ -145,7 +143,6 @@ nonisolated package enum RowLineStyle: Equatable {
         case .introButton: FabricFont.font(.introButton)
         case .roomIntroTitle: FabricFont.font(.roomIntroTitle)
         case .roomIntroSentence, .roomIntroMention: FabricFont.font(.roomIntroSentence)
-        case .roomIntroName: FabricFont.font(.roomIntroName)
         case .fileTitle: FabricFont.font(.fileCardTitle)
         case .tombstone: FabricFont.font(.messageBody)
         case .liveBadge: FabricFont.font(size: 11, weight: .bold, design: .standard)
@@ -167,7 +164,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .introSentence: FabricColor.color(.introSentenceText)
         case .introButton: FabricColor.color(.nameText)
         case .roomIntroTitle: FabricColor.color(.bodyText)
-        case .roomIntroSentence, .roomIntroName: FabricColor.color(.roomIntroText)
+        case .roomIntroSentence: FabricColor.color(.roomIntroText)
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)

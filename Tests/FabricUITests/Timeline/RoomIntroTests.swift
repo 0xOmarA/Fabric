@@ -10,10 +10,7 @@ import Testing
 
 @testable import FabricUI
 
-/// A room's intro as Slack draws its channel foreword (measured on 2x captures of the reference Slack, 2026-12-05): 88 pt
-/// down, the room's hash or padlock and its name in 28 pt Black on a 35 pt line; 8 pt under it who created the room and
-/// when, then "This is the very beginning of the # name room." on 26.4 pt lines, the glyph and the name, in Bold, one
-/// piece that never breaks; then the encryption line, and the foreword's 25 pt over the day divider.
+/// The room introduction lays out the name, creator, security information and available actions together.
 @MainActor
 struct RoomIntroTests {
     @Test func firstStepsRespectAccountAndRoomPermissions() throws {
@@ -52,6 +49,45 @@ struct RoomIntroTests {
 
     static let width: CGFloat = 900
 
+    @Test(arguments: [CGFloat(238), 375, 380, 392, 421, 525])
+    func firstDayActionsFitBelowAMultilineTitle(viewport: CGFloat) throws {
+        var intro = try Self.intro("Opening week · gallery and print schedule · Saturday morning workshops", access: .closed)
+        intro.creation = try Self.creation(on: Self.today, own: true)
+        intro.setup = [.invite, .topic]
+        intro.setupViewportHeight = viewport
+        let (drawing, height) = Self.drawn(intro, today: .known(Self.today), width: 464)
+        let first = try #require(drawing.lines.first { $0.style == .roomIntroTitle })
+        let notice = try #require(drawing.lines.first { $0.text == L10n.timelineIntroNotEncrypted() })
+        let card = try #require(drawing.setupCards.first?.frame)
+        #expect(card.minY > notice.frame.maxY)
+        #expect(card.height >= 44 && card.height <= 231)
+        #expect(card.maxY - first.frame.minY + 12 <= viewport)
+        #expect(drawing.setupCards.last?.frame.maxY == height - RoomIntroTokens.bottom)
+        if viewport == 525 { #expect(card.height == 231) }
+    }
+
+    @Test(arguments: [CGFloat(400), 460, 620, 990])
+    func longTitleRemainsLegibleAboveTheCreatorAndEncryptionNotice(width: CGFloat) throws {
+        let name = "Autumn collection · Manama · printed programme"
+        var intro = try Self.intro(name, access: .closed)
+        intro.creation = try Self.creation(on: Self.today, own: true)
+        let (drawing, height) = Self.drawn(intro, today: .known(Self.today), width: width)
+        let title = drawing.lines.filter { $0.style == .roomIntroTitle }
+        let caption = drawing.lines.filter { $0.style == .roomIntroSentence }
+        #expect(title.map(\.text).joined(separator: " ") == name)
+        for line in title {
+            let length = (line.text as NSString).size(withAttributes: [.font: line.font]).width
+            #expect(length <= line.frame.width + 0.5)
+        }
+        #expect(caption.map(\.text).joined(separator: " ") == "You created this room today.")
+        let notice = try #require(drawing.lines.first { $0.text == L10n.timelineIntroNotEncrypted() })
+        let heading = try #require(title.last)
+        let creator = try #require(caption.first)
+        #expect(heading.frame.maxY <= creator.frame.minY && creator.frame.maxY <= notice.frame.minY)
+        #expect(notice.frame.maxY + 8 <= height)
+        if width == 400 { #expect(title.count == 2) }
+    }
+
     /// A room's intro titled `name`, with `access` and `encryption`.
     static func intro(_ name: String, access: RoomAccessGlyph, encryption: IntroEncryption = .notEncrypted) throws -> TranscriptIntro {
         var intro = TranscriptIntro(room: try RoomId("!room:fabric.test"), title: .plain(UserText(name)), direct: false, encryption: encryption)
@@ -85,40 +121,26 @@ struct RoomIntroTests {
         return (glyph, width, colour)
     }
 
-    /// A public room's intro: the hash's 22.4 pt of ink in a 28 pt box 20 pt in, centred on the title's line, the name
-    /// 2 pt after the box on Slack's baseline; the sentence's words, the hash in its 17.6 pt box 2 pt before the name in
-    /// Bold, and "room." after it, all on the first line's baseline 151.5 pt down; the encryption line; and a row that
-    /// ends 25 pt under it, on the whole point.
-    @Test func aPublicRoomsIntroIsSlacksChannelForeword() throws {
+    @Test func aPublicRoomNamesItselfOnceAtTheStartOfItsHistory() throws {
         let intro = try Self.intro("design-review", access: .open)
 
         let (drawing, height) = Self.drawn(intro)
 
         let marks = drawing.marks.compactMap { mark in Self.glyph(of: mark).map { (mark.frame, $0) } }
-        #expect(marks.count == 2, "\(drawing.marks)")
+        #expect(marks.count == 1, "\(drawing.marks)")
         let title = try #require(marks.first)
         #expect(title.0 == NSRect(x: 20, y: 91.5, width: 28, height: 28))
         #expect(title.1.glyph == .hash && title.1.colour == .bodyText)
         #expect(abs(SlackGlyph.hash.size(width: title.1.width).width - 22.4) < 0.01)
         let name = try #require(drawing.lines.first { $0.style == .roomIntroTitle })
         #expect(name.text == "design-review" && name.frame.minX == 50 && name.baseline == 116.5)
-        let sentence = drawing.lines.filter { [.roomIntroSentence, .roomIntroName].contains($0.style) }
-        #expect(sentence.map(\.style) == [.roomIntroSentence, .roomIntroName, .roomIntroSentence], "\(sentence.map(\.text))")
-        #expect(sentence.first?.text.hasPrefix("This is the very beginning of the") == true)
-        #expect(sentence.last?.text.hasSuffix("room.") == true)
-        #expect(sentence.allSatisfy { $0.baseline == 151.5 })
-        let inline = try #require(marks.last)
-        let bold = sentence[1]
-        #expect(bold.text == "design-review")
-        #expect(inline.1.glyph == .hash && inline.1.colour == .roomIntroText && inline.0.width == 17.6)
-        #expect(abs(inline.0.maxX + 2 - bold.frame.minX) < 0.01 && abs(inline.0.midY - 144.2) < 0.01)
+        let sentence = try #require(drawing.lines.first { $0.style == .roomIntroSentence })
+        #expect(sentence.text == L10n.timelineIntroRoom() && sentence.baseline == 151.5)
         #expect(drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() })
         #expect(height == 207)
     }
 
-    /// A private room's intro takes the padlock, its title starting 6 pt before the sentence as Slack's does, so the
-    /// padlock's ink stands 2 pt before the words under it; the padlock is Slack's 20.2 x 23.5 pt in the title and the
-    /// header's at the sentence's size in it.
+    /// The padlock's ink is aligned with the words below the title.
     @Test func aPrivateRoomsTitleStartsSixPointsBeforeItsSentence() throws {
         let intro = try Self.intro("design-reference", access: .closed)
 
@@ -130,49 +152,17 @@ struct RoomIntroTests {
         let ink = SlackGlyph.padlock.size(width: title.1.width)
         #expect(abs(ink.width - 20.2) < 0.1 && ink.height == 23.5, "\(ink)")
         #expect(drawing.lines.first { $0.style == .roomIntroTitle }?.frame.minX == 44)
-        let inline = try #require(marks.last)
-        #expect(inline.1.glyph == .padlock && abs(SlackGlyph.padlock.size(width: inline.1.width).width - 12.7) < 0.05)
+        #expect(marks.count == 1)
     }
 
-    /// In a narrow column the sentence wraps at its spaces and the glyph and the name move to the next line together;
-    /// each line takes 26.4 pt more, and the encryption line and the row follow the last.
-    @Test func theRoomsGlyphAndNameMoveToTheNextLineTogether() throws {
-        let intro = try Self.intro("quarterly-planning-and-review", access: .open)
-
-        let wide = Self.drawn(intro)
-        let narrow = Self.drawn(intro, width: 420)
-
-        let bold = try #require(narrow.drawing.lines.first { $0.style == .roomIntroName })
-        let first = try #require(narrow.drawing.lines.first { $0.style == .roomIntroSentence })
-        #expect(bold.frame.minY > first.frame.minY)
-        let inline = try #require(narrow.drawing.marks.last { Self.glyph(of: $0) != nil })
-        #expect(abs(inline.frame.maxX + 2 - bold.frame.minX) < 0.01 && inline.frame.minY > bold.frame.minY && inline.frame.maxY < bold.frame.maxY)
-        let lines = Set(narrow.drawing.lines.compactMap { [.roomIntroSentence, .roomIntroName].contains($0.style) ? $0.baseline : nil }).count
-        #expect(lines >= 2)
-        // At this width the title gives back 60 pt of whitespace for wrapping.
-        #expect(wide.drawing.lines.first { $0.style == .roomIntroTitle }?.frame.minY == 88)
-        #expect(narrow.drawing.lines.first { $0.style == .roomIntroTitle }?.frame.minY == 28)
-        #expect(narrow.height == (28 + 35 + 8 + CGFloat(lines) * 26.4 + 6 + 18 + 25).rounded(.up))
-    }
-
-    /// A room whose name is also one of the sentence's words ("is" in "This is") is named where the sentence names it,
-    /// never inside the word; with its encryption unknown the row has no encryption line and ends 25 pt under the
-    /// sentence.
-    @Test func aNameThatIsAlsoAWordIsNamedWhereTheSentenceNamesIt() throws {
-        let intro = try Self.intro("is", access: .open, encryption: .unknown)
-
+    @Test func anUnknownEncryptionStateMakesNoClaimInTheIntroduction() throws {
+        let intro = try Self.intro("Paper exchange", access: .open, encryption: .unknown)
         let (drawing, height) = Self.drawn(intro)
-
-        #expect(drawing.lines.first { $0.style == .roomIntroSentence }?.text.hasPrefix("This is the very beginning of the") == true)
-        #expect(drawing.lines.first { $0.style == .roomIntroName }?.text == "is")
         #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() || $0.text == L10n.timelineIntroEncrypted() })
         #expect(height == 183)
     }
 
-    /// A room the account created says so first, as Slack's foreword does ("You created this channel yesterday."): the
-    /// words run on into the room's sentence after a space, on its line and baseline, and the row keeps its height while
-    /// they fit; "today" on the day itself, the day written out before it, and with its year in another year.
-    @Test func aRoomYouCreatedSaysSoBeforeWhereItBegins() throws {
+    @Test func aRoomYouCreatedShowsItsCreationDateOnce() throws {
         let days = [Self.today, try DayStamp(year: 2026, month: 12, day: 4), try DayStamp(year: 2026, month: 11, day: 17), try DayStamp(year: 2025, month: 12, day: 4)]
         var intro = try Self.intro("design-review", access: .open)
 
@@ -184,12 +174,12 @@ struct RoomIntroTests {
         let openings = drawn.map { $0.drawing.lines.first { $0.style == .roomIntroSentence }.map { SideListsTests.withoutIsolation($0.text) } }
         #expect(
             openings == [
-                "You created this room today. This is the very beginning of the", "You created this room yesterday. This is the very beginning of the",
-                "You created this room on November 17th. This is the very beginning of the",
-                "You created this room on December 4th, 2025. This is the very beginning of the",
+                "You created this room today.", "You created this room yesterday.",
+                "You created this room on November 17th.",
+                "You created this room on December 4th, 2025.",
             ])
         for (drawing, height) in drawn {
-            let sentence = drawing.lines.filter { [.roomIntroSentence, .roomIntroName].contains($0.style) }
+            let sentence = drawing.lines.filter { $0.style == .roomIntroSentence }
             #expect(sentence.allSatisfy { $0.baseline == 151.5 } && sentence.first?.frame.minX == 20, "\(sentence.map(\.text))")
             #expect(height == 207)
         }
@@ -204,12 +194,10 @@ struct RoomIntroTests {
         intro.creation = try Self.creation(on: try DayStamp(year: 2026, month: 12, day: 4))
         var unnamed = intro
         unnamed.creation = try Self.creation(on: try DayStamp(year: 2026, month: 12, day: 4), named: false)
-        let plain = try Self.intro("design-review", access: .open)
 
         let (drawing, height) = Self.drawn(intro, today: .known(Self.today), width: 1400)
         let anonymous = Self.drawn(unnamed, today: .known(Self.today), width: 1400).drawing
-        let narrow = Self.drawn(intro, today: .known(Self.today), width: 700)
-        let narrowPlain = Self.drawn(plain, today: .known(Self.today), width: 700)
+        let narrow = Self.drawn(intro, today: .known(Self.today), width: 270)
 
         let mention = try #require(drawing.lines.first { $0.style == .roomIntroMention })
         #expect(mention.text == "@Sam Taylor" && mention.frame.minX == 20 && mention.baseline == 151.5)
@@ -219,10 +207,11 @@ struct RoomIntroTests {
         #expect(pill.frame.minX == mention.frame.minX - 2 && abs(pill.frame.maxX - (mention.frame.maxX + 1)) < 0.01, "\(pill.frame) \(mention.frame)")
         #expect(abs(pill.frame.minY - (151.5 - font.ascender)) < 0.01 && abs(pill.frame.maxY - (151.5 - font.descender)) < 0.01)
         let words = try #require(drawing.lines.first { $0.style == .roomIntroSentence })
-        #expect(words.text == "created this room yesterday. This is the very beginning of the" && words.baseline == 151.5)
+        #expect(words.text == "created this room yesterday." && words.baseline == 151.5)
         #expect(words.frame.minX > mention.frame.maxX)
         #expect(height == 207)
         #expect(anonymous.lines.first { $0.style == .roomIntroMention }?.text == "@sam:fabric.test")
-        #expect(narrowPlain.height == 207 && narrow.height == (206.4 + 26.4).rounded(.up), "\(narrow.height) \(narrowPlain.height)")
+        let first = try #require(narrow.drawing.lines.first { $0.style == .roomIntroMention })
+        #expect(narrow.drawing.lines.contains { $0.style == .roomIntroSentence && $0.frame.minY >= first.frame.maxY })
     }
 }

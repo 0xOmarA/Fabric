@@ -386,7 +386,7 @@ struct TranscriptRowTests {
         let lowest = (drawing.lines.map(\.frame.maxY) + drawing.marks.map(\.frame.maxY)).max() ?? 0
 
         #expect(drawing.lines.contains { $0.text == InviterText.invitedYou(InviterName(user: sam, name: UserText("Sam Taylor"))) })
-        #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Paper exchange")) })
+        #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroRoom() })
         #expect(drawing.lines.contains { $0.text == L10n.timelineIntroEncrypted() })
         #expect(drawing.introAvatar?.frame.width == TimelineRowMetrics.invitationAvatarSide && drawing.introAvatar?.invitation == true)
         #expect(TimelineRowMetrics.invitationAvatarSide == 72)

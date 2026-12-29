@@ -719,7 +719,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         placeStickyDate()
         if displayed.isEmpty, model != nil {
             requestFrame()
-        } else if resized, case .known(let intro) = rowContext.intro, !intro.setup.isEmpty, intro.compactSetup != compactSetup {
+        } else if resized, case .known(let intro) = rowContext.intro, !intro.setup.isEmpty, intro.setupViewportHeight != frame.height {
             requestFrame()
         }
         widthMayHaveChanged()
@@ -1706,9 +1706,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         seenBySheetShowing?.showPhotos(environment.people?.images ?? [:])
     }
 
-    /// Keep the heading, setup controls and editor usable together in a short window.
-    private var compactSetup: Bool { scrollView.frame.height < 380 }
-
     /// A room's first-day actions or the direct conversation's other person, using the rows as a fallback.
     private func introForDisplay(_ model: TimelineModel, among rows: [TimelineItem], today: TranscriptToday) -> TranscriptIntroState {
         guard case .known(var intro) = model.intro?.state else { return .unknown }
@@ -1718,7 +1715,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if !intro.setup.isEmpty {
             if model.key.thread == .main, let created = intro.creation, today == .known(created.day) {
                 intro.setup.removeAll { !$0.available(to: model.capabilities.current) }
-                intro.compactSetup = compactSetup || intro.pendingGroupInvitations != nil
+                intro.setupViewportHeight = scrollView.frame.height
             } else {
                 intro.setup = []
             }

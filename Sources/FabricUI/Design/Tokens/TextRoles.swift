@@ -47,7 +47,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case introButton
     case roomIntroTitle
     case roomIntroSentence
-    case roomIntroName
     case headerTitle
     case headerTopic
     case threadTitle
@@ -152,7 +151,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .introButton, .peekTitle, .listEmptyTitle: TextStyle(15, .bold)
         case .roomIntroTitle: TextStyle(28, .black, lineHeight: 35)
         case .roomIntroSentence: TextStyle(17.6, .regular, lineHeight: 26.4)
-        case .roomIntroName: TextStyle(17.6, .bold)
         case .headerTitle, .listScopeName: TextStyle(18, .black)
         case .headerTopic, .listFind, .listEmptyLine, .popoverRow, .sheetBody: TextStyle(13, .regular)
         case .threadTitle: TextStyle(15, .black)
