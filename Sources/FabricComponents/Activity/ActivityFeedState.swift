@@ -66,6 +66,8 @@ package struct ActivityFeedRow {
     package var invitationRoom: String?
     package var hasSenderLink: Bool
     package var context: String
+    /// The opening line of a discussion, distinct from the reply itself.
+    package var threadSubject: String?
     package var preview: String
     /// A matching word in the message takes priority over a later mention while filtering.
     package var searchMatch: NSRange?
@@ -91,7 +93,7 @@ package struct ActivityFeedRow {
         id: String, sender: String, senderID: String? = nil, invitationRoom: String? = nil, context: String, preview: String,
         pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
-        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false,
+        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false, threadSubject: String? = nil,
         reactionEmphasis: [NSRange] = [], sourceBadge: String? = nil, allowsMarkUnread: Bool = true, searchMatch: NSRange? = nil
     ) {
         self.heading = heading
@@ -101,6 +103,7 @@ package struct ActivityFeedRow {
         self.invitationRoom = invitationRoom
         self.hasSenderLink = hasSenderLink
         self.context = context
+        self.threadSubject = threadSubject
         self.preview = preview
         self.searchMatch = searchMatch
         self.reactionEmphasis = reactionEmphasis
@@ -126,7 +129,7 @@ package struct ActivityFeedRow {
     /// The row's spoken state distinguishes exact counts, selection, and the open source detail.
     var spokenLabel: String {
         [
-            spokenSender, sourceBadge ?? "", context, unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
+            spokenSender, sourceBadge ?? "", context, threadSubject ?? "", unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
             opened ? "Detail open" : "", status ?? "", total > 1 ? "\(total) notifications" : "",
             absoluteTime ?? time, preview,
         ].filter { !$0.isEmpty }.joined(separator: ", ")

@@ -9398,6 +9398,10 @@
 /* @args room:text */
 "activityInboxThread" = "Thread in %1$@";
 
+/* Original post quoted beside a thread reply in Activity. */
+/* @args topic:user */
+"activityInboxSubject" = "“%1$@”";
+
 /* Activity inbox Direct. */
 "activityInboxDirect" = "Direct message";
 

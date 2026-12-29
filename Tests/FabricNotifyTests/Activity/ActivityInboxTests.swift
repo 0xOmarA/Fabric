@@ -139,6 +139,7 @@ struct ActivityInboxTests {
         #expect(active.tabs.threads == .count(1))
         #expect(Set(active.groups.flatMap(\.members)) == ["$addressed", "$followed", "$quiet"])
         #expect(active.groups.first { $0.members == ["$quiet"] }?.unread == 0)
+        #expect(active.groups.first { $0.members == ["$followed"] }?.preview.threadSubject == UserText("Plans"))
         #expect(active.groups.first { $0.members == ["$followed"] }?.open == .message(Self.release, thread.id, thread: root.id))
         try await owner.receipt(Self.release, at: mention.id)
         let reduced = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
@@ -211,6 +212,42 @@ struct ActivityInboxTests {
         #expect(Set(afterThreads.groups.flatMap(\.members)) == Set(before.groups.flatMap(\.members)))
         #expect(Set(after.groups.flatMap(\.members)) == [addressed.id.rawValue, answer.id.rawValue, mention.id.rawValue,
                                                        later.id.rawValue, stillAddressed.id.rawValue])
+        await owner.release()
+    }
+
+    /// Replies remain useful after the original question changes, without
+    /// leaking the question after a redaction or a block.
+    @Test(arguments: [false, true])
+    func aDiscussionOnlyNamesItsCurrentReadableSubject(blocked: Bool) async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
+        let root = TestEvent.text("$taxi", from: Self.ava, "Need two cars?")
+        let reply = TestEvent.text("$car-reply", from: Self.ben, "Yes", mentions: [LedgerFixture.me], thread: root.id)
+        try await owner.sync(Self.release, [root, reply], origin: LedgerOrigins.live())
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        #expect(before.groups.flatMap(\.members) == [reply.id.rawValue])
+        var edit = TestEvent.event("$cab-edit", from: Self.ava, type: "m.room.message", content: [
+            "msgtype": "m.text", "body": "* Need a taxi?", "m.new_content": ["msgtype": "m.text", "body": "Need a taxi?"],
+            "m.relates_to": ["rel_type": "m.replace", "event_id": "$taxi"],
+        ])
+        edit.originTimestamp += 1
+        try await owner.sync(Self.release, [edit], origin: LedgerOrigins.live(since: "edit"))
+        let taxi: ActivitySearchPredicate = { $0.threadSubject == UserText("Need a taxi?") }
+        let matches = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), matching: taxi, in: snapshot) }
+        #expect(matches.groups.flatMap(\.members) == [reply.id.rawValue])
+        if blocked {
+            try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+                let author = try txn.intern(Self.ava)
+                try txn.execute(ignoreRootSender, author, effect: .changes([.accountData: [.account]]))
+            }
+        } else {
+            try await owner.redact(Self.release, root.id)
+        }
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let remaining = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: taxi, in: snapshot) }
+        #expect(remaining.isEmpty)
+        #expect(after.groups.allSatisfy { $0.preview.threadSubject == nil })
         await owner.release()
     }
 
@@ -558,4 +595,8 @@ private let acceptedReply: some StoreStatement<String> = NotifyModule.statement(
     INSERT INTO activity_reply (occurrence_id, txn_id, room_nid, delivery)
     SELECT occurrence_id, 'answer', room_nid, 2 FROM activity_occurrence WHERE occurrence_id = ?1
     """
+)
+
+private let ignoreRootSender: some StoreStatement<UserNid> = SyncModule.statement(
+    "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"
 )

@@ -11,6 +11,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private let sender = NSTextField(labelWithString: "")
     private let senderID = NSTextField(labelWithString: "")
     private let context = NSTextField(labelWithString: "")
+    private let subject = NSTextField(labelWithString: "")
     private let timestamp = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
     private let heading = NSTextField(labelWithString: "")
@@ -43,7 +44,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         sourceBadge.alignment = .center
         senderID.lineBreakMode = .byTruncatingMiddle
         senderID.maximumNumberOfLines = 1
-        for view in [avatar, initials, reason, sender, senderID, context, timestamp, stateLabel, heading, unreadCount, sourceBadge] {
+        for view in [avatar, initials, reason, sender, senderID, context, subject, timestamp, stateLabel, heading, unreadCount, sourceBadge] {
             view.setAccessibilityElement(false)
             addSubview(view)
         }
@@ -222,7 +223,13 @@ package final class ActivityNotificationRowView: NSTableCellView {
         timestamp.toolTip = row.absoluteTime
         timestamp.font = style.controlFont(min(20, 13 * style.scale))
         timestamp.textColor = style.rowMeta
-        context.stringValue = row.context
+        context.stringValue = if density == .detailed, let subject = row.threadSubject {
+            row.context + "  ·  " + subject
+        } else { row.context }
+        if context.toolTip != row.threadSubject { context.toolTip = row.threadSubject }
+        subject.stringValue = density == .dense ? row.threadSubject.map { "·   " + $0 } ?? "" : ""
+        subject.font = style.font(13)
+        subject.textColor = style.rowMeta
         context.font = style.font(13, emphasized: density == .dense && unread)
         context.textColor = style.rowMeta
         stateLabel.stringValue = row.status ?? ""
@@ -317,6 +324,20 @@ package final class ActivityNotificationRowView: NSTableCellView {
         } else {
             layoutDense(content, shift: shift)
         }
+        // Only the unused end of a complete line can take a thread subject.
+        // A cut-off quote makes the reply itself look incomplete.
+        var fits = false
+        if !subject.stringValue.isEmpty, let used = words?.completeLine(at: wordsFrame.width) {
+            let width = ceil(subject.attributedStringValue.size().width)
+            // The message's writing direction is independent of the window's.
+            let offset = used.minX < 1 ? ceil(used.maxX) + 11 : floor(used.minX) - width - 11
+            if offset >= 0, offset + width <= wordsFrame.width {
+                let x = userInterfaceLayoutDirection == .rightToLeft ? wordsFrame.maxX - offset - width : wordsFrame.minX + offset
+                place(subject, x: x, lineTop: wordsFrame.minY, line: wordsFrame.height, width: width)
+                fits = true
+            }
+        }
+        subject.isHidden = !fits
         layoutLinks()
     }
 
@@ -402,7 +423,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         place(reason, CGRect(x: x, y: reasonY, width: 16, height: 16))
         reason.isHidden = !reasonBesidePreview && !reasonBesideContext
         let contextX = x + (reasonBesideContext ? 20 : 0)
-        let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, end - contextX))
+        let statusRoom = stateLabel.stringValue.isEmpty ? 0 : ceil(stateLabel.attributedStringValue.size().width) + Self.statusGap
+        let reserve = row?.threadSubject != nil && end - contextX - statusRoom >= 140 * style.scale ? statusRoom : 0
+        let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, end - contextX - reserve))
         place(context, x: contextX, lineTop: detailY, line: 16.25 * style.scale, width: contextWidth)
         let stateX = hasContext ? contextX + contextWidth + Self.statusGap : previewX
         place(stateLabel, x: stateX, lineTop: detailY, line: 16.25 * style.scale, width: max(0, end - stateX))
@@ -859,6 +882,14 @@ final class ActivityRowWords {
         let height = max(line, (used / line).rounded() * line)
         measuredHeight = height
         return height
+    }
+
+    func completeLine(at width: CGFloat) -> CGRect? {
+        guard storage.length > 0, width > 0 else { return nil }
+        layout(width: width)
+        let visible = manager.glyphRange(for: container)
+        guard fullPreview == nil, visible.length == manager.numberOfGlyphs, inkRange(visible) == visible else { return nil }
+        return manager.usedRect(for: container)
     }
 
     /// Draws the pills' tints, then the words, in `rect`.

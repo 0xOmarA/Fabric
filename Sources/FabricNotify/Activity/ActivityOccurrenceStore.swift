@@ -27,12 +27,17 @@ struct ActivityOccurrenceWrite: NotifyStatement {
 /// Keep source removal atomic with layout and badge invalidation. Private dispositions survive a replay.
 enum ActivityWithdraw: NotifyStatement {
     case event
+    case editedPost
     case room
     case ignored
 
     typealias Bindings = Int64
     var sql: StaticString {
         switch self {
+        case .editedPost:
+            // Losing a mention on edit withdraws this post alone. Other
+            // people’s replies still have their own reasons for being here.
+            "DELETE FROM activity_occurrence WHERE event_nid = ?1"
         case .event:
             "DELETE FROM activity_occurrence WHERE event_nid = ?1 OR target_nid = ?1 OR root_nid = ?1"
         case .room:

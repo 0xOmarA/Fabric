@@ -1051,6 +1051,7 @@ final class ActivityInboxController: ProgrammaticViewController {
             : selected == "direct" ? .direct : preview.reasons
         let isInvitation = preview.reasons.contains(.invitation)
         let context = isInvitation || !available ? "" : Self.context(reason, room: room, group: group)
+        let subject = preview.threadSubject.map { L10n.activityInboxSubject(topic: $0) }
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
         let body = isInvitation && available ? L10n.activityInboxInvitation(room: room) : ActivityFeedCopy.snippet(preview)
         let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
@@ -1079,7 +1080,7 @@ final class ActivityInboxController: ProgrammaticViewController {
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: glyphs[glyph],
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
-            reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
+            threadSubject: subject, reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
             allowsMarkUnread: preview.reaction == nil, searchMatch: match.map { NSRange($0, in: text) })
     }
 

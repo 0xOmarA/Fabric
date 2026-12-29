@@ -5720,6 +5720,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxInvitation
     case activityInboxMention
     case activityInboxThread
+    case activityInboxSubject
     case activityInboxGroupMention
     case activityInboxGroupThread
     case activityInboxReaction
@@ -9107,6 +9108,12 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .literal("Thread in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .activityInboxSubject:
+            return L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
             ])
         case .activityInboxGroupMention:
             return L10nTemplate(segments: [
@@ -12830,6 +12837,11 @@ extension L10n {
     /// Activity inbox Thread.
     package static func activityInboxThread(room: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.activityInboxThread, arguments: [.plain(room)])
+    }
+
+    /// Original post quoted beside a thread reply in Activity.
+    package static func activityInboxSubject(topic: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.activityInboxSubject, arguments: [.user(topic)])
     }
 
     /// A mention in a group conversation.

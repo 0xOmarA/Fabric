@@ -60,7 +60,8 @@ nonisolated package enum ActivityFeedCopy {
             case nil: sender = ""
             }
             let reaction = preview.reaction.flatMap(EmojiNames.shortName(of:)) ?? ""
-            let text = [room, sender, preview.actor?.rawValue ?? "", snippet(preview.message), preview.reaction ?? "", reaction].joined(separator: " ")
+            let text = [room, sender, preview.actor?.rawValue ?? "", snippet(preview.message), preview.threadSubject.map(title) ?? "",
+                        preview.reaction ?? "", reaction].joined(separator: " ")
             return terms.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive], locale: locale) != nil }
         }
     }

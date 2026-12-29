@@ -165,7 +165,7 @@ struct ActivityIntake {
         }
         let reasons = source.reasons
         guard !reasons.isEmpty else {
-            if edit != nil { try txn.execute(ActivityWithdraw.event, stored.nid.value, effect: effect) }
+            if edit != nil { try txn.execute(ActivityWithdraw.editedPost, stored.nid.value, effect: effect) }
             return
         }
         let key = trigger.role == .main ? trigger.key : nil

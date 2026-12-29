@@ -86,6 +86,8 @@ package struct ActivityPreview: Sendable, Equatable {
     package let time: ServerInstant
     package let reasons: ActivityReasons
     package let message: MessagePreview
+    /// A short line from the start of this discussion, resolved only for the in-app inbox.
+    package let threadSubject: UserText?
     /// Where the message's text draws its person and room pills, in UTF-16 offsets.
     package let pills: [ActivityPreviewPill]
     package let reaction: String?
@@ -525,8 +527,18 @@ package struct ActivityInbox: Sendable {
             }
         }
         let (message, pills) = try message(target, member: row, plainMessage: plainMessage, builder: builder, in: snapshot)
+        var subject: UserText?
+        if case .message(_, let event, let root?) = target, event != root, message != .hidden,
+           case .interned(let ref) = try snapshot.lookup(root), ref.container == row.room {
+            if let known = searchLabels?.subjects[ref.nid] {
+                subject = known
+            } else {
+                subject = try threadSubject(ref, builder: builder, in: snapshot)
+                searchLabels?.subjects[ref.nid] = subject
+            }
+        }
         return ActivityPreview(target: target, actor: actor, actorLabel: label, roomLabel: name, avatar: avatar,
-                               time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, pills: pills,
+                               time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, threadSubject: subject, pills: pills,
                                reaction: row.reaction, invitation: row.invitation)
     }
 
@@ -547,26 +559,54 @@ package struct ActivityInbox: Sendable {
         } else {
             edit = try snapshot.query(LedgerEventSQL.effectiveEdit, event).first?.edit
         }
+        guard let (type, content) = try currentContent(original, edit: edit, in: snapshot) else { return (.hidden, []) }
+        return try render(type: type, content: content, room: room, builder: builder, in: snapshot)
+    }
+
+    /// A short reply such as “yes” needs its question. Never fetch a missing root
+    /// or borrow the reply's permission to display its author's words.
+    private func threadSubject(
+        _ ref: EventReference, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> UserText? {
+        guard let event = try snapshot.query(LedgerEventSQL.eventByNid, ref.nid).first,
+              event.room == ref.container, event.stateKey == nil, event.redaction == .none,
+              case .interned(let author) = try snapshot.identifier(of: event.sender),
+              try !IgnoredUsersReading.contains(author, in: snapshot) else { return nil }
+        let edit = try snapshot.query(LedgerEventSQL.effectiveEdit, ref.nid).first?.edit
+        guard let (type, content) = try currentContent(event, edit: edit, in: snapshot), type == "m.room.message",
+              let content, let message = try? RoomMessageContent(json: content) else { return nil }
+        switch message.kind {
+        case .text, .notice, .emote:
+            let words = PlainProjection.text(of: RichContent.document(for: message), for: .notification(builder.vocabulary), names: NoMentionNames())
+            return words == UserText("") ? nil : PlainProjection.line(of: words, limit: 84)
+        default: return nil
+        }
+    }
+
+    private func currentContent(
+        _ original: StoredEvent, edit: EventNid?, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> (String, JSONView?)? {
+        let event = original.nid
         let used = edit ?? event
         let edited = edit != nil
         let raw = if edited { try snapshot.query(LedgerEventSQL.eventByNid, used).first } else { Optional(original) }
-        guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
+        guard let raw, raw.redaction == .none, raw.room == original.room, raw.sender == original.sender else { return nil }
         // An edit can change the preview only while the original message is also readable.
         if edited, original.type == "m.room.encrypted" {
-            guard try plaintext.plaintext(of: event, in: snapshot).payload != nil else { return (.hidden, []) }
+            guard try plaintext.plaintext(of: event, in: snapshot).payload != nil else { return nil }
         }
         let content: JSONView?
         let type: String
         if raw.type == "m.room.encrypted" {
             // The decryption reader applies the current sender checks, as it does for the conversation.
-            guard let decoded = try plaintext.plaintext(of: used, in: snapshot).payload else { return (.hidden, []) }
+            guard let decoded = try plaintext.plaintext(of: used, in: snapshot).payload else { return nil }
             type = decoded.type
             content = try? decoded.content.document().root
         } else {
             type = raw.type
             content = raw.envelope?.root["content"]
         }
-        return try render(type: type, content: edited ? content?["m.new_content"] : content, room: room, builder: builder, in: snapshot)
+        return (type, edited ? content?["m.new_content"] : content)
     }
 
     private func render(
@@ -613,6 +653,8 @@ package struct ActivityInbox: Sendable {
 
 /// Local to a single search over one snapshot. Member names can differ between rooms.
 private final class ActivitySearchLabels {
+    /// Avoid reading the same discussion for each matched reply in this snapshot.
+    var subjects: [EventNid: UserText] = [:]
     var roomIDs: [RoomNid: RoomId] = [:]
     /// Names of rooms whose current membership allows describing them.
     var rooms: [RoomNid: RoomDisplayName] = [:]
