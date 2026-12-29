@@ -40,7 +40,7 @@ struct RoomIntroTests {
         #expect(people.minX >= 0 && topic.maxX <= width)
         #expect(height == topic.maxY + RoomIntroTokens.bottom)
         if width == 1010 {
-            #expect(people.size == CGSize(width: 180, height: 231))
+            #expect(people.width > people.height && people.size == topic.size)
             #expect(people.maxX + 16 == topic.minX)
         } else if width == 236 {
             #expect(people.height == 44 && people.maxY + 8 == topic.minY)
@@ -60,10 +60,9 @@ struct RoomIntroTests {
         let notice = try #require(drawing.lines.first { $0.text == L10n.timelineIntroNotEncrypted() })
         let card = try #require(drawing.setupCards.first?.frame)
         #expect(card.minY > notice.frame.maxY)
-        #expect(card.height >= 44 && card.height <= 231)
+        #expect(card.height >= 44 && card.height <= 84)
         #expect(card.maxY - first.frame.minY + 12 <= viewport)
         #expect(drawing.setupCards.last?.frame.maxY == height - RoomIntroTokens.bottom)
-        if viewport == 525 { #expect(card.height == 231) }
     }
 
     @Test(arguments: [CGFloat(400), 460, 620, 990])

@@ -1012,7 +1012,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             invitationAvatar?.isHidden = true
         }
         if !drawing.setupCards.isEmpty || !setupButtons.isEmpty {
-            layoutSetup(drawing.setupCards, motion: configuration.motion)
+            layoutSetup(drawing.setupCards)
         }
         if let shown = drawing.profileButton {
             let profileButton = introductionProfileButton()
@@ -2114,7 +2114,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     }
 
     /// Reuse the actual controls on relayout so a resize or unrelated sync preserves focus and pointer tracking.
-    private func layoutSetup(_ cards: [IntroSetupCard], motion: MotionSetting) {
+    private func layoutSetup(_ cards: [IntroSetupCard]) {
         if setupButtons.map(\.step) != cards.map(\.step) {
             clearSetup()
             setupButtons = cards.map { card in
@@ -2125,7 +2125,6 @@ package final class TimelineRowView: TranscriptRowChrome {
             }
         }
         for (button, card) in zip(setupButtons, cards) {
-            button.motion = motion
             button.frame = card.frame
         }
     }
