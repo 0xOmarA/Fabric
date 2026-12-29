@@ -13,6 +13,26 @@ import Testing
 /// Room settings leave the editor and its section-specific draft in place until a submitted save succeeds.
 @MainActor
 struct RoomEditResultPlacementTests {
+    @Test func aTopicEditorBuiltBeforeItsWindowTakesTheFirstKeystroke() throws {
+        let room = try RoomId("!first-day:example.org")
+        let current = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed)
+        let model = RoomSettingsModel(room: room, settings: current, editor: ScriptedRoomGateways(.init()), time: ManualTimeSource().timeSource)
+        let editor = SettingsEditSheet(model: model, kind: .topic)
+        let field = try #require(TestViews.all(FormTextBox.self, in: editor.view).first?.field)
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 480), styleMask: .titled, backing: .buffered, defer: true)
+        parent.isReleasedWhenClosed = false
+        let window = SheetWindow(fitting: editor)
+        window.isReleasedWhenClosed = false
+        defer { window.close(); parent.close() }
+        window.centeredSize = window.frame.size
+        window.beginCentered(on: parent, orderFront: false)
+        let input = try #require(window.firstResponder as? NSTextView)
+        #expect(field.currentEditor() === input)
+        input.insertText("A", replacementRange: input.selectedRange())
+        #expect(editor.draft.topic == "A")
+        #expect(parent.frame.contains(window.frame))
+    }
+
     @Test(arguments: [SettingsEditSheet.Kind.name, .topic])
     func returnSavesOnlyAChangedTextField(kind: SettingsEditSheet.Kind) async throws {
         let room = try RoomId("!edit:example.org")
@@ -36,6 +56,19 @@ struct RoomEditResultPlacementTests {
 
         let field = NSTextView()
         _ = box.control(box.field, textView: field, doCommandBy: key)
+        if kind == .topic {
+            let maximum = String(repeating: "🇶🇦", count: RoomTopicLimit.maximum)
+            box.text = maximum + "!"
+            box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.field))
+            #expect(editor.sheet?.buttons.last?.isEnabled == false)
+            #expect(editor.sheet?.step?.stringValue == "1 character over")
+            _ = box.control(box.field, textView: field, doCommandBy: key)
+            #expect(editor.sheet?.notice == nil && box.text == maximum + "!")
+            box.text = maximum
+            box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.field))
+            #expect(editor.sheet?.buttons.last?.isEnabled == true)
+            #expect(editor.sheet?.step?.stringValue == "0 characters left")
+        }
         let unchanged = requests.withLock { $0 }
         box.text = text
         box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.field))
@@ -50,6 +83,7 @@ struct RoomEditResultPlacementTests {
         if kind == .topic {
             #expect(box.field.cell?.wraps == true)
             #expect(typedHeight >= 4 * line)
+            #expect(editor.sheet?.step?.stringValue == "")
         }
         let result: RoomSettingChange = kind == .name ? .name(text) : .topic(text)
         #expect(requests.withLock { $0 } == [result])

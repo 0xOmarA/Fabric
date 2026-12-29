@@ -150,6 +150,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// Creates a sheet with its SwiftUI content's natural size before AppKit displays the window.
     package convenience init(fitting controller: NSViewController) {
         self.init(contentViewController: controller)
+        (controller as? FormSheetController)?.focusFirstControl(in: self)
         if let hosted = controller as? any SwiftUISheetSizing {
             setContentSize(hosted.sheetFittingSize)
         }

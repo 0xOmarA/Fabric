@@ -916,6 +916,8 @@ package final class SettingsEditSheet: FormSheetController {
     private var box: FormTextBox?
     /// Save Changes.
     private var save: FormButton?
+    /// Shorter topics and wider windows can show the complete field and help at once.
+    private weak var topicViewport: AppKitFormViewport?
     /// The photo chosen in Name and Photo, saved with the name (3.18.2).
     package private(set) var photo = RoomPhotoEdit.unchanged
     /// The photo's Edit button in Name and Photo.
@@ -982,6 +984,11 @@ package final class SettingsEditSheet: FormSheetController {
         super.updateViewConstraints()
     }
 
+    override package func viewDidLayout() {
+        topicViewport?.fitLaidOut(inParent: hostWindow?.sheetParent?.frame.height ?? AppKitFormViewport.defaultParentHeight)
+        super.viewDidLayout()
+    }
+
     /// Builds the sheet for the draft.
     private func build() {
         let cancel = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
@@ -1012,10 +1019,11 @@ package final class SettingsEditSheet: FormSheetController {
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
             // Keep a paragraph visible for review without moving the dialog as each line wraps.
-            title = FormsCopy.editTopic
+            title = opened.topic.isEmpty ? FormsCopy.addATopic : FormsCopy.editTopic
             width = SheetShellSize.standard.width
             save.title = FormsCopy.save
-            let field = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.addATopic, lines: 4)
+            let field = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.topicPrompt, lines: 4)
+            field.field.setVoiceOverLabel(FormsCopy.topicLabel)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
             field.field.isEditable = !saving
             box = field
@@ -1024,13 +1032,10 @@ package final class SettingsEditSheet: FormSheetController {
             let bold = FabricFont.font(size: font.pointSize, weight: .bold, design: .standard)
             let words = FormsCopy.topicHelp(name: draft.name)
             let help = FormKit.label(parts: [(words.before, font, .metaText), (words.name, bold, .metaText), (words.after, font, .metaText)], lines: 0)
-            let column = NSStackView(views: [field, help])
-            column.orientation = .vertical
-            column.alignment = .leading
-            column.spacing = 6
-            column.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([field.widthAnchor.constraint(equalTo: column.widthAnchor), help.widthAnchor.constraint(equalTo: column.widthAnchor)])
-            body = [column]
+            let viewport = AppKitFormViewport(spacing: 12, contents: .fields)
+            viewport.show([field, help], parentHeight: AppKitFormViewport.defaultParentHeight)
+            topicViewport = viewport
+            body = [viewport]
         case .joinRule:
             title = "Who can join"
             width = SheetShellSize.standard.width
@@ -1075,17 +1080,19 @@ package final class SettingsEditSheet: FormSheetController {
         } else {
             notice = nil
         }
-        save.isEnabled = !saving && hasChanges
+        let status = kind == .topic ? FormKit.label("", font: FormKit.metaFont, ink: .metaText) : nil
         // The field editor handles Return before the window's default button gets it.
         box?.onReturn = { [weak save] in
             guard let save, save.isEnabled else { return }
             save.performClick(nil)
         }
-        let sheet = FormSheetView(width: width, title: title, body: body, buttons: [cancel, save], notice: notice, dialog: true)
+        let sheet = FormSheetView(width: width, title: title, body: body, buttons: [cancel, save], status: status, notice: notice, dialog: true)
+        topicViewport?.fit(in: sheet, parentHeight: AppKitFormViewport.defaultParentHeight)
         sheet.edge = .detailsEdge
         sheet.radius = AppKitConfirmationLayout.radius
         sheet.close.isEnabled = !saving
         show(sheet, firstResponder: saving ? nil : first)
+        updateSave()
     }
 
     /// The saved portrait, a prospective file, or the fallback preview of a removal.
@@ -1256,7 +1263,17 @@ package final class SettingsEditSheet: FormSheetController {
             return
         }
         draft = newer
-        save?.isEnabled = hasChanges
+        updateSave()
+    }
+
+    /// Keep the field, caret and selection in place while a long topic is corrected.
+    private func updateSave() {
+        let remaining = RoomTopicLimit.maximum - (kind == .topic ? draft.topic.count : 0)
+        save?.isEnabled = !saving && hasChanges && remaining >= 0
+        if let status = sheet?.step {
+            status.stringValue = FormsCopy.topicLength(remaining: remaining)
+            status.textColor = FabricColor.color(remaining < 0 ? .failure : .metaText)
+        }
     }
 
     /// A join rule was chosen.
@@ -1305,6 +1322,8 @@ package final class SettingsEditSheet: FormSheetController {
     @objc private func savePressed() {
         guard !saving else { return }
         keepTypedText()
+        updateSave()
+        guard save?.isEnabled == true else { return }
         model.dismiss()
         guard model.save(edited, photo: photoToSubmit) else {
             saveProblem = FormsCopy.anotherSaveRuns

@@ -841,6 +841,10 @@ extension MainWindowController: MenuCommandHandling {
             sheet.centeredSize = size
             sheet.usesSlackOverlay = true
         }
+        if let editor = controller as? SettingsEditSheet {
+            sheet.centeredSize = size
+            sheet.canClose = { [weak editor] in editor?.sheet?.close.isEnabled != false }
+        }
         return sheet
     }
 
@@ -999,6 +1003,8 @@ package enum PresentedFormKind {
     case createRoom(CreateRoomModel)
     /// Room Info › Invite People.
     case invite(InviteModel)
+    /// Add a topic from the start of a conversation.
+    case roomTopic(SettingsEditSheet)
     /// Room Info › Report Room, a profile's Report User.
     case report(ReportModel)
     /// An operation that waits for the user's authentication.
@@ -1029,10 +1035,11 @@ package enum PresentedFormKind {
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
     /// it loses nothing (an Activity sheet, Manage Packs, an encryption or server-support sheet), so a quit takes it down without
     /// asking.
-    var lossAtQuit: String? {
+    @MainActor var lossAtQuit: String? {
         switch self {
         case .createRoom: AppCopy.quitLosesNewRoom
         case .invite: AppCopy.quitLosesInvitations
+        case .roomTopic(let editor): editor.edited.topic == editor.model.settingsShown.topic ? nil : AppCopy.quitLosesTopic
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
         case .activityLines, .managePacks, .encryption, .encryptionProgress, .serverSupport, .newTag, .setStatus, .reviewDraft: nil
@@ -1044,7 +1051,7 @@ package enum PresentedFormKind {
     /// of closing it (S-B1).
     var holdsTypedText: Bool {
         switch self {
-        case .createRoom, .invite, .report, .addAccount, .encryptionProgress: true
+        case .createRoom, .invite, .roomTopic, .report, .addAccount, .encryptionProgress: true
         case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag, .setStatus, .reviewDraft: false
         }
     }

@@ -83,9 +83,19 @@ nonisolated package enum FormsCopy {
     package static let save = "Save"
     /// The topic dialog's title.
     package static let editTopic = "Edit topic"
+    package static let topicPrompt = "What will people discuss here?"
+    package static func topicLength(remaining: Int) -> String {
+        switch remaining {
+        case ..<(-1): "\(-remaining) characters over"
+        case -1: "1 character over"
+        case 1: "1 character left"
+        case 0...100: "\(remaining) characters left"
+        default: ""
+        }
+    }
     /// The help under the topic dialog's field, with the conversation's name set apart to draw bold.
     package static func topicHelp(name: String) -> (before: String, name: String, after: String) {
-        ("Let people know what ", "#" + name, " is focused on right now. The topic appears in room details.")
+        name.isEmpty ? ("The topic appears in room details.", "", "") : ("The topic appears in room details for ", name, ".")
     }
 
     /// A permission menu choice that opens an integer field.

@@ -947,6 +947,8 @@ package class FormSheetController: ProgrammaticViewController {
     /// The window's size budget, also applied when the form changes steps.
     private var availableSize: CGSize?
     private var heightLimit: NSLayoutConstraint?
+    /// A form can build its first step before AppKit has attached the controller.
+    private weak var pendingFirstResponder: NSView?
 
     /// A scrolling sheet keeps the heading and actions on screen while its body can shrink.
     func fit(in available: CGSize) -> CGFloat? {
@@ -989,11 +991,18 @@ package class FormSheetController: ProgrammaticViewController {
         view.layoutSubtreeIfNeeded()
         fitSheet()
         nameWindow()
-        if let firstResponder, let window = hostWindow {
-            window.makeFirstResponder(firstResponder)
-            if let field = firstResponder as? NSTextField, let editor = field.currentEditor() {
-                editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
-            }
+        pendingFirstResponder = firstResponder
+        if let window = hostWindow { focusFirstControl(in: window) }
+    }
+
+    /// Consume the request once so a later layout never takes focus back.
+    func focusFirstControl(in window: NSWindow) {
+        guard let first = pendingFirstResponder else { return }
+        pendingFirstResponder = nil
+        window.initialFirstResponder = first
+        window.makeFirstResponder(first)
+        if let field = first as? NSTextField, let editor = field.currentEditor() {
+            editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
         }
     }
 

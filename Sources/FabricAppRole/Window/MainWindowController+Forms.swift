@@ -10,6 +10,36 @@ internal import FabricUI
 /// The room forms Room Info and a profile open (ES 1.8.1): Invite, Report and the space explorer, FabricUI's forms over
 /// the shown account's backends, each a sheet on the window like New Room and Join Room.
 extension MainWindowController {
+    /// Saving or cancelling the first-day editor returns directly to the conversation.
+    func presentTopic(for timeline: TimelineModel, in session: AccountSession) {
+        let room = timeline.key.room
+        let forms = session.surface.forms
+        session.ui.spawn { [weak self, weak session, weak timeline] ui in
+            let reading = await forms.currentSettings(of: room)
+            guard let self, let session, let timeline, self.session === session,
+                self.timeline.model === timeline, session.shownRoom == room, case .joined = self.conversation,
+                self.form == nil, self.details.opening == nil, self.window?.attachedSheet == nil
+            else { return }
+            guard case .settings(let settings) = reading else {
+                ui.inform(L10n.detailsUnreadable(), on: self.window)
+                return
+            }
+            guard IntroSetup.topic.isOffered(to: session.capabilities.current, in: timeline.roomCapabilities.current) else {
+                ui.inform(L10n.composerRefusedTopic(), on: self.window)
+                return
+            }
+            let model = RoomSettingsModel(
+                room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities,
+                server: session.surface.account.userId.server.rawValue, time: self.parts.time)
+            let editor = SettingsEditSheet(model: model, kind: .topic)
+            editor.onCancel = { [weak self, weak editor] in
+                guard let self, let editor, self.form?.window.contentViewController === editor else { return }
+                self.closeForm()
+            }
+            self.present(.roomTopic(editor), titled: settings.topic.isEmpty ? FormsCopy.addATopic : FormsCopy.editTopic, in: ui, controller: editor)
+        }
+    }
+
     /// Room Info › Invite People: Add People to `room`, titled with its name and join-rule glyph (a space's name alone),
     /// naming the account's server while its user directory is read (DESIGN.md 3.17.3).
     func presentInvite(to room: RoomId) {

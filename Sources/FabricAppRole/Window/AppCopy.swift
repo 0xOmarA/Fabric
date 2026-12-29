@@ -29,6 +29,7 @@ nonisolated package enum AppCopy {
     package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
     /// What that question says about Invite People's sheet.
     package static let quitLosesInvitations = "The people you chose have not been invited yet. If you quit, no invitation is sent."
+    package static let quitLosesTopic = "If you quit, you’ll lose the changes to the room topic."
     /// What that question says about a report's sheet.
     package static let quitLosesReport = "Your report has not been sent. If you quit, it is lost."
     /// What that question says about a sheet waiting for the person's password.

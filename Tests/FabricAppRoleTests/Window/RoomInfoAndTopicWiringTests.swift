@@ -1,8 +1,9 @@
 import AppKit
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -20,6 +21,45 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomInfoAndTopicWiringTests {
+    @Test func firstDayTopicOpensOneEditorAndCancelReturnsToTheConversation() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [.roomAdmin]])
+        try await open.showRoomWithRows(open.rooms[0])
+        let timeline = open.window.timeline
+        let model = try #require(timeline.model)
+        await open.scene.settled { timeline.onIntroSetup(.topic, model) }
+        await open.scene.settle { open.window.form != nil || open.window.details.sheet != nil }
+        let editor = open.window.form?.window.contentViewController as? SettingsEditSheet
+        #expect(open.window.details.sheet == nil)
+        #expect(editor?.kind == .topic)
+        #expect(open.window.form?.sheetParent === open.window.window)
+        #expect(open.window.form?.kind.lossAtQuit == nil)
+        if let editor {
+            editor.prefill(editor.draft.with(topic: "Spring workshop times"))
+            #expect(open.window.form?.kind.lossAtQuit == AppCopy.quitLosesTopic)
+            open.window.clearForQuit(everything: false)
+            #expect(open.window.form?.window.contentViewController === editor)
+        }
+        editor?.cancel()
+        #expect(open.window.form == nil && open.window.details.sheet == nil)
+        #expect(open.window.timeline.model === model)
+        let writes = try await open.recordedPayloads(of: SetStateKind.self)
+        #expect(writes.isEmpty)
+        await open.close()
+    }
+
+    @Test func staleTopicActionChecksCurrentRoomPermissions() async throws {
+        let denied = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":0},"state_default":50}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [denied]])
+        try await open.showRoomWithRows(open.rooms[0])
+        let timeline = open.window.timeline
+        let model = try #require(timeline.model)
+        await open.scene.settled { timeline.onIntroSetup(.topic, model) }
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty || open.window.form != nil }
+        #expect(open.scene.prompts.informations == ["You can't change the topic of this conversation."])
+        #expect(open.window.form == nil)
+        await open.close()
+    }
+
     /// A room version whose join rules differ from `[invite, public, knock]`, and the rules it offers.
     struct VersionCase: Sendable, CustomTestStringConvertible {
         /// The `m.room.create` content of the room.

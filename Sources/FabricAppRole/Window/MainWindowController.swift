@@ -536,7 +536,7 @@ package final class MainWindowController: NSWindowController {
             else { return }
             switch action {
             case .invite: self.presentInvite(to: model.key.room)
-            case .topic: self.openDetails(of: model.key.room, in: session, then: .editTopic)
+            case .topic: self.presentTopic(for: model, in: session)
             }
         }
         pane.accountUI = { [weak self] in self?.session?.ui }
