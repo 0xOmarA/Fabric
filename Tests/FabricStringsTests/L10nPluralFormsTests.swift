@@ -18,6 +18,9 @@ struct L10nPluralFormsTests {
     private static let readTheSameForEveryCount: Set<L10nFormat> = [
         .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
         .a11yReaction,  // "Party Popper, 2": the reaction and its count
+        .accountSession,  // "Session 1" is an ordinal label
+        .newMessagePeople,  // Group title and summary only when there are at least two people
+        .newMessageGroupAudience,  // A single recipient gets a direct invitation by name
         .pollChooseUpTo,  // "Choose up to 3": a limit of at least two, never singular
         .mediaViewerPosition,  // "3 of 12": a picture's place among the pictures
         .mediaViewerZoomed,  // "zoomed to 200 percent": percent reads the same for every number
