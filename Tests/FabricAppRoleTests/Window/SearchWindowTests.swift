@@ -487,6 +487,9 @@ struct SearchWindowTests {
         #expect(open.window.publisher.showsSearchPreview)
         let width = search.presenter.appliedWidth
         let match = try #require(page.cards.first?.result.record.event)
+        let row = try #require(SearchNavigationTests.rowView(of: match, in: open.window.timeline))
+        #expect(row.textView.matches == ["message"])
+        #expect(open.window.timeline.searchJump == nil && row.jumpFlash == nil)
         await open.scene.settled { page.choose(match) }
         #expect(search.presenter.chosen && search.presenter.appliedWidth == width)
         #expect(open.window.timeline.model === original)
@@ -495,6 +498,7 @@ struct SearchWindowTests {
         #expect(!search.isOpen && !open.window.publisher.showsSearchPreview)
         #expect(open.window.timeline.model === original && open.window.pane.composer === editor)
         #expect(open.window.timeline.searchJump == nil)
+        #expect(SearchNavigationTests.rowView(of: match, in: open.window.timeline)?.textView.matches.isEmpty == true)
         await open.close()
     }
 

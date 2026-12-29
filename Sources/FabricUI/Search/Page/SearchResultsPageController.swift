@@ -196,6 +196,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     private var isStale = false
     /// The cards built, by event, kept while their results are listed so Show More stays.
     private var built: [EventId: SearchPageCardView] = [:]
+    /// Repaint matches in an adjacent transcript only when the result cards change.
+    package var matchesChanged: () -> Void = {}
+
+    package func markedWords(for event: EventId, in room: RoomId? = nil) -> [String] {
+        guard let result = built[event]?.result, room == nil || result.record.room == room else { return [] }
+        return Self.markedWords(of: result)
+    }
     /// This page's account, used for faces while a result draws from its record alone.
     private weak var avatars: (any RoomAvatarImages)?
     /// The display contrast for the filter controls.
@@ -903,6 +910,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             }
             for (event, old) in built where kept[event] !== old { old.removeFromSuperview() }
             built = kept
+            matchesChanged()
         }
         let line: String? = if case .shown(let shown) = state, !items.isEmpty { SearchPageWords.rankedLine(shown.page.ranked, locale: locale) } else { nil }
         rankedLine.isHidden = line == nil

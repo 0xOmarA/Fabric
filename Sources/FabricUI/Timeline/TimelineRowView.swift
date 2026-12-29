@@ -278,7 +278,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// Shows the jump flash in `phase` (nil: none), the matched words on `searchMatchFill`: a phase change after the
     /// first fades over `quick`, at once under Reduce Motion.
     package func showJump(_ phase: JumpFlashPhase?, marks: [String], options: DisplayOptions) {
-        messageText.matches = phase == nil ? [] : marks
+        // An adjacent Find can mark words before a particular row is chosen.
+        messageText.matches = marks
         guard phase != jumpFlash else {
             return
         }

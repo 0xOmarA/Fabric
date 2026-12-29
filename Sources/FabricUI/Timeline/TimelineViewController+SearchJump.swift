@@ -55,9 +55,7 @@ extension TimelineViewController {
         replyJumpScroll = nil
         guard searchJump != nil else { return }
         searchJump = nil
-        table.enumerateAvailableRowViews { view, _ in
-            (view as? TimelineRowView)?.showJump(nil, marks: [], options: environment.options.options)
-        }
+        refreshVisibleMatches()
     }
 
     /// Brings a reply's original to the middle of this transcript and flashes it on arrival.
@@ -156,11 +154,7 @@ extension TimelineViewController {
         replyJumpScroll = nil
         jumpNumber += 1
         searchJump = TimelineSearchJump(event: event, room: model?.key.room, marks: marks, phase: .waiting)
-        table.enumerateAvailableRowViews { view, row in
-            if let view = view as? TimelineRowView, displayed.indices.contains(row) {
-                showJump(in: view, item: displayed[row])
-            }
-        }
+        refreshVisibleMatches()
         flashVisibleLanding()
         if searchJump?.phase == .waiting { environment.scheduler.requestFrame(for: self) }
     }
@@ -172,9 +166,21 @@ extension TimelineViewController {
             return
         }
         searchJump = jump
-        table.enumerateAvailableRowViews { view, row in
-            if let view = view as? TimelineRowView, displayed.indices.contains(row) {
-                showJump(in: view, item: displayed[row])
+        refreshVisibleMatches()
+    }
+
+    /// Find in Conversation marks visible hits without selecting, scrolling to
+    /// or acknowledging a message. Only an explicit choice gets the row flash.
+    package func showFindMatches(from page: SearchResultsPageController?) {
+        guard page != nil || adjacentResults != nil else { return }
+        adjacentResults = page
+        refreshVisibleMatches()
+    }
+
+    private func refreshVisibleMatches() {
+        table.enumerateAvailableRowViews { view, index in
+            if let view = view as? TimelineRowView, displayed.indices.contains(index) {
+                showJump(in: view, item: displayed[index])
             }
         }
     }
@@ -182,8 +188,14 @@ extension TimelineViewController {
     /// Gives `view`, showing `item`, the jump's flash when it is the jump's row, none otherwise; the jump's row showing
     /// for the first time starts the flash.
     func showJump(in view: TimelineRowView, item: TimelineItem) {
+        let nearby: [String]?
+        if let adjacentResults, let room = model?.key.room, let event = item.shownEvent {
+            nearby = adjacentResults.markedWords(for: event, in: room)
+        } else {
+            nearby = nil
+        }
         guard var jump = searchJump, Self.shows(jump.event, item) else {
-            view.showJump(nil, marks: [], options: environment.options.options)
+            view.showJump(nil, marks: nearby ?? [], options: environment.options.options)
             return
         }
         if jump.phase == .waiting {
@@ -198,7 +210,7 @@ extension TimelineViewController {
             searchJump = jump
             startFlash(until: started.advanced(by: MotionToken.jumpFlash.duration), number: jumpNumber)
         }
-        view.showJump(jump.phase, marks: jump.marks, options: environment.options.options)
+        view.showJump(jump.phase, marks: nearby ?? jump.marks, options: environment.options.options)
     }
 
     /// Starts a pending flash after the viewport has reached its target, even when AppKit already loaded that row.
@@ -235,11 +247,7 @@ extension TimelineViewController {
         }
         jump.phase = .ended
         searchJump = jump
-        table.enumerateAvailableRowViews { view, row in
-            if let view = view as? TimelineRowView, displayed.indices.contains(row) {
-                showJump(in: view, item: displayed[row])
-            }
-        }
+        refreshVisibleMatches()
     }
 }
 

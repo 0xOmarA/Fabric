@@ -209,12 +209,6 @@ extension MainWindowController {
 extension WindowSearch {
     /// The words the selected result keeps marked in the conversation preview.
     func marks(of event: EventId) -> [String] {
-        guard let card = page.cards.first(where: { $0.result.record.event == event }) else {
-            return []
-        }
-        let text = card.result.record.text as NSString
-        return card.result.matches.compactMap { span in
-            span.range.upperBound <= text.length ? text.substring(with: NSRange(location: span.range.lowerBound, length: span.range.count)) : nil
-        }
+        page.markedWords(for: event)
     }
 }

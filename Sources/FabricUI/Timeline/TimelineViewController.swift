@@ -543,6 +543,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     var hoverReaders: (event: EventId, seen: SeenBy)?
     /// The search result this timeline was opened at (3.6.5): its row flashes, then rests, its matched words marked.
     package internal(set) var searchJump: TimelineSearchJump?
+    /// The search card already indexes the hits by event. Keep no copy of its results.
+    weak var adjacentResults: SearchResultsPageController?
     /// The number of the jump shown, so a flash that ends after another result was chosen changes nothing.
     var jumpNumber: UInt64 = 0
 
@@ -864,6 +866,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             barSince = nil
             showAbovePills(.none, animated: false)
             searchJump = nil
+            adjacentResults = nil
             adoptExpectedPlace(for: model)
             if previousRows > 0 {
                 // Retire rows through the table's reuse queue when changing conversations.

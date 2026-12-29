@@ -219,11 +219,17 @@ extension MainWindowController {
             else { return false }
             return search.page.model.text.values(of: .in) == [room.rawValue]
         }
-        presenter.arranged = { [weak self, weak presenter] in
+        search.page.matchesChanged = { [weak self, weak search] in
+            guard let self, let search, self.search === search else { return }
+            let beside = search.isOpen && search.presenter.arrangement == .beside && search.presenter.keepsConversation()
+            self.timeline.showFindMatches(from: beside ? search.page : nil)
+        }
+        presenter.arranged = { [weak self, weak presenter, weak search] in
             // Reading alongside a query must not mark newly exposed rows read.
             if let presenter, presenter.isOpen, presenter.arrangement == .beside {
                 self?.publisher.showsSearchPreview = true
             }
+            search?.page.matchesChanged()
             self?.followBesideClose()
         }
         let field = searchField
