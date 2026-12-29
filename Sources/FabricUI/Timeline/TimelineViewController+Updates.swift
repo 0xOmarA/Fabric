@@ -542,14 +542,21 @@ extension TimelineViewController {
         let visible = scrollView.contentView.documentVisibleRect
         if visible.maxY >= table.rowsHeight - Self.liveEdgeSlack { return true }
         guard let intro = compactIntroLimit else { return false }
-        return visible.minY >= intro - Self.liveEdgeSlack
+        return abs(visible.minY - intro) <= Self.liveEdgeSlack
+    }
+
+    /// An introduction can be the automatic landing with room activity
+    /// below it. Scrolling to those events chooses the actual end instead.
+    var readingPastIntro: Bool {
+        guard let limit = compactIntroLimit else { return false }
+        return scrollView.contentView.bounds.minY > limit + Self.liveEdgeSlack
     }
 
     /// Scrolls to the last row, using the measured rows even while AppKit is resizing the table.
-    func scrollToLiveEdge() {
+    func scrollToLiveEdge(keepingLastRow: Bool = false) {
         let clip = scrollView.contentView
         let end = max(table.rowsHeight - clip.bounds.height, -topInset)
-        let y = min(end, compactIntroLimit ?? end)
+        let y = keepingLastRow ? end : min(end, compactIntroLimit ?? end)
         clip.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(clip)
     }
@@ -560,7 +567,7 @@ extension TimelineViewController {
               case .known(let intro) = rowContext.intro, !intro.isOneToOne, intro.invitation == nil,
               let index = displayed.firstIndex(where: Self.showsIntro) else { return nil }
         let width = layoutWidth.map { CGFloat($0.points) } ?? .greatestFiniteMagnitude
-        return table.rect(ofRow: index).minY + RoomIntroTokens.top(at: width) - 4
+        return table.rect(ofRow: index).minY + RoomIntroTokens.top(at: width) - RoomIntroTokens.visibleTop
     }
 
     /// Leave two lines of context beyond the sticky date so a sentence cut by the edge of
@@ -658,8 +665,10 @@ extension TimelineViewController {
             } else if (model.needsLatestPlacement || pinning) && model.holdsNewestRows {
                 // A jump or send from history should land on the newest message.
                 .pinned
+            } else if followsLiveEdge {
+                readingPastIntro ? .lastActivity : .pinned
             } else {
-                followsLiveEdge ? .pinned : .unpinned
+                .unpinned
             }
         let range = table.rows(in: visible)
         let candidates = (range.lowerBound..<range.upperBound).compactMap { index -> ReadingAnchor? in
@@ -743,6 +752,8 @@ extension TimelineViewController {
         switch before.edge {
         case .pinned:
             scrollToLiveEdge()
+        case .lastActivity:
+            scrollToLiveEdge(keepingLastRow: true)
         case .centering(let event):
             if let index = index(of: .item(.event(event))) ?? displayed.firstIndex(where: { Self.shows(event, $0) }) {
                 let rect = table.rect(ofRow: index)
@@ -934,8 +945,10 @@ nonisolated private struct AnchorCapture {
 
 /// Whether the viewport follows the live edge.
 nonisolated private enum LiveEdgePin {
-    /// Within 2 pt of the bottom: it stays at the bottom.
+    /// Follows the usual landing, including a new room's setup.
     case pinned
+    /// The reader chose the activity below the setup cards.
+    case lastActivity
     /// Elsewhere: the reading anchor keeps its offset.
     case unpinned
     /// A first display around an event: the event is centred.
@@ -948,7 +961,7 @@ nonisolated private enum LiveEdgePin {
     var placesFromTheApp: Bool {
         switch self {
         case .centering, .newLine: true
-        case .pinned, .unpinned: false
+        case .pinned, .lastActivity, .unpinned: false
         }
     }
 }

@@ -1239,7 +1239,7 @@ nonisolated package enum TimelineRowLines {
         let textBottom = intro.encryption == .unknown ? sentenceEnd : encryptionTop + RoomIntroTokens.encryptionLine
         // Fit the actions below the actual number of heading and caption lines.
         // At the top of an empty room the leading blank margin can scroll away.
-        let available = intro.setupViewportHeight.map { $0 - (textBottom - lineTop) - 16 - RoomIntroTokens.bottom }
+        let available = intro.setupViewportHeight.map { $0 - (textBottom - lineTop) - RoomIntroTokens.visibleTop - RoomIntroTokens.bottom }
         drawing.setupCards = IntroSetupCard.layout(
             intro.setup, x: leading, after: textBottom, width: width, available: intro.pendingGroupInvitations == nil ? available : 0)
         let bottom = compact && drawing.setupCards.isEmpty ? 8 : RoomIntroTokens.bottom

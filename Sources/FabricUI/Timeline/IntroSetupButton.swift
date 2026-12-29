@@ -112,18 +112,21 @@ final class IntroSetupButton: KeyStopButton, PointerHoverable {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         style.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .left
-        let y = min(17, (bounds.height - 19) / 2)
+        // Keep compact actions text-only. As the cards grow, make room
+        // for the illustration before fading it in at a legible size.
+        let reserve = min(1, max(0, (bounds.height - 56) / 48))
+        let y = (bounds.height - 19) / 2 * (1 - reserve) + 17 * reserve
         (label as NSString).draw(in: CGRect(x: 12, y: y, width: max(0, bounds.width - 24), height: 23),
             withAttributes: [.font: font, .foregroundColor: ink, .paragraphStyle: style])
         let room = bounds.height - 40
-        if room > 24, let artwork {
+        if room > 58, let artwork {
             // The people fit as a group. The topic's hands extend to the
             // sides, so let the bottom edge of the card crop the sleeves.
             let visible = step == .topic ? 0.7 : 1.0
             let scale = min(bounds.width / artwork.size.width, room / (visible * artwork.size.height))
             let size = CGSize(width: artwork.size.width * scale, height: artwork.size.height * scale)
             let rect = CGRect(x: bounds.midX - size.width / 2, y: max(40, bounds.maxY - size.height), width: size.width, height: size.height)
-            artwork.draw(in: rect, from: .zero, operation: .sourceOver, fraction: min(1, (room - 24) / 20), respectFlipped: true, hints: nil)
+            artwork.draw(in: rect, from: .zero, operation: .sourceOver, fraction: min(1, (room - 58) / 20), respectFlipped: true, hints: nil)
         }
         if isHighlighted {
             ink.withAlphaComponent(0.09).setFill()

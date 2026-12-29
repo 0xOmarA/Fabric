@@ -707,13 +707,14 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: max(0, bounds.height - inset - banner))
         let resized = scrollView.frame.size != frame.size
         let pinned = resized && isPinnedToLiveEdge
+        let keepActivity = pinned && readingPastIntro
         scrollView.frame = frame
         keyboardArrivalRing.frame = frame
         loadedJumpStatus?.frame = frame
         loadState.frame = frame
         if pinned {
             scrollView.tile()
-            scrollToLiveEdge()
+            scrollToLiveEdge(keepingLastRow: keepActivity)
         }
         layoutJumpPill()
         placeStickyDate()
@@ -762,10 +763,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// Lays the scroll view out again for a new bottom inset; a view pinned to the newest row stays pinned.
     private func relayOutKeepingThePin() {
         let pinned = isPinnedToLiveEdge
+        let keepActivity = pinned && readingPastIntro
         view.needsLayout = true
         view.layoutSubtreeIfNeeded()
         if pinned {
-            scrollToLiveEdge()
+            scrollToLiveEdge(keepingLastRow: keepActivity)
         }
     }
 
@@ -2209,7 +2211,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if !stickyDate.isHidden, let stuck {
             hidden.insert(stuck)
         }
-        hidden.formUnion(dividersCutByTheTop(in: visible))
+        hidden.formUnion(dividersCutByViewport(in: visible))
         let changed = hiddenDividerPills.symmetricDifference(hidden)
         hiddenDividerPills = hidden
         for id in changed {
@@ -2389,22 +2391,19 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         stickyDate.showFloating(layout, material: .content, fadeSeconds: 0)
     }
 
-    /// The day dividers whose own pill the list's top edge cuts: the pill begins above the visible top and ends below it.
-    /// Their pills do not show, so no part of a date shows at the top (the sticky pill, where it shows, stands for the day).
-    private func dividersCutByTheTop(in visible: NSRect) -> Set<TimelineRowID> {
+    /// Draw the rule alone while either edge of the viewport cuts through a date button.
+    private func dividersCutByViewport(in visible: NSRect) -> Set<TimelineRowID> {
         let metrics = stickyDate.metrics
-        let strip = NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: metrics.dividerHeight)
-        let rows = table.rows(in: strip)
-        guard rows.length > 0 else {
-            return []
-        }
-        return Set((rows.location..<NSMaxRange(rows)).compactMap { row in
-            guard displayed.indices.contains(row), Self.isDaySeparator(displayed[row]) else {
-                return nil
+        var hidden: Set<TimelineRowID> = []
+        for edge in [visible.minY, visible.maxY] {
+            let row = table.row(at: NSPoint(x: visible.midX, y: edge))
+            guard displayed.indices.contains(row), Self.isDaySeparator(displayed[row]) else { continue }
+            let top = table.rect(ofRow: row).minY + metrics.inlineTop
+            if top < edge - 0.5, top + metrics.pillHeight > edge + 0.5 {
+                hidden.insert(displayed[row].id)
             }
-            let pillTop = table.rect(ofRow: row).minY + metrics.inlineTop
-            return pillTop < visible.minY - 0.5 && pillTop + metrics.pillHeight > visible.minY + 0.5 ? displayed[row].id : nil
-        })
+        }
+        return hidden
     }
 
     /// An inline date can sit just below the point where it would stick, still partly under

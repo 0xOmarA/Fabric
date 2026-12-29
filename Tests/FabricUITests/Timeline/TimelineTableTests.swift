@@ -81,6 +81,9 @@ struct TimelineTableTests {
         }
 
         NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        let bottom = timeline.table.rect(ofRow: second).minY - scroll.contentSize.height
+        let clippedAtFoot = scrolled(to: bottom + 14)
+        let completeAtFoot = scrolled(to: bottom + 48)
         let stuck = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
         let earlier = scrolled(to: timeline.table.rect(ofRow: second).minY - 40)
         _ = scrolled(to: timeline.table.rect(ofRow: second).minY + 5)
@@ -94,6 +97,7 @@ struct TimelineTableTests {
         let partlyCovered = scrolled(to: timeline.table.rect(ofRow: second).minY - 18)
         let fullyVisible = scrolled(to: timeline.table.rect(ofRow: second).minY - 68)
 
+        #expect(clippedAtFoot.pillHidden == true && completeAtFoot.pillHidden == false)
         #expect(stuck.label != nil && stuck.label == label(second))
         #expect(stuck.pillHidden == true)
         #expect(earlier.label != nil && earlier.label == label(first))
