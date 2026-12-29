@@ -1,5 +1,6 @@
 package import Foundation
 internal import FabricRichText
+internal import FabricCore
 
 /// UTF-16 selection and reading line, saved inside the same sealed value as their draft.
 nonisolated package struct DraftEditingPosition: Equatable, Sendable {
@@ -27,7 +28,18 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
         let selection: NSRange
     }
     var answer: Answer?
-    var hasContent: Bool { poll != nil || !fileNames.isEmpty }
+    /// One older unsent message can coexist with a quick reply. This is
+    /// local editing state, never part of the outgoing document.
+    var earlier: EarlierMessage?
+    var needsReview = false
+    var hasContent: Bool { poll != nil || !fileNames.isEmpty || earlier != nil }
+
+    func keeping(_ earlier: EarlierMessage?) -> Self {
+        var saved = self
+        saved.earlier = earlier
+        return saved
+    }
+
 
     package static func including(_ names: [String], poll: ComposerPollDraft? = nil, in position: Self? = nil) -> Self? {
         guard !names.isEmpty || poll != nil || position != nil else { return nil }
@@ -70,6 +82,8 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     private static let filesPrefix = "<!--fabric-draft-files "
     private static let addressesPrefix = "<!--fabric-draft-addresses "
     private static let pollPrefix = "<!--fabric-draft-poll "
+    private static let reviewPrefix = "<!--fabric-draft-review"
+    private static let earlierPrefix = "<!--fabric-earlier-draft "
     private static let answerPrefix = "<!--fabric-draft-answer "
     var header: String {
         // Separate comments keep the existing selection header and HTML readable on older builds.
@@ -86,6 +100,10 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
             if let answer {
                 result += Self.answerPrefix + "\(answer.index) \(answer.selection.location) \(answer.selection.length)-->"
             }
+        }
+        if needsReview { result += Self.reviewPrefix + "-->" }
+        if let earlier {
+            result += Self.earlierPrefix + earlier.encoded + "-->"
         }
         return result
     }
@@ -134,7 +152,39 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
                 result.answer = Answer(index: index, selection: NSRange(location: start, length: length))
             }
         }
+        result.needsReview = take(reviewPrefix) != nil
+        if let words = take(earlierPrefix) {
+            result.earlier = EarlierMessage(encoded: String(words))
+        }
         return (String(html), result)
+    }
+}
+
+/// Stored only inside the same sealed row as the active editor. Keep the
+/// original selection, blank paragraphs and formatting intact across relaunch.
+nonisolated struct EarlierMessage: Equatable, Sendable {
+    private let source: UserText
+    var encoded: String { source.revealForDisplay() }
+
+    init?(_ document: RichDocument, position: DraftEditingPosition?) {
+        guard !document.blocks.isEmpty || position?.hasContent == true, position?.earlier == nil, position?.needsReview != true else { return nil }
+        let html = (position?.header ?? "") + HTMLSerializer.draft(document)
+        let value = Data(html.utf8).base64EncodedString()
+        guard value.utf8.count < ComposerLimits.draftCap / 2 else { return nil }
+        self.source = UserText(value)
+    }
+
+    fileprivate init(encoded: String) { source = UserText(encoded) }
+
+    func read() -> (document: RichDocument, position: DraftEditingPosition?)? {
+        guard let bytes = Data(base64Encoded: encoded), let text = String(data: bytes, encoding: .utf8) else { return nil }
+        let (body, position) = DraftEditingPosition.unpack(text)
+        guard position?.earlier == nil else { return nil }
+        return (RichContent.draft(html: body), position)
+    }
+
+    func appending(to position: DraftEditingPosition?) -> DraftEditingPosition {
+        (position ?? DraftEditingPosition(selection: NSRange(location: 0, length: 0), firstCharacter: 0, lineOffset: 0)).keeping(self)
     }
 }
 

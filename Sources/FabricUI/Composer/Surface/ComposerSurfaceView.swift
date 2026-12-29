@@ -170,6 +170,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let noticeRow: ComposerNoticeBand
     /// Retries a failed draft read without leaving this composer.
     package let draftRetry: ContentLinkButton
+    private var offeringEarlierMessage = false
     /// The trust row: what the conversation says about the trust of the people in it, while it says anything.
     package let trustRow: ComposerNoticeBand
     /// The native link whose action is selected from the current trust statement.
@@ -710,7 +711,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if trustCopy != nil {
             rows.append(.trust(lines: trustRow.lines(forWidth: max(bounds.width - 2 * sideInset, 1))))
         }
-        if composer.notice != nil || oversizedCount > 0 || chips.contains(where: { $0.attachment.needsFile }) {
+        if composer.notice != nil || composer.needsDraftReview || offeringEarlierMessage || oversizedCount > 0 || chips.contains(where: { $0.attachment.needsFile }) {
             rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * sideInset, 1))))
         }
         if replyTarget != nil {
@@ -784,22 +785,37 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             chip.showFailure(refusal?.warning)
         }
+        let earlier = composer?.earlierMessage != nil && composer?.needsDraftReview != true && missing == nil && refusal == nil && liveNotice == nil && composer?.pollDraft == nil
+        if earlier != offeringEarlierMessage {
+            offeringEarlierMessage = earlier
+            noticeRow.glyph.image = earlier ? draftsButton.image : FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize))
+        }
         if let missing {
             noticeRow.show(missing, actionTitle: composer?.mayAttach == true ? L10n.composerChooseAgain() : nil)
         } else if let refusal {
             noticeRow.show(refusal.name + ": " + refusal.warning.explanation)
         } else if let liveNotice {
             noticeRow.show(liveNotice.text, actionTitle: liveNotice.offersDraftRetry ? L10n.designTryAgain() : nil)
+        } else if composer?.needsDraftReview == true {
+            noticeRow.show(L10n.composerCheckDraft(), actionTitle: L10n.composerKeepTogether())
+        } else if earlier, let quote = composer?.earlierQuote {
+            let empty = composer?.textView.string.isEmpty == true && chips.isEmpty
+            let action = empty ? L10n.newMessageResumeDraft() : (composer?.earlierHasExtras == true ? nil : L10n.composerJoinEarlierDraft())
+            noticeRow.show(L10n.composerEarlierDraft(quote: quote), actionTitle: action)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
-        return refusal == nil && missing == nil
+        return refusal == nil && missing == nil && composer?.needsDraftReview != true
     }
 
     /// Act on the recovery notice currently visible in this composer.
     @objc private func retryDraftRead(_ sender: Any?) {
         if chips.contains(where: { $0.attachment.needsFile }) {
             chooseAttachments()
+        } else if offeringEarlierMessage {
+            composer?.joinEarlierMessage()
+        } else if composer?.notice == nil, composer?.needsDraftReview == true {
+            composer?.approveDraft()
         } else {
             composer?.retryDraftRead()
         }
@@ -884,7 +900,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         updateDraftCount()
-        sendButton.isTinted = sendability.sends
+        sendButton.isTinted = !composer.needsDraftReview && sendability.sends
         if !composer.textView.isHiddenOrHasHiddenAncestor {
             textFocused = composer.window?.firstResponder === composer.textView
         }
@@ -1797,7 +1813,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
         let hasDraft = composer?.pollForDraft != nil || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty)
-        let count = hasRoom ? otherDrafts.count + (hasDraft ? 1 : 0) : (restingDraft == nil ? 0 : 1)
+        let inThisBox = (hasDraft ? 1 : 0) + (composer?.earlierMessage == nil ? 0 : 1)
+        let count = hasRoom ? otherDrafts.count + inThisBox : (restingDraft == nil ? 0 : 1)
         let reply = count == 1 && resumeReply != nil && composer?.draftKey?.thread == .main ? otherDrafts.first : nil
         guard shownDraftCount != count || replyToResume != reply else { return }
         replyToResume = reply
@@ -1815,9 +1832,29 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         guard draftsButton.isEnabled else { return }
         if let replyToResume, let resumeReply {
             resumeReply(replyToResume)
+        } else if let composer, composer.draftToSetAside != nil {
+            let menu = NSMenu()
+            let separate = menu.addItem(withTitle: L10n.composerSetDraftAside(), action: #selector(setAside(_:)), keyEquivalent: "")
+            separate.target = self
+            separate.representedObject = composer
+            separate.image = draftsButton.image
+            let page = menu.addItem(withTitle: L10n.draftsPageTitle(), action: #selector(openDraftsPage(_:)), keyEquivalent: "")
+            page.target = self
+            page.image = SlackGlyph.draftsLink.image(label: L10n.draftsPageTitle())
+            _ = MenuCard.show(menu, from: draftsButton, placement: .aboveLeading(0), least: 204)
         } else {
             openDrafts?()
         }
+    }
+
+    @objc private func setAside(_ sender: NSMenuItem) {
+        guard let source = sender.representedObject as? ComposerController, source === composer else { return }
+        source.setDraftAside()
+        source.window?.makeFirstResponder(source.textView)
+    }
+
+    @objc private func openDraftsPage(_ sender: NSMenuItem) {
+        openDrafts?()
     }
 
     /// Mention opens suggestions at the writing position.

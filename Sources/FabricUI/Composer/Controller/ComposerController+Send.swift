@@ -24,7 +24,7 @@ extension ComposerController {
     /// stays in the box, read-only, while the save is recorded and after (`holdForSave()`), and a press then does
     /// nothing more.
     package func send() {
-        guard !textView.hasMarkedText(), !draftSendCheckPending, !holdsSave, heldSend == nil else {
+        guard !textView.hasMarkedText(), !draftSendCheckPending, !needsDraftReview, !holdsSave, heldSend == nil else {
             return
         }
         if let needsRecipient {
@@ -186,7 +186,7 @@ extension ComposerController {
             draftSaver.cancel()
             draftChanged = false
             savedEditingPosition = nil
-            drafts.hold(.empty, position: nil, for: draftKey, retryingOn: time)
+            holdRemainder(for: draftKey)
         }
         host?.composer(self, sendAttachments: sent, placement: model.placement)
         stateChanged()
@@ -216,6 +216,13 @@ extension ComposerController {
         if let previousWriter {
             await previousWriter.sendsSettled()
             self.previousWriter = nil
+            // A recorded quick message can give the file selection back after
+            // this editor was built. Only accept the same in-memory selection.
+            if !changedByPerson, attachmentsRevision == 0, attachments.isEmpty,
+               let earlier = previousWriter.earlierMessage, let keeper = drafts as? DraftKeeper,
+               let files = keeper.files(for: earlier, in: draftKey), keeper.files(for: draftKey) === files {
+                resumeEarlierFiles(earlier, names: files.names)
+            }
         }
         let saved: PositionedDraftRead
         do {
@@ -242,7 +249,10 @@ extension ComposerController {
             switch await sent.sentState(of: transaction, in: draftKey.room) {
             case .recorded:
                 Log.ui.notice("a draft whose text was already sent is deleted")
-                if !changedByPerson { await deleteDraft() }
+                if !changedByPerson {
+                    earlierMessage = saved.position?.earlier
+                    await deleteDraft()
+                }
                 showDraftRecovery(nil, protectsDraft: false)
                 return
             case .notRecorded: (document, unsaved) = (sending, false)
@@ -290,6 +300,8 @@ extension ComposerController {
         textView.setDocument(document, handles: handles, position: position)
         if let position { restoreFileNames(position.fileNames) }
         savedEditingPosition = position
+        earlierMessage = position?.earlier
+        needsDraftReview = position?.needsReview == true
         if unsaved {
             draftNotSaved()
         }
@@ -335,6 +347,91 @@ extension ComposerController {
         return true
     }
 
+    /// If a second message is already set aside or the draft is too large,
+    /// keep both pieces of text without replacing a saved selection. A queued
+    /// Return must not send the combined contents.
+    func beginSwitcherMessage() {
+        guard !textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil else { return }
+        if setDraftAside() { return }
+        needsDraftReview = true
+        pendingAnswer = nil
+        let end = NSRange(location: textView.string.utf16.count, length: 0)
+        textView.setSelectedRange(end)
+        if end.location > 0 { textView.insertText("\n", replacementRange: end) }
+        stateChanged()
+    }
+
+    func approveDraft() {
+        guard needsDraftReview else { return }
+        needsDraftReview = false
+        scheduleDraftSave()
+        stateChanged()
+        window?.makeFirstResponder(textView)
+    }
+
+    var draftToSetAside: EarlierMessage? {
+        guard draftKey?.thread == .main, model.mode == model.restingMode, draftRestored, !draftSendCheckPending,
+              !textView.hasMarkedText(), earlierMessage == nil, !startingPoll, !holdsSave, !needsDraftReview,
+              notice == nil, sendsInFlight == 0, heldSend == nil else { return nil }
+        return EarlierMessage(textView.document, position: draftPosition)
+    }
+
+    @discardableResult
+    func setDraftAside() -> Bool {
+        guard let previous = draftToSetAside else { return false }
+        if let draftKey { (drafts as? DraftKeeper)?.keepEarlierFiles(previous, for: draftKey) }
+        earlierMessage = previous
+        _ = takeAttachments()
+        pollDraft = nil
+        pendingAnswer = nil
+        textView.clear()
+        draftChanged = true
+        keepDraftNow()
+        stateChanged()
+        return true
+    }
+
+    func joinEarlierMessage() {
+        guard let earlierMessage, let previous = earlierMessage.read(), !textView.hasMarkedText(), pollDraft == nil,
+              sendsInFlight == 0, heldSend == nil else { return }
+        let fresh = textView.document
+        if earlierHasExtras {
+            guard fresh.blocks.isEmpty, attachments.isEmpty else { return }
+            self.earlierMessage = nil
+            pollDraft = previous.position?.poll
+            pendingAnswer = previous.position?.answer
+            textView.setDocument(previous.document, position: previous.position)
+            resumeEarlierFiles(earlierMessage, names: previous.position?.fileNames ?? [])
+            textView.undoManager?.removeAllActions()
+            scheduleDraftSave()
+            stateChanged()
+            window?.makeFirstResponder(textView)
+            return
+        }
+        textView.asUndoGroup {
+            setEarlierMessage(nil)
+            textView.setDocument(RichDocument(blocks: previous.document.blocks + fresh.blocks),
+                                 position: fresh.blocks.isEmpty ? previous.position : nil)
+        }
+        window?.makeFirstResponder(textView)
+    }
+
+    /// Undoing the insertion puts the note back on the shelf as well as
+    /// restoring the text being written. Redo removes that same note.
+    private func setEarlierMessage(_ value: EarlierMessage?) {
+        let prior = earlierMessage
+        textView.undoManager?.registerUndo(withTarget: self) { editor in editor.setEarlierMessage(prior) }
+        earlierMessage = value
+        scheduleDraftSave()
+        stateChanged()
+    }
+
+    private func holdRemainder(for key: TimelineKey) {
+        let previous = earlierMessage?.read()
+        if let earlierMessage { (drafts as? DraftKeeper)?.reinstateFiles(for: earlierMessage, in: key) }
+        drafts.hold(previous?.document ?? .empty, position: previous?.position, for: key, retryingOn: time)
+    }
+
     private var draftPosition: DraftEditingPosition? {
         // A detached editor no longer knows its viewport. A file reminder's default
         // selection must never replace the one we saved while the editor was visible.
@@ -343,11 +440,17 @@ extension ComposerController {
         if saved?.poll != nil {
             saved?.answer = (observer as? ComposerSurfaceView)?.installedPoll?.editingAnswer ?? pendingAnswer
         }
+        saved = earlierMessage?.appending(to: saved) ?? saved?.keeping(nil)
+        if needsDraftReview && saved == nil { saved = textView.draftCopyPosition }
+        saved?.needsReview = needsDraftReview
         return saved
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
     func scheduleDraftSave() {
+        if let earlierMessage, let draftKey, !textView.string.isEmpty {
+            (drafts as? DraftKeeper)?.writingSeparately(from: earlierMessage, in: draftKey)
+        }
         draftChanged = true
         draftSaver.changed(on: tasks) { [weak self] in
             await self?.saveDraft()
@@ -361,6 +464,11 @@ extension ComposerController {
             return
         }
         let document = textView.document
+        if document.blocks.isEmpty, pollForDraft == nil, attachments.isEmpty, earlierMessage != nil {
+            holdRemainder(for: draftKey)
+            draftChanged = false
+            return
+        }
         do {
             let position = draftPosition
             try await drafts.save(document, position: position, for: draftKey)
@@ -400,7 +508,11 @@ extension ComposerController {
         }
         draftChanged = false
         savedEditingPosition = position
-        drafts.hold(textView.document, position: position, for: draftKey, retryingOn: time)
+        if textView.string.isEmpty, pollForDraft == nil, attachments.isEmpty, earlierMessage != nil {
+            holdRemainder(for: draftKey)
+        } else {
+            drafts.hold(textView.document, position: position, for: draftKey, retryingOn: time)
+        }
     }
 
     /// The draft could not be saved: the notice row says so until the drafts report it saved.
@@ -466,7 +578,16 @@ extension ComposerController {
     /// Never touch input made since the card was read or a send in progress.
     package func discardIfShowing(_ draft: DraftListing) {
         guard draft.key == draftKey, !draftChanged, !textView.hasMarkedText(), !draftSendCheckPending,
-            !holdsSave, heldSend == nil, !isEditing, !startingPoll, pollDraft == draft.poll, textView.document == draft.document else { return }
+            !holdsSave, heldSend == nil, !isEditing, !startingPoll else { return }
+        if let previous = earlierMessage?.read(), textView.string.isEmpty, pollDraft == nil, attachments.isEmpty,
+           draft.position?.earlier == nil, previous.document == draft.document, previous.position?.poll == draft.poll {
+            earlierMessage = nil
+            stateChanged()
+            return
+        }
+        guard pollDraft == draft.poll, textView.document == draft.document, earlierMessage == draft.position?.earlier,
+              needsDraftReview == draft.needsReview else { return }
+        needsDraftReview = false
         _ = takeAttachments()
         pollDraft = nil
         clearForSend()
@@ -521,6 +642,7 @@ extension ComposerController {
         let model = self.model
         let key = draftKey
         let drafts = self.drafts
+        let earlier = earlierMessage
         // Before the send reaches the inbox, the draft holds `document` with the send's transaction (sends go one at a
         // time, so this send's mark is the one set last).
         model.beforeSubmitting = { transaction in
@@ -528,7 +650,8 @@ extension ComposerController {
                 return
             }
             do {
-                try await drafts.markSending(document, position: DraftEditingPosition.including(files), as: transaction, for: key)
+                let position = DraftEditingPosition.including(files)
+                try await drafts.markSending(document, position: earlier?.appending(to: position) ?? position, as: transaction, for: key)
             } catch {
                 Log.ui.error("a draft's send could not be marked: \(cases: error)")
             }
@@ -559,8 +682,14 @@ extension ComposerController {
             return
         }
         do {
-            try await drafts.delete(draftKey)
+            if let earlierMessage, let previous = earlierMessage.read() {
+                (drafts as? DraftKeeper)?.reinstateFiles(for: earlierMessage, in: draftKey)
+                try await drafts.save(previous.document, position: previous.position, for: draftKey)
+            } else {
+                try await drafts.delete(draftKey)
+            }
         } catch {
+            if earlierMessage != nil { holdRemainder(for: draftKey) }
             Log.ui.error("sent draft not deleted: \(cases: error)")
         }
     }

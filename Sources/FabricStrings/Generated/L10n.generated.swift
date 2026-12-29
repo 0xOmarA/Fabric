@@ -856,6 +856,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerForwardFailedStorage
     case composerForwardUnreadable
     case composerForwardChanged
+    case composerCheckDraft
+    case composerKeepTogether
+    case composerSetDraftAside
+    case composerJoinEarlierDraft
     case composerDraftNotSaved
     case composerDraftReading
     case composerDraftReadUnavailable
@@ -3421,6 +3425,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerForwardFailedStorage: return .literal("The message wasn't forwarded because of a storage problem.")
         case .composerForwardUnreadable: return .literal("The message wasn't forwarded because it was removed or can't be read any more.")
         case .composerForwardChanged: return .literal("The message changed. Open Forward again to review the latest version.")
+        case .composerCheckDraft: return .literal("This message includes text from a saved draft. Check it before sending.")
+        case .composerKeepTogether: return .literal("Keep together")
+        case .composerSetDraftAside: return .literal("Set draft aside")
+        case .composerJoinEarlierDraft: return .literal("Insert above")
         case .composerDraftNotSaved: return .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
         case .composerDraftReading: return .literal("Reading your saved draft…")
         case .composerDraftReadUnavailable: return .literal("Fabric couldn't read your saved draft on this Mac.")
@@ -5288,6 +5296,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case joinLinkCount
     case joinLinkJoiningAs
     case knockLinkAskingAs
+    case composerEarlierDraft
     case forwardFailureWithDestination
     case composerLinkDestination
     case menuSpace
@@ -6649,6 +6658,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("You're asking as "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
+            ])
+        case .composerEarlierDraft:
+            return L10nTemplate(segments: [
+                .literal("Earlier draft  ·  "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .forwardFailureWithDestination:
             return L10nTemplate(segments: [
@@ -10675,6 +10689,11 @@ extension L10n {
     /// The Ask to join sheet's line with several accounts signed in; the argument is the account's user ID.
     package static func knockLinkAskingAs(user: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.knockLinkAskingAs, arguments: [.plain(user)])
+    }
+
+    /// The earlier message remains a private draft when someone began a second note before the conversation appeared.
+    package static func composerEarlierDraft(quote: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.composerEarlierDraft, arguments: [.user(quote)])
     }
 
     /// The existing explanation and the confirmed destination of a failed forward in the sidebar.

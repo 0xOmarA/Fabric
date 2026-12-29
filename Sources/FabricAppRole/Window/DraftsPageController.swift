@@ -379,12 +379,14 @@ package final class DraftsPageController: ProgrammaticViewController {
             let destination = context.destination
             var thread = false
             if case .thread = draft.key.thread { thread = true }
+            let earlier = draft.earlierQuote.map { L10n.composerEarlierDraft(quote: $0) }
+            let detail = context.standing == .joined && thread ? parentLine(context) : earlier
             return .card(DraftsPageCard(
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
                 text: Self.preview(of: draft, editable: context.standing == .joined),
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
-                address: addresses[destination.room], parent: context.standing == .joined && thread ? parentLine(context) : nil, standing: context.standing,
-                fileNames: draft.fileNames, needsComposer: draft.poll != nil || draft.attachments.contains(where: \.needsFile)))
+                address: addresses[destination.room], parent: detail, standing: context.standing,
+                fileNames: draft.fileNames, needsComposer: draft.needsReview || draft.hasEarlierMessage || draft.poll != nil || draft.attachments.contains(where: \.needsFile)))
         }
         entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         // A redacted or changed parent must also leave an open confirmation sheet.
@@ -527,7 +529,7 @@ package final class DraftsPageController: ProgrammaticViewController {
             let standing = await DraftDestination.standing(key, own: sources.own, capabilities: sources.capabilities.current, reader: sources.reader)
             guard let self else { return }
             checkingSend.remove(key)
-            guard entries[key]?.document == draft.document, entries[key]?.poll == nil, draft.files === sources.drafts.files(for: key) else { return }
+            guard entries[key]?.stillMatches(draft) == true, draft.files === sources.drafts.files(for: key) else { return }
             if standing == .joined {
                 actions.sendDraft(draft)
             } else {
@@ -549,7 +551,8 @@ package final class DraftsPageController: ProgrammaticViewController {
             for case .card(let card) in drafts.rows where card.target == .draft(draft.key) {
                 single = card
                 let title = (card.inThread ? L10n.draftsPageThreadIn() + " " : "") + card.recipient
-                detail = [title, card.parent, detail].compactMap { $0 }.joined(separator: "\n")
+                let context = draft.hasEarlierMessage ? card.text : card.parent
+                detail = [title, context, detail].compactMap { $0 }.joined(separator: "\n")
                 break
             }
         }
@@ -562,12 +565,12 @@ package final class DraftsPageController: ProgrammaticViewController {
             let drafts = sources.drafts
             for draft in originals {
                 let key = draft.key
-                guard entries[key]?.document == draft.document, entries[key]?.poll == draft.poll,
+                guard entries[key]?.stillMatches(draft) == true,
                     drafts.files(for: key) === draft.files else { continue }
                 actions.discarded(draft)
                 drafts.keepFiles([], for: key)
                 sources.tasks.spawn {
-                    try? await drafts.delete(key)
+                    try? await drafts.discard(draft)
                 }
             }
         }

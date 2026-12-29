@@ -83,6 +83,13 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
             listItem: L10n.a11yListItem(), messageLink: L10n.messageLinkLabel())
     }
 
+    /// A kept draft is shown in the editor using the same spoiler treatment as a quote.
+    static func excerpt(_ document: RichDocument, files: [String]) -> UserText {
+        let text = PlainProjection.text(of: document, for: .preview(words), names: NoMentionNames())
+        let parts = files + [text.revealForDisplay()]
+        return PlainProjection.line(of: parts.filter { !$0.isEmpty }.joined(separator: " · "), limit: 124)
+    }
+
     /// The first line of `text`.
     private static func oneLine(_ text: String) -> String {
         String(text.split(whereSeparator: \.isNewline).first ?? "")

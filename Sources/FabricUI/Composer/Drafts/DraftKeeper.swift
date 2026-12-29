@@ -40,6 +40,9 @@ package final class DraftKeeper: DraftStoring {
     private var listedDrafts: [TimelineKey: DraftListing] = [:]
     /// File selections held in memory under the same keys as their draft text.
     private var selections: [TimelineKey: DraftFiles] = [:]
+    /// File access never goes to disk. Keep a separate selection only while
+    /// its note is set aside in this exact account and conversation.
+    private var earlierFiles: [TimelineKey: (message: EarlierMessage, files: DraftFiles)] = [:]
     /// Pending removals that a concurrent draft listing must take into account.
     private var removalsInFlight = 0
     /// The retry loops, made with the first hand-over's activity.
@@ -122,6 +125,29 @@ package final class DraftKeeper: DraftStoring {
         changed()
     }
 
+    func keepEarlierFiles(_ message: EarlierMessage, for key: TimelineKey) {
+        if let files = selections[key] { earlierFiles[key] = (message, files) }
+        else { earlierFiles[key] = nil }
+    }
+
+    func files(for message: EarlierMessage, in key: TimelineKey) -> DraftFiles? {
+        guard let kept = earlierFiles[key], kept.message == message else { return nil }
+        return kept.files
+    }
+
+    /// End the earlier selection's ownership before a new message can
+    /// be sent or handed off, including in the same event as Set Aside.
+    func writingSeparately(from message: EarlierMessage, in key: TimelineKey) {
+        guard let selected = selections[key], let kept = earlierFiles[key], selected === kept.files, kept.message == message else { return }
+        selections[key] = nil
+    }
+
+    /// Once the quick message is gone, its predecessor owns the draft list again.
+    func reinstateFiles(for message: EarlierMessage, in key: TimelineKey) {
+        guard let files = files(for: message, in: key), selections[key] == nil else { return }
+        selections[key] = files
+    }
+
     /// Joins files to text and includes file-only drafts using their selection time.
     private func includingFiles(_ text: [DraftListing], of account: AccountKey, threadsOnly: Bool = false) -> [DraftListing] {
         guard !selections.isEmpty else { return text }
@@ -186,6 +212,7 @@ package final class DraftKeeper: DraftStoring {
     package func forgetSessionDrafts(of account: AccountKey) {
         generation &+= 1
         selections = selections.filter { $0.key.account != account }
+        earlierFiles = earlierFiles.filter { $0.key.account != account }
         listedDrafts = listedDrafts.filter { $0.key.account != account }
     }
 
@@ -263,8 +290,19 @@ package final class DraftKeeper: DraftStoring {
         fireWaiters(of: key)
     }
 
+    /// Discard only the message confirmed on Drafts & sent. Keep an earlier note.
+    package func discard(_ draft: DraftListing) async throws {
+        if let held = draft.position?.earlier, let previous = held.read() {
+            reinstateFiles(for: held, in: draft.key)
+            try await save(previous.document, position: previous.position, for: draft.key)
+        } else {
+            try await delete(draft.key)
+        }
+    }
+
     /// Drops the held draft of `key` and deletes the file's.
     @MainActor package func delete(_ key: TimelineKey) async throws(StoreFailure) {
+        earlierFiles[key] = nil
         beginRemoval(key)
         defer { finishRemoval() }
         try await store.delete(key)
@@ -313,6 +351,13 @@ package final class DraftKeeper: DraftStoring {
     private func record(_ document: RichDocument, position: DraftEditingPosition?, for key: TimelineKey) -> UInt64 {
         generation &+= 1
         listedDrafts[key] = nil
+        if let kept = earlierFiles[key] {
+            if position?.earlier == kept.message {
+                if selections[key] === kept.files { selections[key] = nil }
+            } else if selections[key] !== kept.files {
+                earlierFiles[key] = nil
+            }
+        }
         held[key] = HeldDraft(document: document, position: position, generation: generation, savedAt: now())
         changed()
         return generation

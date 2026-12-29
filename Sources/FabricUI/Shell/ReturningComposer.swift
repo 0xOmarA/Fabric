@@ -201,6 +201,9 @@ package final class ReturningComposer {
             let board = composer.textView.pasteboardForReading()
             guard pasteSource == (board.name, board.changeCount) else { return }
         }
+        // Words already typed in the switcher are a new message, never
+        // part of an unseen answer to a poll in the destination.
+        if case .text? = keys.first, edit == nil { composer.beginSwitcherMessage() }
         let editor = composer.resumePollAnswer(in: window) ?? composer.textView
         for key in keys {
             guard window.firstResponder === editor, !window.isUnderSheet else { break }

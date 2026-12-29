@@ -8,6 +8,7 @@ import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricWork
 import Foundation
 import Synchronization
 import Testing
@@ -19,6 +20,146 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftSentTests {
+    /// The original message belongs to a different thought, even after
+    /// re-opening, changing one's mind about combining, or a rejected send.
+    @Test func aSeparateReplyKeepsBothMessagesAcrossRelaunchAndUndo() async throws {
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let room = ComposerFixture.draftKey
+        let old = RichDocument(blocks: [.paragraph([.text("Book a room.")])])
+        let store = try await DraftStore.open(url, sealing: key)
+        try await store.save(old, for: room)
+        let rejects = GatedSender(failing: .diskFull, gate: Self.openGate())
+        let first = Self.composer(drafts: store, sender: rejects, sent: NoSentTransactions())
+        await first.restoreDraft()
+        first.setDraftAside()
+        first.textView.insertText("Meet at five.", replacementRange: first.textView.selectedRange())
+        await first.saveDraft()
+        let reopened = try await DraftStore.open(url, sealing: key)
+        let writer = Self.composer(drafts: reopened, sender: rejects, sent: NoSentTransactions())
+        await writer.restoreDraft()
+        #expect(writer.textView.string == "Meet at five.")
+        writer.joinEarlierMessage()
+        #expect(writer.textView.string == "Book a room.\nMeet at five.")
+        writer.textView.undoManager?.undo()
+        #expect(writer.textView.string == "Meet at five.")
+        #expect(writer.earlierMessage?.read()?.document == old)
+        writer.textView.undoManager?.redo()
+        #expect(writer.textView.string == "Book a room.\nMeet at five." && writer.earlierMessage == nil)
+        writer.textView.undoManager?.undo()
+        writer.send()
+        await writer.sendsSettled()
+        #expect(writer.textView.string == "Meet at five.")
+        #expect(writer.earlierMessage?.read()?.document == old)
+    }
+
+    @Test func anInterruptedQuickSendRecoversOnlyTheUnsentText() async throws {
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let room = ComposerFixture.draftKey
+        let old = RichDocument(blocks: [.paragraph([.text("Initial proposal")])])
+        let quick = RichDocument(blocks: [.paragraph([.text("Ready now")])])
+        let earlier = try #require(EarlierMessage(old, position: nil))
+        let transaction = TransactionId.generate()
+        let store = try await DraftStore.open(url, sealing: key)
+        try await store.markSending(quick, position: earlier.appending(to: nil), as: transaction, for: room)
+        let reopened = try await DraftStore.open(url, sealing: key)
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: reopened, sender: sender, sent: RecordedSends([transaction]))
+        await writer.restoreDraft()
+        writer.send()
+        await writer.sendsSettled()
+        #expect(sender.sent.isEmpty)
+        #expect(writer.textView.string.isEmpty)
+        #expect(try await reopened.draft(for: room).read == .saved(old))
+    }
+
+    @Test(arguments: [false, true])
+    func aSeparateAnswerNeverBorrowsTheEarlierFile(relaunch: Bool) async throws {
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "plan.pdf"))
+        let original = try await DraftStore.open(url, sealing: key)
+        let keeper = DraftKeeper(store: original)
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let first = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await first.restoreDraft()
+        first.textView.insertText("Price estimate", replacementRange: first.textView.selectedRange())
+        first.attach([file])
+        first.setDraftAside()
+        #expect(first.textView.string.isEmpty && first.attachments.isEmpty)
+        first.textView.insertText("See you there.", replacementRange: first.textView.selectedRange())
+        await first.saveDraft()
+        let active = relaunch ? DraftKeeper(store: try await DraftStore.open(url, sealing: key)) : keeper
+        let writer = Self.composer(drafts: active, sender: sender, sent: NoSentTransactions())
+        await writer.restoreDraft()
+        #expect(writer.textView.string == "See you there.")
+        #expect(writer.attachments.isEmpty)
+        #expect(writer.earlierHasExtras)
+        writer.send()
+        await writer.sendsSettled()
+        #expect(sender.sent.count == 1)
+        let restored = Self.composer(drafts: active, sender: sender, sent: NoSentTransactions())
+        await restored.restoreDraft()
+        #expect(restored.textView.string == "Price estimate")
+        #expect(restored.attachments == [relaunch ? .missing("plan.pdf") : file])
+    }
+
+    @Test func aThirdThoughtCannotSendOrReplaceUnseenText() async throws {
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let store = try await DraftStore.open(url, sealing: key)
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let first = Self.composer(drafts: store, sender: sender, sent: NoSentTransactions())
+        await first.restoreDraft()
+        first.textView.insertText("Proposed fees", replacementRange: first.textView.selectedRange())
+        #expect(first.setDraftAside())
+        first.textView.insertText("I need to check first.", replacementRange: first.textView.selectedRange())
+        first.textView.selectAll(nil)
+        first.beginSwitcherMessage()
+        first.textView.insertText("Meet us outside.", replacementRange: first.textView.selectedRange())
+        first.send()
+        await first.sendsSettled()
+        #expect(sender.sent.isEmpty)
+        #expect(first.textView.string == "I need to check first.\nMeet us outside.")
+        await first.saveDraft()
+
+        let reopened = try await DraftStore.open(url, sealing: key)
+        let next = Self.composer(drafts: reopened, sender: sender, sent: NoSentTransactions())
+        await next.restoreDraft()
+        next.send()
+        #expect(next.needsDraftReview && sender.sent.isEmpty)
+        next.approveDraft()
+        #expect(!next.needsDraftReview && sender.sent.isEmpty)
+        next.send()
+        await next.sendsSettled()
+        #expect(sender.sent.count == 1)
+        #expect(try await reopened.draft(for: ComposerFixture.draftKey).read == .saved(RichDocument(blocks: [.paragraph([.text("Proposed fees")])])))
+    }
+
+    @Test(arguments: [true, false])
+    func returningDuringAQuickSendKeepsTheFileWithItsOwnMessage(recorded: Bool) async throws {
+        let url = try Self.file()
+        let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
+        let keeper = DraftKeeper(store: store)
+        let sender = GatedSender(failing: recorded ? nil : .diskFull, gate: Self.openGate())
+        let first = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await first.restoreDraft()
+        let selection = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "plan.pdf"))
+        first.attach([selection])
+        #expect(first.setDraftAside())
+        first.textView.insertText("Meet me outside", replacementRange: first.textView.selectedRange())
+        first.send()
+        first.keepDraftNow()
+
+        let next = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        next.previousWriter = first
+        await next.restoreDraft()
+        #expect(next.textView.string == (recorded ? "" : "Meet me outside"))
+        #expect(next.attachments == (recorded ? [selection] : []))
+        #expect(next.earlierHasExtras == !recorded)
+    }
+
     /// A fresh process has neither the original file permissions nor the pasted image.
     /// Return cannot send a caption until every missing attachment has a decision.
     @Test(arguments: ["", "Two proofs"])

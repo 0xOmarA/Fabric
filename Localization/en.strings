@@ -3192,6 +3192,22 @@
 /* The message changed just as the user confirmed or retried a forward. */
 "composerForwardChanged" = "The message changed. Open Forward again to review the latest version.";
 
+/* The earlier message remains a private draft when someone began a second note before the conversation appeared. */
+/* @args quote:user */
+"composerEarlierDraft" = "Earlier draft  ·  %1$@";
+
+/* The person began writing before seeing an existing draft that cannot be set aside. */
+"composerCheckDraft" = "This message includes text from a saved draft. Check it before sending.";
+
+/* Acknowledge a combined draft without sending it. */
+"composerKeepTogether" = "Keep together";
+
+/* Write a separate message without replacing the unfinished one. */
+"composerSetDraftAside" = "Set draft aside";
+
+/* Place the earlier message above the new one for editing, without sending either. */
+"composerJoinEarlierDraft" = "Insert above";
+
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
 

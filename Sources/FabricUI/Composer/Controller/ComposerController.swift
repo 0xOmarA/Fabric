@@ -82,6 +82,17 @@ package final class ComposerController: NSObject {
     /// its text to the drafts (`keepDraftNow()`).
     var draftChanged = false
     var savedEditingPosition: DraftEditingPosition?
+    var earlierMessage: EarlierMessage? {
+        didSet {
+            guard oldValue != earlierMessage else { return }
+            let previous = earlierMessage?.read()
+            earlierQuote = previous.map { ComposerReplyPreview.excerpt($0.document, files: $0.position?.fileNames ?? []) }
+            earlierHasExtras = previous?.position?.hasContent == true
+        }
+    }
+    private(set) var earlierQuote: UserText?
+    private(set) var earlierHasExtras = false
+    var needsDraftReview = false
     /// Called when Return or Save would send an edit whose text was emptied: the edit's owner asks whether to delete the
     /// message, as Slack does, instead of sending an empty replacement.
     package var emptiedEdit: @MainActor () -> Void = {}
@@ -443,6 +454,15 @@ package final class ComposerController: NSObject {
         }
     }
 
+    /// A resumed note recovers only its own selections. On a fresh launch,
+    /// names are reminders and must be picked again as for any other draft.
+    func resumeEarlierFiles(_ earlier: EarlierMessage, names: [String]) {
+        guard let draftKey, !names.isEmpty else { return }
+        let files = (drafts as? DraftKeeper)?.files(for: earlier, in: draftKey)
+        attachments = files?.names == names ? files?.items ?? [] : names.map(ComposerAttachment.missing)
+        host?.composerAttachmentsChanged(self)
+    }
+
     /// A session handoff already has the selected files. After relaunch, restore only the reminders.
     func restoreFileNames(_ names: [String]) {
         guard !names.isEmpty, attachments.isEmpty, attachmentsRevision == 0 else { return }
@@ -692,6 +712,7 @@ extension ComposerController: ComposerTextViewActions {
     /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
         pendingAnswer = nil
+        if view.string.isEmpty && attachments.isEmpty && pollDraft == nil { needsDraftReview = false }
         host?.composerDidEditText(self)
         changedByPerson = true
         applyPendingRestore()

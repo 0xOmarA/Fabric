@@ -294,6 +294,18 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package var files: DraftFiles?
     package var fileNames: [String] { files?.names ?? position?.fileNames ?? [] }
     package var poll: ComposerPollDraft? { position?.poll }
+    package var hasEarlierMessage: Bool { position?.earlier != nil }
+    package var needsReview: Bool { position?.needsReview == true }
+    package var earlierQuote: UserText? {
+        position?.earlier?.read().map { ComposerReplyPreview.excerpt($0.document, files: $0.position?.fileNames ?? []) }
+    }
+    /// Caret movement is harmless. A different message, held note, choice
+    /// of files or poll invalidates actions offered for the earlier card.
+    package func stillMatches(_ draft: DraftListing) -> Bool {
+        key == draft.key && document == draft.document && position?.earlier == draft.position?.earlier &&
+            needsReview == draft.needsReview && poll == draft.poll && files === draft.files && fileNames == draft.fileNames
+    }
+
     package var attachments: [ComposerAttachment] {
         files?.items ?? fileNames.map(ComposerAttachment.missing)
     }

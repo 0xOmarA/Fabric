@@ -3,8 +3,10 @@ import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricSearch
+import FabricSync
 import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -241,6 +243,34 @@ struct SearchPanelWindowTests {
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
         await open.scene.settle { open.window.pane.composer?.textView.string == "Unfinished proposal" }
         #expect(open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
+    @Test func aMessageAlreadyUnderWayBeforeTheJumpDoesNotSendAnUnseenDraft() async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let composer = try #require(open.window.pane.composer)
+        await open.scene.settle { composer.draftRestored }
+        let unfinished = "I need to check the budget first."
+        composer.textView.insertText(unfinished, replacementRange: composer.textView.selectedRange())
+        try await open.showRoomWithRows(open.rooms[1])
+
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.insertText("Room 0", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        editor.insertText("Meet us at the front desk.", replacementRange: editor.selectedRange())
+        await field.driver.settled()
+        await open.commandsSettled()
+        let arriving = try #require(open.window.pane.composer)
+        #expect(arriving.textView.string == "Meet us at the front desk.")
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { _ in true }
+        #expect(sent?.content["body"] == "Meet us at the front desk.")
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { open.window.pane.composer?.draftRestored == true }
+        #expect(open.window.pane.composer?.textView.string == unfinished)
         await open.close()
     }
 
