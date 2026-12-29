@@ -15,6 +15,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     package var onLinkHover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
     package var onLinkOpen: (String, ActivityFeedLink) -> Void = { _, _ in }
     package var keyboardTarget: NSView { table }
+    /// When typing answers the open notification, editing its draft starts there too.
+    package var selectReplyText: () -> Bool = { false }
 
     /// An arrow-key selection may point somewhere other than the open pane.
     /// Only the selected, visible destination can take a reply from this list.
@@ -252,6 +254,10 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         table.focusChanged = { [weak self] in self?.refreshFocus() }
         table.navigated = { [weak self] in self?.showKeyboardActions() }
         table.command = { [weak self] key, shift in self?.applyListKey(key, shift: shift) ?? false }
+        table.selectReplyText = { [weak self] in
+            guard let self, canTypeInDetail else { return false }
+            return selectReplyText()
+        }
         table.contextAction = { [weak self] row in self?.send(ActivityFeedAction.more, at: row) }
         table.dataSource = self
         table.delegate = self
@@ -1203,7 +1209,12 @@ private final class ActivitySearchCell: MemberLookupCell {
 /// Keeps Activity's one-key actions local to the focused native list.
 private final class ActivityFeedTable: NSTableView {
     var focusChanged: () -> Void = {}
+    var selectReplyText: () -> Bool = { false }
     private(set) var hasFocus = false
+
+    override func selectAll(_ sender: Any?) {
+        if !selectReplyText() { super.selectAll(sender) }
+    }
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }

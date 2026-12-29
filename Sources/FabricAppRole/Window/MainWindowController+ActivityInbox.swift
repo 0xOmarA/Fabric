@@ -224,6 +224,21 @@ extension MainWindowController {
             guard let self, let session, session.ui.isLive else { return }
             self.openActivitySource(group, from: session, action: action)
         }
+        controller.activityFeed.selectReplyText = { [weak self, weak controller] in
+            guard let self, let controller, activityInbox === controller, activitySourceShown,
+                  let shell = window as? ShellWindow, shell.firstResponder === controller.keyboardTarget,
+                  shell.returningComposer == nil, !shell.isUnderSheet else { return false }
+            let composer: ComposerController?
+            if case .thread = inspector.content {
+                composer = threadCard.awaitsRoot ? nil : threadCard.composer
+            } else {
+                composer = pane.composer
+            }
+            guard let editor = composer?.textView, editor.isEditable, !editor.isHiddenOrHasHiddenAncestor,
+                FormKit.window(of: editor) === shell, shell.makeFirstResponder(editor) else { return false }
+            editor.selectAll(nil)
+            return true
+        }
         controller.openLink = { [weak self, weak session] target, timeline in
             guard let self, let session, session.ui.isLive else { return }
             if case .room = target, self.session === session, session.listView.tab == .mentions {

@@ -73,6 +73,26 @@ struct ActivityMentionsTests {
         #expect(rows == 2)
     }
 
+    @Test func selectAllReplacesTheDraftWhereActivityWillType() async throws {
+        let (open, table, _) = try await inboxWithTwoMentions()
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        SearchWindowTests.resize(window, to: NSSize(width: 1290, height: 815))
+        let inbox = try #require(controller.activityInbox)
+        let row = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        try #require(window.makeFirstResponder(table))
+        try #require(row.accessibilityPerformPress())
+        await open.scene.settle { controller.activitySourceShown && window.returningComposer == nil && inbox.activityFeed.canTypeInDetail }
+        let editor = try #require(controller.pane.composer?.textView)
+        editor.insertText("Save me a seat", replacementRange: editor.selectedRange())
+        inbox.focusRows()
+        table.selectAll(nil)
+        #expect(window.firstResponder === editor)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("5", window, code: 23))
+        #expect(editor.string == "5")
+        await open.close()
+    }
+
     @Test func backFromAnActivityReplyResumesTheRoomItCovered() async throws {
         let open = try await ThreadCardCompositionTests.launch(replies: 2, laterMessages: 2)
         let controller = open.window
