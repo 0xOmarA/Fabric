@@ -97,15 +97,22 @@ package final class SearchCardPresenter {
         }
         let arrangement = currentArrangement(windowWidth: width)
         let layout = ShellRootController.layout(width: width, fullScreen: false)
-        let resized = arrangement == .beside && abs(cardWidth(for: layout) - appliedWidth) >= 0.5
+        let resized = abs(resultsWidth(for: arrangement, windowWidth: width) - appliedWidth) >= 0.5
         // Closing a stacked profile can restore the conversation the split view
         // normally owns. While searching, the results are the pane to restore.
         let changedPanes = arrangement == .resultsOnly
-            && (!split.conversationItem.isCollapsed || item.isCollapsed != detailCoversResults(width))
+            && (!split.conversationItem.isCollapsed || item.isCollapsed != detailCoversResults(width)
+                || host.isTrailing != endsAtWindow)
         guard arrangement != self.arrangement || layout != host.layout || resized || changedPanes else {
             return
         }
         arrange(windowWidth: width, now: false)
+    }
+
+    /// A profile and the results form one surface. Only its outer edges
+    /// receive a corner and gutter. A separately docked utility keeps its own.
+    private var endsAtWindow: Bool {
+        !split.isRightCardShown || (split.rightCardDocks && !split.rightCardStacked)
     }
 
     private func detailCoversResults(_ width: CGFloat) -> Bool {
@@ -115,8 +122,13 @@ package final class SearchCardPresenter {
             || split.splitView.bounds.width - list < SearchLayout.minimumWidth + MainSplitViewController.contentMinimum + SearchLayout.gap
     }
 
-    /// The results card's width in the content area now, with its leading inset.
-    private func cardWidth(for layout: CardLayout) -> CGFloat {
+    /// Use the same split for a person as for a conversation. Otherwise the
+    /// results can stay at their minimum after the profile has filled the window.
+    /// Zero leaves the results free to occupy the whole content area.
+    private func resultsWidth(for arrangement: SearchArrangement, windowWidth: CGFloat) -> CGFloat {
+        guard arrangement == .beside || (arrangement == .resultsOnly && split.isRightCardShown && !detailCoversResults(windowWidth)) else {
+            return 0
+        }
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
         let content = max(split.splitView.bounds.width - listWidth, 0)
         return SearchLayout.cardWidth(contentArea: content) + SearchResultsCardHost.leadingInset
@@ -205,18 +217,15 @@ package final class SearchCardPresenter {
         host.followsList = !split.listItem.isCollapsed
         let gutter = host.layout == .edgeToEdge ? 0 : FabricMetric.cardGutter
         let listWidth = split.listItem.isCollapsed ? 0 : split.listItem.viewController.view.frame.width
-        let cardWidth = cardWidth(for: host.layout)
+        let cardWidth = resultsWidth(for: arrangement, windowWidth: width)
+        appliedWidth = cardWidth
         switch arrangement {
         case .beside:
             split.conversationItem.isCollapsed = false
             item.isCollapsed = false
-            item.minimumThickness = cardWidth
-            item.maximumThickness = cardWidth
-            appliedWidth = cardWidth
             host.trailingInset = 0
             host.isTrailing = false
         case .resultsOnly:
-            appliedWidth = 0
             let covered = detailCoversResults(width)
             if !covered { item.isCollapsed = false }
             split.conversationItem.canCollapse = true
@@ -225,14 +234,18 @@ package final class SearchCardPresenter {
                 split.keepFocus(outOf: host.view, into: split.rightCardItem.viewController.view)
                 item.isCollapsed = true
             }
-            item.minimumThickness = SearchLayout.minimumWidth
-            item.maximumThickness = NSSplitViewItem.unspecifiedDimension
-            host.trailingInset = gutter
-            host.isTrailing = true
+            host.trailingInset = endsAtWindow ? gutter : FabricMetric.cardSharedInset
+            host.isTrailing = endsAtWindow
         case .conversationOnly:
-            appliedWidth = 0
             split.conversationItem.isCollapsed = false
             item.isCollapsed = true
+        }
+        item.minimumThickness = cardWidth > 0 ? cardWidth : SearchLayout.minimumWidth
+        item.maximumThickness = cardWidth > 0 ? cardWidth : NSSplitViewItem.unspecifiedDimension
+        if arrangement == .resultsOnly, cardWidth > 0 {
+            // A profile replaces a collapsed conversation. Its native split
+            // container can otherwise keep the width it had before opening.
+            split.splitView.setPosition(listWidth + cardWidth, ofDividerAt: 1)
         }
         defer { arranged() }
         guard now else {

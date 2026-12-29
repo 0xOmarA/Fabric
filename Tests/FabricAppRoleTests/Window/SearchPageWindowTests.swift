@@ -66,7 +66,8 @@ struct SearchPageWindowTests {
         }
         await open.scene.settled { page.model.search("Alice", showing: .people) }
         await open.scene.settle { page.canEnterResults && page.cards.isEmpty }
-        for width in [493, 1_040] {
+        window.appearance = NSAppearance(named: .aqua)
+        for width in [493, 790, 979, 1_040, 865, 1_210] {
             SearchWindowTests.resize(window, to: NSSize(width: width, height: 670))
             window.makeFirstResponder(page.document)
             if page.selectedPerson == nil { page.step(1) }
@@ -84,28 +85,60 @@ struct SearchPageWindowTests {
             #expect(controller.details.panel == nil)
             await open.scene.settled { page.commitChosen() }
             window.layoutIfNeeded()
-            #expect(controller.details.panel != nil && controller.split.isRightCardShown)
-            #expect(search.presenter.item.isCollapsed == (width == 493))
+            try Self.checkToolbar(in: window)
+            #expect(controller.details.panel != nil && controller.split.isRightCardShown, "Opened at \(width)")
+            #expect(search.presenter.item.isCollapsed == (width < 980), "Opened at \(width)")
             #expect(controller.split.conversationItem.isCollapsed)
             #expect(!controller.searchField.focused)
             if width == 1_040 {
-                for size in [920, 865, 493, 880, 1_050, 1_210, 1_040] {
+                for size in [1_040, 920, 865, 493, 880, 979, 980, 1_050, 1_210, 1_440, 1_040] {
                     SearchWindowTests.resize(window, to: NSSize(width: size, height: 670))
                     await open.scene.settled {}
+                    try Self.checkToolbar(in: window)
                     #expect(controller.details.panel != nil && controller.split.isRightCardShown, "Profile at \(size)")
                     #expect(search.presenter.item.isCollapsed == (size < 980), "Results at \(size)")
                     #expect(controller.split.conversationItem.isCollapsed, "Previous room at \(size)")
                     #expect(!controller.conversationCard.headerLent, "Hidden room header at \(size)")
+                    let profile = controller.shell.rightCard.card
+                    let result = search.presenter.host.card
+                    let corners = profile.placement.radii
+                    if search.presenter.item.isCollapsed {
+                        #expect(corners.topLeading == corners.topTrailing && corners.topLeading > 0, "Exposed profile at \(size)")
+                        #expect(corners.bottomLeading == corners.bottomTrailing)
+                    } else {
+                        let left = result.convert(result.bounds, to: nil)
+                        let right = profile.convert(profile.bounds, to: nil)
+                        #expect(abs(left.width - SearchWindowTests.expectedWidth(of: controller)) < 0.5, "Result width at \(size)")
+                        #expect(abs(left.maxX - right.minX) < 0.5, "Gap between results and profile at \(size)")
+                        #expect(abs(right.maxX + controller.split.trailingGutter - window.frame.width) < 0.5, "Profile edge at \(size)")
+                        #expect(result.placement.radii.topTrailing == 0 && result.placement.radii.bottomTrailing == 0)
+                        #expect(corners.topLeading == 0 && corners.bottomLeading == 0)
+                        #expect(result.placement.radii.topLeading == corners.topTrailing && corners.topTrailing > 0)
+                        #expect(result.placement.radii.bottomLeading == corners.bottomTrailing && corners.bottomTrailing > 0)
+                    }
                 }
             }
             let escape = try #require(WindowFocusOrderTests.escape(in: window))
             await open.scene.settled { window.sendEvent(escape) }
             window.layoutIfNeeded()
             #expect(search.isOpen && !search.presenter.item.isCollapsed)
+            #expect(abs(search.presenter.host.card.frame.width + controller.split.trailingGutter - controller.split.splitView.bounds.width) < 0.5)
             #expect(controller.split.conversationItem.isCollapsed && !controller.split.isRightCardShown)
             #expect(window.firstResponder === page.document && page.selectedPerson == AppScene.alice)
         }
         await open.close()
+    }
+
+    /// Sample the same clear strip of the window above and below the toolbar.
+    /// A native background can wash out its white controls when the results disappear.
+    private static func checkToolbar(in window: NSWindow) throws {
+        let frame = try #require((window as? ShellWindow)?.frameView)
+        let strip = CGRect(x: 4, y: frame.isFlipped ? 0 : frame.bounds.height - 72, width: 4, height: 72)
+        let image = try #require(frame.bitmapImageRepForCachingDisplay(in: strip))
+        frame.cacheDisplay(in: strip, to: image)
+        let toolbar = try #require(image.colorAt(x: 2, y: image.pixelsHigh / 3)?.usingColorSpace(.sRGB))
+        let rail = try #require(image.colorAt(x: 2, y: image.pixelsHigh * 4 / 5)?.usingColorSpace(.sRGB))
+        #expect(abs(toolbar.brightnessComponent - rail.brightnessComponent) < 0.1)
     }
 
     /// Mistake: a hit opening somewhere else than its event (no neighbours around it), its words not marked, or Back

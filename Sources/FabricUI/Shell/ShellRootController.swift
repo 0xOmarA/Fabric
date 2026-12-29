@@ -284,11 +284,14 @@ package final class ShellRootController: ProgrammaticViewController {
         conversationCard.card.seamTop = activityHeaderHeight
         conversationCard.contentInset = CardContentInset(leading: activitySeam, top: activityHeaderHeight)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
-        // Stacked in the conversation card's place (a window too narrow for both), the right card follows what the
-        // conversation card followed.
+        // Search may hide the conversation or both preceding cards. A profile
+        // only shares a divider with a pane that is actually visible.
+        let neighbour: CardNeighbour
+        if apart { neighbour = .field }
+        else if afterCard || !split.conversationItem.isCollapsed { neighbour = .card }
+        else { neighbour = listShown ? .listPane : .field }
         rightCard.card.placement = CardPlacement(
-            layout: layout, isLeadingPane: stacked && !listShown || apart, isTrailingPane: true,
-            follows: stacked ? (listShown ? .listPane : .field) : apart ? .field : .card, standsApart: apart,
+            layout: layout, isLeadingPane: neighbour == .field, isTrailingPane: true, follows: neighbour, standsApart: apart,
             activityDetail: activityDetail && stacked)
         let sharesHeader = rightShown && !stacked && !docked && !split.conversationItem.isCollapsed
         placeConversationHeader(besideRightCard: sharesHeader, top: activityHeaderHeight)

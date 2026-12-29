@@ -290,12 +290,11 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Gives the card its preferred width, or as much of it as fits beside the conversation after a resize.
     package func fitRightCardWidth(layoutNow: Bool = true) {
-        // With a profile over compact search there is no visible conversation
-        // divider to move. Positioning it can collapse the profile itself.
-        guard !exchangingRightCard, isRightCardShown, !rightCardStacked, !conversationItem.isCollapsed else {
-            return
-        }
+        guard !exchangingRightCard, isRightCardShown, !rightCardStacked else { return }
         if layoutNow { splitView.layoutSubtreeIfNeeded() }
+        // Layout can hide the conversation again when a profile replaces
+        // compact search results. Moving its divider then closes the profile.
+        guard !conversationItem.isCollapsed else { return }
         let available = splitView.bounds.width - leadingWidth() - Self.contentMinimum - trailingGutter
         let width = max(Self.rightCardMinimum, min(wantedRightCardWidth, available))
         let current = rightCardItem.viewController.view.frame.width - trailingGutter

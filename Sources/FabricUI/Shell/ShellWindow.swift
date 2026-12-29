@@ -212,11 +212,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Keeps the field visible through the titlebar while AppKit owns the drag. Enabling titlebar click-through can
     /// bypass AppKit's move-begin event, so crossing a display may restore a previous frame in the middle of the drag.
     func showFieldThroughTitlebar() {
-        guard let content = contentView, let close = standardWindowButton(.closeButton),
-            let frameView = content.ancestorShared(with: close) else { return }
+        guard let content = contentView, let frameView else { return }
         let background = frameView.subviews.lazy.filter { $0 !== content }.flatMap(\.subviews)
             .first { NSStringFromClass(type(of: $0)) == "NSTitlebarBackgroundView" }
-        background?.isHidden = true
+        // AppKit changes the background's hidden state when the leading
+        // scroll view changes. Keep the field behind the controls visible.
+        background?.alphaValue = 0
     }
 
     /// Allocates space inside this window when a split item asks AppKit to resize its host during a layout change.
