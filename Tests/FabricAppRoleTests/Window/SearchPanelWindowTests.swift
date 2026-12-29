@@ -246,7 +246,8 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
-    @Test func aMessageAlreadyUnderWayBeforeTheJumpDoesNotSendAnUnseenDraft() async throws {
+    @Test(arguments: [false, true])
+    func aMessageAlreadyUnderWayBeforeTheJumpDoesNotSendAnUnseenDraft(matchReady: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         let shell = try #require(open.window.window as? ShellWindow)
         let composer = try #require(open.window.pane.composer)
@@ -258,12 +259,20 @@ struct SearchPanelWindowTests {
         try #require(shell.shortcuts.perform("navigation.switcher"))
         let editor = try #require(shell.firstResponder as? NSTextView)
         editor.insertText("Room 0", replacementRange: editor.selectedRange())
+        if matchReady { await field.driver.settled() }
         field.driver.confirm()
-        editor.insertText("Meet us at the front desk.", replacementRange: editor.selectedRange())
+        let answer = "Meet us at the front desk."
+        if matchReady {
+            for character in answer {
+                shell.sendEvent(try ComposerFocusRealWindowTests.key(String(character), shell, code: 0))
+            }
+        } else {
+            editor.insertText(answer, replacementRange: editor.selectedRange())
+        }
         await field.driver.settled()
         await open.commandsSettled()
         let arriving = try #require(open.window.pane.composer)
-        #expect(arriving.textView.string == "Meet us at the front desk.")
+        #expect(arriving.textView.string == answer)
         shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { _ in true }
         #expect(sent?.content["body"] == "Meet us at the front desk.")

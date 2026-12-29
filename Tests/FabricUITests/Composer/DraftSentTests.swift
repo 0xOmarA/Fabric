@@ -105,13 +105,14 @@ struct DraftSentTests {
         #expect(restored.attachments == [relaunch ? .missing("plan.pdf") : file])
     }
 
-    @Test func aMissingFileCanWaitWhileAnsweringAnotherQuestion() async throws {
+    @Test(arguments: [false, true])
+    func aDraftCanWaitWhileAnsweringAnotherQuestion(missingFile: Bool) async throws {
         let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey())
         let sender = GatedSender(failing: nil, gate: Self.openGate())
         let prior = Self.composer(drafts: DraftKeeper(store: store), sender: sender, sent: NoSentTransactions())
         await prior.restoreDraft()
         prior.textView.insertText("The budget can wait.", replacementRange: prior.textView.selectedRange())
-        prior.attach([.missing("Route list.csv")])
+        if missingFile { prior.attach([.missing("Route list.csv")]) }
         await prior.saveDraft()
 
         let keeper = DraftKeeper(store: store)
@@ -121,14 +122,15 @@ struct DraftSentTests {
         surface.bind(writer)
         await writer.restoreDraft()
         ComposerSurfaceTests.lay(surface)
-        #expect(!surface.setAsideButton.isHidden && !surface.sendButton.isEnabled)
+        #expect(!surface.setAsideButton.isHidden && surface.sendButton.isEnabled != missingFile)
         surface.setAsideButton.performClick(nil)
         ComposerSurfaceTests.lay(surface)
         #expect(writer.attachments.isEmpty && writer.textView.string.isEmpty)
         #expect(surface.setAsideButton.isHidden && surface.sendButton.isEnabled)
         surface.draftRetry.performClick(nil)
         ComposerSurfaceTests.lay(surface)
-        #expect(!surface.setAsideButton.isHidden && !surface.sendButton.isEnabled)
+        #expect(!surface.setAsideButton.isHidden && surface.draftsButton.isEnabled)
+        #expect(surface.sendButton.isEnabled != missingFile && surface.sendButton.isTinted != missingFile)
         surface.setAsideButton.performClick(nil)
         writer.textView.insertText("Go ahead with printing.", replacementRange: writer.textView.selectedRange())
         writer.send()
@@ -137,7 +139,7 @@ struct DraftSentTests {
         let returned = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
         await returned.restoreDraft()
         #expect(returned.textView.string == "The budget can wait.")
-        #expect(returned.attachments == [.missing("Route list.csv")])
+        #expect(returned.attachments == (missingFile ? [.missing("Route list.csv")] : []))
     }
 
     @Test func aNewMessageDoesNotGainADraftShortcutOnTheFirstLetter() async throws {

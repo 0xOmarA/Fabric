@@ -43,28 +43,40 @@ package final class ReturningComposer {
     private enum Input {
         case text(String)
         case typing(NSEvent)
-        case shortcut(NSEvent)
+        case shortcut(NSEvent, DraftInputShortcut)
         case selectAll
         case mention
         case newLine
+
+        /// Selecting or formatting text first deliberately edits the restored draft.
+        var startsMessage: Bool {
+            switch self {
+            case .text, .typing, .shortcut(_, .paste): true
+            default: false
+            }
+        }
     }
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
     private weak var reply: ComposerTextView?
     /// Input intended for this exact edit must never fall through to a new post.
     private let edit: ComposerController?
+    private let fromSwitcher: Bool
+    /// A prepared conversation can open synchronously inside the switcher's Return.
+    private weak var landing: ComposerController?
     private var pasteSource: (name: NSPasteboard.Name, change: Int)?
     private var hasTextInput = false
 
-    /// Begins before reading the conversation or thread.
+    /// Only a switcher supplies `following`, even when no words have arrived yet.
     package init(
-        navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil, following: String = ""
+        navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil, following: String? = nil
     ) {
         self.navigation = navigation
         self.draft = draft
         switchingAccounts = false
         self.edit = edit
         self.reply = edit?.textView ?? reply
-        if !following.isEmpty { keys.append(.text(following)) }
+        fromSwitcher = following != nil
+        if let following, !following.isEmpty { keys.append(.text(following)) }
     }
 
     /// An account with no previous conversation has no draft to receive the keys.
@@ -73,6 +85,7 @@ package final class ReturningComposer {
         self.draft = draft
         self.navigation = navigation
         switchingAccounts = true
+        fromSwitcher = false
         edit = nil
         reply = previous
     }
@@ -129,7 +142,7 @@ package final class ReturningComposer {
         if event.type == .keyDown, !event.modifierFlags.intersection([.command, .control]).isEmpty,
            (reply?.shortcutBindings ?? .shared).keys(for: WindowShortcuts.selectAll).contains(where: { $0.matches(event) }),
            canTakeInput(in: window) {
-            if !switchingAccounts { keys.append(.selectAll) }
+            if !switchingAccounts { accept(.selectAll, in: window) }
             return true
         }
         // On Back the incoming composer may not exist yet. The outgoing field can identify
@@ -141,7 +154,7 @@ package final class ReturningComposer {
             pasteSource = (board.name, board.changeCount)
             hasTextInput = true
         }
-        keys.append(.shortcut(event))
+        accept(.shortcut(event, shortcut), in: window)
         return true
     }
 
@@ -157,8 +170,13 @@ package final class ReturningComposer {
         guard editing || TypingForward.isTyping(event) else { return false }
         guard draft != nil else { return true }
         if !editing { hasTextInput = true }
-        if hasTextInput { keys.append(.typing(event)) }
+        if hasTextInput { accept(.typing(event), in: window) }
         return true
+    }
+
+    private func accept(_ input: Input, in window: ShellWindow) {
+        keys.append(input)
+        if let landing { resume(in: window, composer: landing) }
     }
 
     /// Back can reveal a file query in place of the incoming room editor. Only
@@ -194,6 +212,20 @@ package final class ReturningComposer {
             }
             return
         }
+        // Keep keys already behind Return together, even if the transcript and
+        // draft were in memory. Deliver them immediately. If there are none,
+        // ordinary editing resumes on the next turn, without a typing timeout.
+        if fromSwitcher, edit == nil, keys.isEmpty, landing == nil,
+           !composer.textView.string.isEmpty || !composer.attachments.isEmpty || composer.pollDraft != nil {
+            landing = composer
+            reply = composer.textView
+            RunLoop.main.perform(inModes: [.common]) { [weak self, weak window, weak composer] in
+                MainActor.assumeIsolated {
+                    if let window { self?.resume(in: window, composer: composer) }
+                }
+            }
+            return
+        }
         window.returningComposer = nil
         guard composer.notice?.isDraftRecovery != true, composer.textView.isEditable else { return }
         // Never substitute something copied later for what the person meant to paste.
@@ -201,9 +233,7 @@ package final class ReturningComposer {
             let board = composer.textView.pasteboardForReading()
             guard pasteSource == (board.name, board.changeCount) else { return }
         }
-        // Words already typed in the switcher are a new message, never
-        // part of an unseen answer to a poll in the destination.
-        if case .text? = keys.first, edit == nil { composer.beginSwitcherMessage() }
+        if fromSwitcher, edit == nil, keys.first?.startsMessage == true { composer.beginSwitcherMessage() }
         let editor = composer.resumePollAnswer(in: window) ?? composer.textView
         for key in keys {
             guard window.firstResponder === editor, !window.isUnderSheet else { break }
@@ -213,7 +243,7 @@ package final class ReturningComposer {
             case .selectAll: editor.selectAll(nil)
             case .mention:
                 if editor === composer.textView { composer.insertMentionTrigger() }
-            case .shortcut(let event):
+            case .shortcut(let event, _):
                 guard editor.performKeyEquivalent(with: event) else { return }
             case .newLine:
                 // Resolve list and code-block editing at the restored caret. Never replay a send.

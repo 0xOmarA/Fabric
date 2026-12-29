@@ -410,9 +410,10 @@ extension ComposerController {
             return
         }
         textView.asUndoGroup {
-            setEarlierMessage(nil)
             textView.setDocument(RichDocument(blocks: previous.document.blocks + fresh.blocks),
                                  position: fresh.blocks.isEmpty ? previous.position : nil)
+            // Refresh Send and the draft menu with the text we just restored.
+            setEarlierMessage(nil)
         }
         window?.makeFirstResponder(textView)
     }
