@@ -28,8 +28,6 @@ extension ActivityFeedStyle {
             timeFont: scaled(.messageTime),
             tabUnderline: FabricColor.color(.fixed(.pageTabBar), contrast: contrast),
             icon: iconColours(contrast: contrast),
-            rowText: FabricColor.color(.fixed(.activityRowText), contrast: contrast),
-            rowMeta: FabricColor.color(.fixed(.activityRowMeta), contrast: contrast),
             unreadText: FabricColor.color(.fixed(.activityRowUnread), contrast: contrast),
             toolbarText: FabricColor.color(.fixed(.bodyText), contrast: contrast),
             link: FabricColor.color(.fixed(.link), contrast: contrast),

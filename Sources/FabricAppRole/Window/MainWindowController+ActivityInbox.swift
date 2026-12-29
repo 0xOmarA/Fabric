@@ -280,20 +280,30 @@ extension MainWindowController {
                     account: account, event: EventKey(room: room, event: event), root: replyRoot,
                     direct: group.isDirect, members: Set(group.members))
             }
+            // The feed is still on screen during the first local read. A sentence begun
+            // here must never type-select rows, check boxes or clear notifications.
+            let preparesMessage = action == .detail && opensBesideFeed && showsActivityFeedOnly
+            if opensBesideFeed, preparesMessage || replyRoot != nil, let shell = window as? ShellWindow,
+               !shell.isUnderSheet, !shell.isComposing {
+                let key = TimelineKey(account: account, room: room, thread: replyRoot.map(ThreadSelection.thread) ?? .main)
+                let destination = replyRoot == nil ? self.timeline : threadCard.timeline
+                shell.returningComposer = ReturningComposer(navigation: navigation, draft: key, edit: destination.returningEdit(for: key))
+            }
             if let replyRoot {
                 if opensBesideFeed { presentActivityDetail() }
                 showEvent(event, in: room, of: account, thread: .thread(root: replyRoot), navigation: navigation,
                           focusConversation: !keepsFeedFocus)
             } else {
-                if action == .detail, opensBesideFeed, showsActivityFeedOnly {
+                if preparesMessage {
                     tasks.spawn { [weak self, weak session] in
                         let prepared = await session?.prepareOpening(of: room, at: .around(event))
                         guard let self, let session, self.session === session, self.isLatestNavigation(navigation),
                               self.lockedSlots.state == .active, session.listView.tab == .mentions else { return }
                         self.presentActivityDetail()
-                        let keepsFeedFocus = !self.split.listItem.isCollapsed
+                        let keepsFeedFocus = !self.split.listItem.isCollapsed && !self.startedWriting(in: navigation)
                         self.showActivityMessage(event, room: room, account: account, action: action,
                                                  navigation: navigation, keepsFeedFocus: keepsFeedFocus, prepared: prepared)
+                        self.resumeHistoryTyping(navigation, in: self.pane.composer)
                         if keepsFeedFocus { self.activityInbox?.focusRows() }
                     }
                 } else {
@@ -314,6 +324,11 @@ extension MainWindowController {
             break
         }
         if keepsFeedFocus { activityInbox?.focusRows() }
+    }
+
+    func startedWriting(in navigation: Int) -> Bool {
+        guard let pending = (window as? ShellWindow)?.returningComposer else { return false }
+        return pending.navigation == navigation && pending.hasInput
     }
 
     private func showActivityMessage(

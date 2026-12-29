@@ -164,10 +164,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case profileCardBanner
     /// The Directories search field's placeholder, Slack's in dark; the placeholder in light
     case directoryPlaceholder
-    /// An Activity row's name and words once read, Slack's secondary content in dark; the body text in light
-    case activityRowText
-    /// An Activity row's time, context line and dense location, Slack's tertiary content in dark; the meta text in light
-    case activityRowMeta
     /// An unread Activity row's name and words, Slack's primary content in dark; the name text in light
     case activityRowUnread
     /// An Activity row and outlined toolbar button under the pointer, Slack's secondary base hover in dark; the row hover
@@ -898,8 +894,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .profileFieldLabel: .overriding(.metaText, standardDark: .hex(0xB9BABD))
         case .profileCardBanner: .overriding(.threadsField, standardDark: .hex(0x212428))
         case .directoryPlaceholder: .overriding(.placeholder, standardDark: .hex(0x9A9B9E))
-        case .activityRowText: .init(light: .role(.bodyText), dark: .hex(0xB9BABD))
-        case .activityRowMeta: .init(light: .role(.metaText), dark: .hex(0x9A9B9E))
         case .activityRowUnread: .init(light: .role(.nameText), dark: .hex(0xF8F8F8))
         case .activityRowHover: .init(light: .role(.rowHover), dark: .hex(0xF8F8F8, alpha: 0.08))
         case .searchCardFill: .init(light: .role(.resultCard), dark: .hex(0x212428))

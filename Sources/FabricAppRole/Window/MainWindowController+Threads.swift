@@ -673,7 +673,7 @@ extension MainWindowController {
             sideCard.view.layoutSubtreeIfNeeded()
         }
         threadCard.timeline.drawNow(restoring: opening.place)
-        if opening.jump?.focusComposer != false {
+        if opening.jump?.focusComposer != false || opening.navigation.map(startedWriting(in:)) == true {
             threadCard.focusComposer()
             threadCard.timeline.resumeInlineEdit()
         }

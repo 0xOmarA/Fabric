@@ -37,6 +37,9 @@ package final class ReturningComposer {
     let switchingAccounts: Bool
     /// Events held in input order until the destination has restored its text and selection.
     private var keys: [Input] = []
+    /// Activity retains keyboard navigation until the person starts writing.
+    package var hasInput: Bool { !keys.isEmpty }
+
     private enum Input {
         case text(String)
         case typing(NSEvent)

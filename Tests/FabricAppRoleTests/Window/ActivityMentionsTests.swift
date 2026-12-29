@@ -14,7 +14,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
-    @Test func matchingSendersInDifferentRoomsStillHaveDistinctActivityRows() async throws {
+    private func inboxWithTwoMentions() async throws -> (OpenWindow, NSTableView, [UserId]) {
         let other = try UserId("@design:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
             try await scene.name(AppScene.alice, "Alex", in: RoomId("!room0:fabric.test"), of: account.key)
@@ -40,11 +40,37 @@ struct ActivityMentionsTests {
         older()?.performClick(nil)
         await open.scene.settle { (feed.keyboardTarget as? NSTableView)?.numberOfRows == 2 }
         let table = try #require(feed.keyboardTarget as? NSTableView)
+        return (open, table, names)
+    }
+
+    @Test func matchingSendersInDifferentRoomsStillHaveDistinctActivityRows() async throws {
+        let (open, table, names) = try await inboxWithTwoMentions()
         let labels = (0..<table.numberOfRows).compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: true)?.accessibilityLabel() }
         for user in names {
             #expect(labels.filter { $0.contains("Alex, " + user.rawValue) }.count == 1)
         }
         await open.close()
+    }
+
+    @Test func typingAsActivityOpensCannotClearOrSelectNotifications() async throws {
+        let (open, table, _) = try await inboxWithTwoMentions()
+        let window = try #require(open.window.window as? ShellWindow)
+        let row = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        let keys = try [("s", UInt16(1)), ("e", 14), ("e", 14), (" ", 49), ("u", 32)].map {
+            try ComposerFocusRealWindowTests.key($0.0, window, code: $0.1)
+        }
+        try #require(window.makeFirstResponder(table))
+        try #require(row.accessibilityPerformPress())
+        for key in keys { window.sendEvent(key) }
+        // The archived event may still need a remote read. Local typing need not wait for it.
+        await open.scene.settle { open.window.pane.composer?.textView.string == "see u" }
+        let draft = open.window.pane.composer?.textView
+        let text = draft?.string
+        let focused = window.firstResponder === draft
+        let rows = table.numberOfRows
+        await open.close()
+        #expect(text == "see u" && focused)
+        #expect(rows == 2)
     }
 
     @Test func anActivityViewNameNeedsAnExplicitCommit() throws {
@@ -229,6 +255,13 @@ struct ActivityMentionsTests {
             """#)
         await open.scene.settle { open.window.threadCard.content?.root == root }
         let opened = open.window.threadCard.content?.root
+        // The feed can still have keyboard focus after the delayed root arrives.
+        // Start with the feed's Clear key. It belongs to the visible reply now.
+        let shell = try #require(open.window.window as? ShellWindow)
+        inbox.focusRows()
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("c", shell, code: 8))
+        let reply = open.window.threadCard.composer?.textView.string
+        let room = open.window.pane.composer?.textView.string
         await open.close()
 
         #expect(automatic == 0)
@@ -237,5 +270,6 @@ struct ActivityMentionsTests {
         #expect(pressed)
         #expect(pending)
         #expect(opened == root)
+        #expect(reply == "c" && room?.isEmpty != false)
     }
 }

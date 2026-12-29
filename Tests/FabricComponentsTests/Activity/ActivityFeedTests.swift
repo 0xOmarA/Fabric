@@ -93,16 +93,16 @@ struct ActivityFeedTests {
             #expect(name.frame.maxX <= app.frame.minX)
             #expect(app.frame.maxX <= time.frame.minX)
             #expect(name.textColor == (count == 0 ? style.rowText : style.unreadText))
-            #expect(view.subviews.compactMap { $0 as? NSImageView }.first?.alphaValue == (count == 0 ? 0.8 : 1))
             if count > 0 {
+                #expect(view.accessibilityLabel()?.contains("\(count) unread") == true)
+                if density == .detailed { #expect(name.font == style.senderFont) }
+            }
+            if count > 1 {
                 let badge = try #require(labels.first { $0.stringValue == (count > 99 ? "99+" : String(count)) })
                 #expect(time.frame.maxX < badge.frame.minX)
                 #expect(badge.frame.maxX <= view.bounds.width)
-                #expect(view.accessibilityLabel()?.contains("\(count) unread") == true)
-                if density == .detailed { #expect(name.font == style.senderFont) }
             } else {
                 #expect(view.badgeSpace == 0)
-                #expect(name.font == style.font(15))
             }
         }
     }
@@ -675,9 +675,24 @@ struct ActivityFeedTests {
         #expect(actions == [.search("pending")])
     }
 
+    @Test(arguments: [CGFloat(420), 650, 1_300])
+    func denseControlsStayUnderTheSamePointerAcrossGroups(width: CGFloat) {
+        let row = ActivityNotificationRowView()
+        row.frame.size = CGSize(width: width, height: 50)
+        var positions = Set<CGFloat>()
+        for count in [1, 2, 105, 0] {
+            let entry = ActivityFeedRow(id: "lamp", sender: "Nora", context: "Gallery", preview: "All set?", time: "11:25", unread: count)
+            row.show(entry, density: .dense, style: .system, cleared: false, selecting: false, focused: false) { _ in }
+            row.layoutSubtreeIfNeeded()
+            row.showHover(true)
+            positions.insert(row.denseActionInset)
+        }
+        #expect(positions.count == 1)
+    }
+
     @Test func firstRowLeavesSpaceForActionsWithoutReflowingOnHover() throws {
         let style = ActivityFeedStyle.system
-        let item = ActivityFeedRow(id: "new", sender: "Ava", context: "Mention", preview: "Can you review the new layout this afternoon?", time: "09:30", unread: 1)
+        let item = ActivityFeedRow(id: "new", sender: "Ava", context: "Mention", preview: "Can you review the new layout this afternoon?", time: "09:30", unread: 2)
         let height = ActivityNotificationRowView.height(for: item, density: .detailed, style: style, width: 460, reservesActions: true)
         let regular = ActivityNotificationRowView.height(for: item, density: .detailed, style: style, width: 460)
         #expect(height > regular)
@@ -686,15 +701,15 @@ struct ActivityFeedTests {
         row.show(item, density: .detailed, style: style, cleared: false, selecting: false, focused: false, reservesActions: true) { _ in }
         row.layoutSubtreeIfNeeded()
         let fields = row.subviews.compactMap { $0 as? NSTextField }
-        let badge = try #require(fields.first { $0.stringValue == "1" })
-        let footer = try #require(fields.first { $0.stringValue == "Mention" })
-        let original = footer.frame
+        let badge = try #require(fields.first { $0.stringValue == "2" })
+        let source = try #require(fields.first { $0.stringValue == "Mention" })
+        let original = [source.frame, badge.frame]
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
-        #expect(badge.isHidden)
-        #expect(footer.frame == original)
-        row.showHover(false)
         #expect(!badge.isHidden)
+        #expect([source.frame, badge.frame] == original)
+        row.showHover(false)
+        #expect(badge.frame.maxX < row.bounds.maxX - row.actionWidth)
     }
 
     @Test func aMovingOrRetiredToolbarEndsItsButtonHoverAndTooltip() throws {
