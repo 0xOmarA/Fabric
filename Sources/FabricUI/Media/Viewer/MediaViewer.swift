@@ -26,8 +26,7 @@ package protocol MediaViewerSource: AnyObject {
     var callConnected: Bool { get }
     /// The player of the video file at `url` (tests give one that records and never plays).
     func player(for url: URL) -> any MediaViewerPlayer
-    /// The Share item over `item`'s original (its submenu holds the system's services); nil where the window cannot
-    /// share, and then the viewer shows no Share.
+    /// The Share menu for the current picture. Build the system picker only on demand.
     func shareItem(for item: MediaViewerItem) -> NSMenuItem?
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
@@ -519,7 +518,7 @@ package final class MediaViewer {
         var actions: Set<MediaViewerCommand> = []
         if source?.offers(.save) == true { actions.insert(.save) }
         if source?.offers(.copy) == true { actions.insert(.copy) }
-        if source?.shareItem(for: item) != nil { actions.insert(.share) }
+        if source?.offers(.share) == true { actions.insert(.share) }
         view.show(
             item, preview: returning?.pixels ?? source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
             hasNext: sequence.hasNext, avatars: avatars, room: room, actions: actions, place: source?.place)

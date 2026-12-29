@@ -5,6 +5,8 @@ package import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
 package import FabricPresentation
+internal import FabricRichText
+internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
 internal import FabricVoIP
@@ -301,10 +303,70 @@ final class WindowMediaViewerSource: MediaViewerSource {
         }
     }
 
-    /// The Share item over the picture's original (DESIGN.md 3.26.3): the window's share path, which fetches and writes
-    /// the file only when a service asks for it.
+    /// One menu for sharing the message in Fabric or its original with a macOS service.
+    /// A search sequence may contain pictures from more than one conversation.
     func shareItem(for item: MediaViewerItem) -> NSMenuItem? {
-        window?.shareMenuItem(for: item.media, account: account)
+        guard let window = currentWindow(for: item), let session = window.session else { return nil }
+        let origin = item.searchOrigin ?? TimelineKey(account: account, room: room, thread: .main)
+        let share = NSMenuItem(title: L10n.mediaViewerShare(), action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: share.title)
+        share.submenu = menu
+        if Permalink.linkable(item.id, in: origin.room) {
+            if let reply = replyDestination(in: window, for: item) {
+                menu.addItem(NSMenuItem(title: L10n.mediaViewerAddToReply()) { [weak self, weak reply] in
+                    if let reply { self?.addLink(to: item, in: reply) }
+                })
+            }
+            menu.addItem(NSMenuItem(title: L10n.actionCopyLink()) { [weak self] in
+                self?.currentWindow(for: item)?.pane.copyLink(to: item.id, in: origin.room)
+            })
+        }
+        if let reach = session.forwardReach(), reach.current != .unreachable {
+            menu.addItem(NSMenuItem(title: L10n.actionsMenuForward()) { [weak self] in
+                guard let window = self?.currentWindow(for: item), reach.current != .unreachable else { return }
+                window.closeViewer()
+                window.forwardEvent(item.id, in: origin)
+            })
+        }
+        if let services = window.shareMenuItem(for: item.media, account: account) {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            services.title = L10n.mediaViewerShareViaSystem()
+            menu.addItem(services)
+        }
+        return menu.items.isEmpty ? nil : share
+    }
+
+    /// Recheck both ends after the local routing lookup. A different picture,
+    /// thread, draft or active account must never receive this action.
+    private func addLink(to item: MediaViewerItem, in reply: ComposerController) {
+        guard let window = currentWindow(for: item), let session = window.session else { return }
+        let servers = window.pane.permalinkServers
+        session.ui.spawn { [weak self, weak reply, room] _ in
+            let via = await servers(room)
+            guard let self, let reply, let window = currentWindow(for: item),
+                  replyDestination(in: window, for: item) === reply,
+                  let address = Permalink.event(item.id, in: room, via: via), let url = try? LinkURL(address) else { return }
+            window.closeViewer()
+            guard window.window?.makeFirstResponder(reply.textView) == true else { return }
+            reply.textView.appendMessageLink(url)
+        }
+    }
+
+    private func currentWindow(for item: MediaViewerItem) -> MainWindowController? {
+        guard let window, window.mediaViewerSource === self, window.lockedSlots.state == .active,
+              let session = window.session, session.surface.key == account, session.ui.isLive,
+              (item.searchOrigin?.account ?? account) == account,
+              let viewer, viewer.isShown, viewer.sequence.current == item else { return nil }
+        return window
+    }
+
+    private func replyDestination(in window: MainWindowController, for item: MediaViewerItem) -> ComposerController? {
+        guard item.searchOrigin == nil, window.session?.shownRoom == room, window.split.isRightCardShown,
+              case .thread = window.inspector.content, let reply = window.threadCard.composer,
+              let key = reply.draftKey, key.room == room, key.account == account, case .thread = key.thread,
+              reply.draftRestored, reply.notice == nil, reply.pollDraft == nil, reply.textView.isEditable,
+              !reply.textView.hasMarkedText(), !reply.textView.isHiddenOrHasHiddenAncestor else { return nil }
+        return reply
     }
 
     /// Save…, Copy and Show in Conversation here; Open in Preview while Preview and QuickTime Player are on this Mac;
@@ -313,7 +375,7 @@ final class WindowMediaViewerSource: MediaViewerSource {
         switch action {
         case .save, .copy, .showInConversation: true
         case .openInApp: window?.opensInApp ?? false
-        case .share: false
+        case .share: window?.session?.surface.key == account
         }
     }
 

@@ -1099,6 +1099,12 @@
 /* The media viewer's Share button and menu item. */
 "mediaViewerShare" = "Share";
 
+/* Adds the selected picture's message link to the open reply without sending it. */
+"mediaViewerAddToReply" = "Add Link to Reply";
+
+/* The system share services in the media viewer. */
+"mediaViewerShareViaSystem" = "Share via macOS";
+
 /* The media viewer's More button, which opens the menu of every action. */
 "mediaViewerMore" = "More";
 

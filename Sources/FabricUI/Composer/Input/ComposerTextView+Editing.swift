@@ -242,6 +242,22 @@ extension ComposerTextView {
         return result
     }
 
+    /// Add a shared message after the draft without replacing a selection. Use
+    /// the same trusted destination label as pasting the permalink.
+    package func appendMessageLink(_ url: LinkURL) {
+        let end = NSRange(location: string.utf16.count, length: 0)
+        let block = paragraph(at: end.location)
+        let link = NSMutableAttributedString()
+        if string.last?.isWhitespace == false { link.append(typography.text(" ", in: block)) }
+        if case .codeBlock = block?.block {
+            link.append(typography.text(url.rawValue, in: block))
+        } else {
+            let chip = typography.messageChip(url.rawValue) ?? LinkChipAttachment(url: url)
+            link.append(typography.attachmentText(chip, in: block))
+        }
+        insertCompletion(link, replacing: end)
+    }
+
     /// Inserts a pill for `target` over `range` as one undoable edit.
     package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange, showID: Bool = false) {
         let block = paragraph(at: range.location)

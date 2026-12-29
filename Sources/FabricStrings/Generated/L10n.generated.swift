@@ -272,6 +272,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case mediaViewerSave
     case mediaViewerCopy
     case mediaViewerShare
+    case mediaViewerAddToReply
+    case mediaViewerShareViaSystem
     case mediaViewerMore
     case mediaViewerShowInConversation
     case mediaViewerOpenInPreview
@@ -2834,6 +2836,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .mediaViewerSave: return .literal("Save…")
         case .mediaViewerCopy: return .literal("Copy")
         case .mediaViewerShare: return .literal("Share")
+        case .mediaViewerAddToReply: return .literal("Add Link to Reply")
+        case .mediaViewerShareViaSystem: return .literal("Share via macOS")
         case .mediaViewerMore: return .literal("More")
         case .mediaViewerShowInConversation: return .literal("Show in Conversation")
         case .mediaViewerOpenInPreview: return .literal("Open in Preview")

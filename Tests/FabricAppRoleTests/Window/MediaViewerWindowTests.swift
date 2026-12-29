@@ -6,6 +6,7 @@ import FabricCore
 import FabricMedia
 import FabricPresentation
 import FabricProtocol
+import FabricRichText
 import FabricStore
 import FabricStrings
 import FabricSync
@@ -338,10 +339,26 @@ struct MediaViewerWindowTests {
         let scale = viewer.view.picture.zoom?.scale
         controller.perform(.bigger)
         let zoomed = viewer.view.picture.zoom?.scale
-        let more = viewer.moreMenu().items.map(\.title)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        controller.pane.pasteboard = pasteboard
+        let menu = viewer.moreMenu()
+        let more = menu.items.map(\.title)
+        let share = try #require(menu.item(withTitle: L10n.mediaViewerShare())?.submenu)
+        let copy = try #require(share.items.firstIndex { $0.title == L10n.actionCopyLink() })
+        #expect(share.item(withTitle: L10n.mediaViewerShareViaSystem())?.submenu?.items.first?.title == "Stand-in Service")
         let shareShown = !viewer.view.shareButton.isHidden
         viewer.perform(.next)
         let onVideo = controller.appearance(of: bigger)
+        share.performActionForItem(at: copy)
+        _ = await open.scene.rest()
+        #expect(pasteboard.string(forType: .string) == nil)
+        let videoShare = try #require(viewer.moreMenu().item(withTitle: L10n.mediaViewerShare())?.submenu)
+        let copyVideo = try #require(videoShare.items.firstIndex { $0.title == L10n.actionCopyLink() })
+        videoShare.performActionForItem(at: copyVideo)
+        await open.scene.settle { pasteboard.string(forType: .string) != nil }
+        let target = MentionTarget.fromLink(pasteboard.string(forType: .string) ?? "")
+        #expect(target == .event(.id(open.rooms[0]), viewer.sequence.current.id, via: [try ServerName("fabric.test")]))
         let windowStays = controller.router.windowShouldClose(window)
         let closed = MediaViewer.showing(in: window) == nil
         let after = controller.appearance(of: bigger)
@@ -384,21 +401,7 @@ struct MediaViewerWindowTests {
 
     /// Return on a thread picture opens at that reply and pages through the room's pictures.
     @Test func returnOnAThreadsPictureOpensAmongTheRoomsPictures() async throws {
-        let room = try RoomId("!room0:fabric.test")
-        let root = ThreadCardCompositionTests.root
-        let reply = try EventId("$pictureReply:fabric.test")
-        let messages = [
-            SceneMessage.text(root.rawValue, in: room, body: "the plan", at: 1_700_000_050_000),
-            Self.media("$beach:fabric.test", name: "beach", type: "m.image"),
-            Self.threadPicture(reply, root: root, in: room),
-        ]
-        let open = try await OpenWindow.launch(rooms: 2, extra: messages) { scene, account in
-            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root)], batch: batch, in: &txn)
-            }
-        }
-        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let (open, reply) = try await Self.openThreadWithPicture()
         let window = try #require(open.window.window)
         let card = open.window.threadCard.timeline
         let index = try #require(card.displayed.firstIndex { $0.id == .item(.event(reply)) })
@@ -424,7 +427,55 @@ struct MediaViewerWindowTests {
         #expect(gaveBack)
     }
 
+    /// Choosing a picture adds a link, leaves the draft editable and does not send.
+    @Test func aPictureLinkCanGoStraightIntoTheOpenReply() async throws {
+        let (open, event) = try await Self.openThreadWithPicture()
+        let controller = open.window
+        let window = try #require(controller.window)
+        let card = controller.threadCard.timeline
+        let reply = try #require(controller.threadCard.composer)
+        let editor = reply.textView
+        let index = try #require(card.displayed.firstIndex { $0.id == .item(.event(event)) })
+        await open.scene.settle { reply.draftRestored }
+        editor.insertText("Here it is.", replacementRange: editor.selectedRange())
+        editor.setSelectedRange(NSRange(location: 0, length: 4))
+        window.makeFirstResponder(card.table)
+        card.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        try #require(card.table.onSelectionKey(.return))
+        let viewer = try #require(MediaViewer.showing(in: window))
+        let share = try #require(viewer.moreMenu().item(withTitle: L10n.mediaViewerShare())?.submenu)
+        let link = try #require(share.items.firstIndex { $0.title == L10n.mediaViewerAddToReply() })
+        share.performActionForItem(at: link)
+        await open.scene.settle { MediaViewer.showing(in: window) == nil && window.firstResponder === editor }
+        let target = MentionTarget.event(.id(open.rooms[0]), event, via: [try ServerName("fabric.test")])
+        #expect(editor.string.hasPrefix("Here it is. "))
+        #expect(editor.document.blocks.contains { block in
+            guard case .paragraph(let runs) = block else { return false }
+            return runs.contains { if case .link(let link, _) = $0 { link.url.rawValue == target.matrixToURL } else { false } }
+        })
+        await open.close()
+    }
+
     // MARK: Fixtures
+
+    static func openThreadWithPicture() async throws -> (OpenWindow, EventId) {
+        let room = try RoomId("!room0:fabric.test")
+        let root = ThreadCardCompositionTests.root
+        let reply = try EventId("$pictureReply:fabric.test")
+        let messages = [
+            SceneMessage.text(root.rawValue, in: room, body: "the plan", at: 1_700_000_050_000),
+            Self.media("$beach:fabric.test", name: "beach", type: "m.image"),
+            Self.threadPicture(reply, root: root, in: room),
+        ]
+        let open = try await OpenWindow.launch(rooms: 2, extra: messages) { scene, account in
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root)], batch: batch, in: &txn)
+            }
+        }
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        return (open, reply)
+    }
 
     /// A media message of the shown room, `name` on the homeserver, of message type `type` (`m.sticker` is an event
     /// type, the others message types).
