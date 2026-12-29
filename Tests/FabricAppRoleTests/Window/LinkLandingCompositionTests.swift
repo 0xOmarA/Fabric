@@ -99,6 +99,33 @@ struct LinkLandingCompositionTests {
         #expect(abs((after?.offset ?? .infinity) - before.offset) <= 1)
     }
 
+    @Test func returningFromADistantConversationRestoresTheNeighbouringRoomsUnderThePointer() async throws {
+        let open = try await OpenWindow.launch(rooms: 56, messages: 2)
+        let list = open.session.list
+        await open.scene.settle { list.rows.count >= 56 }
+        let rooms = list.rows.compactMap { $0.item?.id }
+        let original = try #require(rooms.dropFirst(10).first)
+        let other = try #require(rooms.last)
+        try await open.showRoomWithRows(original)
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+        func rowY(_ room: RoomId) throws -> CGFloat {
+            let index = try #require(list.row(of: room))
+            return list.table.rect(ofRow: index).minY - clip.bounds.minY
+        }
+        let start = try rowY(original) + clip.bounds.minY
+        clip.scroll(to: CGPoint(x: 0, y: start - 160))
+        let before = try rowY(original)
+        try await open.showRoomWithRows(other)
+        let away = try rowY(original)
+
+        open.window.perform(.back)
+        await open.scene.settle { open.session.shownRoom == original }
+        let after = try rowY(original)
+        await open.close()
+        #expect(away < 0 && before > 0)
+        #expect(abs(before - after) <= 1)
+    }
+
     @Test func backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain() async throws {
         let time = ManualTimeSource()
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)

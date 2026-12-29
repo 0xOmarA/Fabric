@@ -1993,6 +1993,26 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// A detour through a distant conversation should not move the group of
+    /// neighbouring rooms the person was working through. Anchor on the room,
+    /// so arrivals above it don't change its position on screen.
+    package func readingOffset(of room: RoomId) -> CGFloat? {
+        guard findText.isEmpty, !table.isHiddenOrHasHiddenAncestor, let index = row(of: room) else { return nil }
+        let frame = table.rect(ofRow: index)
+        let visible = listVisibleRect
+        guard frame.minY >= visible.minY, frame.maxY <= visible.maxY - scrollView.contentInsets.bottom else { return nil }
+        return frame.minY - visible.minY
+    }
+
+    package func restoreReadingOffset(_ offset: CGFloat, of room: RoomId) {
+        guard selectedRoom == room, findText.isEmpty, !table.isHiddenOrHasHiddenAncestor, let index = row(of: room) else { return }
+        let frame = table.rect(ofRow: index)
+        // Keep the usual reveal if a resize would leave the room below the list.
+        guard offset + frame.height <= listVisibleRect.height - scrollView.contentInsets.bottom else { return }
+        if scope != .directMessages { revealedRow = rows[index].id }
+        scrollList(to: frame.minY - topCapsuleBand - offset)
+    }
+
     /// Remembers visible rows in the unfiltered list, keeping at most twelve recent scopes.
     private func rememberSidebarPosition() {
         let key = disclosureScope
@@ -2102,6 +2122,11 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 }
             }
         }
+        // A jump near the end of the loaded list can itself request another
+        // page. Keep the destination steady until the person scrolls again.
+        // In the recency-sorted inbox, incoming messages can instead move the
+        // selected person to the very top, away from the list being read.
+        if outside, scope != .directMessages { revealedRow = rows[index].id }
         scrollList(to: top - topCapsuleBand)
     }
 

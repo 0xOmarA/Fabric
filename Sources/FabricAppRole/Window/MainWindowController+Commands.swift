@@ -424,7 +424,10 @@ extension MainWindowController: MenuCommandHandling {
     func readingPlaces() -> LeftPlaces {
         let thread: ReadingPlace? =
             if case .thread = inspector.content, split.isRightCardShown { threadCard.timeline.readingPlace() } else { nil }
-        return LeftPlaces(main: timeline.readingPlace(), thread: thread, sidebar: session?.readingSidebar, files: filesTab?.readingPlace())
+        let main = timeline.readingPlace()
+        let sidebar = session?.readingSidebar
+        let offset = sidebar == nil ? nil : main.flatMap { session?.list.readingOffset(of: $0.timeline.room) }
+        return LeftPlaces(main: main, thread: thread, sidebar: sidebar, sidebarOffset: offset, files: filesTab?.readingPlace())
     }
 
     /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's

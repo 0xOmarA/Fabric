@@ -777,6 +777,9 @@ extension MainWindowController {
             if entry.sidebar == nil { entry.sidebar = session.readingSidebar }
         }
         if let step = stepping, step.account == entry.account, step.room == entry.room {
+            if let offset = step.sidebarOffset, let session, session.surface.key == step.account, session.readingSidebar == step.sidebar {
+                session.list.restoreReadingOffset(offset, of: step.room)
+            }
             stepping = nil
             return
         }

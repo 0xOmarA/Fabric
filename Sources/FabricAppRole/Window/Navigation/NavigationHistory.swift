@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 package import FabricCore
 package import FabricUI
 package import FabricPresentation
@@ -80,7 +80,10 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             return
         }
         entries[index].place = main
-        if let sidebar = places.sidebar { entries[index].sidebar = sidebar }
+        if let sidebar = places.sidebar {
+            entries[index].sidebar = sidebar
+            entries[index].sidebarOffset = places.sidebarOffset
+        }
         if entries[index].target.tab == .files, let files = places.files, files.room == main.timeline.room {
             entries[index].files = files
         }
@@ -159,6 +162,8 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     var files: FilesTabPlace?
     /// Where this conversation was read. The same person can be open in Home or DMs.
     var sidebar: RoomListFilter?
+    /// The room's distance from the top of this sidebar when the person left.
+    var sidebarOffset: CGFloat?
     /// The Activity list can cover the room, or show a specific source beside it.
     var activity: ActivityPlace?
 
@@ -191,13 +196,18 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
     /// The thread card's place.
     package let thread: ReadingPlace?
     let sidebar: RoomListFilter?
+    let sidebarOffset: CGFloat?
     let files: FilesTabPlace?
 
     /// Places of their parts.
-    package init(main: ReadingPlace?, thread: ReadingPlace? = nil, sidebar: RoomListFilter? = nil, files: FilesTabPlace? = nil) {
+    package init(
+        main: ReadingPlace?, thread: ReadingPlace? = nil, sidebar: RoomListFilter? = nil, sidebarOffset: CGFloat? = nil,
+        files: FilesTabPlace? = nil
+    ) {
         self.main = main
         self.thread = thread
         self.sidebar = sidebar
+        self.sidebarOffset = sidebarOffset
         self.files = files
     }
 }

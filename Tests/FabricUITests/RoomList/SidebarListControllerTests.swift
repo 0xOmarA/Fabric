@@ -846,6 +846,26 @@ struct SidebarListControllerTests {
         #expect(Set(unread) == [notices, later, stale])
     }
 
+    @Test func aJumpStaysOnItsRowWhenMoreRoomsLoadAboveIt() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<146).map { ListsRoom(room: Self.id("book\($0)"), name: "Book \($0)") }
+        try await store.joinAll(rooms)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let room = Self.drawn(list)[33]
+        list.select(room)
+        let before = try #require(list.readingOffset(of: room))
+        try await store.join(Self.id("inserted"), name: "Book 130 B")
+        window.model.refresh()
+        await window.run { list.displayed.count == rooms.count + 1 && window.scheduler.state == .paused }
+        let after = list.readingOffset(of: room)
+        window.close()
+        await store.release()
+        #expect(after == before)
+    }
+
     @Test func scrollingIntoAnotherPageKeepsTheVisibleRoomInPlace() async throws {
         let store = try await ListsStore.make()
         let page = RoomListModel.pageRows
