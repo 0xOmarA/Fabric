@@ -253,7 +253,11 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
     private var photoTokens: [SuggestionPhotoToken] = []
     package private(set) var chips: [PersonChipView] = []
     /// Whether the last chip is selected by a first Backspace.
-    private var lastSelected = false
+    private var lastSelected = false {
+        didSet {
+            if lastSelected != oldValue { chips.last?.selectionInk = lastSelected ? FabricColor.color(.link) : nil }
+        }
+    }
     /// The placeholder before a recipient is chosen and the optional prompt after it.
     private let placeholder: String
     /// The prompt in the remaining input after a chip is chosen.
@@ -315,9 +319,13 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         guard tokens.indices.contains(index) else {
             return
         }
+        // Replacing the draft can hand focus back to the editor. Keep a
+        // person reviewing earlier names in place for the next removal.
+        let reviewed = compact && !visibleRect.intersects(input.frame) ? visibleRect : .zero
         tokens.remove(at: index)
         rebuildChips()
         onTokensChange?(tokens)
+        if !reviewed.isEmpty { scrollToVisible(reviewed.intersection(bounds)) }
     }
 
     /// The typed text.
@@ -486,7 +494,22 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
             chip.fitTitle(to: frame.width)
             chip.frame = frame
         }
+        let movedDown = placed.input.minY > input.frame.minY
         input.frame = placed.input
+        if compact, movedDown, input.currentEditor() != nil {
+            // The native clip still has the old document height while chips
+            // rewrap. Finish the reveal once the new frames are installed.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, input.currentEditor() != nil else { return }
+                revealInput()
+            }
+        }
+    }
+
+    /// Show the entire editing line, including the room around its caret.
+    func revealInput() {
+        guard enclosingScrollView != nil, !input.frame.isEmpty else { return }
+        scrollToVisible(CGRect(x: 0, y: input.frame.midY - rowHeight / 2, width: bounds.width, height: rowHeight))
     }
 
     /// The width changed: the lines may wrap differently.
@@ -503,6 +526,7 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         lastSelected = false
         needsLayout = true
         input.needsDisplay = true
+        if compact { revealInput() }
         onTextChange?(input.stringValue)
     }
 
@@ -513,12 +537,14 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
 
     /// Editing ended.
     package func controlTextDidEndEditing(_ notification: Notification) {
+        lastSelected = false
         onEditing?(false)
     }
 
     /// The keys of 3.17.7: ↑ and ↓ move the highlight, Return or Tab adds it, Backspace at the start selects then
     /// removes the last chip.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector != #selector(NSResponder.deleteBackward(_:)) { lastSelected = false }
         switch selector {
         case #selector(NSResponder.moveUp(_:)):
             return onMoveHighlight?(-1) ?? false
@@ -535,14 +561,15 @@ package final class PeopleTokenField: FlippedProgrammaticView, NSTextFieldDelega
         case #selector(NSResponder.cancelOperation(_:)):
             return onEscape?() ?? false
         case #selector(NSResponder.deleteBackward(_:)):
-            guard textView.selectedRange().location == 0, textView.selectedRange().length == 0, !tokens.isEmpty else {
+            guard textView.selectedRange().location == 0, textView.selectedRange().length == 0, let last = chips.last else {
+                lastSelected = false
                 return false
             }
-            if lastSelected {
+            if lastSelected && (!compact || enclosingScrollView == nil || visibleRect.contains(last.frame)) {
                 remove(at: tokens.count - 1)
             } else {
                 lastSelected = true
-                chips.last?.selectionInk = FabricColor.color(.link)
+                if compact { revealInput() }
             }
             return true
         default:

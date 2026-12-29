@@ -19,11 +19,33 @@ package enum NewMessageHeader {
 
     /// Installs the header and leaves the caller the constraint that collapses a hidden notice.
     package static func attach(
-        header: NSView, to overlay: NSView, title: NSView, titleRule: NSView, cancel: NSView, recipientLabel: NSView, recipients: NSView,
+        header: NSView, to overlay: NewMessageOverlayView, title: NSView, titleRule: NSView, cancel: NSView, recipientLabel: NSView, recipients: NSView,
         notice: NSView, suggestions: NSView, suggestionsGap: CGFloat, suggestionsOverhang: CGFloat
     ) -> NSLayoutConstraint {
         overlay.addSubview(header)
-        for view in [title, titleRule, cancel, recipientLabel, recipients, notice] {
+        // Keep the input and earlier recipients reachable without letting a
+        // long paste cover the composer. The scroller sits in the outer inset.
+        let viewport = NSScrollView()
+        viewport.drawsBackground = false
+        viewport.hasVerticalScroller = true
+        viewport.autohidesScrollers = true
+        viewport.scrollerStyle = .overlay
+        viewport.verticalScrollElasticity = .none
+        let document = FlippedContainerView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        viewport.documentView = document
+        recipients.translatesAutoresizingMaskIntoConstraints = false
+        recipients.setContentCompressionResistancePriority(.required, for: .vertical)
+        document.addSubview(recipients)
+        let fit = viewport.heightAnchor.constraint(equalTo: document.heightAnchor)
+        fit.priority = NSLayoutConstraint.Priority(749)
+        let limit = viewport.heightAnchor.constraint(lessThanOrEqualToConstant: overlay.recipientHeight)
+        overlay.recipientLimit = limit
+        // A wide suggestion must truncate inside the field, without taking
+        // the caption's space or changing where the chips wrap.
+        recipientLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        recipientLabel.setContentHuggingPriority(.required, for: .horizontal)
+        for view in [title, titleRule, cancel, recipientLabel, viewport, notice] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -47,25 +69,47 @@ package enum NewMessageHeader {
             cancel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             cancel.centerYAnchor.constraint(equalTo: title.centerYAnchor),
             recipientLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
-            recipientLabel.firstBaselineAnchor.constraint(equalTo: recipients.firstBaselineAnchor),
-            recipients.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
-            recipients.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
-            recipients.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientInset),
-            header.bottomAnchor.constraint(greaterThanOrEqualTo: recipients.bottomAnchor, constant: recipientInset),
-            notice.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset + feedbackInset),
+            recipientLabel.firstBaselineAnchor.constraint(equalTo: viewport.topAnchor, constant: recipients.firstBaselineOffsetFromTop),
+            viewport.leadingAnchor.constraint(equalTo: recipientLabel.trailingAnchor, constant: recipientGap),
+            viewport.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: suggestionsOverhang - inset),
+            viewport.topAnchor.constraint(equalTo: header.topAnchor, constant: titleHeight + recipientInset),
+            fit, limit,
+            document.leadingAnchor.constraint(equalTo: viewport.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: viewport.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: viewport.contentView.topAnchor),
+            recipients.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            recipients.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -suggestionsOverhang),
+            recipients.topAnchor.constraint(equalTo: document.topAnchor),
+            recipients.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+            header.bottomAnchor.constraint(greaterThanOrEqualTo: viewport.bottomAnchor, constant: recipientInset),
+            notice.topAnchor.constraint(equalTo: viewport.bottomAnchor, constant: recipientInset + feedbackInset),
             notice.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),
             notice.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             noticeBottom,
-            suggestions.leadingAnchor.constraint(equalTo: recipients.leadingAnchor),
+            suggestions.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
             suggestions.topAnchor.constraint(equalTo: header.bottomAnchor, constant: suggestionsGap - recipientInset),
             suggestions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -(inset + suggestionsOverhang)),
         ])
-        return header.bottomAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset)
+        return header.bottomAnchor.constraint(equalTo: viewport.bottomAnchor, constant: recipientInset)
     }
 }
 
 /// A New Message overlay lets the underlying conversation receive clicks outside its visible content.
 package final class NewMessageOverlayView: NSView {
+    fileprivate var recipientLimit: NSLayoutConstraint?
+
+    /// Allow up to a quarter of the card for full lines of recipients.
+    fileprivate var recipientHeight: CGFloat {
+        let pitch = PeopleTokenLayout.compactHeight + PeopleTokenLayout.lineGap
+        let lines = min(6, max(2, floor((bounds.height / 4 + PeopleTokenLayout.lineGap) / pitch)))
+        return lines * pitch - PeopleTokenLayout.lineGap
+    }
+
+    override package func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if let limit = recipientLimit, limit.constant != recipientHeight { limit.constant = recipientHeight }
+    }
+
     /// Handles Escape from any descendant field.
     package var onCancel: (() -> Bool)?
     /// The host supplies the active header and suggestion bounds.

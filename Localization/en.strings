@@ -7747,7 +7747,7 @@
 "newMessageDraftLineOne" = "Your first message starts a direct chat and invites the recipient.";
 
 /* Beside the first-message composer, telling the sender what will happen when they send to several people. */
-"newMessageDraftLineGroup" = "Your first message invites everyone above to a private group under Rooms.";
+"newMessageDraftLineGroup" = "Your first message invites everyone to a private room.";
 
 /* Below the names of a newly created group, after the creation date. */
 /* @args count:int */
@@ -7757,7 +7757,11 @@
 "newMessageConfirmDirect" = "Start this direct message?";
 
 /* Confirmation title before starting a group chat from the first message. */
-"newMessageConfirmGroup" = "Create a private room for this group?";
+"newMessageConfirmGroup" = "Create a private room?";
+
+/* Introduces the list of accounts the first group message invites. */
+/* @args count:int */
+"newMessageGroupAudience" = "This sends your message and invites %1$d people.";
 
 /* Confirmation detail listing the Matrix IDs invited by the first send. */
 /* @args recipients:text */

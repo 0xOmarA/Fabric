@@ -937,6 +937,11 @@ package class FormSheetController: ProgrammaticViewController {
     /// A form can build its first step before AppKit has attached the controller.
     private weak var pendingFirstResponder: NSView?
 
+    /// A short explanation can stay fixed above the scrolling fields or results.
+    private var bodyViewport: AppKitFormViewport? {
+        sheet?.body.arrangedSubviews.first { $0 is AppKitFormViewport } as? AppKitFormViewport
+    }
+
     /// A scrolling sheet keeps the heading and actions on screen while its body can shrink.
     func fit(in available: CGSize) -> CGFloat? {
         availableSize = available
@@ -944,7 +949,7 @@ package class FormSheetController: ProgrammaticViewController {
         sheet.fitWidth(to: available.width)
         if let heightLimit {
             if heightLimit.constant != available.height { heightLimit.constant = available.height }
-        } else if let viewport = sheet.body.arrangedSubviews.first as? AppKitFormViewport {
+        } else if let viewport = bodyViewport {
             heightLimit = viewport.limitSheet(sheet, to: available.height)
         }
         return heightLimit == nil ? nil : sheet.fittingSize.height.rounded(.up)
@@ -1003,7 +1008,7 @@ package class FormSheetController: ProgrammaticViewController {
         lastSize = view.bounds.size
         // The narrower document may rewrap after the window and its clip have already resized.
         // Reveal the field once those frames settle, without fighting a manual scroll.
-        guard let viewport = sheet?.body.arrangedSubviews.first as? AppKitFormViewport else { return }
+        guard let viewport = bodyViewport else { return }
         DispatchQueue.main.async { [weak viewport] in
             guard let viewport, let editor = FormKit.window(of: viewport)?.firstResponder as? NSTextView,
                   let field = editor.delegate as? NSTextField, field.enclosingScrollView === viewport else { return }

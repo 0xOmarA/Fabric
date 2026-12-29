@@ -312,6 +312,8 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let message: String
     /// What confirming does.
     package let detail: String
+    /// The exact accounts to review before sending to a group.
+    package let recipients: [String]
     /// The title of the confirming button.
     package let confirmTitle: String
     /// Whether confirming destroys something that cannot be brought back (signing out deletes the account's message
@@ -365,11 +367,12 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         reach: FirstClickReach = .others,
         fieldLine: String = "", optionBehavior: OptionPromptBehavior = .choose, stepperRange: ClosedRange<Int64>? = nil,
         chooserWidth: CGFloat? = nil, shortcuts: ShortcutContext? = nil, cancelTitle: String? = nil, confirmSpan: PromptConfirmSpan = .ownTitle,
-        identifying member: UserId? = nil
+        identifying member: UserId? = nil, recipients: [String] = []
     ) {
         self.confirmSpan = confirmSpan
         self.cancelTitle = cancelTitle
         self.message = message
+        self.recipients = recipients
         // Keep the actual account on its own line even when the display name fills the heading.
         self.detail = member.map { "\u{2068}\($0.rawValue)\u{2069}\n" + detail } ?? detail
         self.confirmTitle = confirmTitle
@@ -530,7 +533,8 @@ package final class SheetPrompts: WindowPrompting {
         PromptQuestion(
             title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: question.cancelTitle ?? AppCopy.cancel,
             destructive: question.destructive,
-            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine, confirmSpan: question.confirmSpan)
+            defaultButton: question.defaultButton, reach: question.reach, fieldLine: question.fieldLine, confirmSpan: question.confirmSpan,
+            recipients: question.recipients)
     }
 
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought

@@ -144,6 +144,7 @@ extension MainWindowController {
         let shown = NewMessagePaneController(
             people: people, server: session.surface.account.userId.server.rawValue, photos: photos,
             recent: recentRecipients(in: session))
+        shown.conversationFooterHeight = { [weak pane] in pane?.draftFooterHeight ?? 0 }
         shown.onRequest = { [weak self, weak session, weak shown] request in
             guard let self, let session, let shown, self.newMessage?.pane === shown, self.session === session else {
                 return
@@ -935,10 +936,18 @@ final class NewConversationStarter: ConversationStarting {
     /// Keeps the draft intact until the sender confirms the conversation and its invitations.
     func confirmCreation(_ proceed: @escaping @MainActor () -> Void) {
         guard confirmation?.isShown != true, let window, let session, let draft, window.isCurrentDraft(draft, in: session) else { return }
-        let invitees = ListFormatter.localizedString(byJoining: people.map(\.rawValue))
+        let title: String
+        let detail: String
+        if people.count == 1, let person = people.first {
+            title = L10n.newMessageConfirmDirect()
+            detail = L10n.newMessageConfirmInvites(recipients: person.rawValue)
+        } else {
+            title = L10n.newMessageConfirmGroup()
+            detail = L10n.newMessageGroupAudience(count: people.count)
+        }
         let question = Confirmation(
-            message: people.count == 1 ? L10n.newMessageConfirmDirect() : L10n.newMessageConfirmGroup(),
-            detail: L10n.newMessageConfirmInvites(recipients: invitees), confirmTitle: L10n.newMessageCreateAndSend(), defaultButton: .cancel)
+            message: title, detail: detail, confirmTitle: L10n.newMessageCreateAndSend(), defaultButton: .cancel,
+            recipients: people.count > 1 ? people.map(\.rawValue) : [])
         confirmation = session.ui.confirm(question, on: window.window) { [weak self] answer in
             guard let self else { return }
             self.confirmation = nil

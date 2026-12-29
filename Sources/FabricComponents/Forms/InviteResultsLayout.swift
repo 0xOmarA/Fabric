@@ -208,11 +208,22 @@ package final class AppKitFormViewport: NSScrollView {
     }
 
     /// Fits the viewport to its rows as laid out at its width, where wrapping lines take their real height.
-    package func fitLaidOut(inParent height: CGFloat) {
+    package func fitLaidOut(inParent height: CGFloat, wholeRows: Bool = false) {
         guard let heightRule, let column else { return }
         layoutSubtreeIfNeeded()
         let available = max(0, Self.formHeight(inParent: height) - sheetChromeHeight)
-        heightRule.constant = min(available, column.frame.height + 2 * fieldHalo)
+        guard wholeRows, let documentView else {
+            heightRule.constant = min(available, column.frame.height + 2 * fieldHalo)
+            return
+        }
+        // Addresses can wrap to different heights. End the first page on a
+        // whole row and leave just enough space to start the last page on one.
+        let frames = column.arrangedSubviews.map { $0.convert($0.bounds, to: documentView) }
+        let height = frames.last(where: { $0.maxY <= available })?.maxY ?? available
+        let end = max(0, (frames.last?.maxY ?? 0) - height)
+        let padding = (frames.first(where: { $0.minY >= end })?.minY ?? end) - end
+        if column.edgeInsets.bottom != padding { column.edgeInsets.bottom = padding }
+        if heightRule.constant != height { heightRule.constant = height }
     }
 
     /// Fits short results naturally and keeps the final row reachable when the body exceeds the available height.

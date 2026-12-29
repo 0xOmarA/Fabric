@@ -4416,9 +4416,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .timelineFixDismiss: return .literal("Dismiss")
         case .composerUploadFinishing: return .literal("Finishing…")
         case .newMessageDraftLineOne: return .literal("Your first message starts a direct chat and invites the recipient.")
-        case .newMessageDraftLineGroup: return .literal("Your first message invites everyone above to a private group under Rooms.")
+        case .newMessageDraftLineGroup: return .literal("Your first message invites everyone to a private room.")
         case .newMessageConfirmDirect: return .literal("Start this direct message?")
-        case .newMessageConfirmGroup: return .literal("Create a private room for this group?")
+        case .newMessageConfirmGroup: return .literal("Create a private room?")
         case .newMessageCreateAndSend: return .literal("Create and Send")
         case .createRoomConfirmUnnamed: return .literal("Create a room without a name?")
         case .createRoomConfirmPublic: return .literal("The room will be listed in the public directory.")
@@ -5650,6 +5650,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case timelineCancelledPreviewUploaded
     case newMessageSuspendedLine
     case timelineGroupInvitations
+    case newMessageGroupAudience
     case newMessageConfirmInvites
     case createRoomConfirmTitle
     case createRoomConfirmInSpace
@@ -8829,6 +8830,12 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" invitations pending."),
+            ])
+        case .newMessageGroupAudience:
+            return L10nTemplate(segments: [
+                .literal("This sends your message and invites "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people."),
             ])
         case .newMessageConfirmInvites:
             return L10nTemplate(segments: [
@@ -12570,6 +12577,11 @@ extension L10n {
     /// Below the names of a newly created group, after the creation date.
     package static func timelineGroupInvitations(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.timelineGroupInvitations, arguments: [.integer(count)])
+    }
+
+    /// Introduces the list of accounts the first group message invites.
+    package static func newMessageGroupAudience(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.newMessageGroupAudience, arguments: [.integer(count)])
     }
 
     /// Confirmation detail listing the Matrix IDs invited by the first send.

@@ -29,6 +29,7 @@ package final class PromptSheet: FormSheetController {
     package private(set) var cancelButton: FormButton?
     /// The detail under the question, when it has one.
     package private(set) var detailLabel: NSTextField?
+    private weak var detailViewport: AppKitFormViewport?
     /// The question's checkbox, when it asks with one.
     package private(set) var checkbox: QuitCheckbox?
     /// The line under the checkbox.
@@ -142,6 +143,14 @@ package final class PromptSheet: FormSheetController {
             title = question.title
             closeLabel = FormsCopy.close
             body = detail(question.detail)
+            if !question.recipients.isEmpty {
+                let viewport = AppKitFormViewport(spacing: 8)
+                viewport.scrollerStyle = .legacy
+                let rows = question.recipients.map { FormKit.label($0, font: FormKit.bodyFont, ink: .bodyText, lines: 0) }
+                viewport.show(rows, parentHeight: AppKitFormViewport.defaultParentHeight)
+                detailViewport = viewport
+                body.append(viewport)
+            }
             if let option {
                 let box = QuitCheckbox(title: option.title)
                 box.isOn = option.isOn
@@ -233,9 +242,9 @@ package final class PromptSheet: FormSheetController {
         if !opensUnringed, let primary = buttons.first(where: { $0.keyEquivalent == "\r" }) {
             primary.ringFollowsFocus = true
         }
-        show(
-            FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel, dialog: true),
-            firstResponder: openingResponder)
+        let form = FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel, dialog: true)
+        detailViewport?.fit(in: form, parentHeight: AppKitFormViewport.defaultParentHeight)
+        show(form, firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
         self.title = title
         if let field, inputRule != nil {
@@ -354,6 +363,42 @@ package final class PromptSheet: FormSheetController {
     /// The space from the last field to the error line, which with it fills Slack's gap above the actions.
     private static let errorGap: CGFloat = 4
 
+    override package func viewDidLayout() {
+        detailViewport?.fitLaidOut(inParent: hostWindow?.sheetParent?.frame.height ?? AppKitFormViewport.defaultParentHeight, wholeRows: true)
+        super.viewDidLayout()
+    }
+
+    /// Review all the addresses without moving focus away from the safe default.
+    override package func keyDown(with event: NSEvent) {
+        guard let scroll = detailViewport, let document = scroll.documentView,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            super.keyDown(with: event)
+            return
+        }
+        let visible = scroll.documentVisibleRect
+        let frames = scroll.rows.map { $0.convert($0.bounds, to: document) }
+        let previous = frames.last { $0.minY < visible.minY }
+        let next = frames.first { $0.maxY > visible.maxY }
+        let top: CGFloat
+        switch event.specialKey {
+        case .home?: top = 0
+        case .end?: top = document.bounds.height
+        case .upArrow?: top = previous?.minY ?? 0
+        case .downArrow?: top = next == frames.last ? document.bounds.height : (next?.maxY ?? visible.maxY) - visible.height
+        // Start with the first unseen address. A fixed distance can skip
+        // part of an address when only some entries occupy two lines.
+        case .pageUp?: top = (previous?.maxY ?? 0) - visible.height
+        case .pageDown?: top = next?.minY ?? document.bounds.height
+        default:
+            super.keyDown(with: event)
+            return
+        }
+        let clip = scroll.contentView
+        let requested = clip.bounds.offsetBy(dx: 0, dy: top - clip.bounds.minY)
+        clip.scroll(to: clip.constrainBoundsRect(requested).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+
     private func detail(_ text: String) -> [NSView] {
         guard !text.isEmpty else {
             return []
@@ -434,6 +479,8 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     package let title: String
     /// What confirming does, under the title; empty for none.
     package let detail: String
+    /// One complete address per row in an invitation review.
+    package let recipients: [String]
     /// The confirming button's title.
     package let confirm: String
     package let cancel: String
@@ -453,11 +500,12 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     /// A question from its words.
     package init(
         title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
-        reach: FirstClickReach = .others, fieldLine: String = "", confirmSpan: PromptConfirmSpan = .ownTitle
+        reach: FirstClickReach = .others, fieldLine: String = "", confirmSpan: PromptConfirmSpan = .ownTitle, recipients: [String] = []
     ) {
         self.confirmSpan = confirmSpan
         self.title = title
         self.detail = detail
+        self.recipients = recipients
         self.confirm = confirm
         self.cancel = cancel
         self.destructive = destructive

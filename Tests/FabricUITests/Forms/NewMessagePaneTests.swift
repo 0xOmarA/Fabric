@@ -27,8 +27,8 @@ struct NewMessagePaneTests {
     @Test func recipientLabelSharesTheNativeInputBaseline() async throws {
         let scene = try await Self.typed("")
         let field = scene.pane.field
-        let header = try #require(Self.parent(of: field, under: scene.pane.view))
-        let label = try #require(header.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == L10n.newMessageTo() })
+        let label = try #require(Self.caption(in: scene.pane.view))
+        let header = try #require(Self.parent(of: label, under: scene.pane.view))
 
         let caption = Self.baseline(label, in: header)
         let input = Self.baseline(field.input, in: field)
@@ -41,6 +41,69 @@ struct NewMessagePaneTests {
         #expect(abs(caption - entry) <= 0.5)
         #expect(field.lineCount > 1 && abs(wrappedCaption - caption) <= 0.5)
         #expect(field.input.placeholder.string == L10n.newMessageAddRecipientPlaceholder())
+    }
+
+    private static func caption(in view: NSView) -> NSTextField? {
+        if let label = view as? NSTextField, label.stringValue == L10n.newMessageTo() { return label }
+        return view.subviews.lazy.compactMap { caption(in: $0) }.first
+    }
+
+    @Test func aLargePasteKeepsTheNextRecipientAndTheDraftReachable() async throws {
+        let scene = try await Self.typed("")
+        let pane = scene.pane
+        let field = pane.field
+        pane.focus(suggesting: false)
+        pane.conversationFooterHeight = { 150 }
+        let people = try (0..<13).map { try UserId("@publications.office.saturday.person.\($0):example.org") }
+        field.add(people.map { PersonToken(user: $0, name: nil) })
+        scene.draw()
+        let caption = try #require(Self.caption(in: pane.view))
+        let titles = try #require(Self.parent(of: caption, under: pane.view)).subviews.compactMap { $0 as? NSTextField }
+        #expect(titles.contains { $0.stringValue.contains(L10n.newMessagePeople(count: 13)) })
+        scene.window.setContentSize(NSSize(width: 400, height: 440))
+        scene.draw()
+        await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+        #expect(pane.headerHeight < 220)
+        let clip = try #require(field.enclosingScrollView?.contentView)
+        #expect(clip.documentVisibleRect.contains(field.input.frame))
+        let first = try #require(field.chips.first)
+        first.scrollToVisible(first.bounds)
+        scene.draw()
+        #expect(clip.documentVisibleRect.contains(first.frame))
+        #expect(first.removeButton.accessibilityPerformPress())
+        scene.draw()
+        #expect(pane.people == Array(people.dropFirst()))
+        await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turn.resume() } }
+        #expect(clip.documentVisibleRect.minY == 0)
+        let lastChip = try #require(field.chips.last)
+        scene.press(#selector(NSResponder.deleteBackward(_:)))
+        #expect(clip.documentVisibleRect.contains(lastChip.frame) && lastChip.selectionInk != nil)
+        let next = try #require(field.chips.first)
+        next.scrollToVisible(next.bounds)
+        scene.press(#selector(NSResponder.deleteBackward(_:)))
+        #expect(clip.documentVisibleRect.contains(lastChip.frame) && pane.people.count == 12)
+        try await scene.type("a")
+        #expect(lastChip.selectionInk == nil)
+        try await scene.type("")
+        pane.focus(suggesting: false)
+        scene.draw()
+        #expect(clip.documentVisibleRect.contains(field.input.frame))
+        #expect(titles.contains { $0.stringValue.contains(L10n.newMessagePeople(count: 12)) })
+
+        let column = field.convert(.zero as NSPoint, to: pane.view).x
+        let matches = try (0..<8).map { i in
+            PersonSuggestion(user: try UserId("@publications.office.weekdays.person.\(i):example.org"), name: "Regional Communications", showsUserID: true)
+        }
+        pane.picker.show(matches)
+        scene.draw()
+        #expect(caption.frame.width >= caption.intrinsicContentSize.width)
+        #expect(field.convert(.zero as NSPoint, to: pane.view).x == column)
+        let panel = pane.picker.panel
+        #expect(panel.frame.maxY <= pane.view.bounds.maxY - 150)
+        let last = try #require(panel.rows.last)
+        #expect(!last.visibleRect.intersects(last.bounds))
+        #expect(panel.moveHighlight(-1))
+        #expect(last.visibleRect.contains(last.bounds))
     }
 
     /// The view under `root` whose subviews hold `child`, found top down: `NSView.superview` is an `unowned(unsafe)`

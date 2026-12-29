@@ -79,6 +79,11 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
         setAccessibilityRole(.list)
     }
 
+    /// Height of the shortest usable panel, including the space around the result.
+    package static func minimumHeight(rowHeight: CGFloat) -> CGFloat {
+        rowHeight + 2 * verticalInset
+    }
+
     /// Keep the first line of the message exposed. Tell the host if the height has changed.
     package func fit(in available: CGFloat, rowHeight: CGFloat) -> Bool {
         let rows = max(1, floor((available - 2 * Self.verticalInset) / rowHeight))

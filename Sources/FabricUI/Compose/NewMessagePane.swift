@@ -49,6 +49,8 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     package var onRequest: ((NewMessageRequest) -> Void)?
     /// Called when the header's height changed (a line of chips more or less).
     package var onHeaderHeightChange: (() -> Void)?
+    /// The conversation below owns its composer and the first-send explanation.
+    package var conversationFooterHeight: (() -> CGFloat)?
     /// The title and recipient rows, plus any visible notice.
     private let header = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
     private let titleLabel = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
@@ -99,7 +101,15 @@ package final class NewMessagePaneController: ProgrammaticViewController {
             return NewMessageHeader.minimumHeight
         }
         view.layoutSubtreeIfNeeded()
-        return header.frame.height
+        return occupiedHeight
+    }
+
+    /// Reserve the first result with the header. More suggestions can use
+    /// spare room down to the first-send notice or the draft.
+    private var occupiedHeight: CGFloat {
+        guard !picker.panel.isHidden else { return header.frame.height }
+        let minimum = PeopleSuggestionsView.minimumHeight(rowHeight: PeopleSuggestionsView.rowHeight)
+        return header.frame.height + minimum - NewMessageHeader.recipientInset
     }
 
     /// The pane: the header and the suggestions over the card.
@@ -129,8 +139,12 @@ package final class NewMessagePaneController: ProgrammaticViewController {
             self?.picker.hideSuggestions()
             self?.onRequest?(.room(room))
         }
+        picker.panel.onContentChange = { [weak self] in self?.viewIfLoaded?.needsLayout = true }
         field.input.setVoiceOverLabel(L10n.newMessageToLabel())
-        field.input.onFocus = { [weak self] in self?.picker.resumeSuggestions() }
+        field.input.onFocus = { [weak self] in
+            self?.field.revealInput()
+            self?.picker.resumeSuggestions()
+        }
         field.onEditing = { [weak self] editing in
             if !editing { self?.picker.pauseSuggestions() }
         }
@@ -170,6 +184,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     /// Puts the cursor in the To field.
     package func focus(suggesting: Bool = true) {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
+        field.revealInput()
         if suggesting {
             picker.resumeSuggestions()
         } else {
@@ -182,10 +197,10 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         resumeButton.isHidden = true
         draftSurface?.removeFromSuperview()
         draftSurface = surface
+        view.needsLayout = true
         guard let surface else { return }
         surface.heightChanged = { [weak self] in self?.view.needsLayout = true }
         view.addSubview(surface, positioned: .below, relativeTo: header)
-        view.needsLayout = true
     }
 
     /// New Message always starts empty. The previous recipients and files
@@ -206,6 +221,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     /// Cancel a proposed change without firing another recipient lookup from the token field.
     package func restoreRecipients(_ tokens: [PersonToken]) {
         field.setTokens(tokens)
+        updateTitle()
         field.text = ""
         say("")
         focus(suggesting: false)
@@ -226,10 +242,18 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     /// Updates the recipient notice and conversation as soon as the field commits or removes a chip.
     private func peopleChanged() {
         resumeButton.isHidden = true
+        updateTitle()
         let tokens = field.tokens
         let hasUnknown = tokens.contains { $0.user == nil }
         say(hasUnknown ? L10n.newMessageUnknownChosen() : "")
         onRequest?(.people(tokens.compactMap(\.user), unknown: hasUnknown))
+    }
+
+    /// Keep the audience visible while some of the names scroll out of view.
+    private func updateTitle() {
+        let count = people.count
+        let group = count > 1 && count == field.tokens.count
+        titleLabel.stringValue = group ? L10n.newMessagePaneTitle() + " · " + L10n.newMessagePeople(count: count) : L10n.newMessagePaneTitle()
     }
 
     /// Return in the emptied To field: on to the composer when everyone chosen was found; otherwise the notice says why
@@ -291,16 +315,20 @@ package final class NewMessagePaneController: ProgrammaticViewController {
             privacy.frame = CGRect(x: x, y: titleLabel.frame.midY - height / 2, width: width, height: height)
         }
         if let draftSurface {
-            let available = max(view.bounds.height - header.frame.height, 0)
+            let available = max(view.bounds.height - occupiedHeight, 0)
             if draftSurface.frame.width != view.bounds.width {
                 draftSurface.frame.size.width = view.bounds.width
             }
             let height = min(available, draftSurface.accessoryHeight(cardHeight: available))
             draftSurface.frame = CGRect(x: 0, y: view.bounds.maxY - height, width: view.bounds.width, height: height)
         }
-        let height = header.frame.height
+        let height = occupiedHeight
+        if height < lastHeight, field.input.currentEditor() != nil {
+            field.revealInput()
+        }
         // Keep clear of the editor's top edge, including at the point a whole extra row fits.
-        let bottom = draftSurface.map { $0.frame.minY - PeopleSuggestionsView.attachGap } ?? view.bounds.maxY
+        let reserved = draftSurface?.frame.height ?? conversationFooterHeight?() ?? 0
+        let bottom = view.bounds.maxY - reserved - (reserved > 0 ? PeopleSuggestionsView.attachGap : 0)
         let space = bottom - header.frame.maxY + NewMessageHeader.recipientInset
         let resized = picker.panel.fit(in: space, rowHeight: PeopleSuggestionsView.rowHeight)
         if abs(height - lastHeight) > 0.5 {
