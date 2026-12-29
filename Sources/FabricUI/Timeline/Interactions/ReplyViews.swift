@@ -219,6 +219,10 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
             }
         }
     }
+    var hasDraft = false {
+        didSet { if oldValue != hasDraft { showAgain() } }
+    }
+    private var canResume: Bool { hasDraft && !openBeside && style == .bar }
     /// What `show` was last given, so the bar can be drawn again when `openBeside` changes.
     private var shown: (replies: ThreadReplyCount, summary: RepliesSummary?, today: TranscriptToday, photos: [PersonPhoto: CGImage])?
 
@@ -254,7 +258,8 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
             avatar.show(TimelinePeoplePhotos.content(of: replier.avatar, user: replier.user.rawValue, in: photos))
         }
         let unreadWords = unread.mentions ? ThreadUnreadWords.of(unread) : ""
-        setAccessibilityLabel(([countText] + [unreadWords, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
+        let resume = canResume ? L10n.newMessageResumeDraft() : ""
+        setAccessibilityLabel(([countText] + [unreadWords, resume, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
         drawing.needsDisplay = true
     }
@@ -263,7 +268,7 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     override package func layout() {
         super.layout()
         let mirror = LayoutMirror(self)
-        let ink = drawingInk(rightToLeft: mirror.rightToLeft)
+        let ink = drawingInk(rightToLeft: mirror.rightToLeft, measuring: true)
         let metrics = ReplySummaryMetrics(
             faceSide: RowInteractionsLayout.replierSide, faceGap: 4, labelGap: 8,
             countGap: 7)
@@ -282,18 +287,23 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     }
 
     /// The font and colours of the counts, marks and cue in the current appearance.
-    private func drawingInk(rightToLeft: Bool) -> ReplySummaryInk {
+    private func drawingInk(rightToLeft: Bool, measuring: Bool = false) -> ReplySummaryInk {
         let countFont = FabricFont.font(style == .divider ? .threadDivider : .replyCount)
         let countRole: ColourRole = style == .divider ? .threadDividerCount : (unread.count > 0 ? .bodyText : .link)
         let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, ReplySummaryLayout.cueChevronSide))
-        // Slack's bar names no action on hover: the › alone says the bar opens the thread.
+        // Keep the cue in place as the timestamp appears beside it on hover.
+        var detail = lastReplyText
+        if canResume {
+            detail = L10n.newMessageResumeDraft()
+            if (measuring || hovered) && !lastReplyText.isEmpty { detail += " · " + lastReplyText }
+        }
         return ReplySummaryInk(
-            labels: (countText, lastReplyText, ""),
+            labels: (countText, detail, ""),
             type: (countFont, FabricFont.font(.lastReply), FabricFont.font(.viewThread)),
             countColour: FabricColor.color(countRole), secondary: FabricColor.color(.repliesBarDetail),
             chevron: chevron.map { InteractionInk.tinted($0, FabricColor.color(.repliesBarChevron)) },
             edge: FabricColor.color(style == .divider ? .threadDividerRule : .repliesBarEdge), background: FabricColor.color(.cardBackground),
-            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft, lastAtRest: false)
+            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft, lastAtRest: canResume)
     }
 
     /// Shows or hides the hover state.

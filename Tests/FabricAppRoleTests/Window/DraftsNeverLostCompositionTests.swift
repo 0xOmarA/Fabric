@@ -590,6 +590,33 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test func aSingleReplyCanBeResumedFromItsRoomWithoutHoveringOrOpeningTheWorkspaceDrafts() async throws {
+        let open = try await ThreadsPageCompositionTests.launch()
+        let window = open.window
+        let keeper = try #require(window.draftKeeper)
+        let room = open.rooms[0]
+        let root = ThreadsPageCompositionTests.theirs
+        let key = TimelineKey(account: open.account.key, room: room, thread: .thread(root: root))
+        try await keeper.save(Self.document("Count me in."), for: key)
+        try await open.showRoomWithRows(open.rooms[1])
+        let pencil = window.pane.composerSurface.draftsButton
+        #expect(!pencil.isEnabled)
+        try await open.showRoomWithRows(room)
+        await open.scene.settle { pencil.isEnabled }
+        pencil.performClick(nil)
+        await open.scene.settle { window.threadCard.composer?.textView.string == "Count me in." }
+        #expect(window.inspector.content == .thread(room, root: root))
+        #expect(window.draftsPage == nil)
+        #expect(window.pane.composer?.textView.string == "")
+        window.closeThread()
+        let second = TimelineKey(account: open.account.key, room: room, thread: .thread(root: ThreadsPageCompositionTests.others))
+        try await keeper.save(Self.document("See you there."), for: second)
+        await open.scene.settle { window.pane.composerSurface.draftDestinations.contains(second) }
+        pencil.performClick(nil)
+        await open.scene.settle { window.draftsPage?.drafts.rows.count == 2 }
+        await open.close()
+    }
+
     /// Two drafts sent to the same room need their parent to tell them apart.
     @Test func theParentNamesTheReplyOnItsCardAndInItsDeleteQuestion() async throws {
         let open = try await ThreadsPageCompositionTests.launch()

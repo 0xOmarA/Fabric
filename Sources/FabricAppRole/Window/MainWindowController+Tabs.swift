@@ -270,6 +270,7 @@ extension MainWindowController {
         let account = surface.key
         threads.replyHost = pane
         threads.showReplyDrafts(session.replyDrafts)
+        threads.replySurface.draftDestinations = session.draftDestinations
         threads.replySurface.openDrafts = pane.composerSurface.openDrafts
         threads.replySurface.choose = pane.composerSurface.choose
         threads.replySurface.attachmentLimit = pane.composerSurface.attachmentLimit

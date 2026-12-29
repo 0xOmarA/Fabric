@@ -63,12 +63,9 @@ private enum ReplySummaryFace {
             NSBezierPath(ovalIn: dot).fill()
         }
         ink.count.draw(at: layout.count.origin)
-        if hovered {
-            if let last = layout.lastReplyOnHover {
-                ink.last.draw(with: last, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-            }
-        } else if ink.lastAtRest, let last = layout.lastReply {
-            ink.last.draw(at: last.origin)
+        if hovered || ink.lastAtRest, let last = hovered ? layout.lastReplyOnHover : layout.lastReply,
+            let bounds = layout.hover, last.intersects(bounds) {
+            ink.last.draw(with: last.intersection(bounds), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         }
         if let rule = layout.rule {
             ink.edge.setFill()

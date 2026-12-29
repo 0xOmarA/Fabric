@@ -113,6 +113,24 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     package var onIntroSetup: (IntroSetup, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
+    /// A closed thread can still hold an unfinished reply. Update only affected
+    /// links, without reloading the transcript or changing a message's height.
+    package var draftDestinations: Set<TimelineKey> = [] {
+        didSet {
+            guard let key = model?.key, key.thread == .main else { return }
+            for draft in draftDestinations.symmetricDifference(oldValue) where draft.account == key.account && draft.room == key.room {
+                guard case .thread(let root) = draft.thread, let index = index(of: .item(.event(root))),
+                    let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
+                row.repliesBar.hasDraft = draftDestinations.contains(draft)
+            }
+        }
+    }
+
+    private func hasReplyDraft(_ item: TimelineItem) -> Bool {
+        guard !draftDestinations.isEmpty, let key = model?.key, key.thread == .main,
+            let root = item.shownEvent else { return false }
+        return draftDestinations.contains(TimelineKey(account: key.account, room: key.room, thread: .thread(root: root)))
+    }
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
     /// window sets it as it opens and closes the thread card.
     package var openThreadRoot: EventId? {
@@ -2482,6 +2500,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.configure(configuration)
         view.dividerPillHidden = hiddenDividerPills.contains(configuration.item.id)
         view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
+        view.repliesBar.hasDraft = hasReplyDraft(configuration.item)
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)
         view.inlineEditor = inlineEdit?.item == configuration.item.id ? inlineEdit?.cover.editor : nil

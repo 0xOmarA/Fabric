@@ -797,6 +797,13 @@ package final class MainWindowController: NSWindowController {
                 self?.chooseSticker(for: composer, from: anchor)
             }
         }
+        pane.composerSurface.resumeReply = { [weak self] key in
+            guard let self, session?.surface.key == key.account, session?.shownRoom == key.room,
+                case .thread(let root) = key.thread, let room = pane.composer?.draftKey,
+                room.account == key.account, room.room == key.room, room.thread == .main else { return }
+            _ = startNavigation()
+            openThread(root, in: room)
+        }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
@@ -1051,9 +1058,15 @@ package final class MainWindowController: NSWindowController {
         }
         session.replyDraftsChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
-            threadsTab?.showReplyDrafts(session.replyDrafts)
-            threadsPage?.threads.showReplyDrafts(session.replyDrafts)
+            pane.composerSurface.draftDestinations = session.draftDestinations
+            threadCard.composerSurface.draftDestinations = session.draftDestinations
+            timeline.draftDestinations = session.draftDestinations
+            for case let threads? in [threadsTab, threadsPage?.threads] {
+                threads.replySurface.draftDestinations = session.draftDestinations
+                threads.showReplyDrafts(session.replyDrafts)
+            }
         }
+        session.replyDraftsChanged()
         session.personNavigated = { [weak self] room in
             if let room, let draft = self?.newMessage, draft.expected == room, draft.list.selectionCovered {
                 self?.closeNewMessage(restoring: false)

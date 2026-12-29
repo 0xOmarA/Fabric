@@ -121,10 +121,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         image: IconOutline.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
     package let emojiButton = IconButton(image: IconOutline.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     package var openDrafts: (() -> Void)?
+    package var resumeReply: ((TimelineKey) -> Void)?
     package let draftsButton = IconButton(image: IconOutline.draftPencil.image(), tint: .composerFormatQuietGlyph,
                                          label: "Drafts", shape: .composer)
-    private var draftRead: Task<Void, Never>?
-    private var otherDrafts = 0
+    /// The sidebar already reads this account's drafts. A pointer visit must
+    /// neither load their contents again nor decide whether this button works.
+    package var draftDestinations: Set<TimelineKey> = [] {
+        didSet {
+            guard oldValue != draftDestinations else { return }
+            findOtherDrafts()
+            updateDraftCount()
+        }
+    }
+    private var otherDrafts: Set<TimelineKey> = []
+    private var replyToResume: TimelineKey?
     private var shownDraftCount: Int?
     /// The box's edge, over everything inside the glass.
     package var edge: ComposerFieldEdge { fieldChrome.edge }
@@ -393,9 +403,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         draftsButton.disabledAlpha = 1
         draftsButton.target = self
         draftsButton.action = #selector(showDrafts)
-        draftsButton.hoverChanged = { [weak self] hovered in
-            if hovered { self?.readDrafts() }
-        }
         emojiButton.target = self
         emojiButton.action = #selector(openEmoji(_:))
         for button in [arrowSendButton, labeledSendButton] {
@@ -468,9 +475,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
-        otherDrafts = 0
+        findOtherDrafts()
         shownDraftCount = nil
-        draftRead?.cancel()
         composer?.notEncrypted = subject.notEncrypted
         textObservers.forEach { $0.cancel() }
         textObservers = []
@@ -1782,15 +1788,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer?.openEmojiPicker(from: emojiButton, preferences: formatting)
     }
 
-    private func readDrafts() {
-        draftRead?.cancel()
-        guard let composer, let key = composer.draftKey else { return }
-        let store = composer.drafts
-        draftRead = Task { [weak self] in
-            guard let drafts = try? await store.drafts(of: key.account), !Task.isCancelled, let self else { return }
-            otherDrafts = drafts.count { $0.key.room == key.room && $0.key != key }
-            updateDraftCount()
+    private func findOtherDrafts() {
+        guard let key = composer?.draftKey else {
+            otherDrafts = []
+            return
         }
+        otherDrafts = draftDestinations.filter { $0.account == key.account && $0.room == key.room && $0 != key }
     }
 
     private func updateDraftCount() {
@@ -1798,19 +1801,27 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
         let hasDraft = composer?.pollForDraft != nil || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty)
-        let count = hasRoom ? otherDrafts + (hasDraft ? 1 : 0) : (restingDraft == nil ? 0 : 1)
-        guard shownDraftCount != count else { return }
+        let count = hasRoom ? otherDrafts.count + (hasDraft ? 1 : 0) : (restingDraft == nil ? 0 : 1)
+        let reply = count == 1 && resumeReply != nil && composer?.draftKey?.thread == .main ? otherDrafts.first : nil
+        guard shownDraftCount != count || replyToResume != reply else { return }
+        replyToResume = reply
         shownDraftCount = count
-        draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
+        draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : (reply == nil ? .iconButtonGlyph : .link)
         draftsButton.ignoresHover = count == 0
         draftsButton.isEnabled = count > 0
         let draftCount = hasRoom ? (count == 1 ? "1 draft in this channel" : "\(count) drafts in this channel") : L10n.draftsPageTabDrafts()
-        draftsButton.slackTooltip = SlackTooltip(draftCount, delay: ComposerToolMotion.tooltipDelay)
-        draftsButton.setVoiceOverLabel(draftCount)
+        let label = reply == nil ? draftCount : L10n.newMessageResumeDraft()
+        draftsButton.slackTooltip = SlackTooltip(label, delay: ComposerToolMotion.tooltipDelay)
+        draftsButton.setVoiceOverLabel(label)
     }
 
     @objc private func showDrafts() {
-        if draftsButton.isEnabled { openDrafts?() }
+        guard draftsButton.isEnabled else { return }
+        if let replyToResume, let resumeReply {
+            resumeReply(replyToResume)
+        } else {
+            openDrafts?()
+        }
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
