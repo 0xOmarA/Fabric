@@ -303,7 +303,9 @@ package final class ThreadsTabRestingBox: ProgrammaticView {
 
     @objc private func openTool(_ sender: NSButton) {
         guard let tool = tools.first(where: { $0.button === sender }), let live = activate?() else { return }
+        FormKit.window(of: live)?.layoutIfNeeded()
         live.layoutSubtreeIfNeeded()
+        if tool.button === surface.formattingButton, live.formattingShown { return }
         live.action(for: tool.command)?()
     }
 

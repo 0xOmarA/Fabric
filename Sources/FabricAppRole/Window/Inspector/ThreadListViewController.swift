@@ -353,7 +353,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         self.clock = clock
         services = rows
         self.open = open
-        replySurface = ComposerSurfaceView(formatting: formatting, protectionInHeader: true)
+        replySurface = ComposerSurfaceView(formatting: formatting, protectionInHeader: true, threadList: true)
         replyUploads = ComposerUploadsFollower(surface: replySurface)
         let table = ThreadsTabTable()
         self.table = table
@@ -758,8 +758,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         row.showTile(tile)
     }
 
-    /// While typing, keep the visible editor and its controls under the pointer.
-    /// Otherwise preserve the passage the reader is looking at.
+    /// Keep the editor still during incoming updates. When sending, let the
+    /// reply use the space below it before scrolling the whole page.
     func keepingReadingPlace(_ change: () -> Void) {
         let editing = visibleReplyBeingEdited
         defer {
@@ -767,7 +767,8 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             table.placeRowViews(afterUpdate: true)
         }
         let visible = scrollView.contentView.bounds
-        let first = editing.flatMap { root in
+        let pinEditor = liveReply?.model.echoesAwaitingDraw.isEmpty == false ? nil : editing
+        let first = pinEditor.flatMap { root in
             rows.firstIndex { $0.id.root == root && $0.id.place == .reply }
         } ?? table.rows(in: visible).location
         let anchor = rows.indices.contains(first) ? (key: rows[first].id, offset: table.rect(ofRow: first).minY - visible.minY) : nil

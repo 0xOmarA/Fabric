@@ -338,12 +338,9 @@ struct ComposerSurfaceTests {
         surface.setFormattingShown(true)
         Self.lay(surface)
         Self.lay(resting)
-        for box in [surface, resting] {
-            let rows = optionalRows(box)
-            #expect(rows.count == 1)
-            let row = try #require(rows.first as? ComposerFormattingRow)
-            #expect(!row.isHiddenOrHasHiddenAncestor)
-        }
+        let row = try #require(optionalRows(surface).first as? ComposerFormattingRow)
+        #expect(!row.isHiddenOrHasHiddenAncestor)
+        #expect(optionalRows(resting).isEmpty)
     }
 
     @Test func selectingAPhraseOffersLocalToolsWithoutChangingTheSavedChoice() async {
@@ -474,31 +471,39 @@ struct ComposerSurfaceTests {
         return ContentButtonState.allCases.first { ComposerSendButton.fill(in: $0, appearance: appearance).cgColor == drawn }
     }
 
-    /// A surface resting for a thread reply, with no composer bound, draws the box as an empty, unfocused thread box
-    /// draws it, as Slack's Threads view shows every card's message input before one is clicked: the same glass, the
-    /// formatting bar greyed while Aa is on, "Reply to thread…" where typed text starts, Aa underlined, the tools and
-    /// an untinted Send, at the height the resting height names; with the bar hidden, the bar goes from both.
+    /// Empty cards should be easy to skim. Focusing a reply keeps its text and
+    /// buttons in place. Starting to write makes room below for sending.
     @Test(arguments: [true, false])
-    func aRestingBoxIsTheEmptyThreadBox(formatting: Bool) throws {
-        let bound = Self.surface(ComposerControllerFixture(timeline: .thread(root: try EventId("$root:example.org"))), formatting: formatting)
-        let resting = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: formatting))
-        resting.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
-
+    func aReplyStartsWhereThePromptWas(formatting: Bool) throws {
+        let fixture = ComposerControllerFixture(timeline: .thread(root: try EventId("$root:example.org")))
+        let choice = ComposerFormattingPreference(shown: formatting)
+        let resting = ComposerSurfaceView(formatting: choice)
+        let active = ComposerSurfaceView(formatting: choice, threadList: true)
         resting.resting = .threadReply
-        Self.lay(resting)
-        let parts = { (surface: ComposerSurfaceView) in
-            [surface.glassContainer.frame, surface.formattingRow.frame, surface.placeholderField.frame, surface.plusButton.frame,
-             surface.formattingButton.frame, surface.mentionButton.frame, surface.draftsButton.frame, surface.sendButton.frame]
+        active.bind(fixture.controller)
+        for surface in [resting, active] {
+            surface.frame.size.width = 900
+            Self.lay(surface)
+            #expect(surface.sendButton.isHidden)
+            #expect(!surface.formattingShown)
+            #expect(surface.placeholder.lead == "Reply to thread…")
+            #expect(surface.placeholderField.frame.maxX <= surface.plusButton.frame.minX)
         }
+        #expect(resting.glassContainer.frame == active.glassContainer.frame)
+        #expect(resting.placeholderField.frame == active.placeholderField.frame)
+        #expect(resting.plusButton.frame == active.plusButton.frame)
+        #expect(resting.emojiButton.frame == active.emojiButton.frame)
+        #expect(resting.mentionButton.frame == active.mentionButton.frame)
+        #expect(resting.formattingButton.frame == active.formattingButton.frame)
 
-        #expect(parts(resting) == parts(bound))
-        #expect(resting.frame.height == bound.frame.height)
-        #expect(resting.glassContainer.frame.height == resting.restingGlassHeight)
-        #expect(resting.placeholder == ComposerPlaceholder(lead: "Reply to thread…", glyph: nil, name: nil, suffix: nil))
-        #expect(resting.placeholder == bound.placeholder)
-        #expect(resting.formattingRow.isHidden == !formatting && bound.formattingRow.isHidden == !formatting)
-        #expect(resting.formattingShown == formatting)
-        #expect(!resting.sendButton.isTinted && !bound.sendButton.isTinted)
+        let viewport = try #require(fixture.controller.textView.enclosingScrollView)
+        let start = viewport.frame.origin
+        fixture.type("Leave the key with me.")
+        Self.lay(active)
+        #expect(viewport.frame.origin == start)
+        #expect(!active.sendButton.isHidden && active.sendButton.isTinted)
+        #expect(active.formattingShown == formatting)
+        #expect(active.glassContainer.frame.height > resting.glassContainer.frame.height)
     }
 
     /// A reply puts the reply row into the glass and the placeholder says "Reply…"; its ✕ removes the row and keeps

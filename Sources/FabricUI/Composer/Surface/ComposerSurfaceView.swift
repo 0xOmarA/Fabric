@@ -38,6 +38,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Room and thread headers show protection even after typing starts. Other
     /// surfaces still need their own indication beside the writing prompt.
     private let protectionInHeader: Bool
+    /// Empty cards in a list share the same one-line field before and after focus.
+    private let threadList: Bool
+    private var expandEmptyReply = false
     /// Large drafts keep the transcript visible by putting the format choices in a native menu.
     private var restingTypography = ComposerTypography.standard
     /// Uses the mounted editor’s typography or the matching size for a resting reply.
@@ -46,7 +49,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var usesLargeText: Bool { fieldTypography.pointSize >= 28 }
     /// Keep the tools with the field being edited, without changing the draft's height.
     package var formattingShown: Bool {
-        (formatting.shown || selectionTools == .offered) && !usesLargeText && formatting.editor(in: composer?.window) == nil
+        resting == nil && (formatting.shown || selectionTools == .offered) && !usesLargeText
+            && !showsReplyPrompt && formatting.editor(in: composer?.window) == nil
     }
     /// Selecting part of a draft can offer tools here without changing other
     /// composers or the person's saved choice. Aa can put them away again.
@@ -341,9 +345,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var typingWidth: CGFloat = 0
 
     /// An empty composer surface following `formatting`, the app's formatting bar choice unless a test gives its own.
-    package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference(), protectionInHeader: Bool = false) {
+    package init(formatting: ComposerFormattingPreference = ComposerFormattingPreference(), protectionInHeader: Bool = false, threadList: Bool = false) {
         self.formatting = formatting
         self.protectionInHeader = protectionInHeader
+        self.threadList = threadList
         let retry = ContentLinkButton(title: L10n.designTryAgain(), font: FabricFont.font(.composerFillQuote))
         draftRetry = retry
         noticeRow = ComposerNoticeBand(
@@ -480,6 +485,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
+        expandEmptyReply = false
         findOtherDrafts()
         shownDraftCount = nil
         composer?.notEncrypted = subject.notEncrypted
@@ -613,6 +619,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Shows or hides the formatting bar (Aa) in every composer that follows the same choice.
     package func setFormattingShown(_ shown: Bool) {
+        expandEmptyReply = shown && (expandEmptyReply || showsReplyPrompt)
         formatting.shown = shown
         refresh()
     }
@@ -637,10 +644,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: State
 
-    /// What the surface stands for while no composer is bound, nil for nothing: a box at rest, drawn as a bound composer
-    /// draws it empty and unfocused (the placeholder of this purpose, the formatting bar greyed while Aa is on, the
-    /// tools and an untinted Send), as Slack's Threads view shows every card's reply box before one is clicked. Its
-    /// controls act on nothing; its host takes the click and binds a composer.
+    /// A card can display a reply prompt or a saved draft before binding its editor.
+    /// Its host activates the right thread when a tool is pressed.
     package var resting: ComposerPurpose? {
         didSet {
             guard resting != oldValue else {
@@ -679,9 +684,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
-    /// A resting box reserves one text line and the shared action strip.
+    /// Empty replies need a line to start writing. A saved draft keeps its full
+    /// editor geometry, and enlarged type keeps the labelled controls below.
     package var restingGlassHeight: CGFloat {
-        ComposerLayout.glassHeightWithoutText(fillRows: [], chipRows: 0) + fieldTypography.lineHeight(of: nil)
+        let chrome = usesLargeText ? ComposerLayout.glassHeightWithoutText(fillRows: [], chipRows: 0) : 2 * ComposerLayout.textTop
+        return chrome + fieldTypography.lineHeight(of: nil)
+    }
+
+    private var showsReplyPrompt: Bool {
+        guard (threadList || resting == .threadReply), !usesLargeText, !expandEmptyReply,
+              restingDraft == nil, replacement == nil, composer?.pollDraft == nil, chips.isEmpty else { return false }
+        let view = composer?.textView
+        return (view?.storage?.length ?? 0) == 0 && view?.trailingParagraph == nil && fillRows.isEmpty
     }
 
     /// Context and poll rows above the action strip.
@@ -945,7 +959,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Updates the inside outline before the next layout positions its outside halo.
     private func refreshFieldFocus() {
         edge.focus = fieldFocus
-        sendButton.isPrimary = textFocused || composer?.window == nil || composer?.pollDraft != nil
+        sendButton.isPrimary = resting == nil && (textFocused || composer?.window == nil || composer?.pollDraft != nil)
     }
 
     /// The formatting bar's pressed cells for the selection, greyed while the text field lacks the focus, and the box's
@@ -1008,9 +1022,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func showResting() {
         refreshFieldFocus()
         updateDraftCount()
-        if formattingShown {
-            formattingRow.show(active: [], focused: false)
-        }
+        installedFormatting?.isHidden = true
         let canSend = restingDraft.map {
             ComposerSendability(
                 text: $0.view.string, chips: chips.count, tooLargeChips: oversizedCount,
@@ -1167,6 +1179,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if let restingDraft {
             return restingDraft.measure(glassWidth: glassWidth, cardHeight: cardHeight, windowHeight: windowHeight)
         }
+        if showsReplyPrompt {
+            let line = fieldTypography.lineHeight(of: nil)
+            return ComposerMeasure(glassHeight: restingGlassHeight, textHeight: line, documentHeight: line)
+        }
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
         let fills = fillRows
         let lineHeight = fieldTypography.lineHeight(of: nil)
@@ -1236,6 +1252,26 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Keep Aa in reach for closing, with the formatting tools beside it in either writing direction.
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let rtl = userInterfaceLayoutDirection == .rightToLeft
+        if showsReplyPrompt {
+            if compactFormatting {
+                compactFormatting = false
+                refreshFormattingButton()
+            }
+            arrowSendButton.isHidden = true
+            toolRule.isHidden = true
+            installedFormatting?.isHidden = true
+            formattingButton.isUnderlined = false
+            draftsButton.isHidden = !draftsButton.isEnabled || glassWidth < 262
+            let side = ComposerLayout.cell
+            var x = glassWidth - ComposerToolbarMetrics.leading
+            for button in [formattingButton, mentionButton, emojiButton, plusButton, draftsButton] where !button.isHidden {
+                x -= side
+                button.frame = CGRect(x: rtl ? glassWidth - x - side : x, y: (glassHeight - side) / 2, width: side, height: side)
+                x -= ComposerLayout.cellGap
+            }
+            plusDisc.frame = plusButton.frame
+            return
+        }
         let space = glassWidth - sendButton.intrinsicContentSize.width
         draftsButton.isHidden = space < 186
         mentionButton.isHidden = space < 218
@@ -1301,9 +1337,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             y += present.height
         }
         let track = measured.tracked ? ComposerTextTrack.width : 0
-        let textFrame = CGRect(
+        var textFrame = CGRect(
             x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: max(ComposerLayout.textWidth(glassWidth: glassWidth) - track, 0),
             height: measured.textHeight)
+        if showsReplyPrompt {
+            let margin = min(textFrame.width, (draftsButton.isHidden ? 4 : 5) * (ComposerLayout.cell + ComposerLayout.cellGap))
+            textFrame.size.width -= margin
+            if userInterfaceLayoutDirection == .rightToLeft { textFrame.origin.x += margin }
+        }
         textTrack.place(measured.tracked ? CGRect(
             x: glassWidth - ComposerLayout.edgeWidth - ComposerTextTrack.width, y: textFrame.minY - ComposerTextTrack.padding,
             width: ComposerTextTrack.width, height: textFrame.height + 2 * ComposerTextTrack.padding) : nil)

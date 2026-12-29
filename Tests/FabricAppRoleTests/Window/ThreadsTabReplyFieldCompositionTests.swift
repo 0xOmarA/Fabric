@@ -216,7 +216,7 @@ struct ThreadsTabReplyFieldCompositionTests {
         row.layoutSubtreeIfNeeded()
         let box = try #require(TestViews.descendants(of: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         let tool = mention ? box.surface.mentionButton : box.surface.formattingButton
-        let tip = mention ? L10n.composerMention() : (list.replySurface.formatting.shown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting())
+        let tip = mention ? L10n.composerMention() : L10n.tooltipShowFormatting()
         #expect(tool.slackTooltip?.title == tip)
         let point = tool.convert(CGPoint(x: tool.bounds.midX, y: tool.bounds.midY), to: list.table)
         let original = list.replySurface.formatting.shown
@@ -225,14 +225,14 @@ struct ThreadsTabReplyFieldCompositionTests {
         if mention { window.sendEvent(try ComposerFocusRealWindowTests.key("h", window)) }
         _ = await open.scene.rest()
         #expect(list.replyComposer?.window === window)
-        let changed = list.replySurface.formatting.shown != original
+        let toolsShown = list.replySurface.formattingShown
         let inserted = list.replyComposer?.textView.string
         let editing = list.replyingIn == root
         list.replySurface.formatting.shown = original
         await open.close()
         #expect(hit === tool)
         #expect(editing)
-        #expect(changed == !mention)
+        #expect(toolsShown == (!mention || original))
         #expect(inserted == (mention ? "Ask \u{FFFC} first? @h" : ""))
     }
 
