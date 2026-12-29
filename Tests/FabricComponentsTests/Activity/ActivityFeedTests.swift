@@ -659,7 +659,7 @@ struct ActivityFeedTests {
         #expect(reset.isHidden && filter.words == nil)
     }
 
-    @Test func activityFilterAndResultsShareTheKeyboardWithoutOpeningAnItem() throws {
+    @Test func downBrowsesResultsWhileReturnStartsAReplyToTheFirstCurrentMatch() throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
         let feed = ActivityFeedPane()
@@ -678,7 +678,7 @@ struct ActivityFeedTests {
 
         for code: UInt16 in [126, 53] {
             let editor = try #require(field.currentEditor() as? NSTextView)
-            editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
             #expect(window.firstResponder === table && table.selectedRow == 0)
             let key = code == 126 ? String(UnicodeScalar(NSUpArrowFunctionKey)!) : "\u{1b}"
             table.keyDown(with: try #require(NSEvent.keyEvent(
@@ -692,8 +692,13 @@ struct ActivityFeedTests {
         editor.didChangeText()
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
 
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(window.firstResponder === editor)
         #expect(actions == [.search("pending")])
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [item], query: "pending"))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(actions == [.search("pending"), .reply(item.id)])
+        #expect(!feed.canTypeInDetail)
     }
 
     @Test(arguments: [CGFloat(420), 650, 1_300])

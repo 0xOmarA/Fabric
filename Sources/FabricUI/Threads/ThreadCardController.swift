@@ -313,7 +313,7 @@ package final class ThreadCardController: ProgrammaticViewController {
         guard !awaitsRoot, TypingForward.isTyping(event), let composer, hostWindow?.makeFirstResponder(composer.textView) == true else {
             return .notHandled
         }
-        composer.textView.keyDown(with: event)
+        TypingForward.deliver(event, to: composer.textView, in: hostWindow)
         return .handled
     }
 

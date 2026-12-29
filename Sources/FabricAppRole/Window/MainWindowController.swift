@@ -652,8 +652,11 @@ package final class MainWindowController: NSWindowController {
         }
         window.typing = { [weak self] event in
             guard self?.roomBrowser == nil else { return .notHandled }
-            if let self, activitySourceShown, activityInbox?.ownsKeyboardFocus == true, case .thread = inspector.content {
-                return threadCard.forwardTyping(event) == .handled ? .handled : .notHandled
+            if let self, let inbox = activityInbox, inbox.ownsKeyboardFocus {
+                guard activitySourceShown, inbox.activityFeed.canTypeInDetail else { return .notHandled }
+                if case .thread = inspector.content {
+                    return threadCard.forwardTyping(event) == .handled ? .handled : .notHandled
+                }
             }
             self?.session?.finishOpeningForTyping()
             return typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled

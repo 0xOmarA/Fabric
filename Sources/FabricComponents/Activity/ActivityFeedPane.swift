@@ -15,6 +15,13 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     package var onLinkHover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
     package var onLinkOpen: (String, ActivityFeedLink) -> Void = { _, _ in }
     package var keyboardTarget: NSView { table }
+
+    /// An arrow-key selection may point somewhere other than the open pane.
+    /// Only the selected, visible destination can take a reply from this list.
+    package var canTypeInDetail: Bool {
+        guard table.hasFocus, state.checkedCount == 0, query.stringValue == state.query else { return false }
+        return row(at: table.selectedRow)?.opened == true
+    }
     package var filterAnchor: NSView { filters.isHidden ? overflow : filters }
     /// Reflects the filter panel's actual lifetime in the toolbar chevron.
     package var filtersPresented: Bool {
@@ -801,7 +808,9 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         guard control === query else { return false }
         if commandSelector == #selector(NSResponder.moveDown(_:)) || commandSelector == #selector(NSResponder.insertNewline(_:)) {
             // The previous results may still be on screen during a local search.
-            if query.stringValue == state.query, let first = state.rows.first { focusRow(first.id) }
+            guard !textView.hasMarkedText(), query.stringValue == state.query, let first = state.rows.first else { return true }
+            focusRow(first.id)
+            if commandSelector == #selector(NSResponder.insertNewline(_:)) { onAction(.reply(first.id)) }
             return true
         }
         guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
