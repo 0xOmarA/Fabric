@@ -191,16 +191,18 @@ final class TimelineWindow {
         return TimelineSettling(settled: false, updates: updates)
     }
 
-    /// The rows on screen (or every row) with the distance of each one's top from the top of the list's pane (its clip
-    /// view's bounds, so a row of a list shorter than the pane is measured where the pane shows it), and its height.
+    /// Measure from the pane, so reserving a row for the unread banner and
+    /// compensating the clip offset counts as stationary on screen.
     func visibleOffsets(onScreenOnly: Bool = true) -> [TimelineRowID: TimelineSettling.Place] {
         let clip = timeline.scrollView.contentView
         let viewport = clip.documentVisibleRect
+        let frame = timeline.view.convert(clip.bounds, from: clip)
+        let inset = timeline.view.isFlipped ? frame.minY : timeline.view.bounds.maxY - frame.maxY
         let range = onScreenOnly ? timeline.table.rows(in: viewport) : NSRange(location: 0, length: timeline.table.numberOfRows)
         var offsets: [TimelineRowID: TimelineSettling.Place] = [:]
         for index in range.lowerBound..<range.upperBound where timeline.displayed.indices.contains(index) {
             let rect = timeline.table.rect(ofRow: index)
-            offsets[timeline.displayed[index].id] = TimelineSettling.Place(offset: rect.minY - clip.bounds.minY, height: rect.height)
+            offsets[timeline.displayed[index].id] = TimelineSettling.Place(offset: inset + rect.minY - clip.bounds.minY, height: rect.height)
         }
         return offsets
     }
@@ -243,7 +245,7 @@ extension TimelineViewController {
 struct TimelineSettling {
     /// Where a row on screen sat.
     struct Place {
-        /// The distance of its top from the viewport's top.
+        /// The distance of its top from the pane's top.
         let offset: CGFloat
         let height: CGFloat
     }

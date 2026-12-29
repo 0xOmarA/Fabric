@@ -172,11 +172,6 @@ extension TimelineViewController {
             jumpTracker.reachNewLine()
             scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
         }
-        if wasEmpty || placedAt != nil || before.edge.placesFromTheApp {
-            // The app put the list here (an opening, a jump, the newest end it follows): the bar's band is kept clear.
-            placedAt = scrollView.contentView.bounds.minY
-            placeUnreadLandingCover()
-        }
         refreshHoverBar()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
@@ -756,8 +751,7 @@ extension TimelineViewController {
             scrollToLiveEdge(keepingLastRow: true)
         case .centering(let event):
             if let index = index(of: .item(.event(event))) ?? displayed.firstIndex(where: { Self.shows(event, $0) }) {
-                let rect = table.rect(ofRow: index)
-                scroll(toY: rect.midY - scrollView.contentView.bounds.height / 2)
+                scroll(toY: messageLandingOrigin(row: index))
             } else {
                 scrollToLiveEdge()
             }
@@ -846,7 +840,7 @@ extension TimelineViewController {
             let index = displayed.firstIndex(where: { Self.shows(landing.event, $0) })
         else { return }
         centredDateLanding = (key, landing.number)
-        scroll(toY: table.rect(ofRow: index).midY - scrollView.contentView.bounds.height / 2)
+        scroll(toY: messageLandingOrigin(row: index))
     }
 
     /// Scrolls the clip view to `y`, clamped to the document.
@@ -956,14 +950,6 @@ nonisolated private enum LiveEdgePin {
     /// A first display from the read position (R10): the New line at the viewport's top, so the first unread message is
     /// the first one read; the newest rows, as at the live end, when the window holds no New line.
     case newLine
-
-    /// Whether the app chose this place itself (a jump around an event, a landing at the New line), not the reader.
-    var placesFromTheApp: Bool {
-        switch self {
-        case .centering, .newLine: true
-        case .pinned, .lastActivity, .unpinned: false
-        }
-    }
 }
 
 /// Where the user read a timeline before it was shown again from nothing (`keepReadingPlace(of:)`).
@@ -1099,7 +1085,6 @@ extension TimelineViewController {
         cancelMessageLanding()
         let anchors = place.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) }
         restore(AnchorCapture(edge: place.pinned ? .pinned : .unpinned, anchors: anchors, focusedView: nil))
-        placedAt = scrollView.contentView.bounds.minY
         return true
     }
 

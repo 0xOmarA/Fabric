@@ -132,59 +132,30 @@ struct UnreadSinceBarTests {
         await store.release()
     }
 
-    /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls; after the scroll only
-    /// the band from the list's top to the bar's foot stays covered (N28F-4), and none while VoiceOver focuses a row.
-    @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
-        let store = try await ListsStore.make()
-        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
-        let words = String(repeating: "An earlier message wraps in the narrow pane. ", count: 8)
-        _ = try await store.sync((1...300).map {
-            ListsMessage("$m\($0)", in: Self.room, body: $0 == 10 ? words : "words", at: 1_700_000_100_000 + Int64($0) * 1_000)
-        })
-        try await store.receipt(Self.room, from: StartCase.me, at: "$m10")
+    /// The bar is always outside the scrollable surface. The same invariant
+    /// covers wrapped rows and search landings, including after a scroll.
+    @Test(arguments: [false, true])
+    func aScrollOrSearchLandingKeepsTheBannerOutsideTheMessageArea(searching: Bool) async throws {
+        let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
         window.window.setContentSize(CGSize(width: 456, height: 330))
         let timeline = window.timeline
-        let model = window.model(of: Self.room, anchor: .readPosition)
-        let lastRead = TimelineRowID.item(.event(try EventId("$m10")))
-
+        let anchor: TimelineAnchor = searching ? .around(try EventId("$m290")) : .readPosition
+        let model = window.model(of: Self.room, anchor: anchor)
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
-        timeline.view.layoutSubtreeIfNeeded()
-        let previous = try #require(timeline.index(of: lastRead))
-        let marker = try #require(timeline.index(of: .readMarker))
-        let previousView = try #require(timeline.table.rowView(atRow: previous, makeIfNecessary: false) as? TimelineRowView)
-        let markerView = try #require(timeline.table.rowView(atRow: marker, makeIfNecessary: false) as? TimelineRowView)
-        let firstUnreadView = try #require(timeline.table.rowView(atRow: marker + 1, makeIfNecessary: false) as? TimelineRowView)
-        let ink = previousView.textFrames.map { timeline.table.convert($0, from: previousView) }
-        let viewport = timeline.scrollView.contentView.documentVisibleRect
-        let cover = CGRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: 36)
-        let frame = timeline.table.rect(ofRow: previous)
-        let surface = timeline.unreadInkCover
-        let banner = timeline.unreadBar.frame
-        let landing = (previous: timeline.isCoveredByUnreadLanding(previous), marker: timeline.isCoveredByUnreadLanding(marker), mask: surface.frame)
-        let shown = !surface.isHidden
-        let markerInk = markerView.textFrames.map { timeline.table.convert($0, from: markerView) }
-        timeline.hoverChanged(firstUnreadView, hovering: true)
-        let afterHover = (shown: !surface.isHidden, frame: surface.frame)
-        previousView.setAccessibilityFocused(true)
-        let whileFocused = surface.isHidden
-        previousView.setAccessibilityFocused(false)
-        let afterFocus = (shown: !surface.isHidden, frame: surface.frame)
-        timeline.scroll(toY: viewport.minY - 16)
-        let afterScroll = (covered: timeline.isCoveredByUnreadLanding(previous), height: surface.frame.height, frame: timeline.table.rect(ofRow: previous))
+        window.layout()
+        let start = timeline.scrollView.contentView.documentVisibleRect.minY
+        for delta: CGFloat in [0, -40, 52] {
+            timeline.scroll(toY: start + delta)
+            window.layout()
+            #expect(!timeline.unreadBar.isHidden)
+            #expect(!timeline.unreadBar.frame.intersects(timeline.scrollView.frame))
+            #expect(!timeline.unreadBar.frame.isEmpty)
+            #expect(timeline.view.bounds.contains(timeline.unreadBar.frame))
+        }
         window.close()
         await store.release()
-
-        #expect(ink.contains { $0.intersects(cover) })
-        #expect(shown && landing.previous && !landing.marker)
-        #expect(landing.mask.height == frame.maxY - viewport.minY)
-        #expect(landing.mask.contains(banner))
-        #expect(afterHover.shown && afterHover.frame == landing.mask)
-        #expect(whileFocused && afterFocus.shown && afterFocus.frame == landing.mask)
-        #expect(!markerInk.isEmpty && !markerInk.contains { $0.intersects(cover) })
-        #expect(!afterScroll.covered && afterScroll.frame == frame)
-        #expect(abs(afterScroll.height - (NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height)) <= 0.5, "after a scroll only the bar's band stays covered (N28F-4)")
     }
 
     @Test func aShortCatchUpOnlyNeedsTheDividerUntilItScrollsAway() async throws {
@@ -197,7 +168,7 @@ struct UnreadSinceBarTests {
         _ = await window.settle(model)
         window.layout()
         #expect(timeline.isPinnedToLiveEdge && !timeline.readMarkerLabel.isHidden)
-        #expect(timeline.unreadBar.isHidden && timeline.unreadInkCover.isHidden)
+        #expect(timeline.unreadBar.isHidden)
         let top = timeline.scrollView.contentView.documentVisibleRect.minY
         timeline.scroll(toY: top - 420)
         timeline.viewportChanged()
@@ -209,114 +180,28 @@ struct UnreadSinceBarTests {
         await store.release()
     }
 
-    /// The screen reader keeps the count and both actions even at a short unread tail.
-    @Test func theUnreadBannerClearsItsBandWhenTheLiveEndLimitsTheLanding() async throws {
+    /// The screen reader keeps both actions even for a short tail.
+    @Test func theScreenReaderKeepsMarkAsReadAvailableAtTheLiveEnd() async throws {
         let store = try await Self.storeReadUpTo("$m298")
         let window = TimelineWindow(store: store)
-        window.window.setContentSize(CGSize(width: 456, height: 330))
         let timeline = window.timeline
         let model = window.model(of: Self.room, anchor: .readPosition)
-
         timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         window.layout()
-        let marker = try #require(timeline.index(of: .readMarker))
-        let visible = timeline.scrollView.contentView.documentVisibleRect
-        let markerOffset = timeline.table.rect(ofRow: marker).minY - visible.minY
-        let cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: 36)
-        let covered = window.rowViews().filter { index, row in
-            index < marker && row.textFrames.contains { timeline.table.convert($0, from: row).intersects(cover) }
-        }
-        let drawn = covered.keys.filter { !timeline.isCoveredByUnreadLanding($0) }
-        let markerCovered = timeline.isCoveredByUnreadLanding(marker)
-        let mask = timeline.unreadInkCover
-        let coversGlass = !mask.isHidden && mask.frame.contains(timeline.unreadBar.frame)
-        let bannerShown = !timeline.unreadBar.isHidden
-        let atLiveEnd = timeline.isPinnedToLiveEdge
+        #expect(timeline.isPinnedToLiveEdge && !timeline.unreadBar.isHidden)
+        #expect(!timeline.unreadBar.frame.intersects(timeline.scrollView.frame))
+        #expect(!timeline.unreadBar.markRead.isHiddenOrHasHiddenAncestor)
+        #expect(!timeline.readMarkerLabel.isHidden)
         window.close()
         await store.release()
-
-        #expect(atLiveEnd && bannerShown && markerOffset > 64)
-        #expect(!markerCovered && coversGlass)
-        #expect(!covered.isEmpty && drawn.isEmpty)
     }
 
-    /// V2N-8: a tall row just above the New line (an ended poll's card, a long message) reaching into the bar's band at a
-    /// landing the live end limits stays drawn: only rows that end within a line or two under the band are covered, so the
-    /// cover never paints over a whole card and leaves an empty band down to the New line.
-    @Test func aTallRowAboveTheNewLineAtTheLiveEndStaysDrawn() async throws {
-        let long = (1...14).map { "line \($0) of the long message above the New line" }.joined(separator: "\n")
-        let messages = Self.messages.map { $0.id == "$m298" ? ListsMessage("$m298", in: Self.room, body: long, at: 1_700_000_100_000 + 298 * 1_000) : $0 }
-        let store = try await ListsStore.make()
-        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
-        _ = try await store.sync(messages)
-        try await store.receipt(Self.room, from: StartCase.me, at: "$m298")
-        let window = TimelineWindow(store: store)
-        window.window.setContentSize(CGSize(width: 456, height: 330))
-        let timeline = window.timeline
-        let model = window.model(of: Self.room, anchor: .readPosition)
-
-        timeline.show(model, history: window.pagination)
-        _ = await window.settle(model)
-        window.layout()
-        let marker = try #require(timeline.index(of: .readMarker))
-        let tall = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try! EventId("$m298"))) })
-        let visible = timeline.scrollView.contentView.documentVisibleRect
-        let tallRow = timeline.table.rect(ofRow: tall)
-        let reachesBand = tallRow.minY < visible.minY + 36 && tallRow.maxY > visible.minY + 36 + TimelineViewController.placedCoverReach
-        let tallCovered = timeline.isCoveredByUnreadLanding(tall)
-        let mask = timeline.unreadInkCover
-        let maskBottom = mask.isHidden ? 0 : mask.frame.height
-        let bannerShown = !timeline.unreadBar.isHidden
-        let atLiveEnd = timeline.isPinnedToLiveEdge
-        window.close()
-        await store.release()
-
-        #expect(atLiveEnd && bannerShown && marker == tall + 1, "at the live end \(atLiveEnd), banner \(bannerShown), New line at \(marker), tall row at \(tall)")
-        #expect(reachesBand, "the tall row \(tallRow) runs from the band past its reach (visible \(visible))")
-        #expect(!tallCovered, "the tall row is left drawn, not covered")
-        #expect(maskBottom < tallRow.maxY - visible.minY, "the cover (\(maskBottom) pt) stops above the tall row's end (\(tallRow.maxY - visible.minY) pt)")
-    }
-
-    /// A conversation with unread messages opened at a search result rests on the result with its New line far above:
-    /// the lines under the bar and its gap are covered, so none prints through the glass (A41, reopened 2026-11-23:
-    /// "150 new messages" printed over "message 135"). After the person's own scroll no row is hidden any more, but the
-    /// band from the list's top to the bar's foot stays covered, so no cut sliver of a row shows in the gap above the bar
-    /// or through it (N28F-4). Mistake: the cover released on scroll, leaving half a sender's name above the bar.
-    @Test func aConversationOpenedAtASearchResultKeepsLinesOutOfTheBar() async throws {
-        let store = try await Self.storeReadUpTo("$m10")
-        let window = TimelineWindow(store: store)
-        window.window.setContentSize(CGSize(width: 456, height: 330))
-        let timeline = window.timeline
-        let model = window.model(of: Self.room, anchor: .around(try EventId("$m290")))
-
-        timeline.show(model, history: window.pagination)
-        _ = await window.settle(model)
-        window.layout()
-        let visible = timeline.scrollView.contentView.documentVisibleRect
-        let band = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: timeline.newLineRest)
-        let under = window.rowViews().filter { _, row in
-            row.textFrames.contains { timeline.table.convert($0, from: row).intersects(band) }
-        }
-        let drawn = under.keys.filter { !timeline.isCoveredByUnreadLanding($0) }
-        let barShown = !timeline.unreadBar.isHidden
-        let coversGlass = !timeline.unreadInkCover.isHidden && timeline.unreadInkCover.frame.contains(timeline.unreadBar.frame)
-        let lineOnScreen = timeline.index(of: .readMarker).map { visible.intersects(timeline.table.rect(ofRow: $0)) } ?? false
-        timeline.table.onReadingScroll()
-        timeline.scroll(toY: visible.minY - 40)
-        let cover = timeline.unreadInkCover
-        let bandAfterScroll = (shown: !cover.isHidden, covers: cover.frame.contains(timeline.unreadBar.frame),
-                               height: cover.frame.height, rowsHidden: window.rowViews().keys.contains { timeline.isCoveredByUnreadLanding($0) })
-        let barBand = NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height
-        window.close()
-        await store.release()
-
-        #expect(barShown && !lineOnScreen, "bar shown \(barShown), New line on screen \(lineOnScreen)")
-        #expect(!under.isEmpty && drawn.isEmpty, "rows under the bar \(under.keys.sorted()), drawn through it \(drawn.sorted())")
-        #expect(coversGlass)
-        #expect(bandAfterScroll.shown && bandAfterScroll.covers, "\(bandAfterScroll)")
-        #expect(abs(bandAfterScroll.height - barBand) <= 0.5, "the cover after a scroll is the bar's band, \(bandAfterScroll.height) against \(barBand)")
-        #expect(!bandAfterScroll.rowsHidden, "no row is hidden after the person's own scroll")
+    /// Measure the position on screen even when the scroll view gains space.
+    static func top(of id: TimelineRowID, in timeline: TimelineViewController) -> Double? {
+        guard let index = timeline.index(of: id) else { return nil }
+        let rect = timeline.table.convert(timeline.table.rect(ofRow: index), to: timeline.view)
+        return Double(timeline.view.isFlipped ? rect.minY : timeline.view.bounds.maxY - rect.maxY)
     }
 
     /// A partial receipt keeps the action. A complete one retires it without moving the reading position.
@@ -331,7 +216,7 @@ struct UnreadSinceBarTests {
         window.timeline.onApplied = { recorder.record() }
         let words = window.timeline.unreadBar.words.stringValue
         let first = TimelineRowID.item(.event(try EventId("$m11")))
-        let firstBefore = window.timeline.topOffset(of: first)
+        let firstBefore = Self.top(of: first, in: window.timeline)
 
         let readsBefore = model.windowReads
         try await store.receipt(Self.room, from: StartCase.me, at: "$m20")
@@ -353,7 +238,7 @@ struct UnreadSinceBarTests {
         let updates = recorder.updates
         let lineAfterAll = window.timeline.displayed.firstIndex { $0.content == .readMarker }.map { window.timeline.displayed[$0 + 1].id }
         let wordsAfterAll = window.timeline.unreadBar.isHidden ? nil : window.timeline.unreadBar.words.stringValue
-        let firstAfter = window.timeline.topOffset(of: first)
+        let firstAfter = Self.top(of: first, in: window.timeline)
         window.timeline.table.cancelOperation(nil)
         _ = await window.settle(model)
         let lineAfterMark = window.timeline.displayed.contains { $0.content == .readMarker }
@@ -379,9 +264,8 @@ struct UnreadSinceBarTests {
         #expect(!lineOnReturn && !barOnReturn)
     }
 
-    /// Mark as Read on the bar of the window the person reads asks the app to mark the conversation read once, and the
-    /// bar and the New line go in the next update, before any receipt reaches the store; the first unread message keeps
-    /// its place on screen, but for the New line's own height, which it takes.
+    /// A repeated sender's header can merge into the preceding run. Track the
+    /// actual words rather than the edge of the row that used to include it.
     @Test func markAsReadTakesTheBarAndTheLineAwayAtOnce() async throws {
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
@@ -390,13 +274,19 @@ struct UnreadSinceBarTests {
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
         let first = TimelineRowID.item(.event(try EventId("$m11")))
-        let before = window.timeline.topOffset(of: first)
+        func bodyTop() throws -> CGFloat {
+            let index = try #require(window.timeline.index(of: first))
+            let row = try #require(window.rowViews()[index])
+            let text = try #require(row.textFrames.last)
+            return row.convert(text, to: window.timeline.view).minY
+        }
+        let before = try bodyTop()
         let recorder = BarRecorder(window.timeline)
         window.timeline.onApplied = { recorder.record() }
 
         window.timeline.unreadBar.markRead.performClick(nil)
         _ = await window.settle(model)
-        let after = window.timeline.topOffset(of: first)
+        let after = try bodyTop()
         let marked = window.actions.markedRead
         let updates = recorder.updates
         window.close()
@@ -405,7 +295,7 @@ struct UnreadSinceBarTests {
         #expect(marked == [model.key])
         #expect(updates.count == 1, "\(updates)")
         #expect(updates.allSatisfy { $0.words == nil && $0.lineOffset == nil }, "\(updates)")
-        #expect(after.map { after in before.map { abs(after - $0) <= Self.lineHeight } ?? false } == true, "the window moved: \(String(describing: before)) to \(String(describing: after))")
+        #expect(abs(after - before) <= Self.lineHeight)
     }
 
     /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages, as
@@ -603,7 +493,7 @@ final class BarRecorder {
 
     /// Where the New line rests under the bar.
     var rest: CGFloat {
-        timeline.newLineRest
+        barBottom + 12
     }
 
     /// How far under the top of the list the bar's bottom lies.
@@ -617,7 +507,7 @@ final class BarRecorder {
         let bar = timeline.unreadBar
         updates.append(
             BarUpdate(
-                words: bar.isHidden || !bar.isDescendant(of: timeline.view) ? nil : bar.words.stringValue, lineOffset: line.flatMap { timeline.topOffset(of: $0) },
+                words: bar.isHidden || !bar.isDescendant(of: timeline.view) ? nil : bar.words.stringValue, lineOffset: line.flatMap { UnreadSinceBarTests.top(of: $0, in: timeline) },
                 unreadPill: timeline.unreadAbovePillCount != nil))
     }
 }

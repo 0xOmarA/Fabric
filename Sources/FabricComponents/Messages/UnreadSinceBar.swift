@@ -6,8 +6,8 @@ package import AppKit
 /// the count and the time the first unread message was sent on the leading side, which scroll to the New line, and
 /// Mark as Read on the trailing side, which marks the conversation read as Conversation › Mark as Read does.
 ///
-/// It floats over the rows and moves none of them; it shows while the window holds where the unread messages start
-/// (`UnreadHold`) and goes when the store counts nothing unread or Mark as Read is pressed. Mark as Read sends a receipt
+/// It has its own space above the transcript, including when only a short excerpt
+/// of the conversation is visible. Mark as Read sends a receipt
 /// other people may see, so it refuses the click that only brings an inactive window forward (`FirstClick.swift`).
 package final class UnreadSinceBar: NSGlassEffectView {
     /// The words, a transparent button over the leading side: a click scrolls to the New line.

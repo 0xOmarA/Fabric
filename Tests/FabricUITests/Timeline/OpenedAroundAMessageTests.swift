@@ -122,7 +122,10 @@ struct OpenedAroundAMessageTests {
         reader.open()
 
         #expect(messages == 60)
-        #expect(row.map { abs($0.midY - viewport.midY) < 1 } == true, "row \(String(describing: row)), viewport \(viewport)")
+        let table = window.timeline.table
+        let first = table.row(at: NSPoint(x: 1, y: viewport.minY + 1))
+        #expect(row.map { abs($0.midY - viewport.midY) <= 30 && viewport.contains($0) } == true)
+        #expect(first >= 0 && abs(table.rect(ofRow: first).minY - viewport.minY) < 1)
         window.close()
         await store.release()
     }

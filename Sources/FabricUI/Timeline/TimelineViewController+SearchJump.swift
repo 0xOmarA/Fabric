@@ -100,7 +100,7 @@ extension TimelineViewController {
     private func replyJumpDestination(row: Int) -> CGFloat {
         let clip = scrollView.contentView
         var bounds = clip.bounds
-        bounds.origin.y = table.rect(ofRow: row).midY - bounds.height / 2
+        bounds.origin.y = messageLandingOrigin(row: row)
         return clip.constrainBoundsRect(bounds).minY
     }
 
@@ -131,9 +131,8 @@ extension TimelineViewController {
         // Only move the transcript if the next one would be cut off or covered.
         let top = viewport.minY + max(newLineRest, stickyDate.metrics.dividerHeight + 8)
         if match.minY < top || match.maxY > viewport.maxY {
-            scroll(toY: origin)
+            scroll(toY: messageLandingOrigin(row: row))
         }
-        placedAt = scrollView.contentView.bounds.minY
         return true
     }
 

@@ -59,24 +59,14 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     package let table = TimelineTableView()
     /// Build each glass jump control only when this timeline has something to jump to.
     private(set) var jumpPills: [JumpPillKind: NewMessagesCapsule] = [:]
-    /// The bar over the top of the transcript while the conversation has unread messages (R10): "12 new messages since
-    /// 9:14 AM", which scrolls to the New line, and Mark as Read. It says what the unread-above pill says, which gives way
-    /// to it.
+    /// The unread jump and Mark as Read share a row above the scroll view.
     package let unreadBar = UnreadSinceBar()
-    /// What the bar says while the model counts messages unread (R10), whether or not it shows now: it gives way while
-    /// the list shows the top of its history, which it would cover.
     var barSince: UnreadSince?
     /// The day the bar's time is written for.
     var barToday: DayStamp?
-    /// The transcript-coloured cover that clears the resting banner's backdrop.
-    let unreadInkCover = UnreadBannerCoverView(fill: FabricColor.color(.cardBackground))
-    /// Whole preceding rows clipped within the settled unread landing.
-    private var unreadLandingRows: Range<Int>?
-    /// The clip's top where the list last came to rest by the app's own placing (the conversation's opening, a jump to a
-    /// search result or a link, the newest end it follows), while the person has not scrolled since; nil once they do.
-    /// While the list stays there, the unread bar's band is kept clear of ink as at the landing at the New line (A41: a
-    /// conversation opened from a search result rested at its newest messages with a line printing through the bar).
-    var placedAt: CGFloat?
+    /// Height already taken out of the viewport. An update may place the
+    /// divider before AppKit has applied the new scroll frame.
+    private var reservedUnreadHeight: CGFloat = 0
     /// Whether the New line is to be scrolled to as soon as an update shows it: the bar's words were clicked while the
     /// window did not hold it, and the window moves to the first unread message.
     var pendingNewLine = false
@@ -655,7 +645,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         }
         table.onReadingScroll = { [weak self] in
             self?.replyJumpScroll = nil
-            self?.placedAt = nil
             self?.model?.keepOpeningPosition()
         }
         table.onKeyboardFocus = { [weak self] focus in
@@ -669,8 +658,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         keyboardArrivalRing.isHidden = true
         keyboardArrivalRing.setAccessibilityElement(false)
         container.addSubview(keyboardArrivalRing)
-        unreadInkCover.isHidden = true
-        container.addSubview(unreadInkCover)
         DatePillView.defaultMenuPresenter = Self.cardMenuPresenter
         stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
         stickyDate.didCloseMenu = { [weak self] in self?.placeStickyDate() }
@@ -699,11 +686,10 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         pausePointerHoverWhileScrolling()
         if scrolling {
             replyJumpScroll = nil
-            placedAt = nil
             model?.keepOpeningPosition()
             loopAlarm.personActed()
         }
-        placeUnreadLandingCover()
+        placeReadMarkerLabel()
         placeStickyDate()
     }
 
@@ -722,6 +708,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let bounds = view.bounds
         let inset = min(bottomInset, bounds.height)
         let banner = unreadBannerSpace
+        let change = banner - reservedUnreadHeight
+        let origin = scrollView.contentView.bounds.minY
+        reservedUnreadHeight = banner
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: max(0, bounds.height - inset - banner))
         let resized = scrollView.frame.size != frame.size
         let pinned = resized && isPinnedToLiveEdge
@@ -733,6 +722,10 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if pinned {
             scrollView.tile()
             scrollToLiveEdge(keepingLastRow: keepActivity)
+        } else if change != 0, !displayed.isEmpty {
+            // Keep the same text at the same window coordinate when the
+            // banner comes or goes. The newly available space opens above it.
+            scroll(toY: origin + change)
         }
         layoutJumpPill()
         placeStickyDate()
@@ -863,7 +856,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             hideJumpPill(animated: false)
             jumpTracker = JumpPillTracker()
             pendingNewLine = false
-            placedAt = nil
             barSince = nil
             showAbovePills(.none, animated: false)
             searchJump = nil
@@ -991,7 +983,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         environment.people?.releaseAll()
         environment.previews?.releaseAll()
         table.reloadData()
-        placeUnreadLandingCover()
+        placeReadMarkerLabel()
         environment.publisher.timelineChanged(.none, in: environment.slot)
     }
 
@@ -1848,11 +1840,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         }
         let gap = NewMessagesCapsule.gapBelowHeader
         if !unreadBar.isHidden {
-            let clip = scrollView.contentView
-            var viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
-            viewport.size.height += unreadBannerSpace
-            unreadBar.frame = UnreadBannerClearance.frame(
-                in: viewport, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
+            let height = UnreadSinceBar.height
+            let y = view.isFlipped ? view.bounds.minY + gap : view.bounds.maxY - gap - height
+            unreadBar.frame = CGRect(x: 16, y: y, width: max(0, view.bounds.width - 32), height: height)
         }
         // The pills sit under the bar while it shows.
         let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + TranscriptOverlayMetrics.gap
@@ -1862,7 +1852,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         for (pill, frame) in zip(shown, frames) {
             pill.frame = frame
         }
-        placeUnreadLandingCover()
+        placeReadMarkerLabel()
         // The sticky date pill gives way to the jump pills, which sit where it would.
         placeStickyDate()
     }
@@ -1955,24 +1945,32 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// Keep the first unread message below its banner. A later jump from
     /// the header can use that space for the message just before the divider.
     package var newLineRest: CGFloat {
-        if barSince != nil {
-            if usesCompactUnreadBanner { return 8 }
-            return UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
-        }
+        if barSince != nil { return 12 + unreadBannerSpace - reservedUnreadHeight }
         guard let marker = readMarkerIndex, marker > 0, marker < table.numberOfRows else { return 0 }
         let previous = table.rect(ofRow: marker - 1)
         return max(12, min(previous.height, floor(scrollView.contentView.bounds.height / 4)))
     }
 
-    /// Short transcripts keep the banner above the scroll view so it cannot hide a message's first line.
-    private var usesCompactUnreadBanner: Bool {
-        isViewLoaded && view.bounds.height < 280
+    private var unreadBannerSpace: CGFloat {
+        unreadBar.isHidden ? 0 : UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
     }
 
-    /// The banner's own row when the transcript is short.
-    private var unreadBannerSpace: CGFloat {
-        guard usesCompactUnreadBanner, !unreadBar.isHidden else { return 0 }
-        return UnreadSinceBar.height + 2 * NewMessagesCapsule.gapBelowHeader
+    /// A jump aims near the middle of the final viewport. Prefer a whole
+    /// first row to cutting through a sender for the sake of exact centering.
+    /// The scroll view may still be waiting for the unread banner's layout.
+    func messageLandingOrigin(row: Int) -> CGFloat {
+        let change = unreadBannerSpace - reservedUnreadHeight
+        let height = scrollView.contentView.bounds.height - change
+        let target = table.rect(ofRow: row)
+        let ideal = target.midY - height / 2
+        guard ideal > 0, ideal + height < table.rowsHeight, target.height < height else { return ideal - change }
+        let index = table.row(at: NSPoint(x: 1, y: ideal))
+        guard displayed.indices.contains(index) else { return ideal - change }
+        let first = table.rect(ofRow: index)
+        let start = ideal < first.midY ? first.minY : first.maxY
+        guard abs(start - ideal) <= min(height / 6, 2 * previewScale.bodyPointSize),
+              start <= target.minY, start + height >= target.maxY else { return ideal - change }
+        return start - change
     }
 
     /// Shows the bar with `since`, or takes it out of the view when nil (nothing unread, Mark as Read pressed, a thread),
@@ -1998,23 +1996,21 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         }
         guard shownHoldsNewest, let marker = readMarkerIndex, marker < table.numberOfRows else { return true }
         let row = table.rect(ofRow: marker)
-        guard table.rowsHeight - row.minY + newLineRest <= view.bounds.height else { return true }
+        guard table.rowsHeight - row.minY + 12 <= view.bounds.height else { return true }
         let viewport = scrollView.contentView.documentVisibleRect
         let line = readMarkerLabelRect(for: row)
         return line.minY < viewport.minY || line.maxY > viewport.maxY || environment.announcer.screenReaderRunning
     }
 
-    /// Never cover the very start of history, where nothing can scroll out from under the bar.
     private func placeUnreadBar() {
-        let atTop = scrollView.contentView.documentVisibleRect.minY < UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
-        guard let since = barSince, let model, !atTop, needsUnreadBanner else {
+        guard let since = barSince, let model, needsUnreadBanner else {
             guard !unreadBar.isHidden else {
                 return
             }
             unreadBar.isHidden = true
             unreadBar.removeFromSuperview()
-            if usesCompactUnreadBanner { view.needsLayout = true }
-            placeUnreadLandingCover()
+            view.needsLayout = true
+            placeReadMarkerLabel()
             return
         }
         unreadBar.show(since, formatter: model.formatter, today: barToday)
@@ -2022,11 +2018,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             return
         }
         unreadBar.isHidden = false
-        if usesCompactUnreadBanner { view.needsLayout = true }
+        view.needsLayout = true
         if !unreadBar.isDescendant(of: view) {
             view.addSubview(unreadBar)
         }
-        placeUnreadLandingCover()
+        placeReadMarkerLabel()
     }
 
     /// Mark as Read on the bar: the conversation is marked read as Conversation › Mark as Read marks it while anything
@@ -2065,7 +2061,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         }
         replyJumpScroll = nil
         jumpTracker.see(nearest)
-        scroll(toY: table.rect(ofRow: row).midY - scrollView.contentView.bounds.height / 2)
+        scroll(toY: messageLandingOrigin(row: row))
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         updateAbovePills()
     }
@@ -2104,7 +2100,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.
     private func keyboardFocusChanged(_ change: RowFocus) {
-        defer { placeUnreadLandingCover() }
         loopAlarm.personActed()
         switch change {
         case .focused:
@@ -2164,7 +2159,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
-        placeUnreadLandingCover()
+        placeReadMarkerLabel()
         placeHoverBar()
         placeMessageReceipt()
         if reactionsPopover != nil { fitReactionsPopover() }
@@ -2260,32 +2255,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         }
     }
 
-    /// Covers the transcript through the last preceding row in the resting glass band.
-    func placeUnreadLandingCover() {
-        let clip = scrollView.contentView
-        placeReadMarkerLabel()
-        if usesCompactUnreadBanner {
-            unreadLandingRows = nil
-            unreadInkCover.isHidden = true
-            return
-        }
-        unreadLandingRows = unreadLandingRange()
-        guard let last = unreadLandingRows?.last else {
-            placeUnreadBandCover()
-            return
-        }
-        let height = table.rect(ofRow: last).maxY - clip.documentVisibleRect.minY
-        let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
-        unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: height, flipped: view.isFlipped)
-        unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
-        // The New line's label overhangs its row upwards into the covered band: the cover leaves it unpainted.
-        if let marker = readMarkerIndex {
-            unreadInkCover.notch = unreadLabelFrame(at: marker, in: unreadInkCover)
-        } else {
-            unreadInkCover.notch = .null
-        }
-    }
-
     /// The unread label straddles its one-point rule. Overlays above either adjacent row leave its ink visible.
     func unreadLabelFrame(at index: Int, in overlay: NSView) -> CGRect {
         let label = readMarkerLabelRect(for: table.rect(ofRow: index))
@@ -2315,87 +2284,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         if readMarkerLabel.userInterfaceLayoutDirection != direction { readMarkerLabel.userInterfaceLayoutDirection = direction }
         readMarkerLabel.show([TimelineRowLines.newLineLabel(width: row.width).placed(at: readMarkerLabel.bounds)])
         readMarkerLabel.isHidden = false
-    }
-
-    /// Where no landing cover applies (the person scrolled, or the list rests elsewhere) while the bar shows, covers only
-    /// the band from the list's top to the bar's foot, hiding no row: a row cut by the bar no longer shows a sliver in the
-    /// gap above it or through its glass (N28F-4); the rows below it draw as at any scrolling edge.
-    private func placeUnreadBandCover() {
-        // A row an assistive application focuses shows whole: no band over it.
-        let assisted = if case .accessibility = focus { true } else { false }
-        guard !unreadBar.isHidden, !assisted else {
-            unreadInkCover.isHidden = true
-            return
-        }
-        let clip = scrollView.contentView
-        let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
-        let band = NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height
-        let frame = UnreadBannerClearance.coverFrame(in: viewport, height: band, flipped: view.isFlipped)
-        let fragment = unreadPortraitFragment(below: frame)
-        unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: band + fragment, flipped: view.isFlipped)
-        unreadInkCover.notch = .null
-        unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
-    }
-
-    /// At rest, a few pixels of a portrait under the banner can resemble part of the banner itself.
-    /// Keep the extra cover local in height and leave the message and its text accessible.
-    private func unreadPortraitFragment(below frame: CGRect) -> CGFloat {
-        guard !isLiveScrolling, isPinnedToLiveEdge else { return 0 }
-        let band = table.convert(frame, from: view)
-        let row = table.row(at: CGPoint(x: band.midX, y: band.maxY))
-        guard row >= 0, let card = table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView,
-            let portrait = card.visiblePortraitFrame else { return 0 }
-        let portraitInTable = table.convert(portrait, from: card)
-        let fragment = portraitInTable.maxY - band.maxY
-        guard portraitInTable.minY < band.maxY, fragment > 0, fragment <= 8 else { return 0 }
-        let under = CGRect(x: band.minX, y: band.maxY, width: band.width, height: fragment)
-        return obscuresContent(under) ? 0 : fragment
-    }
-
-    /// How far below the bar's band a row under it may run and still be covered whole: a message line or two; a taller
-    /// row (a picture, a poll's card, a long message) is left drawn.
-    static let placedCoverReach: CGFloat = 48
-
-    /// Whether `row` lies behind the resting banner and is absent from the visible ink.
-    func isCoveredByUnreadLanding(_ row: Int) -> Bool {
-        unreadLandingRows?.contains(row) == true
-    }
-
-    /// The native rows between the viewport top and its settled New line; where the list rests as the app placed it
-    /// (`placedAt`) without its New line at rest, the rows under the bar and its gap. In both, a row that runs far below
-    /// that band (a picture, a poll's card, a long message) is left drawn rather than hidden whole.
-    private func unreadLandingRange() -> Range<Int>? {
-        guard !unreadBar.isHidden, !isLiveScrolling else { return nil }
-        let visible = scrollView.contentView.documentVisibleRect
-        let marker = index(of: .readMarker)
-        let landing = marker.flatMap { marker in
-            UnreadBannerClearance.coveredBand(
-                in: visible, markerTop: table.rect(ofRow: marker).minY, height: UnreadSinceBar.height,
-                gap: NewMessagesCapsule.gapBelowHeader, atLiveEnd: isPinnedToLiveEdge)
-        }
-        let cover: CGRect
-        var end = marker ?? displayed.count
-        if let landing {
-            cover = landing
-        } else if let placedAt, abs(visible.minY - placedAt) <= 0.5 {
-            let band = UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
-            cover = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: min(band, visible.height))
-        } else {
-            return nil
-        }
-        // A row that runs far below the band (a picture, a poll's card, a long message) is left drawn, whichever way the
-        // list came to rest: covered whole, it left an empty band down to the New line (V2N-8, an ended poll's card).
-        let reach = cover.maxY + Self.placedCoverReach
-        let rows = table.rows(in: cover)
-        if rows.length > 0, table.rect(ofRow: NSMaxRange(rows) - 1).maxY > reach {
-            end = min(end, NSMaxRange(rows) - 1)
-        }
-        guard rows.length > 0, rows.location < end else { return nil }
-        let covered = rows.location..<min(NSMaxRange(rows), end)
-        if let focused = focus.row.flatMap(index(of:)), covered.contains(focused) {
-            return nil
-        }
-        return covered
     }
 
     /// Reformat when the calendar context changes. Only the inline handoff, a resize or a direction
@@ -2448,7 +2336,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// An inline date can sit just below the point where it would stick, still partly under
     /// a jump button. Keep its rule and restore the date once its whole face clears the controls.
     private func dividersUnderTopControls(in visible: NSRect) -> Set<TimelineRowID> {
-        var cover = unreadBar.isHidden ? 0 : UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        var cover: CGFloat = 0
         for pill in visibleJumpPills {
             let bottom = table.convert(pill.bounds, from: pill).maxY - visible.minY
             cover = max(cover, bottom + TranscriptOverlayMetrics.gap)
@@ -2475,7 +2363,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let rows = table.rows(in: rect)
         guard rows.length > 0 else { return false }
         for index in rows.lowerBound..<rows.upperBound {
-            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]), !isCoveredByUnreadLanding(index) else { continue }
+            guard displayed.indices.contains(index), !Self.isDaySeparator(displayed[index]) else { continue }
             // A jump can reach the destination before AppKit has mounted the
             // one or two rows under the date. Check those visible rows now.
             guard let row = table.rowView(atRow: index, makeIfNecessary: !applyingUpdate && !isLiveScrolling) as? TimelineRowView,
@@ -2584,7 +2472,6 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         if displayed.indices.contains(row) {
             keyboardArrivalRing.isHidden = true
         }
-        defer { placeUnreadLandingCover() }
         guard displayed.indices.contains(row), table.keyboardFocus == .focused else {
             if case .keyboard = focus {
                 focus = .none

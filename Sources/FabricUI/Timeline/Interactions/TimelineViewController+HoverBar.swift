@@ -342,7 +342,7 @@ extension TimelineViewController {
             return .bar
         }
         if case .entered(let row) = crossing, row.bounds.contains(row.convert(point, from: nil)), let id = row.item?.id,
-            index(of: id).map({ !isCoveredByUnreadLanding($0) }) == true
+            index(of: id) != nil
         {
             return .row(id)
         }
@@ -378,7 +378,7 @@ extension TimelineViewController {
             return nil
         }
         let index = table.row(at: table.convert(point, from: nil))
-        guard index >= 0, !isCoveredByUnreadLanding(index) else {
+        guard index >= 0 else {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
@@ -602,7 +602,7 @@ extension TimelineViewController {
         let rowInTable = table.rect(ofRow: index)
         /// The clip view that defines the list's viewport.
         let clip = scrollView.contentView
-        guard rowInTable.intersects(clip.documentVisibleRect), !isCoveredByUnreadLanding(index) else {
+        guard rowInTable.intersects(clip.documentVisibleRect) else {
             hideHoverBar()
             return
         }
