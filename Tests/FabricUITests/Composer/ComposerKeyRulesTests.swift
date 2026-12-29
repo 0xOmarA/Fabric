@@ -52,7 +52,7 @@ struct ComposerKeyRulesTests {
         Row(name: "Up selects the previous suggestion", key: .up, context: context(popup: .visible), action: .popup(.previous)),
         Row(name: "Down selects the next suggestion", key: .down, context: context(popup: .visible), action: .popup(.next)),
         Row(name: "Return accepts a suggestion", key: .returnKey(.plain), context: context(popup: .visible), action: .popup(.accept)),
-        Row(name: "Tab accepts a suggestion", key: .tab, context: context(popup: .visible), action: .popup(.accept)),
+        Row(name: "Tab completes the selected word", key: .tab, context: context(popup: .visible), action: .popup(.completeWord)),
         Row(name: "Escape dismisses suggestions", key: .escape, context: context(popup: .visible, reply: .replyingOrEditing), action: .popup(.dismiss)),
         Row(name: "Shift-Return with suggestions inserts a newline", key: .returnKey(.shift), context: context(popup: .visible), action: .insertNewline),
     ]

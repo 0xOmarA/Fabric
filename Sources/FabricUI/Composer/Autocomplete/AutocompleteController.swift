@@ -136,6 +136,7 @@ final class AutocompleteController {
             engage()
             select(selection + (command == .next ? 1 : -1))
         case .accept: accept(in: view)
+        case .completeWord: accept(in: view, completingWord: true)
         case .dismiss: dismiss()
         }
     }
@@ -151,7 +152,7 @@ final class AutocompleteController {
     }
 
     /// Replaces the query with the selected suggestion.
-    func accept(in view: ComposerTextView) {
+    func accept(in view: ComposerTextView, completingWord: Bool = false) {
         guard let query, suggestions.indices.contains(selection) else {
             dismiss()
             return
@@ -162,13 +163,25 @@ final class AutocompleteController {
             return
         }
         let suggestion = suggestions[selection]
-        guard displayedQuery == query else {
-            // Accept only this same target if the new prefix still matches it.
-            // A different first result never inherits the previous row's Return.
-            if displayedQuery?.kind == query.kind, displayedQuery?.range.location == query.range.location {
+        if displayedQuery != query {
+            guard let displayedQuery, displayedQuery.kind == query.kind,
+                displayedQuery.range.location == query.range.location else { return }
+            if completingWord, query.kind == .member, query.text.hasPrefix(displayedQuery.text),
+                case .pill(.user(let user), let name) = suggestion.insertion {
+                // Tab and the next word can arrive before the refreshed list.
+                // Never transfer a choice to a different person. If the visible
+                // name stopped matching, leave the literal handle unlinked.
+                guard MentionCandidates.matchesMember(query.text, name: name, user: user) else {
+                    dismiss()
+                    view.insertCompletion("", replacing: caret)
+                    return
+                }
+            } else {
+                // Return, a click, and permission-dependent completions wait
+                // for the same target to be confirmed by the latest lookup.
                 pendingChoice = suggestion.insertion
+                return
             }
-            return
         }
         let choices = suggestions
         dismiss()

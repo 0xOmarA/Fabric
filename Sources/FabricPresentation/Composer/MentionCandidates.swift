@@ -177,6 +177,13 @@ nonisolated package struct MentionCandidates: Sendable {
         return matches(typed, in: String(address.prefix { $0 != ":" }))
     }
 
+    /// Whether narrowing a mention still describes the person already highlighted.
+    /// Once a server is being typed, match only that person's address.
+    package static func matchesMember(_ text: String, name: String, user: UserId) -> Bool {
+        let typed = fold(text)
+        return matches(typed, user: user) || (!typed.contains(":") && matches(typed, in: name))
+    }
+
     /// The joined rooms in `snapshot` that are not spaces or direct conversations and have a name, matching `text` by name or
     /// alias, by name: Slack's channels.
     static func rooms(matching text: String, limit: Int, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomCandidate] {

@@ -107,7 +107,8 @@ nonisolated package enum ComposerKeyRules {
         switch key {
         case .up: .previous
         case .down: .next
-        case .tab, .returnKey(.plain): .accept
+        case .tab: .completeWord
+        case .returnKey(.plain): .accept
         case .escape: .dismiss
         case .returnKey, .backtab, .right, .deleteBackward, .page, .other: nil
         }
@@ -403,6 +404,8 @@ nonisolated package enum AutocompleteCommand: Equatable {
     case next
     /// Insert the selected suggestion.
     case accept
+    /// Tab finishes a word and leaves the writer ready to type the next one.
+    case completeWord
     /// Close the popup.
     case dismiss
 }

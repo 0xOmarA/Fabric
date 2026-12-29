@@ -75,6 +75,26 @@ struct AutocompleteTests {
         }
     }
 
+    @Test func continuingAfterTabKeepsTheWordBoundaryAndNeverChangesPeople() async {
+        for suffix in ["ice", "fred", "ex", "ice:elsewhere.org"] {
+            let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+            fixture.type("Ask @al")
+            await fixture.controller.autocompleteSettled()
+            fixture.type(suffix)
+            fixture.controller.textView.doCommand(by: #selector(NSResponder.insertTab(_:)))
+            fixture.type("for help.")
+            await fixture.controller.autocompleteSettled()
+            if suffix == "ice" {
+                #expect(fixture.controller.textView.document == RichDocument(blocks: [
+                    .paragraph([.text("Ask "), .mention(.user(ComposerFixture.alice), [.text("Alice")]), .text(" for help.")])
+                ]))
+            } else {
+                #expect(fixture.controller.textView.string == "Ask @al" + suffix + " for help.")
+            }
+            #expect(fixture.sender.sent.isEmpty)
+        }
+    }
+
     /// One trigger case: a line up to the caret and the query it gives.
     struct TriggerCase: Sendable, CustomTestStringConvertible {
         /// The line up to the caret.
