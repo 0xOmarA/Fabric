@@ -139,8 +139,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package private(set) var cards: [SearchPageCardView] = []
     /// The request whose result views are mounted.
     private var displayedRequest: SearchPageRequest?
-    /// The grace period belongs to one replacement read. Its result can paint immediately.
-    private var replacement: (request: SearchPageRequest, timer: ModelTask)?
+    /// One grace period per read. A nil timer means the placeholders are due.
+    private var loading: (request: SearchPageRequest, timer: ModelTask?)?
     private let loadingClock: any InstantClock
     /// Whether the draft in the toolbar was rejected because its date cannot be read.
     private var unreadableDateDraft = false
@@ -181,7 +181,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package let emptyButton = SearchOutlinedButton(style: .smallOutlined)
     /// The chosen card's event.
     package private(set) var chosen: EventId?
-    private var pendingStep: (request: SearchPageRequest, index: Int, commit: Bool)?
+    private var pendingStep: (request: SearchPageRequest, index: Int, wrap: Bool, focus: ObjectIdentifier, commit: Bool)?
     /// The From or In popover, while open.
     package private(set) var popover: SearchFacetPopover?
     /// The live control that opened the facet and receives focus after Escape.
@@ -232,7 +232,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
 
     /// Releases the display observation with the page.
     isolated deinit {
-        replacement?.timer.cancel()
+        loading?.timer?.cancel()
         displayRegistration?.cancel()
     }
 
@@ -446,30 +446,29 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         if isViewLoaded { refreshConversationBadges() }
     }
 
-    /// Keep an existing heading and its results together across a quick local lookup. The first
-    /// search still has immediate feedback, as do filter changes on the current results.
+    /// Keep a previous answer together across a quick lookup. A fresh search
+    /// shows the controls and Searching immediately, without flashing fake rows.
     private func waitingForReplacement(_ state: SearchPageState) -> Bool {
-        guard case .loading(let request, _) = state, let before = displayedRequest,
-            before.kind == request.kind, before.text != request.text, !cards.isEmpty || !rows.isEmpty,
-            !keepsVisibleResults(during: request)
+        guard case .loading(let request, _) = state, displayedRequest != request, !keepsVisibleResults(during: request)
         else {
-            replacement?.timer.cancel()
-            replacement = nil
+            loading?.timer?.cancel()
+            loading = nil
             return false
         }
-        if replacement?.request == request { return true }
-        replacement?.timer.cancel()
-        let deadline = loadingClock.now().advanced(by: MotionToken.loadingDelay.duration)
-        let timer = tasks.spawnCancellable { [weak self, loadingClock] in
-            try? await loadingClock.sleep(until: deadline)
-            guard !Task.isCancelled, let self, self.replacement?.request == request,
-                case .loading(let pending, _) = self.model.state, pending == request else { return }
-            self.replacement = nil
-            self.displayedRequest = nil
-            self.refresh()
+        if loading?.request != request {
+            loading?.timer?.cancel()
+            let deadline = loadingClock.now().advanced(by: MotionToken.loadingDelay.duration)
+            let timer = tasks.spawnCancellable { [weak self, loadingClock] in
+                try? await loadingClock.sleep(until: deadline)
+                guard !Task.isCancelled, let self, self.loading?.request == request,
+                    case .loading(let pending, _) = self.model.state, pending == request else { return }
+                self.loading?.timer = nil
+                self.refresh()
+            }
+            loading = (request, timer)
         }
-        replacement = (request, timer)
-        return true
+        guard let before = displayedRequest, before.kind == request.kind, before.text != request.text else { return false }
+        return loading?.timer != nil && (!cards.isEmpty || !rows.isEmpty)
     }
 
     /// Shows what the model holds.
@@ -769,17 +768,17 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         var items: [SearchResultItem] = []
         var empty: (title: String, hint: String, button: String?)?
         var unresolvedNow: SearchUnresolvedFilter?
-        var loading = false
+        var showPlaceholders = false
         switch state {
         case .idle:
             displayedRequest = nil
         case .loading(let request, _):
-            // Swap the mounted results only when a filter's replacement arrives; a new search shows Slack's skeletons in its first frame.
+            // Keep mounted results across a filter change until its answer arrives.
             if displayedRequest == request || keepsVisibleResults(during: request) {
                 return
             }
             displayedRequest = nil
-            loading = true
+            showPlaceholders = loading?.timer == nil
         case .shown(let shown):
             displayedRequest = shown.request
             items = shown.items
@@ -810,9 +809,9 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             let query = SearchConversationQuery(request.text, conversation: conversationName).shown
             empty = (L10n.searchPageQueryUnavailable(query: UserText(query)), "", L10n.searchTryAgain())
         }
-        if loading != !skeletons.isEmpty {
+        if showPlaceholders != !skeletons.isEmpty {
             skeletons.forEach { $0.removeFromSuperview() }
-            skeletons = loading ? (0..<SkeletonPlaceholderRow.Placement.searchCards).map { variant in
+            skeletons = showPlaceholders ? (0..<SkeletonPlaceholderRow.Placement.searchCards).map { variant in
                 SkeletonPlaceholderRow(.searchResult, variant: variant, plate: searchResultPlate()) { appearance in
                     FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
                 }
@@ -1472,14 +1471,16 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         guard let pendingStep, displayedRequest == request,
             case .shown(let shown) = model.state, shown.request == request else { return }
         cancelPendingStep()
-        guard pendingStep.request == request, hasResults,
-            FormKit.window(of: document)?.firstResponder === document, !document.isHiddenOrHasHiddenAncestor
+        guard pendingStep.request == request, hasResults, !document.isHiddenOrHasHiddenAncestor,
+            let focus = FormKit.window(of: document)?.firstResponder, ObjectIdentifier(focus) == pendingStep.focus
         else { return }
+        let count = rows.isEmpty ? cards.count : rows.count
+        let index = pendingStep.wrap ? (pendingStep.index % count + count) % count : min(pendingStep.index, count - 1)
         if !rows.isEmpty {
-            chooseRow(min(pendingStep.index, rows.count - 1), open: pendingStep.commit)
+            chooseRow(index, open: pendingStep.commit)
             return
         }
-        let card = cards[min(pendingStep.index, cards.count - 1)]
+        let card = cards[index]
         if pendingStep.commit {
             // Back must find the same selected row even if the preview never needed to open.
             hover.pauseUntilPointerMoves()
@@ -1493,12 +1494,22 @@ package final class SearchResultsPageController: ProgrammaticViewController {
 
     /// Chooses and announces the next (`step` 1) or previous (-1) card. Find wraps around the listed results.
     package func step(_ step: Int, wrapping: Bool = false) {
-        if let pending = pendingStep {
-            if !pending.commit { pendingStep?.index = max(0, pending.index + step) }
+        let focus = FormKit.window(of: document)?.firstResponder
+        if let pending = pendingStep, let focus, ObjectIdentifier(focus) == pending.focus {
+            if !pending.commit {
+                let index = pending.index + step
+                pendingStep?.index = pending.wrap || wrapping ? index : max(0, index)
+                pendingStep?.wrap = pending.wrap || wrapping
+            }
             return
         }
+        cancelPendingStep()
         if case .loading(let request, _) = model.state {
-            if step > 0, FormKit.window(of: document)?.firstResponder === document { pendingStep = (request, 0, false) }
+            // Find can start in the field immediately after submission, in
+            // either direction. Arrow navigation belongs to the list itself.
+            if let focus, wrapping || (step > 0 && focus === document) {
+                pendingStep = (request, step > 0 ? 0 : -1, wrapping, ObjectIdentifier(focus), false)
+            }
             return
         }
         followIfStale()

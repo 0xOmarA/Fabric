@@ -181,7 +181,7 @@ extension MainWindowController {
         for (command, step) in steps {
             dispatcher.register(
                 command, isInScope: { [weak self] in self?.search?.isOpen == true },
-                isEnabled: { [weak self] in self?.search?.page.hasResults == true },
+                isEnabled: { [weak self] in self?.search?.page.canEnterResults == true },
                 perform: { [weak self] in self?.search?.page.step(step, wrapping: true) })
         }
     }

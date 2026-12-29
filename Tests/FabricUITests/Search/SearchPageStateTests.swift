@@ -17,16 +17,20 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageStateTests {
-    /// Slack's search shows its skeleton cards in the first frame of a new search and swaps them for the results in one.
-    /// Mistake: skeletons held back or fewer than Slack's five, the title, the row or "Searching…" held back while the
-    /// page loads, or skeletons left beside the results.
-    @Test func loadingShowsSearchingAndSlacksSkeletonsAtOnce() async throws {
+    @Test(arguments: [false, true])
+    func searchAcknowledgesTheQueryImmediatelyAndOnlyShowsPlaceholdersForASlowRead(slow: Bool) async throws {
+        let time = ManualTimeSource()
         let gate = AnswerGate()
-        let page = try Self.page { _ throws(SearchPageFailure) in await gate.pass() }
+        let page = try Self.page(clock: TimeSourceInstantClock(time.timeSource)) { _ throws(SearchPageFailure) in await gate.pass() }
 
         page.model.search("pricing")
         page.refresh()
         let atOnce = (Self.plain(page.titleLabel.stringValue), page.chips.count, page.countLine.stringValue, page.skeletons.count)
+        if slow {
+            await time.advance(by: .milliseconds(151))
+            await page.settled()
+            #expect(!page.skeletons.isEmpty)
+        }
         gate.open()
         await Self.until { if case .shown = page.model.state { true } else { false } }
         page.refresh()
@@ -34,7 +38,7 @@ struct SearchPageStateTests {
         #expect(atOnce.0 == "Results for: pricing")
         #expect(atOnce.1 > 5)
         #expect(atOnce.2 == "Searching…")
-        #expect(atOnce.3 == 5)
+        #expect(atOnce.3 == 0)
         #expect(page.skeletons.isEmpty)
         #expect(!page.cards.isEmpty)
     }

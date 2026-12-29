@@ -247,6 +247,7 @@ extension MainWindowController {
         }
         field.onTextEdit = { [weak self] in
             guard let search = self?.search, search.isOpen else { return }
+            search.page.cancelPendingStep()
             search.page.closePopover()
         }
         field.driver.unreadableDateDraftChanged = { [weak self] unreadable in

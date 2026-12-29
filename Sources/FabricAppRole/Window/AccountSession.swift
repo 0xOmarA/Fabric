@@ -2799,10 +2799,10 @@ package final class AccountSession {
         watch.arm()
     }
 
-    /// A second search hit in the same main transcript leaves the composer, draft and live subscriptions in place.
+    /// A search hit in the same main transcript leaves the composer, draft and live subscriptions in place.
     func previewLoaded(_ event: EventId, in room: RoomId) -> Bool {
         guard drawsInWindow, case .room(let current, let model, _) = shown, current == room, model.thread == .main,
-            services.timeline.model === model, services.timeline.centerLoadedPreview(on: event)
+            services.timeline.model === model, services.timeline.revealLoadedPreview(of: event)
         else { return false }
         watchForEvent(of: .around(event), in: room)
         return true

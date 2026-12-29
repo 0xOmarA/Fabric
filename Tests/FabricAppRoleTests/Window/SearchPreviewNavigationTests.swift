@@ -115,6 +115,24 @@ struct SearchPreviewNavigationTests {
         #expect(!selected)
     }
 
+    @Test(arguments: [false, true])
+    func findBeforeTheFirstAnswerStartsAtTheCorrectEnd(previous: Bool) async throws {
+        let (open, search) = try await Self.searching()
+        let window = try #require(open.window.window)
+        let field = open.window.searchField
+        field.onEscape()
+        window.makeFirstResponder(field.field)
+        let key = try #require(ConversationMenuTests.key("g", previous ? [.command, .shift] : [.command], in: window))
+        search.search(for: "message 1")
+        #expect(window.performKeyEquivalent(with: key))
+        await search.page.model.settled()
+        await search.page.settled()
+        let matches = search.page.cards
+        #expect(matches.count == 2)
+        #expect(search.page.chosen == (previous ? matches.last : matches.first)?.result.record.event)
+        await open.close()
+    }
+
     /// An adjacent hit in an existing preview moves the highlight without another read receipt.
     @Test func nearbyPreviewFollowsTheHighlightWithoutReplacingTheTranscriptOrDraft() async throws {
         let (open, search) = try await Self.searching()
