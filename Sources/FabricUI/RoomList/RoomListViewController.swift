@@ -1145,6 +1145,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         let resuming = returningSelection != nil && room == returningSelection && section == nil
         returningSelection = nil
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
+        let jumpOffset = moved && !resuming && section == nil ? matchingOffset(for: room) : nil
         let previousSection = selectedSection
         let clearsCursor = cursorRoom != nil
         cursorRoom = nil
@@ -1158,7 +1159,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         if moved {
             revealedRow = nil
             focus(nil)
-            finishSelection(from: previousSection, reveal: !resuming)
+            finishSelection(from: previousSection, reveal: !resuming && jumpOffset == nil)
+            if let room, let jumpOffset { restoreReadingOffset(jumpOffset, of: room) }
         } else if clearsCursor {
             restoreSelection()
             showKeyboardFocus()
@@ -1995,6 +1997,27 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         guard origin != clip.bounds.origin else { return }
         clip.scroll(to: origin)
         scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// When even a minimal reveal would replace the entire list, keep the
+    /// highlight still. Otherwise preserve as many neighbours as possible.
+    private func matchingOffset(for room: RoomId?) -> CGFloat? {
+        guard scope != .directMessages, !filter.isOn, findText.isEmpty,
+              let room, let selectedRoom, let index = row(of: room) else { return nil }
+        let frame = table.rect(ofRow: index)
+        let visible = listVisibleRect
+        let height = visible.height - scrollView.contentInsets.bottom
+        let gap = max(frame.maxY - (visible.minY + height), visible.minY - frame.minY)
+        guard gap >= height,
+              let offset = readingOffset(of: selectedRoom), offset + frame.height <= height else { return nil }
+        // A section break can change the row spacing. Prefer a whole name
+        // at the top even if that shifts the highlight a fraction of a row.
+        let top = frame.minY - offset
+        let first = table.row(at: CGPoint(x: visible.midX, y: top))
+        guard rows.indices.contains(first), first < index else { return offset }
+        let start = table.rect(ofRow: first)
+        let useStart = top <= start.midY && frame.maxY - start.minY <= height
+        return frame.minY - (useStart ? start.minY : start.maxY)
     }
 
     /// A detour through a distant conversation should not move the group of

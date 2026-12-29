@@ -642,6 +642,30 @@ struct SidebarListControllerTests {
         await store.release()
     }
 
+    @Test func aDistantJumpKeepsTheSelectionInSightWithoutShiftingNearbyChoices() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<158).map { ListsRoom(room: Self.id("room\($0)"), name: "Studio \($0)") }
+        try await store.joinAll(rooms)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        window.window.setContentSize(NSSize(width: 260, height: 573))
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let visible = Self.drawn(list)
+        let near = visible[7], far = visible[43], next = visible[42]
+        list.select(near)
+        let original = try #require(list.readingOffset(of: near))
+        list.select(far)
+        #expect(list.readingOffset(of: far) == original)
+        list.select(next)
+        #expect(list.readingOffset(of: far) == original)
+        let reference = try #require(list.readingOffset(of: next))
+        list.select(near)
+        #expect(list.readingOffset(of: near) == reference)
+        window.close()
+        await store.release()
+    }
+
     @Test func automaticallyRevealingARoomLeavesAWholeRowAtTheTop() async throws {
         let store = try await ListsStore.make()
         let rooms = (100..<146).map { ListsRoom(room: Self.id("room\($0)"), name: "Studio \($0)") }
