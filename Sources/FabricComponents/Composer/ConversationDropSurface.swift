@@ -7,7 +7,7 @@ open class ConversationDropSurface: FlippedProgrammaticView {
     /// The visual status drawn above the explanation.
     private let glyph = NSImageView()
     /// The drop destination or refusal heading.
-    package let titleField = NSTextField(labelWithString: "")
+    package let titleField = NSTextField(wrappingLabelWithString: "")
     /// The explanation of the drop's result.
     package let detailField = NSTextField(wrappingLabelWithString: "")
     /// Background, valid destination and unavailable destination colours.
@@ -59,7 +59,7 @@ open class ConversationDropSurface: FlippedProgrammaticView {
         titleField.font = titleFont
         titleField.textColor = titleInk
         titleField.alignment = .center
-        titleField.lineBreakMode = .byTruncatingTail
+        titleField.maximumNumberOfLines = 2
         detailField.font = detailFont
         detailField.textColor = detailInk
         detailField.alignment = .center
@@ -91,20 +91,27 @@ open class ConversationDropSurface: FlippedProgrammaticView {
         needsDisplay = true
     }
 
+    /// The destination may use two lines while the explanatory text stays below.
+    open func fitTitle(width: CGFloat, height: CGFloat) {}
+
     /// Centres the alert inside the available drop region.
     override public func layout() {
         super.layout()
         let width = min(Self.cardWidth, max(bounds.width - Self.outsideSpace, 0))
         let inner = max(width - 2 * Self.textInset, 0)
+        let titleLimit = Self.titleHeight * CGFloat(titleField.maximumNumberOfLines)
+        fitTitle(width: max(0, inner - 4), height: titleLimit)
+        let titleHeight = min(titleLimit, max(Self.titleHeight, titleField.sizeThatFits(
+            CGSize(width: inner, height: .greatestFiniteMagnitude)).height))
         let detailHeight = detailField.attributedStringValue.boundingRect(
             with: CGSize(width: inner, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]
         ).height.rounded(.up)
         let slot = Self.glyphSlot
-        let height = 2 * Self.verticalInset + slot + Self.titleGap + Self.titleHeight + Self.detailGap + detailHeight
+        let height = 2 * Self.verticalInset + slot + Self.titleGap + titleHeight + Self.detailGap + detailHeight
         card.frame = CGRect(x: ((bounds.width - width) / 2).rounded(), y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
         let top = height - Self.verticalInset - slot
         glyph.frame = CGRect(x: (width - slot) / 2, y: top, width: slot, height: slot)
-        titleField.frame = CGRect(x: Self.textInset, y: top - Self.titleGap - Self.titleHeight, width: inner, height: Self.titleHeight)
+        titleField.frame = CGRect(x: Self.textInset, y: top - Self.titleGap - titleHeight, width: inner, height: titleHeight)
         detailField.frame = CGRect(x: Self.textInset, y: Self.verticalInset, width: inner, height: detailHeight)
     }
 

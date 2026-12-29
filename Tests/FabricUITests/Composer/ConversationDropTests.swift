@@ -34,6 +34,39 @@ struct ConversationDropTests {
         return url
     }
 
+    @Test func namesakeRoomsStayDistinctWhileWritingAndDroppingFiles() throws {
+        let aliases = RoomListItem.addressLabels([
+            "music": "#studio-auditorium-guest-communications-evening-music:example.org",
+            "drama": "#studio-auditorium-guest-communications-evening-drama:example.org",
+        ], own: try UserId("@sam:example.org"))
+        let fixture = ComposerControllerFixture()
+        let (card, surface) = Self.card(fixture)
+        let drag = ScriptedDrag(files: [try Self.file("Rehearsal.png")])
+        defer { drag.release() }
+        for (room, alias) in aliases {
+            let title = ConversationHeaderContent(
+                name: "Evening team and guest communications", kind: .privateRoom, star: .absent, notEncrypted: true,
+                members: nil, alerts: .absent, tabs: .messagesOnly, addressLabel: alias)
+            surface.show(subject: ComposerSubject(header: title))
+            for width in [400, 670, 940] {
+                surface.frame.size.width = CGFloat(width)
+                ComposerSurfaceTests.lay(surface)
+                #expect(surface.placeholder.name?.contains(room) == true)
+                #expect(surface.placeholder.suffix != nil)
+                #expect(fixture.controller.textView.accessibilityLabel()?.contains(alias.full) == true)
+            }
+            #expect(card.draggingEntered(drag) == .copy)
+            card.dropHighlight.layoutSubtreeIfNeeded()
+            let label = card.dropHighlight.titleField
+            #expect(label.stringValue.contains(room))
+            #expect(label.stringValue.contains("Evening team"))
+            #expect(label.sizeThatFits(CGSize(width: label.frame.width, height: .greatestFiniteMagnitude)).height <= label.frame.height)
+            #expect(!label.frame.intersects(card.dropHighlight.detailField.frame))
+            #expect(card.dropHighlight.accessibilityLabel()?.contains(alias.full) == true)
+            card.draggingExited(drag)
+        }
+    }
+
     /// Files dragged over the conversation show Slack's highlight naming the room, a drop makes them chips in order, as
     /// Add › Files… would, and the highlight goes.
     @Test func filesDroppedOnTheConversationBecomeChips() throws {
@@ -50,7 +83,7 @@ struct ConversationDropTests {
         let dropped = card.performDragOperation(drag)
 
         #expect(operation == .copy)
-        #expect(highlighted == .accepts(title: L10n.composerDropTitle(name: UserText("#design-review"))))
+        #expect(highlighted?.title == L10n.composerDropTitle(name: UserText("#design-review")))
         #expect(highlighted?.detail == L10n.composerDropDetail())
         #expect(onTop)
         #expect(prepared && dropped)

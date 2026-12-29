@@ -3464,13 +3464,13 @@
 
 /* The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen". */
 /* @args name:user */
-"composerDropTitle" = "Upload to %1$@";
+"composerDropTitle" = "Attach to %1$@";
 
 /* The drop highlight's title over a conversation that has no name yet. */
-"composerDropTitleUnnamed" = "Upload to this conversation";
+"composerDropTitleUnnamed" = "Attach to this conversation";
 
 /* The drop highlight's second line: where dropped files go. */
-"composerDropDetail" = "Files are added to your message, ready to send.";
+"composerDropDetail" = "Drop here to add files to your draft.";
 
 /* The drop highlight's title over a conversation where the account can't send. */
 "composerDropRefusedTitle" = "You can't share files here";

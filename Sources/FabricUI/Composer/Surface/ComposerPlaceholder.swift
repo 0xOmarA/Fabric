@@ -6,14 +6,15 @@ internal import FabricStrings
 /// conversation lacks `m.room.encryption`, read from the same state as the header's badge.
 nonisolated package struct ComposerSubject: Sendable, Equatable {
     /// The name the list shows.
-    package let name: String
+    let title: ConversationTitle
+    package var name: String { title.visible }
     /// The room's leading glyph; `nil` for a one-to-one conversation.
     package let glyph: ComposerRoomGlyph?
     /// Whether the conversation has no `m.room.encryption`.
     package let notEncrypted: Bool
 
     package init(name: String, glyph: ComposerRoomGlyph?, notEncrypted: Bool) {
-        self.name = name
+        self.title = ConversationTitle(name: name, address: nil)
         self.glyph = glyph
         self.notEncrypted = notEncrypted
     }
@@ -43,8 +44,8 @@ nonisolated package enum ComposerPurpose: Sendable, Equatable {
 }
 
 /// The composer's placeholder (DESIGN.md 3.11.5): "Message", the room's glyph and its name, or "Reply…", "Reply to
-/// thread…" or "Add a caption", ending " (not encrypted)" in a conversation without encryption. Only the name is ever cut, at its end with
-/// "…"; when not one character of it fits, the glyph and the name go and "Message (not encrypted)" stays whole.
+/// thread…" or "Add a caption", ending " (not encrypted)" in a conversation without encryption. If the destination
+/// doesn't fit, the glyph and name go and "Message (not encrypted)" stays whole.
 ///
 /// ```swift
 /// let placeholder = ComposerPlaceholder(subject: subject, purpose: .message).fitted(to: 288) { width(of: $0) }
@@ -54,15 +55,19 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
     package let lead: String
     /// The room's glyph after the lead, if shown.
     package let glyph: ComposerRoomGlyph?
-    /// The conversation's name, if shown, cut at its end when it does not fit.
-    package let name: String?
+    private let title: ConversationTitle?
+    package var name: String? { title?.visible }
     /// "(not encrypted)" in a conversation without encryption.
-    package let suffix: String?
+    package var suffix: String?
 
     package init(lead: String, glyph: ComposerRoomGlyph?, name: String?, suffix: String?) {
+        self.init(lead: lead, glyph: glyph, title: name.map { ConversationTitle(name: $0, address: nil) }, suffix: suffix)
+    }
+
+    private init(lead: String, glyph: ComposerRoomGlyph?, title: ConversationTitle?, suffix: String?) {
         self.lead = lead
         self.glyph = glyph
-        self.name = name
+        self.title = title
         self.suffix = suffix
     }
 
@@ -73,8 +78,7 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
         let named = !subject.name.isEmpty
         switch purpose {
         case .message:
-            self.init(
-                lead: L10n.composerPlaceholderMessage(), glyph: named ? subject.glyph : nil, name: named ? subject.name : nil, suffix: suffix)
+            self.init(lead: L10n.composerPlaceholderMessage(), glyph: named ? subject.glyph : nil, title: named ? subject.title : nil, suffix: suffix)
         case .reply:
             self.init(lead: L10n.composerPlaceholderReply(), glyph: nil, name: nil, suffix: suffix)
         case .threadReply:
@@ -89,32 +93,19 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
     /// The words as VoiceOver reads them, without the glyph: "Message design-review", "Message glass-experiments, not
     /// encrypted".
     package var spoken: String {
-        let words = [lead, name].compactMap { $0 }.joined(separator: " ")
+        let words = [lead, title?.spoken].compactMap { $0 }.joined(separator: " ")
         return suffix == nil ? words : L10n.composerPlaceholderSpokenNotEncrypted(placeholder: words)
     }
 
-    /// The placeholder cut to fit `width` as `measure` measures a placeholder: the name loses characters from its end,
-    /// replaced by "…"; when no character of it fits, the glyph and the name are dropped. The lead and the suffix are
-    /// never cut.
+    /// Measure the whole phrase so the lead, glyph and safety cue keep their space.
     package func fitted(to width: CGFloat, measure: (ComposerPlaceholder) -> CGFloat) -> ComposerPlaceholder {
-        guard let name, measure(self) > width else {
-            return self
+        guard let title else { return self }
+        func candidate(_ text: String) -> ComposerPlaceholder {
+            let mark = glyph == .number && text.hasPrefix("#") ? nil : glyph
+            return ComposerPlaceholder(lead: lead, glyph: mark, name: text, suffix: suffix)
         }
-        let characters = Array(name)
-        var low = 1
-        var high = characters.count - 1
-        var best: ComposerPlaceholder?
-        while low <= high {
-            let count = (low + high) / 2
-            let candidate = ComposerPlaceholder(lead: lead, glyph: glyph, name: String(characters.prefix(count)) + "…", suffix: suffix)
-            if measure(candidate) <= width {
-                best = candidate
-                low = count + 1
-            } else {
-                high = count - 1
-            }
-        }
-        return best ?? ComposerPlaceholder(lead: lead, glyph: nil, name: nil, suffix: suffix)
+        let fitted = title.fitted { measure(candidate($0)) <= width }
+        return fitted.map(candidate) ?? ComposerPlaceholder(lead: lead, glyph: nil, name: nil, suffix: suffix)
     }
 }
 
@@ -128,6 +119,8 @@ nonisolated extension ComposerSubject {
             case .privateRoom: .privateRoom
             case .person: nil
             }
-        self.init(name: header.name, glyph: glyph, notEncrypted: header.notEncrypted)
+        title = header.title
+        self.glyph = glyph
+        notEncrypted = header.notEncrypted
     }
 }

@@ -5,16 +5,56 @@ internal import FabricStrings
 internal import FabricCore
 internal import FabricTextLayout
 
+/// The same destination in the header, text box and file drop target.
+/// A namesake's distinguishing address takes priority over the end of the shared name.
+nonisolated struct ConversationTitle: Sendable, Hashable {
+    let name: String
+    let address: RoomListItem.AddressLabel?
+
+    var visible: String { address.map { name + " · " + $0.text } ?? name }
+    var spoken: String { address.map { name + " · " + $0.full } ?? name }
+
+    func fitted(where fits: (String) -> Bool) -> String? {
+        if fits(visible) { return visible }
+        let suffix = address.map { " · " + $0.compact } ?? ""
+        if let address, address.compact != address.text, fits(name + suffix) { return name + suffix }
+        let letters = Array(name)
+        var low = 1
+        var high = letters.count - 1
+        var best = 0
+        while low <= high {
+            let count = (low + high) / 2
+            let text = String(letters.prefix(count)).trimmingCharacters(in: .whitespaces) + "…" + suffix
+            if fits(text) {
+                best = count
+                low = count + 1
+            } else {
+                high = count - 1
+            }
+        }
+        if best > 0 {
+            var prefix = letters.prefix(best)
+            if address != nil, !letters[best].isWhitespace, let space = prefix.lastIndex(where: \.isWhitespace) {
+                prefix = prefix[..<space]
+            }
+            // A few letters of a shared name say less than the address alone.
+            if address == nil || prefix.count >= 4 {
+                return String(prefix).trimmingCharacters(in: .whitespaces) + "…" + suffix
+            }
+        }
+        guard let address else { return nil }
+        return [address.text, address.compact].first(where: fits)
+    }
+}
+
 /// What the conversation header shows (DESIGN.md C35, 3.7): the title row's parts and the tab row.
 nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The conversation's name, as the list shows it.
-    private let baseName: String
-    package var name: String { addressLabel.map { baseName + " · " + $0.text } ?? baseName }
-    fileprivate var spokenName: String { addressLabel.map { baseName + " · " + $0.full } ?? baseName }
-    fileprivate var shortName: String { addressLabel.map { baseName + " · " + $0.compact } ?? baseName }
+    let title: ConversationTitle
+    package var name: String { title.visible }
     /// For two destinations with the same name, keep the distinguishing address
     /// visible when a narrow title cannot fit both pieces.
-    package let addressLabel: RoomListItem.AddressLabel?
+    package var addressLabel: RoomListItem.AddressLabel? { title.address }
     /// A list of people stays distinguishable at narrow widths by keeping its last name in view.
     package let listsPeople: Bool
     /// The kind mark before the name.
@@ -65,8 +105,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         addressLabel: RoomListItem.AddressLabel? = nil
     ) {
         self.held = held
-        self.baseName = name
-        self.addressLabel = addressLabel
+        self.title = ConversationTitle(name: name, address: addressLabel)
         self.listsPeople = listsPeople
         self.verifiedPerson = verifiedPerson
         self.kind = kind
@@ -82,7 +121,7 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         self.details = details
         self.find = find
         self.call = call
-        self.callPeer = callPeer == name ? addressLabel.map { name + " · " + $0.text } ?? name : callPeer
+        self.callPeer = callPeer == name ? title.visible : callPeer
         self.callPeerFace = callPeerFace
     }
 }
@@ -810,7 +849,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         name.lineBreakMode = content.listsPeople || content.addressLabel != nil ? .byTruncatingMiddle : .byTruncatingTail
         name.font = FabricFont.font(.headerTitle)
         name.stringValue = content.name
-        setAccessibilityValue(content.spokenName)
+        setAccessibilityValue(content.title.spoken)
         let kind: String
         switch content.kind {
         case .publicRoom: kind = L10n.headerPublicRoom()
@@ -818,7 +857,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         case .person: kind = L10n.searchIsDirect()
         }
         audience.stringValue = content.audience ?? ""
-        var spoken = [content.spokenName, kind]
+        var spoken = [content.title.spoken, kind]
         if content.notEncrypted {
             spoken.append(L10n.detailsNotEncrypted())
         } else if content.encrypted {
@@ -830,7 +869,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         kindGlyph.toolTip = privacy
         titleButton.setVoiceOverLabel(spoken.joined(separator: ", "))
         titleButton.setVoiceOverHelp(content.details == .offered ? L10n.detailsSheetLabel() : nil)
-        nameHeading.setAccessibilityLabel(content.spokenName)
+        nameHeading.setAccessibilityLabel(content.title.spoken)
         readTitle(asHeading: content.details != .offered)
         seal.isHidden = content.verifiedPerson == nil
         seal.toolTip = content.verifiedPerson.map { L10n.trustPersonVerified(name: UserText($0)) }
@@ -1044,12 +1083,12 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         }
         let room = trailingStart - x - ConversationHeaderChrome.titleGap
         if let handle = content.addressLabel {
-            let width = room - minimumBadge - sealWidth
-            // An opaque ID alone is hard to recognise. Let the label truncate the middle when
-            // the trailing half still fits the whole distinguishing suffix.
-            let keepBoth = handle.full.first == "!" && width >= 2 * titleWidth(handle.compact) + titleWidth("…")
-            let text = keepBoth ? content.shortName : [content.name, content.shortName, handle.text].first { titleWidth($0) <= width } ?? handle.compact
-            let font = keepBoth || titleWidth(text) <= width ? FabricFont.font(.headerTitle) : FabricFont.font(size: 14, weight: .bold, design: .standard)
+            let extra = content.notEncrypted ? badge.fittingWidth - HeaderPrivacyBadge.compactWidth : 0
+            let available = room - minimumBadge - sealWidth
+            let width = titleWidth(handle.compact) <= available - extra ? available - extra : available
+            let fitted = content.title.fitted { titleWidth($0) <= width }
+            let text = fitted ?? handle.compact
+            let font = fitted == nil ? FabricFont.font(size: 14, weight: .bold, design: .standard) : FabricFont.font(.headerTitle)
             if name.stringValue != text || name.font != font {
                 name.stringValue = text
                 name.font = font

@@ -3482,8 +3482,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerSend: return .literal("Send")
         case .composerAddPhotos: return .literal("Photos…")
         case .composerAddFiles: return .literal("Files…")
-        case .composerDropTitleUnnamed: return .literal("Upload to this conversation")
-        case .composerDropDetail: return .literal("Files are added to your message, ready to send.")
+        case .composerDropTitleUnnamed: return .literal("Attach to this conversation")
+        case .composerDropDetail: return .literal("Drop here to add files to your draft.")
         case .composerDropRefusedTitle: return .literal("You can't share files here")
         case .composerDropRefusedDetail: return .literal("You can't send messages in this conversation.")
         case .composerReplyPhoto: return .literal("Photo")
@@ -6676,7 +6676,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             ])
         case .composerDropTitle:
             return L10nTemplate(segments: [
-                .literal("Upload to "),
+                .literal("Attach to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .composerReplyingTo:

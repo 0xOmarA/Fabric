@@ -1397,8 +1397,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 ? ComposerPlaceholder(subject: subject, purpose: purpose)
                 : ComposerPlaceholder(lead: L10n.newMessagePaneTitle(), glyph: nil, name: nil, suffix: nil)
             let ink: ColourRole = .composerPlaceholder
-            let visual = protectionInHeader
-                ? ComposerPlaceholder(lead: full.lead, glyph: full.glyph, name: full.name, suffix: nil) : full
+            var visual = full
+            if protectionInHeader { visual.suffix = nil }
             placeholder = visual.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
             placeholderField.attributedStringValue = Self.visiblePlaceholder(placeholder, ink: ink, typography: typography, width: textFrame.width)
