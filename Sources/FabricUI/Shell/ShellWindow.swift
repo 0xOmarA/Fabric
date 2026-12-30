@@ -55,6 +55,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// A later window must never inherit the pending reply or submit it when focus returns.
     override package func resignKey() {
+        returningComposer?.finishTypingBeforeLeaving()
         returningComposer = nil
         super.resignKey()
     }
@@ -91,6 +92,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     @discardableResult
     override package func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         guard conversationCover?.deferFocus(responder) != true else { return false }
+        if responder !== firstResponder { returningComposer?.finishTypingBeforeLeaving() }
         return super.makeFirstResponder(responder)
     }
 
@@ -393,9 +395,18 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         if returningComposer != nil {
             switch event.type {
             case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+                if let pending = returningComposer, pending.hasInput, pending.openEditor != nil {
+                    // Finishing the handoff may replace a whole panel. A press on
+                    // the outgoing view must never reach a different control.
+                    let point = event.locationInWindow
+                    let target = contentView?.hitTest(point)
+                    pending.finishTypingBeforeLeaving()
+                    guard contentView?.hitTest(point) === target else { return }
+                }
                 returningComposer = nil
             case .keyDown:
                 if returningComposer?.take(event, in: self) == true { return }
+                returningComposer?.finishTypingBeforeLeaving()
                 if returningComposer?.switchingAccounts != true { returningComposer = nil }
             default: break
             }

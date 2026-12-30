@@ -68,6 +68,15 @@ package final class ReturningComposer {
     private let intent: Intent
     /// A prepared conversation can open synchronously inside the switcher's Return.
     private weak var landing: ComposerController?
+    /// When the next action interrupts a list choice, commit typing already
+    /// addressed to it before the new action moves focus.
+    package var openEditor: (() -> Void)?
+
+    func finishTypingBeforeLeaving() {
+        guard hasInput, let openEditor else { return }
+        self.openEditor = nil
+        openEditor()
+    }
     private var pasteSource: (name: NSPasteboard.Name, change: Int)?
     private var hasTextInput = false
 

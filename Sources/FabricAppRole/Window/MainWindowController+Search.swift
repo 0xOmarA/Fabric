@@ -465,7 +465,7 @@ extension MainWindowController {
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
-        guard let session, let room = session.shownRoom else {
+        guard let session, let room = session.selectedConversation else {
             return nil
         }
         return SearchOpenConversation(panelConversation(of: room, in: session))
@@ -1140,7 +1140,7 @@ extension MainWindowController {
 
     /// Find in Conversation: the field scoped to the shown conversation, focused.
     package func findInConversation() {
-        guard session?.shownRoom != nil else {
+        guard session?.selectedConversation != nil else {
             return
         }
         searchField.findInConversation()

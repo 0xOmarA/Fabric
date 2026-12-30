@@ -230,6 +230,9 @@ extension MainWindowController: MenuBarFacts {
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
+        // An immediate second navigation can supersede Home's local read.
+        // Keep Activity at its original width until the chosen room is here.
+        if activitySourceShown, session?.listView.tab != .mentions { showActivityFeed(false) }
         // Slack's menus close on any navigation.
         if menuCardRoom != session?.shownRoom {
             MenuCard.showing(in: window)?.close(.cancelled)
@@ -1449,6 +1452,7 @@ extension MainWindowController: MenuBarFacts {
         guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
             return
         }
+        if activitySourceShown, session.returnFromActivityIfNeeded() { return }
         timeline.changingPane {
             if mentions {
                 showActivityFeed(true)

@@ -528,6 +528,25 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    /// Starting a jump after selecting an unread conversation should work even
+    /// when the local page for that conversation is still being read.
+    @Test func aSlowSidebarChoiceCannotCancelTheNextJump() async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 3)
+        let shell = try #require(open.window.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[1])
+        let post = SceneMessage.text("$inbound:fabric.test", in: open.rooms[0], body: "Over here", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [post])
+        open.session.openFromConversationList(open.rooms[0], origin: .pointer)
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.insertText("Room 2", replacementRange: editor.selectedRange())
+        await open.commandsSettled()
+        await field.driver.settled()
+        #expect(shell.firstResponder === editor && editor.string == "Room 2")
+        #expect(field.driver.jumpsToConversations)
+        await open.close()
+    }
+
     /// A commit between the last letter and Return invalidates the suggested page.
     @Test func aMessageArrivingUnderTheSwitcherIsInTheFirstConversationPage() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3)

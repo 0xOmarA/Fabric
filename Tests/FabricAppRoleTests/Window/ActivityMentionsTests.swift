@@ -14,13 +14,20 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
-    private func inboxWithTwoMentions() async throws -> (OpenWindow, NSTableView, [UserId]) {
+    private func inboxWithTwoMentions(fromHome: Bool = false) async throws -> (OpenWindow, NSTableView, [UserId]) {
         let other = try UserId("@design:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 2, messages: fromHome ? 3 : 0) { scene, account in
             try await scene.name(AppScene.alice, "Alex", in: RoomId("!room0:fabric.test"), of: account.key)
             try await scene.name(other, "Alex", in: RoomId("!room1:fabric.test"), of: account.key)
         }
         await open.waitUntilOwned()
+        if fromHome {
+            try await open.showRoomWithRows(open.rooms[0])
+            let draft = try #require(open.window.pane.composer)
+            await open.scene.settle { draft.draftRestored }
+            draft.textView.insertText("Monday", replacementRange: draft.textView.selectedRange())
+            draft.keepDraftNow()
+        }
         let names = [AppScene.alice, other]
         let alerts = names.enumerated().map { index, user in
             #"""
@@ -129,6 +136,52 @@ struct ActivityMentionsTests {
             editor.deleteBackward(nil)
             surface.draftRetry.performClick(nil)
             #expect(editor.string == "Save me a seat")
+        }
+        await open.close()
+    }
+
+    enum NextInput: CaseIterable { case roomName, chooseMatch, write, writeAndJump }
+
+    @Test(arguments: NextInput.allCases)
+    func homeCannotTakeBackTheKeyboardFromANewerJump(next: NextInput) async throws {
+        let (open, table, names) = try await inboxWithTwoMentions(fromHome: true)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let target = try #require((0..<table.numberOfRows).compactMap {
+            table.view(atColumn: 0, row: $0, makeIfNecessary: true)
+        }.first { $0.accessibilityLabel()?.contains(names[1].rawValue) == true })
+        try #require(target.accessibilityPerformPress())
+        await open.scene.settle { controller.activitySourceShown && open.session.shownRoom == open.rooms[1] }
+        let news = SceneMessage.text("$change:fabric.test", in: open.rooms[0], body: "Plans changed", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [news])
+
+        controller.chooseRailTab(.home)
+        if next == .write || next == .writeAndJump {
+            window.sendEvent(try ComposerFocusRealWindowTests.key(" ", window, code: 49))
+            window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+        }
+        if next != .write {
+            try #require(window.shortcuts.perform("navigation.switcher"))
+            let field = try #require(window.firstResponder as? NSTextView)
+            field.insertText("Room 1", replacementRange: field.selectedRange())
+            if next != .roomName { controller.searchField.driver.confirm() }
+        }
+        await controller.searchField.driver.settled()
+        await open.commandsSettled()
+        let stillInActivity = controller.activitySourceShown
+        let current = open.session.shownRoom
+        #expect(!stillInActivity)
+        let expected = next == .chooseMatch || next == .writeAndJump ? open.rooms[1] : open.rooms[0]
+        #expect(current == expected)
+        if next == .roomName {
+            let query = controller.searchField.driver.reading.text
+            let inSwitcher = controller.searchField.focused && controller.searchField.driver.jumpsToConversations
+            #expect(query == "Room 1" && inSwitcher)
+        } else if next == .write || next == .writeAndJump {
+            if next == .writeAndJump { try await open.showRoomWithRows(open.rooms[0]) }
+            await open.scene.settle { controller.pane.composer?.draftRestored == true }
+            let editor = try #require(controller.pane.composer?.textView)
+            #expect(editor.string == "Monday y")
         }
         await open.close()
     }

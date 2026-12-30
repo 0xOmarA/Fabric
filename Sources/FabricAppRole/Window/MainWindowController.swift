@@ -1653,6 +1653,7 @@ package final class MainWindowController: NSWindowController {
     /// pending, without the search and thread changes a
     /// navigation to a conversation makes (`startNavigation()`).
     func supersedePendingNavigation() {
+        session?.cancelOpening()
         dismissMessagePickers()
         returningSent = nil
         (window as? ShellWindow)?.returningComposer = nil
