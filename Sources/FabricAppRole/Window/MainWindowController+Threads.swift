@@ -634,7 +634,7 @@ extension MainWindowController {
         opening.model.contentApplied = {}
         threadCardOpening = nil
         if let editor = pane.composer, window?.firstResponder === editor.textView {
-            interruptedRoomEditor = editor.textView.string.isEmpty ? nil : editor
+            interruptedRoomEditor = editor
         }
         saveThreadDraft()
         yieldProfilePanel()
@@ -775,7 +775,9 @@ extension MainWindowController {
         }
         let editor: ComposerController? = switch focusedRegion {
         case .composer: pane.composer
-        case .rightCard: interruptedRoomEditor
+        // Escape from the reply editor moves to reading. Closing from
+        // there returns to the room's messages, just as F6 can.
+        case .rightCard: window?.firstResponder === threadCard.timeline.table ? nil : interruptedRoomEditor
         default: nil
         }
         interruptedRoomEditor = nil

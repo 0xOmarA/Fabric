@@ -370,7 +370,7 @@ package final class MainWindowController: NSWindowController {
     package let secretCopies = SecretCopies()
     /// A thread waiting for its root before it replaces the right card.
     var threadCardOpening: ThreadCardOpening?
-    /// An in-progress room edit interrupted by opening a thread. Never follows the room across editor replacements.
+    /// The editor that had focus when the thread opened. Never follows the room across editor replacements.
     weak var interruptedRoomEditor: ComposerController?
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the

@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
+import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -211,6 +212,27 @@ struct ThreadCardCompositionTests {
         #expect(held)
         #expect(channel.isEmpty)
         #expect(response == (changed ? "" : "paper"))
+    }
+
+    @Test func closingAReplyReturnsFormattingToTheEmptyRoomEditor() async throws {
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        let shell = try #require(controller.window as? ShellWindow)
+        let editor = try #require(controller.pane.composer?.textView)
+        try #require(editor.string.isEmpty && shell.makeFirstResponder(editor))
+        let key = TimelineKey(account: open.session.surface.key, room: open.rooms[0], thread: .main)
+        controller.openThread(Self.root, in: key)
+        await open.scene.settle { Self.cardIsOpen(open) }
+        try #require(shell.firstResponder === controller.threadCard.composer?.textView)
+        controller.closeThread()
+        let bold = try ComposerFocusRealWindowTests.key("b", shell, modifiers: .command, code: 11)
+        let accepted = shell.performKeyEquivalent(with: bold)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("a", shell, code: 0))
+        let written = editor.document
+        await open.close()
+        #expect(accepted)
+        #expect(written == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a")])])]))
     }
 
     @Test func closingAThreadResumesTheInterruptedSentenceAtItsInsertionPoint() async throws {
