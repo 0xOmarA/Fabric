@@ -96,7 +96,12 @@ package final class ReturningComposer {
         self.edit = edit
         self.reply = edit?.textView ?? reply
         self.intent = intent
-        if case .jump(let words) = intent, !words.isEmpty { keys.append(.text(words)) }
+        if case .jump(let words) = intent, !words.isEmpty {
+            // These words were typed after choosing the conversation. A new
+            // Return or Delete belongs to them, just as if they arrived here.
+            keys.append(.text(words))
+            hasTextInput = edit == nil
+        }
     }
 
     /// An account with no previous conversation has no draft to receive the keys.

@@ -283,6 +283,33 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test(arguments: ["At noon.", ""])
+    func returnWhileTheConversationLoadsActsOnlyOnWordsTypedAfterTheJump(words: String) async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let original = try #require(open.window.pane.composer)
+        await open.scene.settle { original.draftRestored }
+        original.textView.insertText("Earlier note", replacementRange: original.textView.selectedRange())
+        try await open.showRoomWithRows(open.rooms[1])
+        let post = SceneMessage.text("$update:fabric.test", in: open.rooms[0], body: "When?", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [post])
+        let picked = SearchConversation(room: open.rooms[0], name: "Room 0", mark: .privateRoom, line: .members(2),
+                                        membership: .joined, encrypted: false)
+        field.onOpenConversation(picked, words)
+        try #require(shell.returningComposer != nil)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        await open.commandsSettled()
+        if !words.isEmpty {
+            let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { _ in true }
+            #expect(sent?.content["body"] == "At noon.")
+        } else {
+            let sent = try await open.session.surface.echoes.echoes(in: open.rooms[0])
+            #expect(sent.isEmpty)
+            #expect(open.window.pane.composer?.textView.string == "Earlier note")
+        }
+        await open.close()
+    }
+
     /// Starting another jump on the results page must never append to the submitted query. Cancelling
     /// the jump leaves those results and their query intact, while choosing a room closes them.
     @Test func switcherWorksOverSearchResultsAndCanGiveTheQueryBack() async throws {
@@ -941,8 +968,6 @@ struct SearchPanelWindowTests {
         #expect(controls.allSatisfy { !$0.intersects(panel) }, "panel \(panel), controls \(controls)")
     }
 
-    /// ⌥⌘F (Find in Conversation) writes `in:` and the open conversation at the start of the field, a space and the caret
-    /// after it (Q14, S21). The field still names the account in its placeholder.
     @Test(arguments: [false, true])
     func findImmediatelyAfterAConfirmedJumpCannotSendTheQuery(asSwitcher: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 3, messages: 2)
@@ -968,6 +993,7 @@ struct SearchPanelWindowTests {
         #expect(query == (asSwitcher ? "lamp" : "in:\"\u{2003}Room 1\" lamp"))
     }
 
+    /// Find writes the open conversation at the start of the field and places the caret after it.
     @Test func findInConversationWritesInClause() async throws {
         let (open, field) = try await Self.launch(messages: 1)
         await open.scene.settle { open.window.canPerform(.findInConversation) }
