@@ -9,6 +9,7 @@ package final class SessionSidebarController: ProgrammaticViewController {
     package let list: RoomListViewController
     /// The view shown in the list's place (the Mentions list, DESIGN.md 3.5.6), or nil while the room list shows.
     package private(set) var replacement: NSViewController?
+    private let unreadDivider = NSBox()
     /// The window's notices at the list pane's foot [C36] (`WindowHealth`'s footer), which AppKit places as the pane's
     /// bottom accessory: at times over the pane's content, at times with the content stacked above it.
     package weak var foot: NSView? {
@@ -72,6 +73,8 @@ package final class SessionSidebarController: ProgrammaticViewController {
         addChild(list)
         let host = ListContentHost(content: list.view, size: ListContentHost.sidebarSize)
         host.footInset = footInset
+        unreadDivider.boxType = .separator
+        unreadDivider.setAccessibilityElement(false)
         view = host
     }
 
@@ -79,6 +82,8 @@ package final class SessionSidebarController: ProgrammaticViewController {
     package override func viewDidLayout() {
         super.viewDidLayout()
         placeFoot()
+        let x = view.userInterfaceLayoutDirection == .rightToLeft ? 0 : view.bounds.width - 1
+        unreadDivider.frame = CGRect(x: x, y: 0, width: 1, height: view.bounds.height)
     }
 
     /// Shows `controller` in the room list's place, or the room list again with nil. The room list keeps its scope,
@@ -97,6 +102,12 @@ package final class SessionSidebarController: ProgrammaticViewController {
             addChild(controller)
         }
         host?.show(controller?.view)
+        // All unreads covers the sidebar's own edge with the same dark field
+        // as the conversation. Keep the two streams of messages distinct.
+        unreadDivider.removeFromSuperview()
+        if controller is UnreadsListViewController {
+            host?.addSubview(unreadDivider)
+        }
     }
 }
 

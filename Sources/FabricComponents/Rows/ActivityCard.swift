@@ -5,7 +5,7 @@ nonisolated package enum ActivityCardGeometry {
     /// The neutral gutter outside a mention card.
     package static let mentionGutter: CGFloat = 8
     /// The maximum message preview lines.
-    package static let mentionPreviewLines = 2
+    package static let mentionPreviewLines = 4
     /// Space between the edges of two mention cards.
     private static let mentionGap: CGFloat = 6
     /// Internal horizontal space at either end of a mention card.
@@ -41,31 +41,39 @@ nonisolated package enum ActivityCardGeometry {
     package static let threadMoreHeight: CGFloat = 28
     /// The mention sender's measured portrait size.
     package static let mentionPortraitSide: CGFloat = 28
-    /// The context text's top inside the card.
-    private static let contextTop: CGFloat = 10
-    /// The context text's line height.
-    private static let contextHeight: CGFloat = 16
-    /// The leading image and sender's line start here.
-    private static let senderTop: CGFloat = 31
+    /// The portrait, sender and time start the row together.
+    private static let senderTop: CGFloat = 7
     /// The height of the sender's line.
     private static let senderHeight: CGFloat = 18
-    /// Slack's two preview lines and descent, at 13 pt text.
-    private static let previewHeight: CGFloat = 34
     /// The gap between the sender and preview text.
     private static let previewGap: CGFloat = 2
     /// Breathing room under the last line.
-    private static let bottomPadding: CGFloat = 8
+    private static let bottomPadding: CGFloat = 7
     /// The space between the picture and the text columns.
     private static let portraitGap: CGFloat = 8
 
-    /// Pitch of a single mention card including its surrounding gap.
-    package static let mentionHeight = senderTop + senderHeight + previewGap + previewHeight + bottomPadding + mentionGap
+    /// The table estimates two lines until it measures the excerpt.
+    private static let chrome = senderTop + senderHeight + previewGap + bottomPadding + mentionGap
+    package static let mentionHeight = chrome + 34
+
+    /// Only the excerpt wraps. Limit both the displayed lines and the work
+    /// to size a long paste when a conversation has many unread messages.
+    package static func height(for excerpt: String, width: CGFloat, font: NSFont) -> CGFloat {
+        let available = width - 2 * (mentionGutter + mentionPadding) - mentionPortraitSide - portraitGap - 4
+        let limit = CGFloat(mentionPreviewLines) * 17
+        guard available > 0 else { return mentionHeight }
+        guard excerpt.utf8.count <= 512 else { return chrome + limit }
+        let text = NSAttributedString(string: excerpt, attributes: [.font: font])
+        let setter = CTFramesetterCreateWithAttributedString(text)
+        let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: available, height: .greatestFiniteMagnitude), nil)
+        return chrome + min(limit, max(18, ceil(size.height) + 2))
+    }
 
     /// Paths, labels, and the picture use the same top-down coordinates.
     package struct MentionFrames: Equatable {
         /// The painted card, excluding the neutral gutters.
         package let card: CGRect
-        /// The room and time above the picture.
+        /// The time beside the sender.
         package let context: CGRect
         /// The sender's portrait.
         package let portrait: CGRect
@@ -75,17 +83,19 @@ nonisolated package enum ActivityCardGeometry {
     }
 
     /// The card sits in a row with neutral space outside its border.
-    package static func mention(in bounds: CGRect) -> MentionFrames {
+    package static func mention(in bounds: CGRect, timeWidth: CGFloat = 0) -> MentionFrames {
         let card = CGRect(
             x: bounds.minX + mentionGutter, y: bounds.minY + mentionGap / 2,
             width: max(bounds.width - 2 * mentionGutter, 0), height: max(bounds.height - mentionGap, 0))
         let leading = card.minX + mentionPadding
         let trailing = card.maxX - mentionPadding
         let textLeading = leading + mentionPortraitSide + portraitGap
-        let context = CGRect(x: leading, y: card.minY + contextTop, width: max(trailing - leading, 0), height: contextHeight)
         let portrait = CGRect(x: leading, y: card.minY + senderTop, width: mentionPortraitSide, height: mentionPortraitSide)
-        let sender = CGRect(x: textLeading, y: portrait.minY, width: max(trailing - textLeading, 0), height: senderHeight)
-        let preview = CGRect(x: textLeading, y: sender.maxY + previewGap, width: sender.width, height: previewHeight)
+        let width = max(trailing - textLeading, 0)
+        let time = min(timeWidth, floor(width * 0.48))
+        let context = CGRect(x: trailing - time, y: portrait.minY + 1, width: time, height: senderHeight - 1)
+        let sender = CGRect(x: textLeading, y: portrait.minY, width: max(0, width - time - (time > 0 ? 6 : 0)), height: senderHeight)
+        let preview = CGRect(x: textLeading, y: sender.maxY + previewGap, width: width, height: max(0, bounds.height - chrome))
         return MentionFrames(card: card, context: context, portrait: portrait, sender: sender, preview: preview)
     }
 
@@ -318,6 +328,7 @@ package final class ActivityCardSurface: ProgrammaticView {
     /// An outline is distinct from hover and ordinary selection.
     package override func draw(_ dirtyRect: NSRect) {
         let state = ActivityCard.state(hovered: hovered, selected: selected, emphasized: emphasized)
+        guard state != .rest else { return }
         ActivityCard.draw(in: bounds, state: state, palette: palette)
     }
 }

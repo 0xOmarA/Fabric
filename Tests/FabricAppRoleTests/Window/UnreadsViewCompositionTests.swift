@@ -17,6 +17,31 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UnreadsViewCompositionTests {
+    @Test func resizingUnreadsKeepsTheSameMessageAndRestoresItsLines() async throws {
+        let short = SceneMessage.text("$coffee", in: Self.room, body: "Coffee?", at: 1_700_000_400_000)
+        let long = SceneMessage.text("$tide", in: Self.room,
+            body: "I agree, especially if the time changes. I’m trying to see if the wind turns before high tide or after.",
+            at: 1_700_000_401_000)
+        let open = try await OpenWindow.launch(rooms: 2, extra: [short, long])
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 975, height: 710))
+        open.window.openAllUnreads()
+        let list = try #require(open.window.unreadsList)
+        await open.scene.settle { list.entries.count >= 3 }
+        let first = try #require(list.entries.firstIndex { Self.isHeader($0, of: Self.room) }) + 1
+        let second = first + 1
+        let table = list.table
+        table.selectRowIndexes(IndexSet(integer: second), byExtendingSelection: false)
+        let initial = table.rect(ofRow: second).height
+        #expect(table.rect(ofRow: first).height < initial)
+        SearchWindowTests.resize(window, to: NSSize(width: 1450, height: 810))
+        #expect(table.rect(ofRow: second).height < initial)
+        SearchWindowTests.resize(window, to: NSSize(width: 975, height: 710))
+        #expect(table.rect(ofRow: second).height == initial)
+        #expect(table.selectedRow == second && open.session.shownRoom == nil)
+        await open.close()
+    }
+
     @Test func discloseAnUnreadConversationThenReturnTheKeyboardToHome() async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 2)
         let controller = open.window

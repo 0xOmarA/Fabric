@@ -63,7 +63,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     }
     /// Whether a frame is asked for.
     private var frameRequested = false
-    private var headerHeight = UnreadGroupHeaderView.height
+    private var rowWidth: CGFloat = 0
 
     /// An Unreads view applying at `scheduler`'s frames.
     package init(
@@ -129,14 +129,18 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
 
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let height = UnreadGroupHeaderView.height(forWidth: view.bounds.width)
-        guard headerHeight != height else { return }
+        // The scroll view and table can still have their previous width.
+        // Size the rows for the pane AppKit is about to display.
+        guard let scroll = pane?.scrollView else { return }
+        let width = NSScrollView.contentSize(
+            forFrameSize: view.bounds.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
+            borderType: scroll.borderType, controlSize: scroll.verticalScroller?.controlSize ?? .regular, scrollerStyle: scroll.scrollerStyle).width
+        guard width > 0, rowWidth != width else { return }
         let anchor = readingPosition(in: entries)
-        headerHeight = height
-        let headers = IndexSet(entries.indices.filter { if case .header = entries[$0] { true } else { false } })
+        rowWidth = width
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
-            table.noteHeightOfRows(withIndexesChanged: headers)
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: entries.indices))
         }
         restore(anchor)
     }
@@ -394,10 +398,16 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
 
     /// A header's height or a message card's.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard entries.indices.contains(row), case .message = entries[row] else {
-            return headerHeight
+        guard entries.indices.contains(row), case .message(let message) = entries[row] else {
+            return UnreadGroupHeaderView.height(forWidth: rowWidth)
         }
-        return ActivityCardGeometry.mentionHeight
+        guard case .shown(let content) = message.event else { return ActivityCardGeometry.mentionHeight }
+        return ActivityCardGeometry.height(for: excerpt(content), width: rowWidth, font: FabricFont.font(.mentionsRowMessage))
+    }
+
+    private func excerpt(_ content: TimelineItemContent) -> String {
+        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: .unknown)
+        return TimelineText.summary(of: content, context: context)
     }
 
     /// Every line can hold the keyboard's place, so ↑ and ↓ pass headers too.
@@ -421,9 +431,8 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
             return true
         }
         if case .shown(let content) = message.event, let header = TimelineRowHeader.header(of: content) {
-            let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: .unknown)
             view.show(
-                time: message.time, sender: TimelineText.senderName(header.senderLabel), excerpt: TimelineText.summary(of: content, context: context),
+                time: message.time, sender: TimelineText.senderName(header.senderLabel), excerpt: excerpt(content),
                 picture: .generated(header.sender), open: activate)
         } else {
             view.show(time: message.time, sender: "", excerpt: "", picture: .unknown, open: activate)

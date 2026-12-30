@@ -142,15 +142,14 @@ package final class ActivityMentionCard: NSTableRowView {
     /// Lays out the same frames used by the gallery and the AppKit table.
     package override func layout() {
         super.layout()
-        let frames = ActivityCardGeometry.mention(in: bounds)
+        let width = timestamp.isHidden ? 0 : ceil(timestamp.attributedStringValue.size().width) + 4
+        let frames = ActivityCardGeometry.mention(in: bounds, timeWidth: width)
         background.frame = frames.card
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         func aligned(_ frame: CGRect) -> CGRect {
             rtl ? Self.mirror(frame, in: bounds.minX + bounds.maxX) : frame
         }
-        var time = frames.context
-        time.size.width = min(time.width, ceil(timestamp.attributedStringValue.size().width) + 4)
-        timestamp.frame = aligned(time)
+        timestamp.frame = aligned(frames.context)
         sender.frame = aligned(frames.sender)
         excerpt.frame = aligned(frames.preview)
         portrait.frame = aligned(frames.portrait)

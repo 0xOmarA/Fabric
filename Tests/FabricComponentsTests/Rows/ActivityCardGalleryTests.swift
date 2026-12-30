@@ -18,7 +18,7 @@ struct ActivityCardGalleryTests {
         let field = ActivityCardField(fill: Self.colour(30))
         let surface = ActivityCardSurface(palette: Self.palette(appearance))
         let samples: [(hover: Bool, selected: Bool, focus: Bool, fill: UInt8)] = [
-            (false, false, false, Self.rest(appearance)),
+            (false, false, false, 30),
             (true, false, false, 110),
             (true, true, false, 140),
             (true, true, true, 140),
@@ -48,19 +48,20 @@ struct ActivityCardGalleryTests {
         }
     }
 
-    /// Context, sender and preview retain their own frames as the row compresses. The former sidebar pitch fails.
+    /// Time and sender share the first line. The excerpt gets the full width below both.
     @Test(arguments: ActivityCardGalleryTests.widths)
     func mentionKeepsTextAndPortraitWithinItsCard(width: CGFloat) {
         let bounds = CGRect(x: 0, y: 0, width: width, height: ActivityCardGeometry.mentionHeight)
 
-        let frames = ActivityCardGeometry.mention(in: bounds)
+        let frames = ActivityCardGeometry.mention(in: bounds, timeWidth: 62)
 
-        #expect(bounds.height == 99)
-        #expect(frames.context.maxY < frames.sender.minY)
+        #expect(frames.sender.width > 0 && frames.sender.maxX < frames.context.minX)
+        #expect(frames.context.maxY == frames.sender.maxY)
+        #expect(frames.preview.maxX == frames.context.maxX && frames.preview.minX == frames.sender.minX)
         #expect(frames.portrait.width == 28 && frames.portrait.height == 28)
         #expect(frames.portrait.maxX + 8 == frames.sender.minX)
         #expect(frames.sender.maxY + 2 == frames.preview.minY)
-        #expect(frames.card.maxY - frames.preview.maxY == 8)
+        #expect(frames.card.maxY - frames.preview.maxY == frames.portrait.minY - frames.card.minY)
         #expect(frames.card.maxX - frames.preview.maxX == 12)
     }
 
@@ -94,11 +95,13 @@ struct ActivityCardGalleryTests {
         card.show(time: "09:00", sender: "Tern", excerpt: "A message for the new tide.", picture: .photo(user, photo)) { true }
         card.isSelected = true
         card.isEmphasized = true
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: width, height: 99), appearance: appearance) { _ in card })
+        let size = CGSize(width: width, height: ActivityCardGeometry.mentionHeight)
+        let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in card })
         let image = try #require(bitmap.cgImage)
 
-        #expect(card.portrait.frame == CGRect(x: 20, y: 34, width: 28, height: 28))
-        #expect(try Self.red(image, at: CGPoint(x: 34, y: 51)) == 240)
+        #expect(card.portrait.frame == CGRect(x: 20, y: 10, width: 28, height: 28))
+        let centre = CGPoint(x: card.portrait.frame.midX, y: size.height - card.portrait.frame.midY)
+        #expect(try Self.red(image, at: centre) == 240)
         #expect(try Self.red(image, at: CGPoint(x: 9.5, y: 48)) == 220)
         #expect(card.spokenLabel == "Tern, 09:00, A message for the new tide.")
         #expect(!card.portrait.isAccessibilityElement())
