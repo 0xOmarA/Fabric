@@ -41,6 +41,36 @@ struct CatchUpRoomListTests {
         await store.release()
     }
 
+    @Test(arguments: [false, true])
+    func changingDMOrderWhileInHomeDoesNotOfferTheOldOrder(prepared: Bool) async throws {
+        let store = try await PresentationStore.composed()
+        let first = try RoomId("!first:example.org")
+        let second = try RoomId("!second:example.org")
+        try await store.joinAll([first, second], members: [PresentationStore.alice])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!first:example.org","!second:example.org"]}"#)
+        try await store.sync([
+            TestMessage("$early", in: second, body: "Will the guides be ready?", at: 1_700_000_100_000),
+            TestMessage("$later", in: first, body: "Will you be here?", at: 1_700_000_105_000)
+        ])
+        let frames = TestFrames()
+        let model = RoomListModel(
+            own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard())
+        model.setFilter(.people)
+        await frames.run { model.hasCurrentPage }
+        try #require(model.content.items.map(\.id) == [first, second])
+        model.setFilter(.all)
+        await frames.run { model.hasCurrentPage }
+        if prepared { await model.prepareFilter(.people) }
+        try await store.sync([TestMessage("$new", in: second, body: "I can collect them now", at: 1_700_000_110_000)])
+        await frames.run { model.hasCurrentPage }
+
+        let immediate = model.setFilter(.people)
+        if immediate { #expect(model.content.items.map(\.id) == [second, first]) }
+        await frames.run { model.hasCurrentPage }
+        #expect(model.content.items.map(\.id) == [second, first])
+        await store.release()
+    }
+
     /// A tall sidebar loads two pages before leaving Home. Neither the synchronous return nor
     /// the live refresh may replace that list with the first page, even after changes in DMs.
     @Test func returningHomeKeepsLoadedDepthAndRefreshesMembership() async throws {

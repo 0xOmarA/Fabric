@@ -32,7 +32,7 @@ package final class ReturningComposer {
     /// A sidebar selection can already have its editor on screen, with only the draft outstanding.
     package let navigation: Int?
     /// The exact account, room and thread allowed to accept these keystrokes.
-    private let draft: TimelineKey?
+    private var draft: TimelineKey?
     /// Never submit a message across an account change before its destination is visible.
     let switchingAccounts: Bool
     /// Events held in input order until the destination has restored its text and selection.
@@ -59,13 +59,31 @@ package final class ReturningComposer {
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
     private weak var reply: ComposerTextView?
     /// Input intended for this exact edit must never fall through to a new post.
-    private let edit: ComposerController?
+    private var edit: ComposerController?
     package enum Intent {
         case resume
         case jump(following: String, answering: Bool)
         case answer
+        case directList(AccountKey)
     }
-    private let intent: Intent
+    private var intent: Intent
+
+    package var awaitingDirectList: Bool {
+        if case .directList = intent { return true }
+        return false
+    }
+
+    /// Before the first visit there is no remembered DM. Let the current
+    /// list identify its first editor, but never redirect a known recipient.
+    package func addressDirectMessage(_ key: TimelineKey, edit: ComposerController?, answering: Bool) -> Bool {
+        guard case .directList(let account) = intent, key.account == account, key.thread == .main,
+              draft == nil || draft == key else { return false }
+        draft = key
+        self.edit = edit
+        if let edit { reply = edit.textView }
+        intent = answering ? .answer : .resume
+        return true
+    }
     /// A prepared conversation can open synchronously inside the switcher's Return.
     private weak var landing: ComposerController?
     /// When the next action interrupts a list choice, commit typing already
@@ -151,7 +169,7 @@ package final class ReturningComposer {
     /// A paste or a formatting shortcut can reach the outgoing editor through AppKit's menu
     /// dispatch before sendEvent. Keep it in order with the keys on either side.
     func takeShortcut(_ event: NSEvent, in window: ShellWindow) -> Bool {
-        if switchingAccounts, event.type == .keyDown, !window.isUnderSheet, !window.isComposing {
+        if switchingAccounts || awaitingDirectList, event.type == .keyDown, !window.isUnderSheet, !window.isComposing {
             let bindings = reply?.shortcutBindings ?? .shared
             if bindings.keys(for: ComposerShortcuts.newLine).contains(where: { $0.matches(event) }) {
                 if hasTextInput, canTakeInput(in: window) { keys.append(.newLine) }
@@ -168,7 +186,7 @@ package final class ReturningComposer {
         if event.type == .keyDown, !event.modifierFlags.intersection([.command, .control]).isEmpty,
            (reply?.shortcutBindings ?? .shared).keys(for: WindowShortcuts.selectAll).contains(where: { $0.matches(event) }),
            canTakeInput(in: window) {
-            if !switchingAccounts { accept(.selectAll, in: window) }
+            if !switchingAccounts && !awaitingDirectList { accept(.selectAll, in: window) }
             return true
         }
         // On Back the incoming composer may not exist yet. The outgoing field can identify
@@ -187,14 +205,14 @@ package final class ReturningComposer {
     /// Keep ordinary typing together. Never submit or edit an unseen draft with a lone Return or Delete.
     func take(_ event: NSEvent, in window: ShellWindow) -> Bool {
         let modified = !event.modifierFlags.intersection([.command, .control]).isEmpty
-        if modified || switchingAccounts {
+        if modified || switchingAccounts || awaitingDirectList {
             if takeShortcut(event, in: window) { return true }
             if modified { return false }
         }
         guard canTakeInput(in: window) else { return false }
         let editing = event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 51
         guard editing || TypingForward.isTyping(event) else { return false }
-        guard draft != nil else { return true }
+        guard draft != nil || awaitingDirectList else { return true }
         if !editing { hasTextInput = true }
         if hasTextInput { accept(.typing(event), in: window) }
         return true
@@ -224,7 +242,7 @@ package final class ReturningComposer {
     /// Wait for the original text and caret before appending. The reply editor can appear after the room editor.
     package func resume(in window: ShellWindow, composer: ComposerController?) {
         guard window.returningComposer === self else { return }
-        guard let draft, let origin = composer, let composer = edit ?? composer, composer.draftKey == draft,
+        guard !awaitingDirectList, let draft, let origin = composer, let composer = edit ?? composer, composer.draftKey == draft,
             edit == nil || (composer.editOrigin === origin && composer.isEditing),
             window.firstResponder === composer.textView, !window.isUnderSheet, !window.isComposing else {
             window.returningComposer = nil
@@ -261,7 +279,7 @@ package final class ReturningComposer {
         }
         if edit == nil {
             switch intent {
-            case .resume: break
+            case .resume, .directList: break
             case .answer where keys.isEmpty, .jump(_, true) where keys.isEmpty: composer.beginSeparateMessage()
             case .jump, .answer:
                 if keys.first?.startsMessage == true { composer.beginSeparateMessage() }

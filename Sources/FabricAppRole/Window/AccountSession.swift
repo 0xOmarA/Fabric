@@ -1262,12 +1262,15 @@ package final class AccountSession {
                 list.revealJoinedRoom(room)
             }
         } else if listView.tab == .directMessages {
+            let shell = services.pane.hostWindow as? ShellWindow
+            let pending = shell?.returningComposer.flatMap { $0.awaitingDirectList ? $0 : nil }
+            if pending != nil { shell?.returningComposer = nil }
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack's DMs page opens the last DM read there, else the most recent one.
-            if let room = lastDirectRoom, list.displayed.contains(where: { $0.id == room }) {
-                openWithLocalPage(room, origin: reopenOrigin)
-            } else if let recent = list.displayed.first?.id {
-                openWithLocalPage(recent, origin: reopenOrigin)
+            let remembered = lastDirectRoom.flatMap { room in list.displayed.first { $0.id == room } }
+            if let room = (remembered ?? list.displayed.first)?.id {
+                let input = pending?.hasInput == true ? pending : nil
+                openWithLocalPage(room, origin: input == nil ? reopenOrigin : .keyboard, continuing: input)
             } else if shownRoom != nil {
                 showNoRoom()
             }
@@ -1306,6 +1309,22 @@ package final class AccountSession {
         // another room when the list arrives would replace that choice.
         scopeChanged = restoringConversation && (scopeChanged || tab != before.tab || filter != before.filter)
         chooseFilter(filter, startsNavigation: restoringConversation)
+        // A reordered DM list needs a local read. Protect the outgoing room
+        // immediately, and only carry input to the same remembered recipient.
+        if scopeChanged, tab == .directMessages, !showsPreview, let shell = services.pane.hostWindow as? ShellWindow,
+           let owner = shell.windowController as? MainWindowController, owner.session === self,
+           !shell.isUnderSheet, !shell.isComposing, shell.returningComposer == nil,
+           !list.displayed.contains(where: { $0.id == shownRoom && $0.directness == .direct }) {
+            let key = lastDirectRoom.map { TimelineKey(account: surface.key, room: $0, thread: .main) }
+            shell.returningComposer = ReturningComposer(
+                navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
+                intent: .directList(surface.key))
+            // The same arrival can invalidate both the list and its transcript.
+            // Fetch the remembered conversation alongside the new order.
+            if let room = lastDirectRoom {
+                prepareConversations([room], after: .zero, at: listAnchor(for: room))
+            }
+        }
         announceView(after: before)
     }
 
@@ -1653,7 +1672,9 @@ package final class AccountSession {
     }
 
     /// Keep the current transcript readable until the destination's local page can take its place.
-    func openWithLocalPage(_ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil, revealsHome: Bool = false) {
+    func openWithLocalPage(
+        _ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil, revealsHome: Bool = false, continuing pending: ReturningComposer? = nil
+    ) {
         guard drawsInWindow else { return }
         cancelOpening()
         // A selection initiates navigation exactly once, at the press. Finishing
@@ -1662,6 +1683,9 @@ package final class AccountSession {
         let answering = !revealsHome && origin != .selection && opensDirectMessage(room)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
+        let continuing = pending.flatMap {
+            $0.addressDirectMessage(key, edit: services.timeline.returningEdit(for: key), answering: answering) ? $0 : nil
+        }
         let visibility = activityLines.visibility(of: room)
         let prepared = preparedOpenings.first { opening in
             (opening.anchor == anchor || (anchor == .liveEnd && opening.anchor == .readPosition))
@@ -1674,7 +1698,10 @@ package final class AccountSession {
         else {
             if afterReading != nil { prepared?.keepUnreadBoundaryForSelection() }
             if revealsHome { filterChanged() }
+            let shell = services.pane.hostWindow as? ShellWindow
+            if let continuing { shell?.returningComposer = continuing }
             present(room, origin: origin, prepared: prepared, focus: true, answering: answering)
+            if let shell { continuing?.resume(in: shell, composer: services.pane.composer) }
             afterReading?()
             return
         }
@@ -1686,8 +1713,9 @@ package final class AccountSession {
         // The old text view supplies the window's bindings, never its text.
         let input: ReturningComposer?
         if origin != .selection, let shell, let owner = shell.windowController as? MainWindowController {
-            input = ReturningComposer(navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
-                                      edit: services.timeline.returningEdit(for: key), intent: answering ? .answer : .resume)
+            input = continuing ?? ReturningComposer(
+                navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
+                edit: services.timeline.returningEdit(for: key), intent: answering ? .answer : .resume)
             input?.openEditor = { [weak self] in self?.finishOpeningForTyping() }
             shell.returningComposer = input
         } else {

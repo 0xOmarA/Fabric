@@ -184,7 +184,9 @@ package final class RoomListModel: Observable {
         return (next, cached?.parameters == next ? cached?.page : nil)
     }
 
-    /// Draws the last compatible page immediately and always starts a live read for this scope.
+    /// A new DM moves its author to the top. Showing an old order even for a
+    /// frame can put someone else under the next click. Reuse only a checked
+    /// page there, or read immediately while the previous view is still intact.
     @discardableResult
     package func setFilter(_ filter: RoomListFilter) -> Bool {
         guard filter != query.parameters.filter else { return false }
@@ -192,7 +194,7 @@ package final class RoomListModel: Observable {
         var hasPage = false
         registrar.withMutation(of: self, keyPath: \.filter) {
             selectedPageChanges = nil
-            if let (parameters, page, dirty) = preparedPage, parameters == next {
+            if let (parameters, page, dirty) = preparedPage, parameters == next, filter != .people || !dirty.isSet {
                 registrar.withMutation(of: self, keyPath: \.content) {
                     storedContent = .loaded(page)
                     loadedParameters = dirty.isSet ? nil : next
@@ -200,7 +202,7 @@ package final class RoomListModel: Observable {
                 }
                 hasPage = true
                 preparedPage = nil
-            } else if let cached {
+            } else if filter != .people, let cached {
                 registrar.withMutation(of: self, keyPath: \.content) {
                     storedContent = .loaded(cached)
                     loadedParameters = nil

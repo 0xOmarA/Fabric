@@ -18,6 +18,37 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
     @Test(arguments: [true, false])
+    func returningToDMsBeforeTheListRefreshesKeepsTypingOutOfHome(visited: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let window = try #require(controller.window)
+        let direct = open.rooms[0]
+        try await open.showRoomWithRows(open.rooms[1])
+        if visited {
+            await open.scene.settled { controller.chooseRailTab(.directMessages) }
+            await open.scene.settle { open.session.shownRoom == direct }
+            await open.scene.settled { controller.chooseRailTab(.home) }
+        }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && controller.pane.composer?.draftRestored == true }
+        let home = try #require(controller.pane.composer?.textView)
+        window.makeFirstResponder(home)
+        home.insertText("For tomorrow", replacementRange: home.selectedRange())
+        await open.session.listModel.prepareFilter(.people)
+        let message = SceneMessage.text("$meet:fabric.test", in: direct, body: "Can you collect them?", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [message])
+        controller.chooseRailTab(.directMessages)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("e", window, code: 14))
+        await open.scene.settle { open.session.shownRoom == direct && controller.pane.composer?.draftRestored == true }
+        #expect(home.string == "For tomorrow")
+        #expect(controller.pane.composer?.textView.string == "ye")
+        await open.close()
+    }
+
+    @Test(arguments: [true, false])
     func backToTheDMListAndForwardToAChannelRestoreTheirOwnSidebars(usingSwitcher: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room2:fabric.test"]}"#, in: account.key)
