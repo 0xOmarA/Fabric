@@ -458,7 +458,9 @@ extension MainWindowController {
                  navigation: ticket, interactive: true, prepared: opening, revealingIn: leavesDMs ? .all : nil)
             resumeHistoryTyping(ticket, in: pane.composer)
         }
-        if session.readyForJump(to: key) { land(nil) }
+        let ready = session.readyForJump(to: key)
+        session.list.prepareJump(to: room)
+        if ready { land(nil) }
         else {
             // Find or another jump can arrive before the first page. Commit
             // the chosen room before the search field takes the keyboard.

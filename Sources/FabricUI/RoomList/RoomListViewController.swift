@@ -795,6 +795,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         guard target != displayed else {
             pending = .none
+            revealJoinedRoomIfReady()
             loadMoreIfNeeded()
             return
         }
@@ -1101,12 +1102,18 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             selectedSection = nil
         }
         selectedRoom = room
-        if room != pendingJoinedReveal { pendingJoinedReveal = nil }
+        if room != pendingJoinedReveal?.room { pendingJoinedReveal = nil }
         if moved {
             revealedRow = nil
             focus(nil)
             finishSelection(from: previousSection, reveal: !resuming && jumpOffset == nil)
-            if let room, let jumpOffset { restoreReadingOffset(jumpOffset, of: room) }
+            if let room, let jumpOffset {
+                if selectedSection == .directMessages, model?.extendingPage == true {
+                    pendingJoinedReveal = (room, jumpOffset)
+                } else {
+                    restoreReadingOffset(jumpOffset, of: room)
+                }
+            }
         } else if clearsCursor {
             restoreSelection()
             showKeyboardFocus()
@@ -1116,7 +1123,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Reveals the selected room's row as soon as it appears in the sidebar.
     package func revealJoinedRoom(_ room: RoomId, clearingSearchAndTag: Bool = false) {
         guard room == selectedRoom else { return }
-        pendingJoinedReveal = room
+        pendingJoinedReveal = (room, nil)
         if clearingSearchAndTag {
             let searching = !findText.isEmpty
             clearFind()
@@ -1130,8 +1137,16 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         revealJoinedRoomIfReady()
     }
 
-    /// The selected room whose joined row has yet to appear.
-    private var pendingJoinedReveal: RoomId?
+    /// Home pages names together, but displays DMs below rooms. On a committed jump
+    /// across that boundary fetch the DM's neighbours alongside the conversation.
+    package func prepareJump(to room: RoomId) {
+        guard let model, case .loaded(let page) = model.content, page.value.more == .available,
+              rowID(of: room) == .room(room, .directMessages), matchingOffset(for: room) != nil else { return }
+        model.loadMore(fullPage: true)
+    }
+
+    /// The selected room waiting for its neighbours, with a reading offset for a distant jump.
+    private var pendingJoinedReveal: (room: RoomId, offset: CGFloat?)?
     private var joinedRevealScheduled = false
     /// Loading more rooms can insert rows between the top of the viewport and a jump target.
     private var revealedRow: SidebarRowID?
@@ -1144,7 +1159,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             guard let self else { return }
             self.joinedRevealScheduled = false
             guard self.isViewLoaded, FormKit.window(of: self.view) != nil, !self.view.isHiddenOrHasHiddenAncestor,
-                  let room = self.pendingJoinedReveal, let index = self.row(of: room),
+                  let (room, offset) = self.pendingJoinedReveal, self.model?.extendingPage != true, let index = self.row(of: room),
                   case .room(let item, let section) = self.rows[index], item.section != .invites, item.standing == .member else { return }
             // A room fetched separately can be the temporary last row of the
             // first page. Place it with its neighbours when the page arrives.
@@ -1154,6 +1169,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             }
             self.pendingJoinedReveal = nil
             self.view.layoutSubtreeIfNeeded()
+            if let offset {
+                self.restoreReadingOffset(offset, of: room)
+                if self.readingOffset(of: room) != nil { return }
+            }
             self.revealedRow = self.rows[index].id
             self.revealSelectedRow(in: section, keepingContext: true)
         }

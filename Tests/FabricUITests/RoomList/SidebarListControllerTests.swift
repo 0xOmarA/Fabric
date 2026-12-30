@@ -870,6 +870,36 @@ struct SidebarListControllerTests {
         #expect(Set(unread) == [notices, later, stale])
     }
 
+    @Test(arguments: [false, true])
+    func aDistantDMOpensImmediatelyButScrollsOnlyOnce(unlessScrolled: Bool) async throws {
+        let store = try await ListsStore.make()
+        let dm = Self.id("alice")
+        let rooms = (100..<188).map { ListsRoom(room: Self.id("room\($0)"), name: "Studio \($0)") }
+        try await store.joinAll(rooms + [ListsRoom(room: dm, name: "Alice", members: [ListsStore.alice])])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!alice:example.org"]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        await window.run { list.displayed.count == RoomListModel.pageRows && window.scheduler.state == .paused }
+        let scroll = try #require(list.table.enclosingScrollView as? ListScrollView)
+        list.select(rooms[5].room)
+        let before = scroll.contentView.bounds.minY
+        list.prepareJump(to: dm)
+        list.select(dm)
+        #expect(Self.selectedRow(list) == .room(dm, .directMessages))
+        #expect(scroll.contentView.bounds.minY == before)
+        if unlessScrolled {
+            scroll.onWheel?()
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: 120))
+        }
+        await window.run { list.displayed.count == rooms.count + 1 && window.scheduler.state == .paused }
+        await Self.nextMainQueueTurn()
+        if unlessScrolled { #expect(scroll.contentView.bounds.minY == 120) }
+        else { #expect(list.readingOffset(of: dm) != nil) }
+        window.close()
+        await store.release()
+    }
+
     @Test func aJumpStaysOnItsRowWhenMoreRoomsLoadAboveIt() async throws {
         let store = try await ListsStore.make()
         let rooms = (100..<146).map { ListsRoom(room: Self.id("book\($0)"), name: "Book \($0)") }

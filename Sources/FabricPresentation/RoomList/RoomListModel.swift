@@ -262,6 +262,13 @@ package final class RoomListModel: Observable {
         query.update(next)
     }
 
+    /// A wider prefix of these same rows is on its way. A failed read
+    /// still leaves the sidebar free to reveal a row it already has.
+    package var extendingPage: Bool {
+        guard case .loaded = storedContent, let loadedParameters, loadedParameters.filter == filter else { return false }
+        return loadedParameters.rowCount < query.parameters.rowCount
+    }
+
     /// Reads again at the next frame (after a failure).
     package func refresh() {
         query.refresh()
