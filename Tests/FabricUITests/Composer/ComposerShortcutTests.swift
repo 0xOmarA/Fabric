@@ -11,6 +11,8 @@ struct ComposerShortcutTests {
     /// Texts typed with Slack's shortcuts and the document each gives; a newline is Shift-Return.
     nonisolated static let corpus: [(String, RichDocument)] = [
         ("plain words only", RichDocument(blocks: [.paragraph([.text("plain words only")])])),
+        ("22. Bring the rest.", RichDocument(blocks: [.paragraph([.text("22. Bring the rest.")])])),
+        ("007. Use the side gate.", RichDocument(blocks: [.paragraph([.text("007. Use the side gate.")])])),
         ("*bold* and _italic_ and ~gone~ and `code`", RichDocument(blocks: [.paragraph([
             .styled(.bold, [.text("bold")]), .text(" and "), .styled(.italic, [.text("italic")]), .text(" and "),
             .styled(.strikethrough, [.text("gone")]), .text(" and "), .styled(.code, [.text("code")]),
@@ -46,6 +48,16 @@ struct ComposerShortcutTests {
         harness.type(text)
 
         #expect(harness.view.document == expected)
+    }
+
+    @Test func anExplicitNumberedListCanStillStartAtAnotherNumber() throws {
+        let harness = ComposerHarness()
+        harness.view.toggleComposerNumberedList(nil)
+        harness.type("22. Shapes\nSizes")
+        let start = try ListStart(22)
+        #expect(harness.view.document == RichDocument(blocks: [.list(.numbered(start: start), items: [
+            [.paragraph([.text("Shapes")])], [.paragraph([.text("Sizes")])]
+        ])]))
     }
 
     /// The new-line key continues a quote, as Slack's box does, and Backspace on the empty quoted line leaves it.

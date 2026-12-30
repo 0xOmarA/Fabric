@@ -91,7 +91,14 @@ package enum VisibleText {
                 }
             case .quote(let blocks): lines(of: blocks, maths: maths, target: target)
             case .codeBlock(_, let code): [Passage(code.revealForDisplay())]
-            case .list(_, let items): items.flatMap { lines(of: $0, maths: maths, target: target) }
+            case .list(let style, let items):
+                items.enumerated().flatMap { offset, item in
+                    var content = lines(of: item, maths: maths, target: target)
+                    if case .shown = maths, case .numbered(let start) = style, let first = content.first {
+                        content[0] = Passage(joining: [Passage(start.displayMarker(at: offset)), first])
+                    }
+                    return content
+                }
             case .table(let table):
                 (table.header + table.body).map { row in
                     Passage(joining: row.cells.map { cell in

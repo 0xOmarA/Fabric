@@ -180,6 +180,9 @@ extension ComposerTextView {
               opaqueRanges(in: NSRange(location: paragraph.location, length: typedLength)).isEmpty else {
             return false
         }
+        // “22. Can you bring them?” is an answer. Start a list on “1. ”
+        // or use the writer's chosen number inside an explicit list.
+        if case .numberedItem = shortcut.block, typed != "1. ", current?.block.isListItem != true { return false }
         let depth = shortcut.block.isListItem && current?.block.isListItem == true ? (current?.depth ?? 0) : 0
         let leavesQuote = current?.block.isListItem == true && !shortcut.block.isListItem
         let block: ComposerParagraph

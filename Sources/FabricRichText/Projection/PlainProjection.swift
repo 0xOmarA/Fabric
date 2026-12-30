@@ -198,14 +198,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
 
     /// The lines of one list item.
     private func listItem(_ item: [RichBlock], style: ListStyle, offset: Int) -> [String] {
-        let inner = lines(of: item)
-        if marksLists, let first = inner.first {
-            let mark = switch style {
-            case .bulleted: "•"
-            case .numbered(let start): "\(start.number(at: offset))."
-            }
-            return [mark + "\u{00a0}" + first] + inner.dropFirst()
-        }
+        var inner = lines(of: item)
         switch purpose {
         case .export, .outgoingBody:
             let marker =
@@ -217,9 +210,19 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return inner.enumerated().map { index, line in
                 index == 0 ? marker + line : line.isEmpty ? line : indent + line
             }.ifEmpty([String(marker.dropLast())])
-        case .accessibility(let words):
-            return [words.listItem] + inner
-        case .notification, .preview, .searchIndex, .searchResult:
+        case .accessibility, .notification, .preview:
+            // Numbering can carry the answer itself, even in a one-item list.
+            // Keep it out of the stored search terms and their highlight offsets.
+            if let first = inner.firstIndex(where: { !$0.isEmpty }) {
+                switch style {
+                case .numbered(let start): inner[first] = start.displayMarker(at: offset) + inner[first]
+                case .bulleted where marksLists: inner[first] = "•\u{00a0}" + inner[first]
+                case .bulleted: break
+                }
+            }
+            if case .accessibility(let words) = purpose { return [words.listItem] + inner }
+            return inner
+        case .searchIndex, .searchResult:
             return inner
         }
     }

@@ -109,6 +109,9 @@ package struct ListStart: Sendable, Hashable {
         return (try? ListStart(sign == "-" ? -magnitude : magnitude)) ?? .one
     }
 
+    /// Keep the number beside its first word in short summaries.
+    func displayMarker(at offset: Int) -> String { "\(number(at: offset)).\u{00a0}" }
+
     /// The number of the item at `offset` from the first, clamped to the range so a renderer never traps.
     package func number(at offset: Int) -> Int {
         let (sum, overflow) = value.addingReportingOverflow(offset)

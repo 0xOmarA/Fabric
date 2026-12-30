@@ -174,14 +174,24 @@ struct PlainProjectionTests {
         let accessibility = Fixtures.project(document, .accessibility(Fixtures.vocabulary))
 
         #expect(export == "> quoted\n\n9. nine\n10. ten\n\n```sh\nls -l\n```")
-        #expect(accessibility == "[quote]\nquoted\n[item]\nnine\n[item]\nten\n[code]\nls -l")
+        #expect(accessibility == "[quote]\nquoted\n[item]\n9.\u{00a0}nine\n[item]\n10.\u{00a0}ten\n[code]\nls -l")
+    }
+
+    @Test func aQuantityInAListIsStillPartOfTheAnswer() {
+        let document = RichContent.document(html: #"<ol start="22"><li>Keep the extras.</li></ol>"#)
+        let visible = "22.\u{00a0}Keep the extras."
+        #expect(VisibleText.shown(of: document) == visible)
+        #expect(Fixtures.project(document, .preview(Fixtures.vocabulary)) == visible)
+        #expect(Fixtures.project(document, .notification(Fixtures.vocabulary)) == visible)
+        #expect(Fixtures.project(document, .searchIndex) == "Keep the extras.")
+        #expect(Fixtures.project(document, .outgoingBody) == "22. Keep the extras.")
     }
 
     /// Whether a document holds something whose text depends on the surface: a spoiler, a mention or a link
     /// (the export adds a link's destination).
     private static func hasSurfaceWords(_ document: RichDocument) -> Bool {
         let dump = DocumentDump.dump(document)
-        return dump.contains("spoiler") || dump.contains("@<") || dump.contains("a<")
+        return dump.contains("spoiler") || dump.contains("@<") || dump.contains("a<") || dump.contains(/ol-?[0-9]+\[/)
     }
 
     /// Whether a document has only paragraphs and headings, which the export writes without markers.
