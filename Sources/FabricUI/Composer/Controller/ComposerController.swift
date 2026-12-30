@@ -423,6 +423,7 @@ package final class ComposerController: NSObject {
                 undo.registerUndo(withTarget: self) { editor in
                     editor.replaceFiles(previous, pastes: previousPastes)
                 }
+                if next.isEmpty && textView.string.isEmpty && pollDraft == nil { changeDraftReview(to: false) }
             }
         } else {
             undo.removeAllActions(withTarget: self)
@@ -644,6 +645,18 @@ package final class ComposerController: NSObject {
         stateChanged()
     }
 
+    /// Clearing the last part of an unreviewed message frees the editor.
+    /// Undo must restore its protection in the same step as its content.
+    func changeDraftReview(to required: Bool) {
+        guard needsDraftReview != required else { return }
+        let previous = needsDraftReview
+        undo.registerUndo(withTarget: self) { editor in
+            editor.changeDraftReview(to: previous)
+            editor.stateChanged()
+        }
+        needsDraftReview = required
+    }
+
     /// Tells the surface the composer changed.
     func stateChanged() {
         observer?.composerStateChanged(self)
@@ -725,7 +738,7 @@ extension ComposerController: ComposerTextViewActions {
     /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
         pendingAnswer = nil
-        if view.string.isEmpty && attachments.isEmpty && pollDraft == nil { needsDraftReview = false }
+        if view.string.isEmpty && attachments.isEmpty && pollDraft == nil { changeDraftReview(to: false) }
         host?.composerDidEditText(self)
         changedByPerson = true
         applyPendingRestore()

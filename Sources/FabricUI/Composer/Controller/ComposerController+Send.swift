@@ -375,16 +375,21 @@ extension ComposerController {
 
     /// Availability during layout must not serialize the document or its selection.
     var canSetDraftAside: Bool {
+        earlierMessage == nil && canSeparateMessage
+    }
+
+    private var canSeparateMessage: Bool {
         draftKey?.thread == .main && model.mode == model.restingMode && draftRestored && !draftSendCheckPending &&
-            !textView.hasMarkedText() && earlierMessage == nil && !startingPoll && !holdsSave && !needsDraftReview &&
+            !textView.hasMarkedText() && !startingPoll && !holdsSave && !needsDraftReview &&
             notice == nil && sendsInFlight == 0 && heldSend == nil &&
             (!textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil)
     }
 
     @discardableResult
     func setDraftAside(whenOpening: Bool = false) -> Bool {
-        guard canSetDraftAside, let previous = EarlierMessage(textView.document, position: draftPosition) else { return false }
-        if let draftKey { (drafts as? DraftKeeper)?.keepEarlierFiles(previous, for: draftKey) }
+        guard canSeparateMessage, whenOpening || earlierMessage == nil,
+            let previous = EarlierMessage(textView.document, position: draftPosition) else { return false }
+        if let draftKey, let keeper = drafts as? DraftKeeper, !keeper.keepEarlierFiles(previous, for: draftKey) { return false }
         earlierMessage = previous
         _ = takeAttachments()
         pollDraft = nil
@@ -408,7 +413,7 @@ extension ComposerController {
         let fresh = textView.document
         if earlierHasExtras {
             guard fresh.blocks.isEmpty, attachments.isEmpty else { return }
-            self.earlierMessage = nil
+            self.earlierMessage = previous.position?.earlier
             pollDraft = previous.position?.poll
             pendingAnswer = previous.position?.answer
             textView.setDocument(previous.document, position: previous.position)
@@ -593,13 +598,13 @@ extension ComposerController {
         guard draft.key == draftKey, !draftChanged, !textView.hasMarkedText(), !draftSendCheckPending,
             !holdsSave, heldSend == nil, !isEditing, !startingPoll else { return }
         if let previous = earlierMessage?.read(), textView.string.isEmpty, pollDraft == nil, attachments.isEmpty,
-           draft.position?.earlier == nil, previous.document == draft.document, previous.position?.poll == draft.poll {
-            earlierMessage = nil
+           draft.position?.earlier == previous.position?.earlier, previous.document == draft.document, previous.position?.poll == draft.poll {
+            earlierMessage = previous.position?.earlier
             stateChanged()
             return
         }
         guard pollDraft == draft.poll, textView.document == draft.document, earlierMessage == draft.position?.earlier,
-              needsDraftReview == draft.needsReview else { return }
+              needsDraftReview == draft.needsReview || (needsDraftReview && !changedByPerson) else { return }
         needsDraftReview = false
         _ = takeAttachments()
         pollDraft = nil

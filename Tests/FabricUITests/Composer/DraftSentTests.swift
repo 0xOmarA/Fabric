@@ -1,4 +1,5 @@
 import AppKit
+import FabricJSON
 import FabricCore
 import FabricPresentation
 import FabricRichText
@@ -72,13 +73,15 @@ struct DraftSentTests {
         #expect(writer.earlierMessage?.read()?.document == old)
     }
 
-    @Test func anInterruptedQuickSendRecoversOnlyTheUnsentText() async throws {
+    @Test(arguments: [false, true])
+    func anInterruptedQuickSendRecoversOnlyTheUnsentText(twoNotes: Bool) async throws {
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()
         let room = ComposerFixture.draftKey
         let old = RichDocument(blocks: [.paragraph([.text("Initial proposal")])])
         let quick = RichDocument(blocks: [.paragraph([.text("Ready now")])])
-        let earlier = try #require(EarlierMessage(old, position: nil))
+        let oldest = twoNotes ? EarlierMessage(RichDocument(blocks: [.paragraph([.text("Ask Maya.")])]), position: nil) : nil
+        let earlier = try #require(EarlierMessage(old, position: oldest?.appending(to: nil)))
         let transaction = TransactionId.generate()
         let store = try await DraftStore.open(url, sealing: key)
         try await store.markSending(quick, position: earlier.appending(to: nil), as: transaction, for: room)
@@ -90,7 +93,33 @@ struct DraftSentTests {
         await writer.sendsSettled()
         #expect(sender.sent.isEmpty)
         #expect(writer.textView.string.isEmpty)
-        #expect(try await reopened.draft(for: room).read == .saved(old))
+        let remaining = try await reopened.draft(for: room)
+        #expect(remaining.read == .saved(old))
+        #expect(remaining.position?.earlier == oldest)
+    }
+
+    @Test func discardingTheLatestNoteKeepsTheEarlierOnesSeparate() async throws {
+        let keeper = DraftKeeper(store: try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey()))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await writer.restoreDraft()
+        for text in ["First", "Second", "Third"] {
+            writer.beginSeparateMessage()
+            writer.textView.insertText(text, replacementRange: writer.textView.selectedRange())
+        }
+        await writer.saveDraft()
+        let current = try #require(try await keeper.drafts(of: ComposerFixture.draftKey.account).first)
+        #expect(current.earlierCount == 2)
+        let next = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await next.restoreDraft()
+        next.beginSeparateMessage()
+        try #require(next.earlierMessage?.count == 3)
+        next.discardIfShowing(current)
+        try await keeper.discard(current)
+        next.joinEarlierMessage()
+        #expect(next.textView.string == "Second")
+        #expect(next.earlierMessage?.read()?.document == RichDocument(blocks: [.paragraph([.text("First")])]))
+        #expect(sender.sent.isEmpty)
     }
 
     @Test(arguments: [false, true])
@@ -185,7 +214,8 @@ struct DraftSentTests {
         first.textView.insertText("I’m outside.", replacementRange: first.textView.selectedRange())
         try #require(first.setDraftAside())
         first.textView.insertText("The tickets are here.", replacementRange: first.textView.selectedRange())
-        if withFile { first.attach([.file(try Self.file().deletingLastPathComponent().appending(path: "Tickets.pdf"))]) }
+        let file = ComposerAttachment.file(try Self.file().deletingLastPathComponent().appending(path: "Tickets.pdf"))
+        if withFile { first.attach([file]) }
         first.textView.selectAll(nil)
         await first.saveDraft()
         clock.withLock { $0 = 200 }
@@ -204,25 +234,85 @@ struct DraftSentTests {
         writer.keepDraftNow()
         let saved = try #require(try await keeper.drafts(of: ComposerFixture.draftKey.account).first)
         #expect(saved.savedAt == 100)
+        #expect(writer.earlierMessage?.count == 2 && writer.textView.string.isEmpty && writer.attachments.isEmpty)
         writer.textView.insertText("Are we going?", replacementRange: writer.textView.selectedRange())
         writer.send()
         await writer.sendsSettled()
-        #expect(sender.sent.isEmpty)
-        #expect(writer.needsDraftReview)
-        #expect(writer.textView.string == "The tickets are here.\nAre we going?")
+        #expect(sender.sent.map { $0.content["body"] } == ["Are we going?"])
+        writer.joinEarlierMessage()
+        #expect(writer.textView.string == "The tickets are here.")
+        #expect(writer.attachments == (withFile ? [file] : []))
         #expect(writer.earlierMessage?.read()?.document == RichDocument(blocks: [.paragraph([.text("I’m outside.")])]))
     }
 
-    @Test func aThirdThoughtCannotSendOrReplaceUnseenText() async throws {
+    @Test(arguments: [false, true])
+    func undoRestoresTheReviewAlongWithTheDraft(removeFileFirst: Bool) async throws {
+        let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey())
+        var position = try #require(DraftEditingPosition.including(["Board.txt"]))
+        position.needsReview = true
+        let document = RichDocument(blocks: [.paragraph([.text("Here is the board.")]), .paragraph([.text("Are you coming?")])])
+        try await store.save(document, position: position, for: ComposerFixture.draftKey)
+        let editor = Self.composer(drafts: DraftKeeper(store: store), sender: GatedSender(failing: nil, gate: Self.openGate()), sent: NoSentTransactions())
+        await editor.restoreDraft()
+        let view = editor.textView
+        let undo = try #require(view.undoManager)
+        let shown = view.document
+        try #require(editor.needsDraftReview && editor.attachments == [.missing("Board.txt")])
+        try #require(view.string == "Here is the board.\nAre you coming?")
+        if removeFileFirst { editor.removeAttachment(at: 0) }
+        view.selectAll(nil)
+        view.deleteBackward(nil)
+        if !removeFileFirst { editor.removeAttachment(at: 0) }
+        #expect(!editor.needsDraftReview && view.string.isEmpty && editor.attachments.isEmpty)
+        undo.undo()
+        #expect(editor.needsDraftReview)
+        undo.undo()
+        #expect(editor.needsDraftReview)
+        #expect(view.document == shown)
+        #expect(editor.attachments == [.missing("Board.txt")])
+        undo.redo()
+        undo.redo()
+        #expect(!editor.needsDraftReview && view.string.isEmpty && editor.attachments.isEmpty)
+    }
+
+    @Test func laterNotesCannotTakeAnEarlierFilesAccess() async throws {
+        let url = try Self.file()
+        let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "Tickets.pdf"))
+        let keeper = DraftKeeper(store: try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await writer.restoreDraft()
+        writer.textView.insertText("Tickets", replacementRange: writer.textView.selectedRange())
+        writer.attach([file])
+        try #require(writer.setDraftAside())
+        writer.textView.insertText("Ask Sam", replacementRange: writer.textView.selectedRange())
+        writer.beginSeparateMessage()
+        writer.textView.insertText("Where are you?", replacementRange: writer.textView.selectedRange())
+        writer.send()
+        await writer.sendsSettled()
+        #expect(sender.sent.map { $0.content["body"] } == ["Where are you?"])
+        let next = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await next.restoreDraft()
+        #expect(next.textView.string == "Ask Sam" && next.attachments.isEmpty)
+        next.textView.selectAll(nil)
+        next.textView.deleteBackward(nil)
+        next.joinEarlierMessage()
+        #expect(next.textView.string == "Tickets" && next.attachments == [file])
+    }
+
+    @Test func anEarlierFileStaysWithItsNoteWhenALaterReplyNeedsReview() async throws {
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()
         let store = try await DraftStore.open(url, sealing: key)
         let sender = GatedSender(failing: nil, gate: Self.openGate())
-        let first = Self.composer(drafts: store, sender: sender, sent: NoSentTransactions())
+        let first = Self.composer(drafts: DraftKeeper(store: store), sender: sender, sent: NoSentTransactions())
         await first.restoreDraft()
         first.textView.insertText("Proposed fees", replacementRange: first.textView.selectedRange())
+        first.attach([.missing("Terms.pdf")])
         #expect(first.setDraftAside())
+        try #require(first.earlierMessage?.read()?.position?.fileNames == ["Terms.pdf"])
         first.textView.insertText("I need to check first.", replacementRange: first.textView.selectedRange())
+        first.attach([.missing("Estimate.pdf")])
         first.textView.selectAll(nil)
         first.beginSeparateMessage()
         first.textView.insertText("Meet us outside.", replacementRange: first.textView.selectedRange())
@@ -230,6 +320,8 @@ struct DraftSentTests {
         await first.sendsSettled()
         #expect(sender.sent.isEmpty)
         #expect(first.textView.string == "I need to check first.\nMeet us outside.")
+        #expect(first.attachments == [.missing("Estimate.pdf")])
+        first.removeAttachment(at: 0)
         await first.saveDraft()
 
         let reopened = try await DraftStore.open(url, sealing: key)
@@ -242,7 +334,9 @@ struct DraftSentTests {
         next.send()
         await next.sendsSettled()
         #expect(sender.sent.count == 1)
-        #expect(try await reopened.draft(for: ComposerFixture.draftKey).read == .saved(RichDocument(blocks: [.paragraph([.text("Proposed fees")])])))
+        let previous = try await reopened.draft(for: ComposerFixture.draftKey)
+        #expect(previous.read == .saved(RichDocument(blocks: [.paragraph([.text("Proposed fees")])])))
+        #expect(previous.position?.fileNames == ["Terms.pdf"])
     }
 
     @Test(arguments: [true, false])

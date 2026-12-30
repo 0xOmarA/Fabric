@@ -305,6 +305,7 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package var fileNames: [String] { files?.names ?? position?.fileNames ?? [] }
     package var poll: ComposerPollDraft? { position?.poll }
     package var hasEarlierMessage: Bool { position?.earlier != nil }
+    package var earlierCount: Int { position?.earlier?.count ?? 0 }
     package var needsReview: Bool { position?.needsReview == true }
     package var earlierQuote: UserText? {
         position?.earlier?.read().map { ComposerReplyPreview.excerpt($0.document, files: $0.position?.fileNames ?? []) }

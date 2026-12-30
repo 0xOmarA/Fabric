@@ -122,9 +122,15 @@ package final class DraftKeeper: DraftStoring {
         changed()
     }
 
-    func keepEarlierFiles(_ message: EarlierMessage, for key: TimelineKey) {
+    /// Keep one selection with its exact draft. New text can go above it,
+    /// but never replace its access with a different selection.
+    func keepEarlierFiles(_ message: EarlierMessage, for key: TimelineKey) -> Bool {
+        if let kept = earlierFiles[key], message.count > kept.message.count, message.includes(kept.message) {
+            return selections[key] == nil
+        }
         if let files = selections[key] { earlierFiles[key] = (message, files) }
         else { earlierFiles[key] = nil }
+        return true
     }
 
     func files(for message: EarlierMessage, in key: TimelineKey) -> DraftFiles? {
@@ -351,7 +357,7 @@ package final class DraftKeeper: DraftStoring {
         generation &+= 1
         listedDrafts[key] = nil
         if let kept = earlierFiles[key] {
-            if position?.earlier == kept.message {
+            if position?.earlier?.includes(kept.message) == true {
                 if selections[key] === kept.files { selections[key] = nil }
             } else if selections[key] !== kept.files {
                 earlierFiles[key] = nil

@@ -858,10 +858,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerForwardFailedStorage
     case composerForwardUnreadable
     case composerForwardChanged
+    case composerResumeLatest
     case composerCheckDraft
     case composerKeepTogether
     case composerSetDraftAside
-    case composerSingleDraft
     case composerDraftTooLongToSetAside
     case composerJoinEarlierDraft
     case composerDraftNotSaved
@@ -3437,10 +3437,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerForwardFailedStorage: return .literal("The message wasn't forwarded because of a storage problem.")
         case .composerForwardUnreadable: return .literal("The message wasn't forwarded because it was removed or can't be read any more.")
         case .composerForwardChanged: return .literal("The message changed. Open Forward again to review the latest version.")
+        case .composerResumeLatest: return .literal("Resume latest")
         case .composerCheckDraft: return .literal("This message includes text from a saved draft. Check it before sending.")
         case .composerKeepTogether: return .literal("Keep together")
         case .composerSetDraftAside: return .literal("Set draft aside")
-        case .composerSingleDraft: return .literal("1 draft in this conversation")
         case .composerDraftTooLongToSetAside: return .literal("This draft is too long to set aside. Your message is still here.")
         case .composerJoinEarlierDraft: return .literal("Insert above")
         case .composerDraftNotSaved: return .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
@@ -5316,7 +5316,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case joinLinkCount
     case joinLinkJoiningAs
     case knockLinkAskingAs
-    case composerEarlierDraft
+    case composerEarlierDrafts
     case composerSeveralDrafts
     case forwardFailureWithDestination
     case composerLinkDestination
@@ -6679,10 +6679,11 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
             ])
-        case .composerEarlierDraft:
+        case .composerEarlierDrafts:
             return L10nTemplate(segments: [
-                .literal("Earlier draft  ·  "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" earlier drafts  ·  "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .composerSeveralDrafts:
             return L10nTemplate(segments: [
@@ -9472,6 +9473,24 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" person"),
                     ]))
+        case .composerEarlierDrafts:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Earlier draft  ·  "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                    ]))
+        case .composerSeveralDrafts:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" draft in this conversation"),
+                    ]))
         case .composerPreparingFiles:
             L10nPluralForms(
                 selector: .p1,
@@ -10711,12 +10730,12 @@ extension L10n {
         resolver.render(key: L10nFormat.knockLinkAskingAs, arguments: [.plain(user)])
     }
 
-    /// The earlier message remains a private draft when someone began a second note before the conversation appeared.
-    package static func composerEarlierDraft(quote: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.composerEarlierDraft, arguments: [.user(quote)])
+    /// The most recent earlier draft is previewed while writing a separate message.
+    package static func composerEarlierDrafts(count: Int, quote: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.composerEarlierDrafts, arguments: [.integer(count), .user(quote)])
     }
 
-    /// The draft count includes replies in other threads.
+    /// The pencil in the composer counts drafts in the open conversation, including threads.
     package static func composerSeveralDrafts(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.composerSeveralDrafts, arguments: [.integer(count)])
     }

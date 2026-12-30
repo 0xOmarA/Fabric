@@ -3198,9 +3198,12 @@
 /* The message changed just as the user confirmed or retried a forward. */
 "composerForwardChanged" = "The message changed. Open Forward again to review the latest version.";
 
-/* The earlier message remains a private draft when someone began a second note before the conversation appeared. */
-/* @args quote:user */
-"composerEarlierDraft" = "Earlier draft  ·  %1$@";
+/* The most recent earlier draft is previewed while writing a separate message. */
+/* @args count:int, quote:user */
+"composerEarlierDrafts" = "%1$d earlier drafts  ·  %2$@";
+
+/* Resume the note shown in the preview. Other unsent notes stay separate. */
+"composerResumeLatest" = "Resume latest";
 
 /* The person began writing before seeing an existing draft that cannot be set aside. */
 "composerCheckDraft" = "This message includes text from a saved draft. Check it before sending.";
@@ -3212,9 +3215,6 @@
 "composerSetDraftAside" = "Set draft aside";
 
 /* The pencil in the composer counts drafts in the open conversation, including threads. */
-"composerSingleDraft" = "1 draft in this conversation";
-
-/* The draft count includes replies in other threads. */
 /* @args count:int */
 "composerSeveralDrafts" = "%1$d drafts in this conversation";
 

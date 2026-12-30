@@ -46,6 +46,38 @@
 			<string>Delete %1$d drafts?</string>
 		</dict>
 	</dict>
+	<key>composerEarlierDrafts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Earlier draft  ·  %2$@</string>
+			<key>other</key>
+			<string>%1$d earlier drafts  ·  %2$@</string>
+		</dict>
+	</dict>
+	<key>composerSeveralDrafts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d draft in this conversation</string>
+			<key>other</key>
+			<string>%1$d drafts in this conversation</string>
+		</dict>
+	</dict>
 	<key>composerPreparingFiles</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

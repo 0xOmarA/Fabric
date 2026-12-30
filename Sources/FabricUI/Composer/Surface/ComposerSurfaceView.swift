@@ -827,8 +827,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             noticeRow.show(L10n.composerCheckDraft(), actionTitle: L10n.composerKeepTogether())
         } else if earlier, let quote = composer?.earlierQuote {
             let empty = composer?.textView.string.isEmpty == true && chips.isEmpty
-            let action = empty ? L10n.newMessageResumeDraft() : (composer?.earlierHasExtras == true ? nil : L10n.composerJoinEarlierDraft())
-            noticeRow.show(L10n.composerEarlierDraft(quote: quote), actionTitle: action, content: empty ? .resumeDraft : .draft)
+            let count = composer?.earlierMessage?.count ?? 0
+            let resume = count > 1 ? L10n.composerResumeLatest() : L10n.newMessageResumeDraft()
+            let action = empty ? resume : (composer?.earlierHasExtras == true ? nil : L10n.composerJoinEarlierDraft())
+            let text = L10n.composerEarlierDrafts(count: count, quote: quote)
+            noticeRow.show(text, actionTitle: action, content: empty ? .resumeDraft : .draft)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
@@ -1860,7 +1863,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let hasRoom = composer?.model.room != nil
         let hasDraft = composer?.pollForDraft != nil || sendability.hasText || (!showingSubmittedFiles && !chips.isEmpty)
         resumedDraft = hasDraft && composer?.earlierMessage == nil && (resumedDraft || composer?.changedByPerson == false)
-        let inThisBox = (hasDraft ? 1 : 0) + (composer?.earlierMessage == nil ? 0 : 1)
+        let inThisBox = (hasDraft ? 1 : 0) + (composer?.earlierMessage?.count ?? 0)
         let count = hasRoom ? otherDrafts.count + inThisBox : (restingDraft == nil ? 0 : 1)
         let reply = count == 1 && resumeReply != nil && composer?.draftKey?.thread == .main ? otherDrafts.first : nil
         guard shownDraftCount != count || replyToResume != reply else { return }
@@ -1869,7 +1872,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : (reply == nil ? .iconButtonGlyph : .link)
         draftsButton.ignoresHover = count == 0
         draftsButton.isEnabled = count > 0
-        let draftCount = hasRoom ? (count == 1 ? L10n.composerSingleDraft() : L10n.composerSeveralDrafts(count: count)) : L10n.draftsPageTabDrafts()
+        let draftCount = hasRoom ? L10n.composerSeveralDrafts(count: count) : L10n.draftsPageTabDrafts()
         let label = reply == nil ? draftCount : L10n.newMessageResumeDraft()
         draftsButton.slackTooltip = SlackTooltip(label, delay: ComposerToolMotion.tooltipDelay)
         draftsButton.setVoiceOverLabel(label)

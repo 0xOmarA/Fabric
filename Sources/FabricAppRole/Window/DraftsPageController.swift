@@ -379,7 +379,7 @@ package final class DraftsPageController: ProgrammaticViewController {
             let destination = context.destination
             var thread = false
             if case .thread = draft.key.thread { thread = true }
-            let earlier = draft.earlierQuote.map { L10n.composerEarlierDraft(quote: $0) }
+            let earlier = draft.earlierQuote.map { L10n.composerEarlierDrafts(count: draft.earlierCount, quote: $0) }
             let detail = context.standing == .joined && thread ? parentLine(context) : earlier
             return .card(DraftsPageCard(
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,

@@ -32,6 +32,7 @@ extension ComposerController {
             textView.undoManager?.registerUndo(withTarget: self) { editor in
                 editor.replacePoll(with: previous)
             }
+            if draft == nil && textView.string.isEmpty && attachments.isEmpty { changeDraftReview(to: false) }
         }
         pollDraft = draft
         if previous == nil, pollForDraft == nil { stateChanged() }

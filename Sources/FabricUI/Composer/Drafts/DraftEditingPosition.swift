@@ -28,8 +28,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
         let selection: NSRange
     }
     var answer: Answer?
-    /// One older unsent message can coexist with a quick reply. This is
-    /// local editing state, never part of the outgoing document.
+    /// Unsent messages stay in local editing state, outside the outgoing document.
     var earlier: EarlierMessage?
     var needsReview = false
     var hasContent: Bool { poll != nil || !fileNames.isEmpty || earlier != nil }
@@ -83,7 +82,7 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
     private static let addressesPrefix = "<!--fabric-draft-addresses "
     private static let pollPrefix = "<!--fabric-draft-poll "
     private static let reviewPrefix = "<!--fabric-draft-review"
-    private static let earlierPrefix = "<!--fabric-earlier-draft "
+    fileprivate static let earlierPrefix = "<!--fabric-earlier-draft "
     private static let answerPrefix = "<!--fabric-draft-answer "
     var header: String {
         // Separate comments keep the existing selection header and HTML readable on older builds.
@@ -102,8 +101,8 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
             }
         }
         if needsReview { result += Self.reviewPrefix + "-->" }
-        if let earlier {
-            result += Self.earlierPrefix + earlier.encoded + "-->"
+        for entry in earlier?.entries ?? [] {
+            result += Self.earlierPrefix + entry.revealForDisplay() + "-->"
         }
         return result
     }
@@ -153,34 +152,45 @@ nonisolated package struct DraftEditingPosition: Equatable, Sendable {
             }
         }
         result.needsReview = take(reviewPrefix) != nil
-        if let words = take(earlierPrefix) {
-            result.earlier = EarlierMessage(encoded: String(words))
-        }
+        var notes: [UserText] = []
+        while let words = take(earlierPrefix) { notes.append(UserText(String(words))) }
+        if !notes.isEmpty { result.earlier = EarlierMessage(entries: notes) }
         return (String(html), result)
     }
 }
 
-/// Stored only inside the same sealed row as the active editor. Keep the
-/// original selection, blank paragraphs and formatting intact across relaunch.
+/// Newest first. Repeat the existing entry inside the same sealed row so a
+/// new interruption never re-encodes all the older drafts inside another one.
 nonisolated struct EarlierMessage: Equatable, Sendable {
-    private let source: UserText
-    var encoded: String { source.revealForDisplay() }
+    fileprivate let entries: [UserText]
+    var count: Int { entries.count }
 
     init?(_ document: RichDocument, position: DraftEditingPosition?) {
-        guard !document.blocks.isEmpty || position?.hasContent == true, position?.earlier == nil, position?.needsReview != true else { return nil }
-        let html = (position?.header ?? "") + HTMLSerializer.draft(document)
+        let active = position?.keeping(nil)
+        guard !document.blocks.isEmpty || active?.hasContent == true, active?.needsReview != true else { return nil }
+        let html = (active?.header ?? "") + HTMLSerializer.draft(document)
         let value = Data(html.utf8).base64EncodedString()
-        guard value.utf8.count < ComposerLimits.draftCap / 2 else { return nil }
-        self.source = UserText(value)
+        let older = position?.earlier?.entries ?? []
+        let overhead = DraftEditingPosition.earlierPrefix.utf8.count + "-->".utf8.count
+        let size = older.reduce(value.utf8.count) { $0 + $1.revealForDisplay().utf8.count + overhead }
+        guard size < ComposerLimits.draftCap / 2 else { return nil }
+        entries = [UserText(value)] + older
     }
 
-    fileprivate init(encoded: String) { source = UserText(encoded) }
+    fileprivate init(entries: [UserText]) { self.entries = entries }
+
+    /// A newer note can sit above a file without gaining access to it.
+    func includes(_ earlier: Self) -> Bool {
+        entries.suffix(earlier.count).elementsEqual(earlier.entries)
+    }
 
     func read() -> (document: RichDocument, position: DraftEditingPosition?)? {
-        guard let bytes = Data(base64Encoded: encoded), let text = String(data: bytes, encoding: .utf8) else { return nil }
+        guard let encoded = entries.first?.revealForDisplay(), let bytes = Data(base64Encoded: encoded),
+              let text = String(data: bytes, encoding: .utf8) else { return nil }
         let (body, position) = DraftEditingPosition.unpack(text)
         guard position?.earlier == nil else { return nil }
-        return (RichContent.draft(html: body), position)
+        let rest = count > 1 ? EarlierMessage(entries: Array(entries.dropFirst())).appending(to: position) : position
+        return (RichContent.draft(html: body), rest)
     }
 
     func appending(to position: DraftEditingPosition?) -> DraftEditingPosition {
