@@ -312,7 +312,7 @@ extension ComposerController {
     private func noteDraftRestored() {
         guard !draftRestored else { return }
         draftRestored = true
-        if separateReplyOnRestore { prepareForDirectReply() }
+        if separateReplyOnRestore { prepareForActivityReply() }
         draftRestoredChanged()
     }
 
@@ -348,9 +348,9 @@ extension ComposerController {
         return true
     }
 
-    /// Present the same empty reply whether the writer clicks in the editor,
-    /// moves to DMs or starts typing from the list. Leave an active edit alone.
-    package func prepareForDirectReply() {
+    /// An Activity row keeps keyboard focus while its conversation opens.
+    /// Prepare the same fresh reply for a click as for typing from the feed.
+    package func prepareForActivityReply() {
         separateReplyOnRestore = !draftRestored
         guard draftRestored, !changedByPerson, !draftChanged, model.mode == model.restingMode,
               !textView.hasMarkedText(), !draftSendCheckPending, notice?.isDraftRecovery != true else { return }

@@ -14,7 +14,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
-    private func inboxWithTwoMentions(fromHome: Bool = false, direct: Bool = false) async throws -> (OpenWindow, NSTableView, [UserId]) {
+    private func inboxWithTwoMentions(
+        fromHome: Bool = false, direct: Bool = false, changeRoom: Bool = false
+    ) async throws -> (OpenWindow, NSTableView, [UserId]) {
         let other = try UserId("@design:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, messages: fromHome ? 3 : 0) { scene, account in
             if direct {
@@ -30,7 +32,7 @@ struct ActivityMentionsTests {
             await open.scene.settle { draft.draftRestored }
             draft.textView.insertText("Monday", replacementRange: draft.textView.selectedRange())
             draft.keepDraftNow()
-            if direct { try await open.showRoomWithRows(open.rooms[1]) }
+            if changeRoom { try await open.showRoomWithRows(open.rooms[1]) }
         }
         let names = [AppScene.alice, other]
         let alerts = names.enumerated().map { index, user in
@@ -144,9 +146,11 @@ struct ActivityMentionsTests {
         await open.close()
     }
 
-    @Test(arguments: [false, true])
-    func aDMOpenedFromActivityOffersTheDraftBeforeTheFirstClick(switchTabs: Bool) async throws {
-        let (open, table, names) = try await inboxWithTwoMentions(fromHome: true, direct: true)
+    enum ReplyRoute: CaseIterable { case mention, direct, switchToDMs }
+
+    @Test(arguments: ReplyRoute.allCases)
+    func activityOffersTheDraftBeforeTheFirstClick(route: ReplyRoute) async throws {
+        let (open, table, names) = try await inboxWithTwoMentions(fromHome: true, direct: route != .mention, changeRoom: true)
         let controller = open.window
         let window = try #require(controller.window as? ShellWindow)
         let row = try #require((0..<table.numberOfRows).compactMap {
@@ -155,7 +159,7 @@ struct ActivityMentionsTests {
         try #require(row.accessibilityPerformPress())
         await open.scene.settle { controller.activitySourceShown && open.session.shownRoom == open.rooms[0] && window.returningComposer == nil }
         #expect(window.firstResponder === table)
-        if switchTabs {
+        if route == .switchToDMs {
             await open.scene.settled { controller.chooseRailTab(.directMessages) }
             await open.scene.settle { open.session.list.selectedRoom == open.rooms[0] }
         }

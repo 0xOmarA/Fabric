@@ -351,8 +351,8 @@ extension MainWindowController {
                     } else {
                         showActivityMessage(event, room: room, account: account, action: action, navigation: navigation,
                                             keepsFeedFocus: keepList, prepared: openings.parent)
-                        if keepList, group.isDirect, let composer = pane.composer, composer.draftKey == key {
-                            composer.prepareForDirectReply()
+                        if keepList, let composer = pane.composer, composer.draftKey == key {
+                            composer.prepareForActivityReply()
                         }
                         resumeHistoryTyping(navigation, in: pane.composer)
                     }
