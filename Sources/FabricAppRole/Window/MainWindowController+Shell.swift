@@ -1458,6 +1458,16 @@ extension MainWindowController: MenuBarFacts {
         }
         if activitySourceShown, session.returnHomeIfNeeded(in: session.list.displayed) { return }
         timeline.changingPane {
+            if selection.tab == .directMessages, roomBrowser?.page.isDestination == true {
+                closeRoomBrowser()
+                // A DM already mounted under the page won't be opened again.
+                if let room = session.shownRoom, session.list.displayed.contains(where: { $0.id == room }) {
+                    var direct = HistoryEntry(account: session.surface.key, room: room)
+                    direct.sidebar = .people
+                    visit(direct)
+                    refreshNavigation()
+                }
+            }
             if mentions {
                 showActivityFeed(true)
             } else if session.listView.showsUnreads {

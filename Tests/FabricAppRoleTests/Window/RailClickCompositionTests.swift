@@ -17,6 +17,61 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
+    @Test(arguments: ["Sent", "Threads", "Directories"])
+    func oneStepBackFromDMsReturnsToThePageThatWasVisible(_ page: String) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        let (home, direct) = (open.rooms[0], open.rooms[1])
+        try await open.showRoomWithRows(direct)
+        await open.scene.settle { controller.pane.composer?.draftRestored == true }
+        let draft = try #require(controller.pane.composer?.textView)
+        draft.insertText("Check the quote", replacementRange: draft.selectedRange())
+        try await open.showRoomWithRows(home)
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        await SearchPanelWindowTests.typeWithoutRefocusing(page, open, controller.searchField)
+        controller.searchField.driver.confirm()
+        await open.commandsSettled()
+        let link = try #require(controller.visiblePagePlace?.link)
+        let before = controller.history.entries.count
+        let question = SceneMessage.text("$table:fabric.test", in: direct, body: "Which table?", at: 1_700_000_405_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [question])
+        controller.chooseRailTab(.directMessages)
+        await open.scene.settle { open.session.shownRoom == direct && open.session.list.scope == .directMessages }
+        #expect(controller.roomBrowser == nil)
+        #expect(controller.history.entries.count == before + 1)
+        await open.scene.settle { controller.pane.composer?.draftRestored == true }
+        let writing = page == "Threads"
+        let writer = try #require(controller.pane.composer?.textView)
+        try #require(writer.string.isEmpty)
+        if writing {
+            shell.makeFirstResponder(writer)
+            writer.insertText("Can we meet?", replacementRange: writer.selectedRange())
+            writer.setSelectedRange(NSRange(location: 4, length: 2))
+        }
+        controller.perform(.back)
+        await open.commandsSettled()
+        #expect(controller.visiblePagePlace?.link == link)
+        if page == "Sent" { #expect(controller.draftsPage?.tab == .sent) }
+        #expect(open.session.list.scope == .account)
+        controller.perform(.forward)
+        await open.commandsSettled()
+        #expect(open.session.listView.tab == .directMessages)
+        await open.scene.settle { open.session.list.scope == .directMessages }
+        #expect(open.session.shownRoom == direct && open.session.list.scope == .directMessages)
+        let resumed = try #require(controller.pane.composer?.textView)
+        #expect(resumed.string == (writing ? "Can we meet?" : ""))
+        #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("Check the quote"))
+        if writing {
+            #expect(resumed.selectedRange() == NSRange(location: 4, length: 2))
+            resumed.undoManager?.undo()
+            #expect(resumed.string.isEmpty)
+        }
+        await open.close()
+    }
+
     @Test(arguments: [RailTab.directMessages, .mentions])
     func openingDraftsByNameShowsHomeAndBackRestoresThePreviousView(_ origin: RailTab) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in

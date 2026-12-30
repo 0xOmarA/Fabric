@@ -284,6 +284,20 @@ extension MainWindowController: MenuCommandHandling {
         }
         if roomBrowser?.page.isDestination == true {
             closeRoomBrowser(restoringFocus: entry.page == nil)
+            // Recreating an editor that's still here can put a set-aside
+            // note back in the typing area and discard the writer's undo.
+            if entry.target == .conversation, entry.activity == nil, entry.threadPlace == nil,
+               let session, session.surface.key == entry.account, lockedSlots.state == .active,
+               session.shownRoom == entry.room, let place = entry.place, isSignedIn(entry.account) {
+                _ = startNavigation()
+                stepping = entry
+                restoreActivityLayout(for: entry)
+                if session.resumeCoveredConversation(place) {
+                    parts.recording.record(.navigated(.room(entry.account, entry.room)))
+                    refreshNavigation()
+                    return
+                }
+            }
         }
         if entry.activity == left?.activity, entry.page == nil, left?.page == nil, stepsBetweenTabs(from: left, to: entry) {
             header.select(entry.target.tab)
@@ -396,7 +410,7 @@ extension MainWindowController: MenuCommandHandling {
         let leavingFeed = activityInbox != nil && entry.activity == nil
         restoreActivityLayout(for: entry)
         if leavingFeed, entry.threadPlace == nil, entry.target.tab == .messages, isSignedIn(entry.account),
-            session?.resumeAfterActivity(page.place) == true {
+            session?.resumeCoveredConversation(page.place) == true {
             parts.recording.record(.navigated(.room(entry.account, entry.room)))
             resumeHistoryTyping(ticket, in: pane.composer)
             return

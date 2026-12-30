@@ -1093,6 +1093,13 @@ package final class MainWindowController: NSWindowController {
             }
             guard let self else { return }
             unchosenRoom = nil
+            // A page covers Home's conversation. Keep the page in place
+            // until the DMs list arrives. The covered room isn't a visit.
+            if room == nil, self.session?.listView.tab == .directMessages, roomBrowser?.page.isDestination == true {
+                _ = startNavigation(keepingRoomBrowser: true)
+                focus.focus(.roomList)
+                return
+            }
             _ = startNavigation()
             // Picking the conversation underneath a page reveals the mounted timeline
             // without a new show(). It is still a visit and the editor is usable again.

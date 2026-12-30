@@ -1953,9 +1953,9 @@ package final class AccountSession {
         keepSelection(room, restoring: nil)
     }
 
-    /// An Activity detail can cover the very conversation Back returns to.
+    /// Activity and sidebar pages can cover the very conversation Back returns to.
     /// Keep its live transcript, text selection and typing history together.
-    func resumeAfterActivity(_ place: ReadingPlace) -> Bool {
+    func resumeCoveredConversation(_ place: ReadingPlace) -> Bool {
         guard drawsInWindow, case .room(let room, let model, let composer) = shown, model.thread == .main,
               services.timeline.model === model, services.pane.composer === composer, !services.pane.showsTabContent,
               services.timeline.restoreAfterPreview(place) else { return false }

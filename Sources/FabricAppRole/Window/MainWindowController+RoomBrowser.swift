@@ -417,7 +417,9 @@ extension MainWindowController {
         if session.listView.tab == .mentions {
             leaveActivityForConversation(in: session)
         } else if session.listView.tab == .directMessages || session.listView.showsUnreads {
+            let fromDMs = session.listView.tab == .directMessages
             session.chooseView(.home, restoringConversation: false)
+            if fromDMs { session.prepareRailList(.directMessages) }
         }
         session.list.revealCurrentLink()
     }
