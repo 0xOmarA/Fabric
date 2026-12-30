@@ -31,7 +31,7 @@ struct LinkCursorTests {
         let pointer = PointerPath(window: scene.window.window)
         var people: [UserId] = []
         var mentions: [MentionTarget] = []
-        name.onRest = { _, person in if let person { people.append(person) } }
+        name.onRest = { _, person, _ in if let person { people.append(person) } }
         text.onMentionHover = { _, mention in if let mention { mentions.append(mention.target) } }
 
         let sender = name.convert(CGPoint(x: name.bounds.midX, y: name.bounds.midY), to: nil)

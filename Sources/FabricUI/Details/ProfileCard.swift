@@ -245,7 +245,8 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     /// A body of `content` with `buttons`, the user ID under the name unless `showsUserID` is false.
     init(content: ProfileCardContent, buttons: [ProfileCardButton], showsUserID: Bool = true) {
         self.content = content
-        let photo = AvatarView(side: ProfileCardController.photoSide, surface: .card)
+        let inline = !showsUserID && buttons.count <= 1 && content.status?.isEmpty != false && content.localTime == nil
+        let photo = AvatarView(side: inline ? ProfilePopoverMetrics.previewSide : ProfileCardController.photoSide, surface: .card)
         let name = detailsLabel("", font: Self.nameFont, selectable: true)
         let userID = detailsLabel(showsUserID ? content.userID : "", font: Self.userIDFont, selectable: true)
         let status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
@@ -264,7 +265,7 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
             status.map { ProfilePopover.Detail(label: $0, glyph: statusEmoji, fitGlyph: true) },
             localTime.map { ProfilePopover.Detail(label: $0, glyph: clock) },
         ].compactMap { $0 }
-        super.init(portrait: photo, name: name, user: userID, banner: role, details: details, actions: buttons)
+        super.init(portrait: photo, name: name, user: userID, banner: role, details: details, actions: buttons, inline: inline)
         userID.lineBreakMode = .byTruncatingMiddle
         name.delegate = self
         userID.delegate = self

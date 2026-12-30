@@ -194,12 +194,12 @@ package final class TimelineRowView: TranscriptRowChrome {
             target.onOpen = { [weak self] user in
                 self?.openSender(user)
             }
-            target.onRest = { [weak self] view, user in
+            target.onRest = { [weak self] view, user, point in
                 guard let self, let user, let timeline = configuration?.handler?.previewTimeline(for: self) else {
                     TimelineHoverPreview.shared.leave(view)
                     return
                 }
-                TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: view.bounds, alignLeading: true)
+                TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: view.bounds, alignLeading: true, at: point)
             }
         }
         avatar.isHidden = true

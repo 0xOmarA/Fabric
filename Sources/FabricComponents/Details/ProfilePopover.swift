@@ -9,6 +9,7 @@ nonisolated package enum ProfilePopoverMetrics {
     package static let bannerHeight: CGFloat = 35.5
     /// The portrait's side, with the standard C28 radius.
     package static let photoSide: CGFloat = 72
+    package static let previewSide: CGFloat = 60
     /// Space between the portrait and the text beside it.
     package static let photoToIdentity: CGFloat = 12
     /// The minimum measure retained for a name.
@@ -74,19 +75,22 @@ open class ProfilePopover: FlippedProgrammaticView {
     private let details: [Detail]
     /// The actions, already checked against account capability.
     private let actions: [NSButton]
+    /// A simple hover preview stacks the name and its action beside the portrait.
+    private let inline: Bool
     /// The banner's fill.
     private let banner = CALayer()
     /// The line separating the details and actions from the identity.
     private let separator = CALayer()
 
     /// Installs the picture, text and available native controls as one accessibility group.
-    package init(portrait: NSView, name: NSTextField, user: NSTextField, banner: NSTextField? = nil, details: [Detail], actions: [NSButton]) {
+    package init(portrait: NSView, name: NSTextField, user: NSTextField, banner: NSTextField? = nil, details: [Detail], actions: [NSButton], inline: Bool = false) {
         self.portrait = portrait
         self.nameLabel = name
         self.userLabel = user
         self.bannerLabel = banner
         self.details = details
         self.actions = actions
+        self.inline = inline
         super.init(frame: .zero)
         wantsLayer = true
         layer?.addSublayer(self.banner)
@@ -121,7 +125,10 @@ open class ProfilePopover: FlippedProgrammaticView {
     }
 
     /// The popover fits its available details and actions.
-    package var height: CGFloat { (actionsY + (actions.isEmpty ? 0 : Metrics.actionHeight) + Metrics.padding).rounded(.up) }
+    package var height: CGFloat {
+        if inline { return (identityTop + Metrics.previewSide + 2 * Metrics.padding).rounded(.up) }
+        return (actionsY + (actions.isEmpty ? 0 : Metrics.actionHeight) + Metrics.padding).rounded(.up)
+    }
 
     /// Fits the visible controls with their native typography.
     package func layoutPopover(background: NSColor, divider: NSColor, bannerFill: NSColor? = nil) {
@@ -132,26 +139,35 @@ open class ProfilePopover: FlippedProgrammaticView {
             bannerLabel.frame = CGRect(x: Metrics.padding - ProfileDocumentMetrics.fieldInset, y: (Metrics.bannerHeight - height) / 2,
                                        width: min(bannerLabel.frame.width, width - 2 * Metrics.padding), height: height)
         }
-        portrait.frame = CGRect(x: Metrics.padding, y: identityTop + Metrics.padding, width: Metrics.photoSide, height: Metrics.photoSide)
+        let side = inline ? Metrics.previewSide : Metrics.photoSide
+        portrait.frame = CGRect(x: Metrics.padding, y: identityTop + Metrics.padding, width: side, height: side)
         let x = portrait.frame.maxX + Metrics.photoToIdentity - ProfileDocumentMetrics.fieldInset
         let available = max(width - Metrics.padding - x, Metrics.nameMeasure)
         nameLabel.sizeToFit()
         userLabel.sizeToFit()
         let showsUser = !userLabel.stringValue.isEmpty
-        let block = nameLabel.frame.height + (showsUser ? Metrics.nameGap + userLabel.frame.height : 0)
-        let top = identityTop + Metrics.identityCentre - block / 2
+        var block = nameLabel.frame.height + (showsUser ? Metrics.nameGap + userLabel.frame.height : 0)
+        if inline, !actions.isEmpty { block += Metrics.actionGap + Metrics.actionHeight }
+        let top = (inline ? portrait.frame.midY : identityTop + Metrics.identityCentre) - block / 2
         nameLabel.frame = CGRect(x: x, y: top, width: min(nameLabel.frame.width, available), height: nameLabel.frame.height)
         userLabel.isHidden = !showsUser
         userLabel.frame = CGRect(x: x, y: nameLabel.frame.maxY + Metrics.nameGap,
                                  width: min(userLabel.frame.width, available), height: userLabel.frame.height)
         placeDetails(width: width)
-        placeActions(width: width)
+        if inline {
+            let leading = portrait.frame.maxX + Metrics.photoToIdentity
+            actions.first?.frame = CGRect(x: leading, y: top + block - Metrics.actionHeight,
+                                          width: width - leading - Metrics.padding, height: Metrics.actionHeight)
+        } else {
+            placeActions(width: width)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = background.cgColor
         banner.isHidden = bannerLabel == nil
         banner.frame = CGRect(x: 0, y: 0, width: width, height: Metrics.bannerHeight)
         banner.backgroundColor = bannerFill?.cgColor
+        separator.isHidden = inline
         separator.frame = CGRect(x: 0, y: separatorY, width: width, height: Metrics.separatorHeight)
         separator.backgroundColor = divider.cgColor
         CATransaction.commit()

@@ -14,6 +14,7 @@ package final class TimelineHoverPreview {
         package let timeline: TimelineKey
         let anchor: CGRect
         let leading: Bool
+        fileprivate let point: CGPoint?
         fileprivate let id: UInt64
     }
 
@@ -49,8 +50,9 @@ package final class TimelineHoverPreview {
         popover != nil
     }
 
-    /// Resting over the same target keeps its original delay. A different pill in the same text starts a new request.
-    package func rest(on view: NSView, target: MentionTarget, in timeline: TimelineKey, anchor: CGRect, alignLeading: Bool) {
+    /// A small adjustment can keep the original delay. Travelling across a
+    /// name or picture is still movement, even within a single hit target.
+    package func rest(on view: NSView, target: MentionTarget, in timeline: TimelineKey, anchor: CGRect, alignLeading: Bool, at point: CGPoint? = nil) {
         guard EmojiPickerController.showing(in: FormKit.window(of: view)) == nil else { return }
         // The photo and name in one message lead to the same card. Keep its
         // original position while crossing the gap so the buttons don't move.
@@ -58,17 +60,22 @@ package final class TimelineHoverPreview {
         let sameSender = popover != nil && senderHost != nil && senderHost === (owner as? SenderTargetView)?.senderHost
         if let request, request.target == target, request.timeline == timeline,
             sameSender || (owner === view && request.anchor == anchor) {
-            if !overAnchor || owner !== view {
-                owner = view
-                overAnchor = true
+            if popover == nil, let start = request.point, let point, hypot(start.x - point.x, start.y - point.y) > 5 {
                 turn &+= 1
+            } else {
+                if !overAnchor || owner !== view {
+                    owner = view
+                    overAnchor = true
+                    turn &+= 1
+                }
+                return
             }
-            return
+        } else {
+            close()
         }
-        close()
         owner = view
         overAnchor = true
-        let pending = Request(target: target, timeline: timeline, anchor: anchor, leading: alignLeading, id: turn)
+        let pending = Request(target: target, timeline: timeline, anchor: anchor, leading: alignLeading, point: point, id: turn)
         request = pending
         listen()
         schedule(MotionToken.previewDelay.seconds) { [weak self, weak view] in

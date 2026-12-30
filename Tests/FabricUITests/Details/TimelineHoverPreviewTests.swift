@@ -124,6 +124,24 @@ struct TimelineHoverPreviewTests {
         #expect(!scene.cards.isShown && scene.cards.owner === otherRow)
     }
 
+    @Test func crossingOneSenderWithoutStoppingDoesNotShowAPreview() throws {
+        let scene = Scene()
+        defer { scene.close() }
+        func move(to x: CGFloat) {
+            scene.cards.rest(on: scene.picture, target: .user(Self.zoe), in: Self.timeline, anchor: scene.picture.bounds,
+                             alignLeading: true, at: CGPoint(x: x, y: 12))
+        }
+        move(to: 2)
+        let first = try #require(scene.waits.first)
+        move(to: 20)
+        first()
+        #expect(scene.revealed.isEmpty)
+        let second = try #require(scene.waits.last)
+        move(to: 21)
+        second()
+        #expect(scene.revealed == [.user(Self.zoe)])
+    }
+
     /// Moving between two pills of the same message invalidates the earlier request.
     @Test func movingBetweenMentionsOnlyRevealsTheCurrentTarget() throws {
         let scene = Scene()
@@ -153,5 +171,10 @@ struct TimelineHoverPreviewTests {
         #expect(ownCard.buttons.map(\.command) == [.setStatus, .uploadPhoto])
         #expect(otherCard.buttons.map(\.command) == [.message])
         #expect(ownCard.photoTop > otherCard.photoTop, "the role strip did not push the photo down")
+        otherCard.view.layoutSubtreeIfNeeded()
+        let action = otherCard.buttons[0]
+        #expect(otherCard.view.bounds.contains(action.frame))
+        #expect(action.frame.midY > otherCard.view.bounds.midY)
+        #expect(action.frame.width > otherCard.view.bounds.width / 2)
     }
 }

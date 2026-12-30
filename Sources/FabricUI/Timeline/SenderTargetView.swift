@@ -23,7 +23,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// Opens `sender`'s profile.
     package var onOpen: (UserId) -> Void = { _ in }
     /// The pointer came onto the sender's name or picture, or left it (nil).
-    package var onRest: ((SenderTargetView, UserId?) -> Void)?
+    package var onRest: ((SenderTargetView, UserId?, CGPoint?) -> Void)?
     /// The pointer's shape over it.
     package let pointerCursor = PointerCursor()
     private var cursorTracking: NSTrackingArea?
@@ -43,7 +43,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
         // Layout may put a different author under a stationary pointer. Keep
         // the underline accurate, but only a move onto the author asks for a card.
         if moved { pointerCursor.follow(reached ? .pointingHand : .arrow) }
-        if moved || !reached { onRest?(self, reached ? sender : nil) }
+        if moved || !reached { onRest?(self, reached ? sender : nil, point) }
         let lit = if case .name = part { reached } else { false }
         guard lit != isHovered else {
             return
