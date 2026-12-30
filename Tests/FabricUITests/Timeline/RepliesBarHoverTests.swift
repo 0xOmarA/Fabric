@@ -147,9 +147,8 @@ struct RepliesBarHoverTests {
         #expect(!bar.accessibilityPerformPress())
     }
 
-    /// As Slack's bar: at rest the count stands alone, no last reply after it; hovered, the last reply follows the count
-    /// and the bar's trailing end holds the › alone, no words before it, with only the hover fill between them.
-    @Test func theLastReplyShowsOnlyWhileTheBarIsHovered() throws {
+    /// A reader can compare active threads without chasing each one with the pointer.
+    @Test func theLastReplyStaysInPlaceWhenThePointerRevealsTheArrow() throws {
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 440, height: 40))
         host.appearance = NSAppearance(named: .darkAqua)
         let bar = RepliesBarView()
@@ -163,11 +162,10 @@ struct RepliesBarHoverTests {
         bar.setHovered(true)
         let hovered = Self.inked(try PixelGrid(ComponentGallery.bitmap(of: host)), across: bar.frame, empty: empty)
 
-        let countEnd = try #require(rest.last)
-        let words = hovered.filter { $0 > countEnd + 4 && $0 < bar.frame.maxX - 30 }
+        let end = try #require(rest.last)
+        let words = try #require(hovered.last { $0 < bar.frame.maxX - 30 })
         let arrow = hovered.filter { $0 >= bar.frame.maxX - 30 }
-        #expect(countEnd < bar.frame.minX + 60, "at rest the bar draws to \(countEnd), past its count")
-        #expect(!words.isEmpty && (words.last ?? 0) < bar.frame.minX + 310, "hovered, the last reply spans \(words.first ?? 0) to \(words.last ?? 0)")
+        #expect(end > bar.frame.minX + 90 && abs(end - words) <= 1)
         #expect(!arrow.isEmpty && (arrow.last ?? 0) - (arrow.first ?? 0) <= 8, "hovered, the trailing end draws \(arrow)")
     }
 

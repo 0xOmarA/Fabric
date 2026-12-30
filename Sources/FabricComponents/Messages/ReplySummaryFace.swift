@@ -6,8 +6,8 @@ package struct ReplySummaryInk {
     package let count: NSAttributedString
     /// The last reply, including its font and ink.
     package let last: NSAttributedString
-    /// The hover action's words.
-    package let cue: NSAttributedString
+    /// When space is short, keep the unfinished reply within reach.
+    package let resume: NSAttributedString?
     /// Its tinted chevron.
     package let chevron: NSImage?
     /// The hover outline's 1 pt edge, drawn over the fill, and the divider's rule.
@@ -16,26 +16,24 @@ package struct ReplySummaryInk {
     package let background: NSColor
     /// The dot for an unread reply or mention, as appropriate.
     package let dot: NSColor
-    /// Whether the last reply shows at rest too, or only while the bar is hovered.
-    package let lastAtRest: Bool
 
-    /// Shapes the caller's localized labels with the same ink used to measure and draw their three lanes.
+    /// Shapes the caller's localized labels with the same ink used to measure and draw them.
     package init(
-        labels: (count: String, last: String, cue: String), type: (count: NSFont, last: NSFont, cue: NSFont),
+        labels: (count: String, last: String, resume: String?), type: (count: NSFont, last: NSFont),
         countColour: NSColor, secondary: NSColor, chevron: NSImage?, edge: NSColor, background: NSColor, dot: NSColor,
-        rightToLeft: Bool = false, lastAtRest: Bool = true
+        rightToLeft: Bool = false
     ) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         paragraph.alignment = rightToLeft ? .right : .left
         count = NSAttributedString(string: labels.count, attributes: [.font: type.count, .foregroundColor: countColour])
-        last = NSAttributedString(string: labels.last, attributes: [.font: type.last, .foregroundColor: secondary, .paragraphStyle: paragraph])
-        cue = NSAttributedString(string: labels.cue, attributes: [.font: type.cue, .foregroundColor: secondary, .paragraphStyle: paragraph])
+        let detail: [NSAttributedString.Key: Any] = [.font: type.last, .foregroundColor: secondary, .paragraphStyle: paragraph]
+        last = NSAttributedString(string: labels.last, attributes: detail)
+        resume = labels.resume.map { NSAttributedString(string: $0, attributes: detail) }
         self.chevron = chevron
         self.edge = edge
         self.background = background
         self.dot = dot
-        self.lastAtRest = lastAtRest
     }
 }
 
@@ -63,22 +61,15 @@ private enum ReplySummaryFace {
             NSBezierPath(ovalIn: dot).fill()
         }
         ink.count.draw(at: layout.count.origin)
-        if hovered || ink.lastAtRest, let last = hovered ? layout.lastReplyOnHover : layout.lastReply,
-            let bounds = layout.hover, last.intersects(bounds) {
-            ink.last.draw(with: last.intersection(bounds), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        if let last = layout.lastReply, let bounds = layout.hover?.insetBy(dx: ReplySummaryLayout.leadingInset, dy: 0), last.intersects(bounds) {
+            let label = bounds.contains(last) ? ink.last : ink.resume ?? ink.last
+            label.draw(with: last.intersection(bounds), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         }
         if let rule = layout.rule {
             ink.edge.setFill()
             rule.fill()
         }
-        if hovered {
-            if let cue = layout.cue {
-                ink.cue.draw(with: cue, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-            }
-            if let chevron = layout.chevron {
-                ink.chevron?.draw(in: chevron)
-            }
-        }
+        if hovered, let chevron = layout.chevron { ink.chevron?.draw(in: chevron) }
     }
 }
 

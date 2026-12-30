@@ -158,10 +158,8 @@ package final class ReplyQuoteView: FlippedProgrammaticView, SuiteNontrackingPre
 
 /// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `c-message__reply_bar`): a 34 pt box that
 /// starts 5 pt before the text column, its up to three 24 pt repliers 4 pt apart 5 pt inside it, at the text column, and
-/// 7 pt on the count in 13 pt Bold `link`, all one button that opens the thread card. Hovered, as Slack's bar, it shows
-/// the last reply ("Today at 9:46 AM", "Last reply 3 days ago") in 13 pt `repliesBarDetail` 8 pt after the count and a
-/// `repliesBarChevron` › centred 14 pt from its trailing edge, the box filled with a 1 pt `repliesBarEdge`; at rest the
-/// count stands alone. VoiceOver reads the last reply either way.
+/// 7 pt on the count in 13 pt Bold `link`, all one button that opens the thread card. The last reply follows the
+/// count at rest. Hovering adds the outline and chevron without moving the words.
 package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -169,6 +167,7 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     package private(set) var countText = ""
     /// The last reply's words.
     package private(set) var lastReplyText = ""
+    private var detail = ""
     /// Whether the thread has replies the user has not read in a thread they follow or that mention them: a dot before
     /// the count, the mention ink for a mention, and the count says how many are new ("3 new replies").
     package private(set) var unread = ThreadUnreadMark.read
@@ -224,24 +223,24 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     }
     private var canResume: Bool { hasDraft && !openBeside && style == .bar }
     /// What `show` was last given, so the bar can be drawn again when `openBeside` changes.
-    private var shown: (replies: ThreadReplyCount, summary: RepliesSummary?, today: TranscriptToday, photos: [PersonPhoto: CGImage])?
+    private var shown: (replies: ThreadReplyCount, summary: RepliesSummary?, rootDay: DayStamp?, today: TranscriptToday, photos: [PersonPhoto: CGImage])?
 
     /// Draws the bar again from what `show` was last given.
     private func showAgain() {
         guard let shown else {
             return
         }
-        show(replies: shown.replies, summary: shown.summary, style: style, today: shown.today, photos: shown.photos)
+        show(replies: shown.replies, summary: shown.summary, style: style, rootDay: shown.rootDay, today: shown.today, photos: shown.photos)
     }
 
     /// Shows the bar of `replies` with the repliers and last reply of `summary`, in `style`, its age told from `today`;
     /// each replier shows their picture among `photos` once decoded, else their default avatar (C28).
     package func show(
-        replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar, today: TranscriptToday = .unknown,
+        replies: ThreadReplyCount, summary: RepliesSummary?, style: RepliesBarStyle = .bar, rootDay: DayStamp? = nil, today: TranscriptToday = .unknown,
         photos: [PersonPhoto: CGImage] = [:]
     ) {
         self.style = style
-        shown = (replies, summary, today, photos)
+        shown = (replies, summary, rootDay, today, photos)
         setAccessibilityRole(style == .bar ? .button : .staticText)
         unread = style == .bar && !openBeside ? summary?.unread ?? .read : .read
         // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
@@ -259,6 +258,10 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
         }
         let unreadWords = unread.mentions ? ThreadUnreadWords.of(unread) : ""
         let resume = canResume ? L10n.newMessageResumeDraft() : ""
+        // A same-day reply shares the post's date divider. Keep the full
+        // description for VoiceOver and for replies crossing that divider.
+        let when = if let rootDay, let summary, summary.stamp == rootDay { summary.time } else { lastReplyText }
+        detail = [when, resume].filter { !$0.isEmpty }.joined(separator: " · ")
         setAccessibilityLabel(([countText] + [unreadWords, resume, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
         drawing.needsDisplay = true
@@ -268,13 +271,13 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     override package func layout() {
         super.layout()
         let mirror = LayoutMirror(self)
-        let ink = drawingInk(rightToLeft: mirror.rightToLeft, measuring: true)
+        let ink = drawingInk(rightToLeft: mirror.rightToLeft)
         let metrics = ReplySummaryMetrics(
             faceSide: RowInteractionsLayout.replierSide, faceGap: 4, labelGap: 8,
             countGap: 7)
         let geometry = ReplySummaryLayout(
             bounds: bounds, variant: style == .bar ? .bar : .divider, faceCount: avatars.count,
-            countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(), chevronSize: ink.chevron?.size ?? .zero,
+            countSize: ink.count.size(), lastSize: ink.last.size(), chevronSize: ink.chevron?.size ?? .zero,
             unread: unread != .read, rightToLeft: mirror.rightToLeft, metrics: metrics)
         // The divider's count overhangs the bounds.
         let drawingFrame = bounds.union(geometry.count)
@@ -287,23 +290,17 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
     }
 
     /// The font and colours of the counts, marks and cue in the current appearance.
-    private func drawingInk(rightToLeft: Bool, measuring: Bool = false) -> ReplySummaryInk {
+    private func drawingInk(rightToLeft: Bool) -> ReplySummaryInk {
         let countFont = FabricFont.font(style == .divider ? .threadDivider : .replyCount)
         let countRole: ColourRole = style == .divider ? .threadDividerCount : (unread.count > 0 ? .bodyText : .link)
         let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, ReplySummaryLayout.cueChevronSide))
-        // Keep the cue in place as the timestamp appears beside it on hover.
-        var detail = lastReplyText
-        if canResume {
-            detail = L10n.newMessageResumeDraft()
-            if (measuring || hovered) && !lastReplyText.isEmpty { detail += " · " + lastReplyText }
-        }
         return ReplySummaryInk(
-            labels: (countText, detail, ""),
-            type: (countFont, FabricFont.font(.lastReply), FabricFont.font(.viewThread)),
+            labels: (countText, detail, canResume ? L10n.newMessageResumeDraft() : nil),
+            type: (countFont, FabricFont.font(.lastReply)),
             countColour: FabricColor.color(countRole), secondary: FabricColor.color(.repliesBarDetail),
             chevron: chevron.map { InteractionInk.tinted($0, FabricColor.color(.repliesBarChevron)) },
             edge: FabricColor.color(style == .divider ? .threadDividerRule : .repliesBarEdge), background: FabricColor.color(.cardBackground),
-            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft, lastAtRest: canResume)
+            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft)
     }
 
     /// Shows or hides the hover state.

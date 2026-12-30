@@ -35,13 +35,10 @@ nonisolated package struct ReplySummaryLayout {
     package static let hoverLimit: CGFloat = 600
     /// The button starts this far before its first face or label: Slack's 1 pt edge and 4 pt padding.
     package static let leadingInset: CGFloat = 5
-    /// The trailing inset of the hover chevron and cue, which centres the chevron's ink 14 pt from the box's trailing
-    /// edge, as Slack's arrow is.
+    /// The trailing inset that centres the chevron's ink 14 pt from the box's trailing edge.
     private static let hoverTrailingInset: CGFloat = 10.5
     /// The size of the chevron after View Thread (DESIGN C53).
     package static let cueChevronSide: CGFloat = 10
-    /// The gap between the cue and its symbol.
-    private static let cueToChevron: CGFloat = 4
     /// The dot leading an unread count.
     private static let unreadDot: CGFloat = 8
     private static let unreadDotGap: CGFloat = 6
@@ -53,22 +50,18 @@ nonisolated package struct ReplySummaryLayout {
     package let count: CGRect
     /// The last reply's label when the variant carries it.
     package let lastReply: CGRect?
-    /// The last reply's bounded lane when the trailing action appears.
-    package let lastReplyOnHover: CGRect?
     /// The unread dot when the variant shows one.
     package let dot: CGRect?
     /// The thread card's hairline.
     package let rule: CGRect?
     /// The bounds of the conversation bar's hover outline.
     package let hover: CGRect?
-    /// The conversation bar's View Thread cue and chevron.
-    package let cue: CGRect?
-    /// The cue's trailing symbol.
+    /// The trailing symbol, when there is space beside the words.
     package let chevron: CGRect?
 
     /// Resolves every frame in the same flipped coordinate space and mirrors it when needed.
     package init(
-        bounds: CGRect, variant: ReplySummaryVariant, faceCount: Int, countSize: CGSize, lastSize: CGSize, cueSize: CGSize = .zero,
+        bounds: CGRect, variant: ReplySummaryVariant, faceCount: Int, countSize: CGSize, lastSize: CGSize,
         chevronSize: CGSize = .zero, unread: Bool = false, rightToLeft: Bool = false, metrics: ReplySummaryMetrics
     ) {
         let width = bounds.width
@@ -88,10 +81,8 @@ nonisolated package struct ReplySummaryLayout {
             rule = place(lineStart, floor(height / 2), CGSize(width: max(width - lineStart, 0), height: 1))
             faces = []
             lastReply = nil
-            lastReplyOnHover = nil
             dot = nil
             hover = nil
-            cue = nil
             chevron = nil
             return
         }
@@ -109,16 +100,8 @@ nonisolated package struct ReplySummaryLayout {
         // The hover outline is the button's box, as Slack's bar draws its edge round its own 34 pt box.
         let hoverWidth = min(width, Self.hoverLimit)
         hover = place(0, 0, CGSize(width: hoverWidth, height: height))
-        let end = hoverWidth - Self.hoverTrailingInset
-        let chevronStart = end - chevronSize.width
-        chevron = chevronSize.width > 0 && chevronStart >= lastX ? centre(chevronStart, chevronSize) : nil
-        let cueEnd = chevron == nil ? end : chevronStart - Self.cueToChevron
-        let cueStart = max(lastX, cueEnd - cueSize.width)
-        let cueWidth = cueEnd - cueStart
-        cue = cueWidth > 0 ? centre(cueStart, CGSize(width: cueWidth, height: cueSize.height)) : nil
-        let actionStart = cue != nil ? cueStart : chevron.map { _ in chevronStart }
-        let lastEnd = actionStart.map { $0 - metrics.labelGap } ?? lastX + lastSize.width
-        let lastWidth = min(lastSize.width, max(0, lastEnd - lastX))
-        lastReplyOnHover = lastWidth > 0 ? centre(lastX, CGSize(width: lastWidth, height: lastSize.height)) : nil
+        let chevronStart = hoverWidth - Self.hoverTrailingInset - chevronSize.width
+        let textEnd = lastX + lastSize.width + (lastSize.width > 0 ? metrics.labelGap : 0)
+        chevron = chevronSize.width > 0 && chevronStart >= textEnd ? centre(chevronStart, chevronSize) : nil
     }
 }

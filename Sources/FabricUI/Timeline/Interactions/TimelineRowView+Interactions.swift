@@ -33,7 +33,8 @@ extension TimelineRowView {
             repliesBar.isHidden = false
             let inItsCard = RowInteractionsLayout.dividesReplies(header, in: configuration.context.thread)
             repliesBar.show(
-                replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar, today: configuration.context.today, photos: configuration.photos)
+                replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar,
+                rootDay: header.day, today: configuration.context.today, photos: configuration.photos)
         } else {
             repliesBar.isHidden = true
         }

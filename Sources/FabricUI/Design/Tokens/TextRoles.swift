@@ -28,7 +28,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case pollCount
     case replyCount
     case lastReply
-    case viewThread
     case threadDivider
     case reactionEmoji
     case reactionCountLabel
@@ -135,7 +134,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .fileCardTitle, .pollQuestion: TextStyle(15, .bold, scaling: .transcript)
         case .linkPreviewSite: TextStyle(12, .bold, scaling: .transcript)
         case .linkPreviewTitle: TextStyle(15, .bold, scaling: .transcript, lineHeight: 20.5)
-        case .pollHint, .viewThread, .typingLine: TextStyle(12, .regular, scaling: .transcript)
+        case .pollHint, .typingLine: TextStyle(12, .regular, scaling: .transcript)
         case .pollOption: TextStyle(15, .regular, scaling: .transcript)
         case .pollCount: TextStyle(12, .semibold, design: .monospacedDigits, scaling: .transcript)
         case .replyCount, .datePill: TextStyle(13, .bold, scaling: .transcript)
