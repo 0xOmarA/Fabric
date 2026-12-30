@@ -194,7 +194,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
 
     /// Installs the roomless editor under the recipient suggestions.
     package func showDraft(_ surface: ComposerSurfaceView?) {
-        resumeButton.isHidden = true
+        stopOfferingResume()
         draftSurface?.removeFromSuperview()
         draftSurface = surface
         view.needsLayout = true
@@ -207,13 +207,20 @@ package final class NewMessagePaneController: ProgrammaticViewController {
     /// come back together, and only on an explicit request in a blank editor.
     package func offerResume() {
         guard let draftSurface else { return }
-        resumeButton.isHidden = false
-        draftSurface.onFirstInput = { [weak self] in self?.resumeButton.isHidden = true }
+        resumeButton.isHidden = !field.text.isEmpty
+        picker.onQueryChange = { [weak self] query in self?.resumeButton.isHidden = !query.isEmpty }
+        draftSurface.onFirstInput = { [weak self] in self?.stopOfferingResume() }
     }
 
-    @objc private func resumePressed() {
-        guard !resumeButton.isHidden, field.tokens.isEmpty else { return }
+    private func stopOfferingResume() {
+        picker.onQueryChange = nil
+        draftSurface?.onFirstInput = nil
         resumeButton.isHidden = true
+    }
+
+    @objc package func resumePressed() {
+        guard !resumeButton.isHidden, field.tokens.isEmpty, field.text.isEmpty else { return }
+        stopOfferingResume()
         picker.hideSuggestions()
         onRequest?(.resumeDraft)
     }
@@ -234,7 +241,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
 
     /// Updates the recipient notice and conversation as soon as the field commits or removes a chip.
     private func peopleChanged() {
-        resumeButton.isHidden = true
+        stopOfferingResume()
         updateTitle()
         let tokens = field.tokens
         let hasUnknown = tokens.contains { $0.user == nil }

@@ -260,7 +260,7 @@ extension MainWindowController {
             }
         }
         let band: ToolbarBandView? = switch toast {
-        case .linkCopied, .messageLinkCopied, .codeCopied, .fileSaved, .forwarded: toolbar.band
+        case .linkCopied, .messageLinkCopied, .codeCopied, .fileSaved, .forwarded, .resumeInNewMessage: toolbar.band
         default: nil
         }
         toasts.show(toast, bottomInset: bottom, options: shell.options.options, band: band, follow: follow)

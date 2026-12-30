@@ -30,6 +30,7 @@ enum NewMessageBody {
 package struct NewMessagePresence {
     /// Session-only. Resolve the original recipients again before showing a conversation.
     struct Draft {
+        let id = UUID()
         let message: ComposerController.FirstDraft
         let recipients: [PersonToken]
         let unfinishedName: String
@@ -109,6 +110,7 @@ extension MainWindowController {
     /// conversation shown before shows again), when the window shows another conversation or account, when the
     /// account is locked, and once a message was sent, when it becomes that conversation.
     func showNewMessage(in session: AccountSession, choosingPeople: Bool = true, resumeDraft: Bool = true) {
+        if toasts.showing?.toast == .resumeInNewMessage { toasts.dismiss() }
         let results = search?.isOpen == true
         if results {
             searchGivesWay()
@@ -307,7 +309,7 @@ extension MainWindowController {
         switch request {
         case .resumeDraft:
             guard let shown = newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
-                shown.pane.field.tokens.isEmpty, !shown.resolving, let editor = shown.unaddressed?.composer,
+                shown.pane.field.tokens.isEmpty, shown.pane.field.text.isEmpty, !shown.resolving, let editor = shown.unaddressed?.composer,
                 let interrupted = session.interruptedFirstMessages.popLast() else { return }
             editor.resumeFirstDraft(interrupted.message)
             if !interrupted.recipients.isEmpty { shown.pane.field.add(interrupted.recipients) }
@@ -574,11 +576,19 @@ extension MainWindowController {
 
     func keepUnaddressed(_ draft: ComposerController.FirstDraft, in session: AccountSession) {
         guard session.ui.isLive else { return }
-        session.interruptedFirstMessages.append(.init(message: draft, recipients: [], unfinishedName: ""))
+        let saved = NewMessagePresence.Draft(message: draft, recipients: [], unfinishedName: "")
+        session.interruptedFirstMessages.append(saved)
         guard self.session === session else { return }
         if let shown = newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
-            shown.pane.field.tokens.isEmpty, shown.pane.field.text.isEmpty, !shown.resolving {
+            shown.pane.field.tokens.isEmpty, !shown.resolving {
             shown.pane.offerResume()
+        } else if newMessage == nil {
+            showToast(.resumeInNewMessage) { [weak self, weak session, id = saved.id] in
+                guard let self, let session, self.session === session, session.drawsInWindow,
+                    lockedSlots.state == .active, newMessage == nil, session.interruptedFirstMessages.last?.id == id else { return }
+                showNewMessage(in: session)
+                newMessage?.pane.resumePressed()
+            }
         } else {
             showToast(.resumeInNewMessage)
         }

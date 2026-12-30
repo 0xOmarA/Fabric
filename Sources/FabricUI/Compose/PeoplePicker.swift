@@ -31,6 +31,7 @@ package final class PeoplePicker {
     private var follower: FormFollower?
     /// Called after the chips change.
     package var onTokensChange: (([PersonToken]) -> Void)?
+    var onQueryChange: ((String) -> Void)?
     /// Whether a typed email address becomes an email chip (the form invites by email), not a grey one.
     package var acceptsEmail: () -> Bool = { false }
     /// How the suggestions read.
@@ -340,6 +341,7 @@ package final class PeoplePicker {
 
     /// The typed text changed: search for it.
     private func typed(_ text: String) {
+        onQueryChange?(text)
         panel.userNavigated = false
         pausedQuery = nil
         returningToQuery = nil

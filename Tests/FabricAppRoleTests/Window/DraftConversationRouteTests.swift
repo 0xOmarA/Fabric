@@ -138,7 +138,8 @@ struct DraftConversationRouteTests {
         await open.close()
     }
 
-    @Test func aSecondJumpKeepsAnInterruptedFirstMessageOutOfBothConversations() async throws {
+    @Test(arguments: [false, true])
+    func aSecondJumpKeepsAnInterruptedFirstMessageOutOfBothConversations(fromNotice: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 2) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
         }
@@ -154,8 +155,24 @@ struct DraftConversationRouteTests {
         controller.searchField.onOpenConversation(next, "", false)
         await open.scene.settle { open.session.shownRoom == open.rooms[2] && open.session.interruptedFirstMessages.count == 1 }
         #expect(previous.string.isEmpty && controller.pane.composer?.textView.string.isEmpty == true)
-        controller.perform(.newMessage)
-        controller.newMessage?.pane.onRequest?(.resumeDraft)
+        if fromNotice {
+            let notice = try #require(controller.toasts.showing)
+            let link = try #require(notice.subviews.compactMap { $0 as? ContentLinkButton }.first)
+            link.performClick(nil)
+            #expect(controller.toasts.showing == nil)
+        } else {
+            controller.perform(.newMessage)
+            #expect(controller.toasts.showing == nil)
+            let pane = try #require(controller.newMessage?.pane)
+            pane.field.text = "Tess"
+            pane.field.onTextChange?("Tess")
+            #expect(pane.resumeButton.isHidden)
+            pane.resumePressed()
+            #expect(pane.field.text == "Tess" && open.session.interruptedFirstMessages.count == 1)
+            pane.field.text = ""
+            pane.field.onTextChange?("")
+            pane.resumePressed()
+        }
         #expect(controller.newMessage?.unaddressed?.composer.textView.string == "hi")
         #expect(controller.newMessage?.pane.people.isEmpty == true)
         await open.close()

@@ -39,7 +39,7 @@ package final class ToastView: AppKitToastView, PointerHoverable {
         link.action = #selector(openDestination)
         link.activatesFocusedReturn = true
         link.setAccessibilityLabel(label.stringValue)
-        link.setAccessibilityHelp(L10n.draftsPageViewRoom())
+        link.setAccessibilityHelp(toast == .resumeInNewMessage ? L10n.newMessageResumeDraft() : L10n.draftsPageViewRoom())
         label.isHidden = true
         symbol.isHidden = true
         addSubview(link)
