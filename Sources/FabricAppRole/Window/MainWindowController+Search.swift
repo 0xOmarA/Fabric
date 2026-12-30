@@ -394,15 +394,7 @@ extension MainWindowController {
                     if let opening = await keeper.opening(for: target), session.ui.isLive, room != session.shownRoom,
                        draft.keepIfEmpty(in: keeper, key: target, opening: opening, time: session.surface.time) { return }
                 }
-                guard session.ui.isLive else { return }
-                session.interruptedFirstMessages.append(.init(message: draft, recipients: [], unfinishedName: ""))
-                guard let self, self.session === session else { return }
-                if let shown = self.newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
-                    shown.pane.field.tokens.isEmpty, shown.pane.field.text.isEmpty, !shown.resolving {
-                    shown.pane.offerResume()
-                } else {
-                    self.showToast(.resumeInNewMessage)
-                }
+                self?.keepUnaddressed(draft, in: session)
             }
         }
         feeds.hasDraft = { [weak session] room in

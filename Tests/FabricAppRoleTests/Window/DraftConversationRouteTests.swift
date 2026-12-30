@@ -101,6 +101,84 @@ struct DraftConversationRouteTests {
         case chatLink
     }
 
+    @Test(arguments: [Route.profileCard, .chatLink, .searchResult], [false, true])
+    func messageOpensAnExistingConversationWithoutSendingTheSavedDraft(_ route: Route, immediately: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let window = open.window
+        let shell = try #require(window.window as? ShellWindow)
+        let direct = open.rooms[1]
+        try await open.showRoomWithRows(direct)
+        let saved = try #require(window.pane.composer)
+        await open.scene.settle { saved.draftRestored }
+        saved.textView.insertText("Check the proofs first.", replacementRange: saved.textView.selectedRange())
+        try await open.showRoomWithRows(open.rooms[0])
+        let room = try #require(window.pane.composer?.textView)
+        try #require(shell.makeFirstResponder(room))
+        if route == .searchResult {
+            try #require(shell.shortcuts.perform("navigation.switcher"))
+            let field = try #require(shell.firstResponder as? NSTextView)
+            field.insertText(AppScene.alice.rawValue, replacementRange: field.selectedRange())
+            await window.searchField.driver.settled()
+            shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        } else {
+            try await Self.choose(AppScene.alice, by: route, in: open)
+        }
+        if !immediately { await open.commandsSettled() }
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("h", shell))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("i", shell))
+        if immediately { shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36)) }
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == direct)
+        #expect(room.string.isEmpty)
+        #expect(window.searchField.field.stringValue.isEmpty)
+        #expect(window.pane.composer?.textView.string == "hi")
+        #expect(window.pane.composerSurface.noticeRow.sentence.stringValue.contains("Check the proofs first."))
+        await open.close()
+    }
+
+    @Test func aSecondJumpKeepsAnInterruptedFirstMessageOutOfBothConversations() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[0])
+        let previous = try #require(controller.pane.composer?.textView)
+        controller.openDirectMessage(with: AppScene.alice, in: open.session)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("h", shell))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("i", shell))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        let next = SearchConversation(room: open.rooms[2], name: "Room 2", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: false)
+        controller.searchField.onOpenConversation(next, "", false)
+        await open.scene.settle { open.session.shownRoom == open.rooms[2] && open.session.interruptedFirstMessages.count == 1 }
+        #expect(previous.string.isEmpty && controller.pane.composer?.textView.string.isEmpty == true)
+        controller.perform(.newMessage)
+        controller.newMessage?.pane.onRequest?(.resumeDraft)
+        #expect(controller.newMessage?.unaddressed?.composer.textView.string == "hi")
+        #expect(controller.newMessage?.pane.people.isEmpty == true)
+        await open.close()
+    }
+
+    @Test func typingBeforeTheFirstChatIsReadyOnlyWritesAnUnsentMessage() async throws {
+        let open = try await Self.launch(messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let shell = try #require(open.window.window as? ShellWindow)
+        let previous = try #require(open.window.pane.composer?.textView)
+        try #require(shell.makeFirstResponder(previous))
+        open.window.openDirectMessage(with: AppScene.alice, in: open.session)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("h", shell))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("i", shell))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        await open.commandsSettled()
+        #expect(previous.string.isEmpty)
+        #expect(open.window.newMessage?.pane.people == [AppScene.alice])
+        #expect(open.window.pane.newConversationComposer?.textView.string == "hi")
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
+        await open.close()
+    }
+
     /// The route opens the draft and sends nothing; the first message creates the chat, invites Alice and is queued.
     @Test(arguments: Route.allCases)
     func choosingAPersonOpensADraftAndOnlyTheFirstMessageCreatesTheChat(_ route: Route) async throws {

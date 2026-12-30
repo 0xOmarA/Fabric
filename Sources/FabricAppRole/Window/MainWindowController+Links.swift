@@ -694,6 +694,11 @@ extension MainWindowController {
     /// scheme"): the existing one with them at once; with none, New Message with them in "To:", whose first message
     /// creates the chat (the confirmation the spec asks for: nothing is sent before it).
     func openChat(with user: UserId, of account: AccountKey, origin: LinkOrigin = .window) {
+        if origin == .window, let session, session.surface.key == account, isSignedIn(account) {
+            dropLinkSheets()
+            openDirectMessage(with: user, in: session)
+            return
+        }
         let ticket = startNavigation()
         dropLinkSheets()
         guard origin == .window else {

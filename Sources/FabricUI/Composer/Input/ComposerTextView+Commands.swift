@@ -18,6 +18,21 @@ extension ComposerTextView {
         guard event.type == .keyDown, holdsFocus, !hasMarkedText() else {
             return super.performKeyEquivalent(with: event)
         }
+        if applyDraftShortcut(event) { return true }
+        if let command = ComposerShortcuts.editingCommands.first(where: {
+            shortcutBindings.keys(for: $0).contains { !$0.modifiers.isEmpty && $0.matches(event) }
+        }) {
+            if canPerformComposerShortcut(command) {
+                performComposerShortcut(command)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// Only the formatting and paste commands already accepted for a draft
+    /// can be replayed into an interrupted message. Never dispatch a send.
+    func applyDraftShortcut(_ event: NSEvent) -> Bool {
         if let format = ComposerFormat.allCases.first(where: {
             shortcutBindings.keys(for: ComposerShortcuts.command(for: $0)).contains { $0.matches(event) }
         }) {
@@ -34,15 +49,7 @@ extension ComposerTextView {
             pasteAsPlainText(nil)
             return true
         }
-        if let command = ComposerShortcuts.editingCommands.first(where: {
-            shortcutBindings.keys(for: $0).contains { !$0.modifiers.isEmpty && $0.matches(event) }
-        }) {
-            if canPerformComposerShortcut(command) {
-                performComposerShortcut(command)
-            }
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
+        return false
     }
 
     /// Whether this editing command applies to the current contents and caret.

@@ -646,23 +646,36 @@ extension MainWindowController: MenuCommandHandling {
     /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
     /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
-        guard session.drawsInWindow else { return }
+        guard self.session === session, session.drawsInWindow, let shell = window as? ShellWindow else { return }
+        let ticket = startNavigation(keepingRoomBrowser: true)
         let shownBefore = session.shownRoom
         let links = session.surface.links
-        session.ui.spawn { [weak self, weak session] _ in
+        // A confirmed Message action can still have the search field editor
+        // as first responder. No part of a private message belongs in search.
+        shell.makeFirstResponder(nil)
+        let input = ReturningComposer(navigation: ticket, draft: nil, reply: pane.composer?.textView, intent: .contact(session.surface.key))
+        shell.returningComposer = input
+        session.ui.spawn { [weak self, weak session, weak shell] _ in
             let lookup = await links.directChat(with: user)
-            guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
+            guard let self, let session, let shell else { return }
+            let current = shell.returningComposer === input
+            if current { shell.returningComposer = nil }
+            guard current, self.session === session, isLatestNavigation(ticket), session.drawsInWindow, session.shownRoom == shownBefore else {
+                keepInterruptedContact(input, in: session)
                 return
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: session.openingAnchor(for: room), thread: .main, focusConversation: true)
-                self.parts.recording.record(.navigated(.room(session.surface.key, room)))
+                leaveActivityForConversation(in: session)
+                session.openWithLocalPage(room, origin: .keyboard, continuing: input)
             case .unreadable:
+                keepInterruptedContact(input, in: session)
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
                 if self.offered(.startDirectChat, in: session) {
-                    self.showNewMessage(to: [user], in: session)
+                    self.showNewMessage(to: [user], in: session, continuing: input)
+                } else {
+                    keepInterruptedContact(input, in: session)
                 }
             }
         }

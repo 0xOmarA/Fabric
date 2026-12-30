@@ -258,10 +258,17 @@ extension MainWindowController {
     /// `showNewMessage(in:)` opens it, then their chips are added, named and pictured as the account's stored member
     /// events show them, and the card shows the conversation with exactly them (the existing one) or a composer whose
     /// first send creates it. Nothing is created before that send.
-    func showNewMessage(to people: [UserId], in session: AccountSession) {
+    func showNewMessage(to people: [UserId], in session: AccountSession, continuing input: ReturningComposer? = nil) {
         showNewMessage(in: session, choosingPeople: people.isEmpty, resumeDraft: false)
         guard let shown = newMessage?.pane, !people.isEmpty else {
             return
+        }
+        if let input, let shell = window as? ShellWindow {
+            newMessage?.draftOwner = session
+            offerUnaddressedDraft(in: session)
+            if let first = newMessage?.unaddressed?.composer, shell.makeFirstResponder(first.textView) {
+                input.resumeFirstMessage(in: shell, account: session.surface.key, composer: first)
+            }
         }
         let readers = session.surface.readers
         session.ui.spawn { [weak self, weak shown] _ in
@@ -554,6 +561,27 @@ extension MainWindowController {
         }
         shown.pane.showDraft(nil)
         conversationCard.view.needsLayout = true
+    }
+
+    /// A second jump can supersede a person's lookup after typing began.
+    /// Finish those edits in a private first-message box with no send path.
+    func keepInterruptedContact(_ input: ReturningComposer, in session: AccountSession) {
+        guard input.hasInput, session.ui.isLive else { return }
+        let editor = firstMessageEditor(in: session)
+        input.resumeFirstMessage(in: nil, account: session.surface.key, composer: editor)
+        if let draft = editor.interruptedFirstDraft { keepUnaddressed(draft, in: session) }
+    }
+
+    func keepUnaddressed(_ draft: ComposerController.FirstDraft, in session: AccountSession) {
+        guard session.ui.isLive else { return }
+        session.interruptedFirstMessages.append(.init(message: draft, recipients: [], unfinishedName: ""))
+        guard self.session === session else { return }
+        if let shown = newMessage, shown.draftOwner === session, !shown.hasUnsavedFirstMessage,
+            shown.pane.field.tokens.isEmpty, shown.pane.field.text.isEmpty, !shown.resolving {
+            shown.pane.offerResume()
+        } else {
+            showToast(.resumeInNewMessage)
+        }
     }
 
     /// This field has no room, typing sink or draft key until the user chooses a destination.
