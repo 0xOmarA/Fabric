@@ -669,7 +669,8 @@ struct OpensAtFirstUnreadTests {
     /// Commits the events on the runtime's writer while the test holds the next UI frame.
     static func commitUnread(in open: OpenWindow, messages: [SceneMessage] = unreadMessages) async throws {
         let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
-        let room = Self.room
+        let room = try #require(messages.first?.room)
+        try #require(messages.allSatisfy { $0.room == room })
         let edges = SyncTimelineEdges(
             limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
         let events = try messages.map { try $0.batchEvent() }
