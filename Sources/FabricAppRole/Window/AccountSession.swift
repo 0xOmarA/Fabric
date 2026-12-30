@@ -492,11 +492,12 @@ package final class AccountSession {
                     UnreadsWaitingCard.dismiss(in: pane)
                     return
                 }
-                prompt = .waiting(unreadConversations)
+                let prior: [CatchUpView.Choice] = if case .waiting(_, let choices) = unreadPrompt { choices } else { [] }
+                prompt = .waiting(unreadConversations, CatchUpView.choices(in: list.displayed, keeping: prior, locale: services.locale))
             }
             if prompt != unreadPrompt || !UnreadsWaitingCard.isShown(in: pane) {
                 unreadPrompt = prompt
-                UnreadsWaitingCard.show(in: pane, state: prompt, list: groups) { [weak self] in self?.showUnreads() }
+                UnreadsWaitingCard.show(in: pane, state: prompt, list: groups, session: self)
             }
         } else if case .status(let message) = pane.content,
                   message == AppCopy.noRoomSelected || FirstConversationCard.isShown(in: pane) {

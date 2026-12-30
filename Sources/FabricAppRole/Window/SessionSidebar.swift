@@ -116,7 +116,7 @@ package final class SessionSidebarController: ProgrammaticViewController {
 @MainActor
 enum UnreadsWaitingCard {
     enum State: Equatable {
-        case waiting(Int)
+        case waiting(Int, [CatchUpView.Choice])
         case choosing(canOpen: Bool)
         case caughtUp
     }
@@ -130,15 +130,22 @@ enum UnreadsWaitingCard {
     }
 
     /// Entering the list never opens a message. Only the next explicit choice does.
-    static func show(in pane: RoomPaneController, state: State, list: UnreadsListViewController?, viewUnreads: @escaping () -> Void) {
+    static func show(in pane: RoomPaneController, state: State, list: UnreadsListViewController?, session: AccountSession) {
         let title: String
         let body: String
         var actions: [StateAction] = []
         switch state {
-        case .waiting(let unread):
-            title = AppCopy.noRoomSelected
-            body = unread == 1 ? L10n.emptyPaneUnreadOne() : L10n.emptyPaneUnreadMany(count: unread)
-            actions.append(StateAction(title: L10n.emptyPaneViewUnreads(), perform: viewUnreads))
+        case .waiting(let count, let choices):
+            let content = pane.tabContent?.view as? CatchUpView ?? CatchUpView()
+            content.open = { [weak session, weak pane, weak content] room in
+                guard let session, session.drawsInWindow, session.shownRoom == nil,
+                      let content, pane?.tabContent?.view === content, !content.isHiddenOrHasHiddenAncestor else { return }
+                if let room { session.openFromConversationList(room, origin: .pointer) }
+                else { session.showUnreads() }
+            }
+            content.show(count: count, choices: choices, avatars: session.avatars)
+            if pane.tabContent?.view !== content { present(content, in: pane) }
+            return
         case .choosing(let canOpen):
             title = L10n.unreadsHeader()
             body = L10n.unreadsChoose()
@@ -155,6 +162,10 @@ enum UnreadsWaitingCard {
         let content = TextStateView(
             title: title, body: body, actions: actions,
             appearance: DesignAppearance(pane.view.effectiveAppearance))
+        present(content, in: pane)
+    }
+
+    private static func present(_ content: NSView, in pane: RoomPaneController) {
         content.identifier = identifier
         content.frame = pane.body.bounds
         content.autoresizingMask = [.width, .height]

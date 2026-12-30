@@ -101,9 +101,9 @@ struct UnreadsViewCompositionTests {
         let count = 68
         let open = try await OpenWindow.launch(rooms: count, messages: 1)
         let window = open.window
-        await open.scene.settle { window.pane.tabContent?.view is TextStateView }
-        let pane = try #require(window.pane.tabContent?.view as? TextStateView)
-        let title = pane.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
+        await open.scene.settle { window.pane.tabContent?.view is CatchUpView }
+        let pane = try #require(window.pane.tabContent?.view as? CatchUpView)
+        let title = pane.summary.stringValue
         #expect(title == L10n.emptyPaneUnreadMany(count: count))
         #expect(open.session.list.displayed.count < count)
 
@@ -120,8 +120,8 @@ struct UnreadsViewCompositionTests {
         let host = try #require(window.window)
         let normal = host.frame.size
         SearchWindowTests.resize(host, to: ShellWindow.minimumSize)
-        let hidden = try #require(window.pane.tabContent?.view as? TextStateView)
-        #expect(hidden.buttons.first?.title == L10n.emptyPaneViewUnreads())
+        let hidden = try #require(window.pane.tabContent?.view as? CatchUpView)
+        #expect(hidden.browse.accessibilityLabel() == L10n.emptyPaneViewUnreads())
         window.openAllUnreads()
         let compact = try #require(window.railPeek.popover?.content as? UnreadsListViewController)
         await open.scene.settle { compact.firstUnread != nil }

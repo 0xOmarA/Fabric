@@ -1565,6 +1565,9 @@
 /* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
 "emptyPaneViewUnreads" = "View unread messages";
 
+/* Heading when there is work to catch up on but no conversation open. */
+"emptyPaneCatchUp" = "Catch up";
+
 /* No conversation has been opened from All unreads yet. */
 "unreadsChoose" = "Choose a message in the list to read it here.";
 

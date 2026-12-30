@@ -162,11 +162,16 @@ extension MainWindowController {
         targets[.rail] = drawn(shell.rail.accountTile)
         if let activityInbox, session?.listView.tab == .mentions {
             targets[.list] = drawn(activityInbox.keyboardTarget)
+        } else if let unreadsList, let rows = drawn(unreadsList.keyboardTarget) {
+            targets[.list] = rows
+            targets[.sidebarDivider] = drawn(shell.sidebarDivider)
         } else if let session, let rows = drawn(session.list.table) {
             targets[.list] = stops ? drawn(session.list.header.filter).flatMap(Self.takingFocus) ?? rows : rows
             targets[.sidebarDivider] = drawn(shell.sidebarDivider)
         }
-        if let browserTarget = directoryPage?.keyboardTarget ?? roomPreviewPage?.keyboardTarget ?? spaceBrowserPage?.keyboardTarget {
+        if let start = pane.tabContent?.view as? CatchUpView {
+            targets[.conversation] = (start.conversations + [start.browse]).compactMap(drawn).first
+        } else if let browserTarget = directoryPage?.keyboardTarget ?? roomPreviewPage?.keyboardTarget ?? spaceBrowserPage?.keyboardTarget {
             targets[.conversation] = drawn(browserTarget)
         } else if timeline.model != nil, let transcript = drawn(timeline.table) {
             targets[.conversation] = stops ? Self.firstStop(in: header).flatMap(drawn) ?? transcript : transcript

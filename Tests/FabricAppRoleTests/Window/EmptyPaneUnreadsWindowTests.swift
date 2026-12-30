@@ -23,6 +23,27 @@ struct EmptyPaneUnreadsWindowTests {
     /// The two conversations Alice wrote in, each with one message the account has not read.
     nonisolated static let rooms = ["!waiting-a:fabric.test", "!waiting-b:fabric.test"]
 
+    @Test func aConversationOpensOnlyFromTheCurrentChoice() async throws {
+        let open = try await Self.launch()
+        let window = try #require(open.composition.window)
+        let session = try #require(window.session)
+        await open.scene.settle { (window.pane.tabContent?.view as? CatchUpView)?.conversations.count == 2 }
+        let start = try #require(window.pane.tabContent?.view as? CatchUpView)
+        let first = try #require(start.conversations.first)
+        start.browse.performClick(nil)
+        await open.scene.settle { window.unreadsList?.entries.isEmpty == false }
+        first.performClick(nil)
+        _ = await open.scene.rest()
+        #expect(session.shownRoom == nil)
+        window.router.perform(.showAllUnreads, sender: nil)
+        let home = try #require(window.pane.tabContent?.view as? CatchUpView)
+        let second = try #require(home.conversations.first { $0.accessibilityLabel()?.contains("Waiting room 1") == true })
+        second.performClick(nil)
+        await open.scene.settle { session.shownRoom != nil }
+        #expect(session.shownRoom?.rawValue == Self.rooms[1])
+        await open.quit()
+    }
+
     /// Fails if the empty pane offers no way to the unread messages, counts them wrongly, or if showing them opens a
     /// conversation or sends a receipt or read marker.
     @Test func theEmptyPaneCountsTheUnreadConversationsAndViewUnreadsOpensNone() async throws {
@@ -33,12 +54,12 @@ struct EmptyPaneUnreadsWindowTests {
         await open.scene.settle {
             ids.allSatisfy { room in session.list.displayed.contains { $0.id == room && $0.badge != .none && $0.badge != .notCounted } }
         }
-        await open.scene.settle { window.pane.tabContent?.view is TextStateView }
-        let card = try #require(window.pane.tabContent?.view as? TextStateView)
-        let body = card.bodyLabel?.stringValue.replacingOccurrences(of: "\u{00A0}", with: " ")
-        let buttons = card.buttons.map(\.title)
+        await open.scene.settle { window.pane.tabContent?.view is CatchUpView }
+        let card = try #require(window.pane.tabContent?.view as? CatchUpView)
+        let body = card.summary.stringValue
+        let choices = card.conversations.compactMap { $0.accessibilityLabel() }
 
-        card.buttons.first?.performClick(nil)
+        card.browse.performClick(nil)
         await open.scene.settle { session.listView.showsUnreads }
         await open.scene.time.advance(by: AttentionFacts.seenDwell * 3)
         _ = await open.scene.rest()
@@ -51,9 +72,9 @@ struct EmptyPaneUnreadsWindowTests {
         }.map(\.path)
         next.buttons.last?.performClick(nil)
         await open.scene.settle { !session.listView.showsUnreads }
-        let returned = try #require(window.pane.tabContent?.view as? TextStateView)
-        let restored = returned.buttons.map(\.title)
-        returned.buttons.first?.performClick(nil)
+        let returned = try #require(window.pane.tabContent?.view as? CatchUpView)
+        let restored = returned.conversations.compactMap { $0.accessibilityLabel() }
+        returned.browse.performClick(nil)
         await open.scene.settle { window.unreadsList?.entries.isEmpty == false }
         let chooser = try #require(window.pane.tabContent?.view as? TextStateView)
         chooser.buttons.first?.performClick(nil)
@@ -62,12 +83,12 @@ struct EmptyPaneUnreadsWindowTests {
         await open.quit()
 
         #expect(body == L10n.emptyPaneUnreadMany(count: 2))
-        #expect(buttons == [L10n.emptyPaneViewUnreads()])
+        #expect(choices.count == 2 && !choices.contains { $0.contains("waiting in room") })
         #expect(showsUnreads)
         #expect(shown == nil)
         #expect(sent == [], "\(sent)")
         #expect(actions == [L10n.unreadsOpenFirst(), L10n.unreadsShowRooms()])
-        #expect(restored == buttons)
+        #expect(restored == choices)
         #expect(opened == ids.first)
     }
 

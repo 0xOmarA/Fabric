@@ -52,19 +52,20 @@ struct WindowFocusOrderTests {
         #expect(withoutRightCard == [.rail, .list, .sidebarDivider, .conversation, .composer])
     }
 
-    /// With no conversation shown, F6 from the list passes over the conversation card and the composer, which draw no
-    /// transcript or field, and comes back to the list through the rail.
-    @Test func f6PassesOverRegionsThatAreNotDrawn() async throws {
-        let open = try await OpenWindow.launch(rooms: 1)
+    /// The roomless pane joins the cycle only when it offers conversations to open.
+    @Test(arguments: [false, true])
+    func f6PassesOverRegionsThatAreNotDrawn(unread: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: unread ? 1 : 0)
         await open.commandsSettled()
         open.session.showNoRoom()
+        if unread { await open.scene.settle { open.window.pane.tabContent?.view is CatchUpView } }
         let window = try #require(open.window.window)
         window.makeFirstResponder(open.session.list.table)
 
-        let visited = try Self.press(.forward, times: 3, in: window, reading: open.window, functionKey: true)
+        let visited = try Self.press(.forward, times: unread ? 4 : 3, in: window, reading: open.window, functionKey: true)
         await open.close()
 
-        #expect(visited == [.sidebarDivider, .rail, .list])
+        #expect(visited == (unread ? [.sidebarDivider, .conversation, .rail, .list] : [.sidebarDivider, .rail, .list]))
     }
 
     /// While an input method has marked text in the composer, F6 and ⇧F6 are the input method's (the Japanese one
