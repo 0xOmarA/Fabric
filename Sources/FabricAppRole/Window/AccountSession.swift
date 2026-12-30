@@ -155,8 +155,6 @@ package final class AccountSession {
     /// Shows every unread message, grouped by conversation, opening none (the empty pane's View Unreads, A61); the window
     /// sets it.
     package var showUnreads: () -> Void = {}
-    /// The current action of the empty pane, so a sync needn't rebuild its focused buttons.
-    private var unreadPrompt: UnreadsWaitingCard.State?
     /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
     /// an older store (the room before its other member arrived) never replaces a newer answer.
     private var callPeerReading = 0
@@ -465,39 +463,25 @@ package final class AccountSession {
         }
     }
 
-    /// Keeps the roomless conversation card in step with the confirmed empty Home list, and with the unread
-    /// conversations waiting while none is open: the card counts them and offers View Unreads, opening none by itself
-    /// (A61; the launch opens no conversation the person did not choose).
+    /// Until a room is chosen, offer shortcuts without previewing messages.
+    /// The explicit All unreads command can use this whole pane for reading.
     func updateFirstConversationCard() {
-        let groups = sidebar.replacement as? UnreadsListViewController
-        defer { groups?.showConfirmationInSidebar(shownRoom != nil || !UnreadsWaitingCard.isShown(in: services.pane)) }
-        guard drawsInWindow, shownRoom == nil, listView.tab != .mentions else {
-            unreadPrompt = nil
-            return
-        }
+        guard drawsInWindow, shownRoom == nil, listView.tab != .mentions else { return }
         let pane = services.pane
+        guard !(pane.tabContent is UnreadsListViewController) else { return }
         if list.emptyAccountView == nil {
             FirstConversationCard.dismiss(in: pane)
-            let roomless = UnreadsWaitingCard.isShown(in: pane) || { if case .status(let message) = pane.content { message == AppCopy.noRoomSelected } else { false } }()
-            guard roomless else {
-                unreadPrompt = nil
-                return
+            if !UnreadsWaitingCard.isShown(in: pane) {
+                guard case .status(let message) = pane.content, message == AppCopy.noRoomSelected else { return }
             }
-            let prompt: UnreadsWaitingCard.State
-            if let groups, groups.showsEmptyState || !groups.view.isHiddenOrHasHiddenAncestor {
-                prompt = groups.showsEmptyState ? .caughtUp : .choosing(canOpen: groups.firstUnread != nil)
+            if let groups = sidebar.replacement as? UnreadsListViewController {
+                sidebar.showReplacement(nil)
+                pane.showTabContent(groups)
+                if let window = pane.hostWindow { services.focus.register(list.table, as: .roomList, in: window) }
+            } else if unreadConversations > 0 {
+                UnreadsWaitingCard.show(in: pane, count: unreadConversations, locale: services.locale, session: self)
             } else {
-                guard unreadConversations > 0 else {
-                    unreadPrompt = nil
-                    UnreadsWaitingCard.dismiss(in: pane)
-                    return
-                }
-                let prior: [CatchUpView.Choice] = if case .waiting(_, let choices) = unreadPrompt { choices } else { [] }
-                prompt = .waiting(unreadConversations, CatchUpView.choices(in: list.displayed, keeping: prior, locale: services.locale))
-            }
-            if prompt != unreadPrompt || !UnreadsWaitingCard.isShown(in: pane) {
-                unreadPrompt = prompt
-                UnreadsWaitingCard.show(in: pane, state: prompt, list: groups, session: self)
+                UnreadsWaitingCard.dismiss(in: pane)
             }
         } else if case .status(let message) = pane.content,
                   message == AppCopy.noRoomSelected || FirstConversationCard.isShown(in: pane) {
@@ -1613,6 +1597,8 @@ package final class AccountSession {
     /// anchor by taking the opening snapshot before submitting its read command.
     package func openFromConversationList(_ room: RoomId, origin: OpenOrigin, fromPeek: Bool = false) {
         guard drawsInWindow else { return }
+        // Choosing Home's own row leaves its sidebar in place.
+        if services.pane.tabContent is UnreadsListViewController { listView.showsUnreads = false }
         let model = fromPeek ? peekModel ?? listModel : listModel
         let afterReading: (() -> Void)?
         if capabilities.current.availability(of: .markRead) == .offered, let commit = model.startOpeningRead(room) {
@@ -1880,8 +1866,15 @@ package final class AccountSession {
             services.focus.unregister(.timeline(previous))
         }
         shownTyping?.end()
+        // Setting the shown room retires the previous tab. Keep the reader
+        // and its selection to move beside the conversation in this turn.
+        let groups = services.pane.tabContent as? UnreadsListViewController
         shown = .room(room, model, composer)
-        (sidebar.replacement as? UnreadsListViewController)?.showConfirmationInSidebar(true)
+        if let groups, listView.showsUnreads {
+            services.pane.showTabContent(nil, returnsFocusToComposer: false)
+            sidebar.showReplacement(groups)
+            if let window = services.pane.hostWindow { services.focus.register(groups.keyboardTarget, as: .roomList, in: window) }
+        }
         if let place { services.timeline.expectReadingPlace(place) }
         services.timeline.show(model, history: surface.pagination, showsOpeningIndicator: firstRoom && !interactive)
         let pane = services.pane

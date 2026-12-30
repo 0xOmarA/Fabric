@@ -98,6 +98,8 @@ package final class MentionsTable: NSTableView {
     package var onReturn: (Int) -> Void = { _ in }
     /// A grouped list can disclose the selected conversation like a native outline.
     package var onDisclosure: ((_ expand: Bool) -> Void)?
+    package var onCancel: (() -> Void)?
+    package var onOpenFirst: (() -> Void)?
 
     /// A plain list whose cards supply their own surfaces and pitch.
     package init() {
@@ -117,14 +119,18 @@ package final class MentionsTable: NSTableView {
 
     /// Only plain horizontal arrows belong to a disclosure. Leave modified navigation to AppKit.
     package override func keyDown(with event: NSEvent) {
+        if let onCancel, event.keyCode == 53, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
+            onCancel()
+            return
+        }
         if let onDisclosure, selectedRow >= 0, event.keyCode == 123 || event.keyCode == 124,
             event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
             onDisclosure(event.keyCode == 124)
             return
         }
-        if event.keyCode == 36 || event.keyCode == 76, selectedRow >= 0 {
-            onReturn(selectedRow)
-            return
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if selectedRow >= 0 { onReturn(selectedRow); return }
+            if let onOpenFirst { onOpenFirst(); return }
         }
         super.keyDown(with: event)
     }

@@ -6,18 +6,20 @@ package import FabricComponents
 package enum SidebarActivityState {
     /// The unread card resolves its roles again when the window changes appearance.
     package static func unreadRow(contrast: ContrastSetting = .standard) -> ActivityMentionCard {
-        ActivityMentionCard { effectiveAppearance in
+        ActivityMentionCard { effectiveAppearance, wide in
             let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
             let displayContrast = ContrastSetting(appearance)
             return ActivityMentionCard.Style(
                 contextFont: FabricFont.font(.mentionsRowContext),
-                senderFont: FabricFont.font(.mentionsRowName, list: .small),
-                excerptFont: FabricFont.font(.mentionsRowMessage),
+                senderFont: wide ? FabricFont.font(.senderName) : FabricFont.font(.mentionsRowName, list: .small),
+                excerptFont: FabricFont.font(wide ? .messageBody : .mentionsRowMessage),
                 contextInk: FabricColor.color(.fixed(.metaText), contrast: displayContrast),
                 senderInk: FabricColor.color(.fixed(.nameText), contrast: displayContrast),
                 excerptInk: FabricColor.color(.fixed(.bodyText), contrast: displayContrast),
                 palette: .fabric(contrast: displayContrast),
-                unknownFill: FabricColor.resolved(.skeleton, in: appearance).color)
+                unknownFill: FabricColor.resolved(.skeleton, in: appearance).color,
+                ownMention: (FabricColor.color(.fixed(.mentionSelfText), contrast: displayContrast),
+                             FabricColor.color(.fixed(.mentionSelfFill), contrast: displayContrast)))
         }
     }
 

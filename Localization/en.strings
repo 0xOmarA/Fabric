@@ -1568,12 +1568,6 @@
 /* Heading when there is work to catch up on but no conversation open. */
 "emptyPaneCatchUp" = "Catch up";
 
-/* No conversation has been opened from All unreads yet. */
-"unreadsChoose" = "Choose a message in the list to read it here.";
-
-/* Explicitly open the earliest unread preview in the first conversation. */
-"unreadsOpenFirst" = "Open first unread";
-
 /* Leave grouped unread messages and show the conversation list. */
 "unreadsShowRooms" = "Back to conversations";
 

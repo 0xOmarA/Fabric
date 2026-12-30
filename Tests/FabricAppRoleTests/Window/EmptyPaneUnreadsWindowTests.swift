@@ -60,26 +60,31 @@ struct EmptyPaneUnreadsWindowTests {
         let choices = card.conversations.compactMap { $0.accessibilityLabel() }
 
         card.browse.performClick(nil)
-        await open.scene.settle { session.listView.showsUnreads }
+        await open.scene.settle { window.unreadsList?.entries.isEmpty == false }
+        let list = try #require(window.unreadsList)
+        let host = try #require(window.window)
+        #expect(window.pane.tabContent === list && host.firstResponder === list.table)
+        let index = try #require(list.entries.lastIndex { if case .message = $0 { true } else { false } })
+        list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         await open.scene.time.advance(by: AttentionFacts.seenDwell * 3)
         _ = await open.scene.rest()
         let shown = session.shownRoom
         let showsUnreads = session.listView.showsUnreads
-        let next = try #require(window.pane.tabContent?.view as? TextStateView)
-        let actions = next.buttons.map(\.title)
         let sent = open.scene.server.exchanges.map(\.request).filter {
             $0.method == .post && ($0.path.contains("/receipt/") || $0.path.contains("/read_markers"))
         }.map(\.path)
-        next.buttons.last?.performClick(nil)
+        list.table.keyDown(with: try ComposerFocusRealWindowTests.key("\u{1b}", host, code: 53))
         await open.scene.settle { !session.listView.showsUnreads }
         let returned = try #require(window.pane.tabContent?.view as? CatchUpView)
         let restored = returned.conversations.compactMap { $0.accessibilityLabel() }
         returned.browse.performClick(nil)
         await open.scene.settle { window.unreadsList?.entries.isEmpty == false }
-        let chooser = try #require(window.pane.tabContent?.view as? TextStateView)
-        chooser.buttons.first?.performClick(nil)
+        let chooser = try #require(window.unreadsList)
+        chooser.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        chooser.table.keyDown(with: try ComposerFocusRealWindowTests.key("\r", host, code: 36))
         await open.scene.settle { session.shownRoom != nil }
         let opened = session.shownRoom
+        #expect(window.unreadsList === chooser && session.sidebar.replacement === chooser)
         await open.quit()
 
         #expect(body == L10n.emptyPaneUnreadMany(count: 2))
@@ -87,9 +92,8 @@ struct EmptyPaneUnreadsWindowTests {
         #expect(showsUnreads)
         #expect(shown == nil)
         #expect(sent == [], "\(sent)")
-        #expect(actions == [L10n.unreadsOpenFirst(), L10n.unreadsShowRooms()])
         #expect(restored == choices)
-        #expect(opened == ids.first)
+        #expect(opened == ids.last)
     }
 
     /// A scene whose stand-in person attends the window, signed in, joined by its first `/sync` to the two rooms with

@@ -1,6 +1,5 @@
 package import AppKit
 package import FabricComponents
-internal import FabricStrings
 package import FabricUI
 
 /// The list pane's content for a shown account (ES 1.8.2, DESIGN.md 3.3.3): the room list. The spaces moved to the
@@ -115,67 +114,26 @@ package final class SessionSidebarController: ProgrammaticViewController {
 /// Unreads, which shows their messages without opening a conversation; nothing opens or is marked read by itself.
 @MainActor
 enum UnreadsWaitingCard {
-    enum State: Equatable {
-        case waiting(Int, [CatchUpView.Choice])
-        case choosing(canOpen: Bool)
-        case caughtUp
-    }
-
-    /// Identifies this use of the replacement slot among ordinary conversation tabs.
-    private static let identifier = NSUserInterfaceItemIdentifier("unreads-waiting-state")
-
-    /// Whether this state still owns the pane's replacement slot.
     static func isShown(in pane: RoomPaneController) -> Bool {
-        pane.tabContent?.view.identifier == identifier
+        pane.tabContent?.view is CatchUpView
     }
 
-    /// Entering the list never opens a message. Only the next explicit choice does.
-    static func show(in pane: RoomPaneController, state: State, list: UnreadsListViewController?, session: AccountSession) {
-        let title: String
-        let body: String
-        var actions: [StateAction] = []
-        switch state {
-        case .waiting(let count, let choices):
-            let content = pane.tabContent?.view as? CatchUpView ?? CatchUpView()
-            content.open = { [weak session, weak pane, weak content] room in
-                guard let session, session.drawsInWindow, session.shownRoom == nil,
-                      let content, pane?.tabContent?.view === content, !content.isHiddenOrHasHiddenAncestor else { return }
-                if let room { session.openFromConversationList(room, origin: .pointer) }
-                else { session.showUnreads() }
-            }
-            content.show(count: count, choices: choices, avatars: session.avatars)
-            if pane.tabContent?.view !== content { present(content, in: pane) }
-            return
-        case .choosing(let canOpen):
-            title = L10n.unreadsHeader()
-            body = L10n.unreadsChoose()
-            if canOpen {
-                actions.append(StateAction(title: L10n.unreadsOpenFirst()) { [weak list] in list?.openFirst() })
-            }
-        case .caughtUp:
-            title = L10n.unreadsEmptyTitle()
-            body = L10n.unreadsEmptyLine()
+    static func show(in pane: RoomPaneController, count: Int, locale: Locale, session: AccountSession) {
+        let content = pane.tabContent?.view as? CatchUpView ?? CatchUpView()
+        content.open = { [weak session, weak pane, weak content] room in
+            guard let session, session.drawsInWindow, session.shownRoom == nil,
+                  let content, pane?.tabContent?.view === content, !content.isHiddenOrHasHiddenAncestor else { return }
+            if let room { session.openFromConversationList(room, origin: .pointer) }
+            else { session.showUnreads() }
         }
-        if let list {
-            actions.append(StateAction(title: L10n.unreadsShowRooms()) { [weak list] in list?.showRooms() })
-        }
-        let content = TextStateView(
-            title: title, body: body, actions: actions,
-            appearance: DesignAppearance(pane.view.effectiveAppearance))
-        present(content, in: pane)
-    }
-
-    private static func present(_ content: NSView, in pane: RoomPaneController) {
-        content.identifier = identifier
-        content.frame = pane.body.bounds
-        content.autoresizingMask = [.width, .height]
+        content.show(count: count, items: session.list.displayed, locale: locale, avatars: session.avatars)
+        guard pane.tabContent?.view !== content else { return }
         let controller = NSViewController()
         controller.view = content
         pane.showStatus("")
         pane.showTabContent(controller)
     }
 
-    /// Restores the ordinary no-selection status while this state owns the slot.
     static func dismiss(in pane: RoomPaneController) {
         guard isShown(in: pane) else { return }
         pane.showStatus(AppCopy.noRoomSelected)

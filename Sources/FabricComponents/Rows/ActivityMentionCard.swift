@@ -28,6 +28,7 @@ package final class ActivityMentionCard: NSTableRowView {
         let contextInk: NSColor
         let senderInk: NSColor
         let excerptInk: NSColor
+        let ownMention: (ink: NSColor, fill: NSColor)?
         /// Background for an unknown sender.
         let unknownFill: NSColor?
         /// Fill, edge and state colours.
@@ -36,13 +37,14 @@ package final class ActivityMentionCard: NSTableRowView {
         /// The caller supplies the existing design roles.
         package init(contextFont: NSFont, senderFont: NSFont, excerptFont: NSFont,
                      contextInk: NSColor, senderInk: NSColor, excerptInk: NSColor, palette: ActivityCard.Palette,
-                     unknownFill: NSColor? = nil) {
+                     unknownFill: NSColor? = nil, ownMention: (ink: NSColor, fill: NSColor)? = nil) {
             self.contextFont = contextFont
             self.senderFont = senderFont
             self.excerptFont = excerptFont
             self.contextInk = contextInk
             self.senderInk = senderInk
             self.excerptInk = excerptInk
+            self.ownMention = ownMention
             self.palette = palette
             self.unknownFill = unknownFill
         }
@@ -56,12 +58,14 @@ package final class ActivityMentionCard: NSTableRowView {
     /// The sender has no presence mark on an unread card.
     package let portrait = PersonPictureView(size: .avatar(ActivityCardGeometry.mentionPortraitSide))
     /// Resolves the window's appearance using the list's contrast setting.
-    private let resolve: (NSAppearance) -> Style
+    private let resolve: (NSAppearance, Bool) -> Style
+    private var wide = false
+    private var marks: [Range<Int>] = []
     /// Reuse the resolved fonts and colours as the table assigns new messages.
-    private lazy var style = resolve(effectiveAppearance)
+    private lazy var style = resolve(effectiveAppearance, wide)
 
     /// Creates a card with appearance-dependent text and paint.
-    package init(style: @escaping (NSAppearance) -> Style) {
+    package init(style: @escaping (NSAppearance, Bool) -> Style) {
         resolve = style
         super.init(frame: .zero)
         excerpt.maximumNumberOfLines = ActivityCardGeometry.mentionPreviewLines
@@ -90,20 +94,23 @@ package final class ActivityMentionCard: NSTableRowView {
     /// Style changes apply to content that is already mounted.
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        style = resolve(effectiveAppearance)
+        style = resolve(effectiveAppearance, wide)
         applyStyle()
+        needsLayout = true
     }
 
     /// Mouse clicks and Return are handled by the table.
     package override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    package func show(time: String, sender: String, excerpt: String, picture: PersonPictureState, open: @escaping () -> Bool) {
+    package func show(time: String, sender: String, excerpt: String, mentions: [Range<Int>] = [],
+                      picture: PersonPictureState, open: @escaping () -> Bool) {
         background.showSelection(isSelected, emphasized: isEmphasized)
         pressTarget.press = open
         timestamp.stringValue = time
         timestamp.isHidden = time.isEmpty
         self.sender.stringValue = sender
-        self.excerpt.stringValue = excerpt
+        self.marks = mentions
+        setExcerpt(excerpt)
         portrait.show(picture)
         needsLayout = true
     }
@@ -134,6 +141,7 @@ package final class ActivityMentionCard: NSTableRowView {
         timestamp.stringValue = ""
         timestamp.isHidden = true
         sender.stringValue = ""
+        marks = []
         excerpt.stringValue = ""
         background.reset()
         portrait.show(.unknown)
@@ -142,8 +150,14 @@ package final class ActivityMentionCard: NSTableRowView {
     /// Lays out the same frames used by the gallery and the AppKit table.
     package override func layout() {
         super.layout()
+        let reading = ActivityCardGeometry.readingWidth(bounds.width)
+        if wide != reading {
+            wide = reading
+            style = resolve(effectiveAppearance, wide)
+            applyStyle()
+        }
         let width = timestamp.isHidden ? 0 : ceil(timestamp.attributedStringValue.size().width) + 4
-        let frames = ActivityCardGeometry.mention(in: bounds, timeWidth: width)
+        let frames = ActivityCardGeometry.mention(in: bounds, timeWidth: width, nameWidth: ceil(sender.attributedStringValue.size().width) + 4)
         background.frame = frames.card
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         func aligned(_ frame: CGRect) -> CGRect {
@@ -166,9 +180,18 @@ package final class ActivityMentionCard: NSTableRowView {
         timestamp.textColor = style.contextInk
         sender.font = style.senderFont
         sender.textColor = style.senderInk
-        excerpt.font = style.excerptFont
-        excerpt.textColor = style.excerptInk
+        setExcerpt(excerpt.stringValue)
         background.palette = style.palette
         portrait.unknownFill = style.unknownFill
+    }
+
+    private func setExcerpt(_ text: String) {
+        let line = NSMutableAttributedString(string: text, attributes: [.font: style.excerptFont, .foregroundColor: style.excerptInk])
+        if let colours = style.ownMention {
+            for mark in marks where mark.lowerBound >= 0 && mark.upperBound <= line.length {
+                line.addAttributes([.foregroundColor: colours.ink, .backgroundColor: colours.fill], range: NSRange(mark))
+            }
+        }
+        excerpt.attributedStringValue = line
     }
 }

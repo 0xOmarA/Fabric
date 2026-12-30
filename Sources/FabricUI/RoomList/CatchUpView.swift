@@ -10,8 +10,8 @@ internal import FabricTextLayout
 /// Choosing the first conversation is explicit. Show names and counts already
 /// available in Home, without loading message bodies or opening a timeline.
 package final class CatchUpView: FlippedProgrammaticView {
-    package struct Choice: Equatable {
-        package let room: RoomId
+    fileprivate struct Choice: Equatable {
+        let room: RoomId
         let title: String
         let detail: String
         let peer: UserId?
@@ -22,11 +22,11 @@ package final class CatchUpView: FlippedProgrammaticView {
 
     /// Keep the shortcuts in place for this visit. Names and counts still
     /// update, and a read or muted conversation gives its place to another.
-    package static func choices(in items: [RoomListItem], keeping previous: [Choice], locale: Locale) -> [Choice] {
+    private static func choices(in items: [RoomListItem], keeping previous: [RoomId], locale: Locale) -> [Choice] {
         var retained: [RoomId: Choice] = [:]
         var mentions: [Choice] = [], direct: [Choice] = [], other: [Choice] = []
         for item in items where item.standing == .member && item.alerts == .shown && !item.lowPriority && !item.ownConversation {
-            let stays = previous.contains { $0.room == item.id }
+            let stays = previous.contains(item.id)
             var mention = false
             let detail: String
             switch item.badge {
@@ -47,7 +47,7 @@ package final class CatchUpView: FlippedProgrammaticView {
             else if item.directness == .direct { direct.append(choice) }
             else { other.append(choice) }
         }
-        let priority = previous.compactMap { retained[$0.room] } + mentions + direct
+        let priority = previous.compactMap { retained[$0] } + mentions + direct
         return Array((priority.isEmpty ? other : priority).prefix(5))
     }
 
@@ -74,7 +74,8 @@ package final class CatchUpView: FlippedProgrammaticView {
         addSubview(browse)
     }
 
-    package func show(count: Int, choices: [Choice], avatars: any RoomAvatarImages) {
+    package func show(count: Int, items: [RoomListItem], locale: Locale, avatars: any RoomAvatarImages) {
+        let choices = Self.choices(in: items, keeping: buttons.map(\.room), locale: locale)
         summary.stringValue = count == 1 ? L10n.emptyPaneUnreadOne() : L10n.emptyPaneUnreadMany(count: count)
         let next = choices.map { choice -> ConversationButton in
             if let row = buttons.first(where: { $0.room == choice.room }) {

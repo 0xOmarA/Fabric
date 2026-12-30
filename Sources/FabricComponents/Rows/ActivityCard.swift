@@ -56,11 +56,14 @@ nonisolated package enum ActivityCardGeometry {
     private static let chrome = senderTop + senderHeight + previewGap + bottomPadding + mentionGap
     package static let mentionHeight = chrome + 34
 
+    /// The wide reading pane uses message type. The sidebar uses compact type.
+    package static func readingWidth(_ width: CGFloat) -> Bool { width >= 500 }
+
     /// Only the excerpt wraps. Limit both the displayed lines and the work
     /// to size a long paste when a conversation has many unread messages.
     package static func height(for excerpt: String, width: CGFloat, font: NSFont) -> CGFloat {
         let available = width - 2 * (mentionGutter + mentionPadding) - mentionPortraitSide - portraitGap - 4
-        let limit = CGFloat(mentionPreviewLines) * 17
+        let limit = CGFloat(mentionPreviewLines) * (readingWidth(width) ? 20 : 17)
         guard available > 0 else { return mentionHeight }
         guard excerpt.utf8.count <= 512 else { return chrome + limit }
         let text = NSAttributedString(string: excerpt, attributes: [.font: font])
@@ -83,7 +86,7 @@ nonisolated package enum ActivityCardGeometry {
     }
 
     /// The card sits in a row with neutral space outside its border.
-    package static func mention(in bounds: CGRect, timeWidth: CGFloat = 0) -> MentionFrames {
+    package static func mention(in bounds: CGRect, timeWidth: CGFloat = 0, nameWidth: CGFloat = .greatestFiniteMagnitude) -> MentionFrames {
         let card = CGRect(
             x: bounds.minX + mentionGutter, y: bounds.minY + mentionGap / 2,
             width: max(bounds.width - 2 * mentionGutter, 0), height: max(bounds.height - mentionGap, 0))
@@ -93,8 +96,10 @@ nonisolated package enum ActivityCardGeometry {
         let portrait = CGRect(x: leading, y: card.minY + senderTop, width: mentionPortraitSide, height: mentionPortraitSide)
         let width = max(trailing - textLeading, 0)
         let time = min(timeWidth, floor(width * 0.48))
-        let context = CGRect(x: trailing - time, y: portrait.minY + 1, width: time, height: senderHeight - 1)
-        let sender = CGRect(x: textLeading, y: portrait.minY, width: max(0, width - time - (time > 0 ? 6 : 0)), height: senderHeight)
+        let maximum = max(0, width - time - (time > 0 ? 6 : 0))
+        let name = readingWidth(bounds.width) ? min(maximum, nameWidth) : maximum
+        let sender = CGRect(x: textLeading, y: portrait.minY, width: name, height: senderHeight)
+        let context = CGRect(x: sender.maxX + (time > 0 ? 6 : 0), y: sender.minY + 1, width: time, height: senderHeight - 1)
         let preview = CGRect(x: textLeading, y: sender.maxY + previewGap, width: width, height: max(0, bounds.height - chrome))
         return MentionFrames(card: card, context: context, portrait: portrait, sender: sender, preview: preview)
     }

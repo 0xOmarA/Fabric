@@ -5,27 +5,31 @@ internal import FabricPresentation
 internal import FabricUI
 internal import FabricWork
 
-/// The Unreads view (Slack's All unreads): View › All Unreads shows every conversation's unread messages in the Home list's
-/// place and hides them again; choosing any view or space ends it. A message opens its conversation at the message, the
-/// view staying; Mark as read reads its conversation as Conversation › Mark as Read does.
+/// With no conversation open, the unread messages fill the reading pane.
+/// Once a conversation is open the same list sits beside it.
 extension MainWindowController {
     /// The Unreads list while it shows (tests read it).
     package var unreadsList: UnreadsListViewController? {
-        session?.sidebar.replacement as? UnreadsListViewController
+        pane.tabContent as? UnreadsListViewController ?? session?.sidebar.replacement as? UnreadsListViewController
     }
 
     /// A shortcut press or the roomless card reveals the list without changing the window size.
     func openAllUnreads() {
         guard let session, lockedSlots.state == .active, railPeek.target != .unreads else { return }
         closeSearch()
+        if let page = pane.tabContent as? UnreadsListViewController {
+            window?.makeFirstResponder(page.keyboardTarget)
+            return
+        }
         if browseCompactList(.unreads) { return }
         if session.listView.tab != .home { session.chooseView(.home, restoringConversation: false) }
         if split.listItem.isCollapsed { split.toggleListPane() }
-        if !session.listView.showsUnreads {
+        if !session.listView.showsUnreads || unreadsList == nil {
             session.listView.showsUnreads = true
             followListScope()
         }
-        focus.focus(.roomList)
+        if let page = pane.tabContent as? UnreadsListViewController { window?.makeFirstResponder(page.keyboardTarget) }
+        else { focus.focus(.roomList) }
     }
 
     /// The menu command also takes the reader back to conversations.
@@ -42,14 +46,14 @@ extension MainWindowController {
         }
     }
 
-    /// Shows the Unreads list in the room list's place, built once while it stays the view.
+    /// Only an explicit request for Unreads reveals message content.
     func showUnreadsList() {
         guard let session else {
             return
         }
         defer { windowHealth.refreshSidebarPalette() }
         if let unreadsList {
-            if let window {
+            if let window, session.sidebar.replacement === unreadsList {
                 focus.register(unreadsList.keyboardTarget, as: .roomList, in: window)
             }
             return
@@ -58,13 +62,17 @@ extension MainWindowController {
             self?.openUnread(destination)
         }
         list.changed = { [weak self, weak session, weak list] in
-            guard let self, let session, let list, unreadsList === list else { return }
-            session.updateFirstConversationCard()
+            guard let self, let session, self.session === session, let list, session.sidebar.replacement === list else { return }
             if let window { focus.register(list.keyboardTarget, as: .roomList, in: window) }
         }
         list.showRooms = { [weak self, weak list] in
             guard let self, let list, unreadsList === list else { return }
             toggleUnreadsView()
+        }
+        if session.shownRoom == nil, pane.tabContent == nil || UnreadsWaitingCard.isShown(in: pane) || FirstConversationCard.isShown(in: pane) {
+            session.sidebar.showReplacement(nil)
+            pane.showTabContent(list)
+            return
         }
         if let window, let responder = window.firstResponder as? NSView, responder === session.list.table || responder.isDescendant(of: session.list.table) {
             window.makeFirstResponder(nil)
@@ -106,6 +114,7 @@ extension MainWindowController {
                 }
             }
         }
+        list.avatars = session.avatars
         list.show(unreadsList?.model ?? UnreadGroupsModel(
             own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: account),
             reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler,

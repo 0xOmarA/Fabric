@@ -84,7 +84,7 @@ struct MentionsListPaneGalleryTests {
         let style = ActivityMentionCard.Style(
             contextFont: .systemFont(ofSize: 12), senderFont: .systemFont(ofSize: 15, weight: .bold), excerptFont: .systemFont(ofSize: 13),
             contextInk: ink, senderInk: ink, excerptInk: ink, palette: palette)
-        let card = ActivityMentionCard { _ in style }
+        let card = ActivityMentionCard { _, _ in style }
         card.show(time: "09:00", sender: "Tern", excerpt: "I saved a note for you.", picture: .generated(try UserId("@tern:example.org"))) { true }
         let fixture = RetainedMentionFixture(card: card)
         defer { withExtendedLifetime(fixture) {} }

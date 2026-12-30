@@ -87,7 +87,7 @@ struct ActivityCardGalleryTests {
         let style = ActivityMentionCard.Style(
             contextFont: font, senderFont: font, excerptFont: font,
             contextInk: .black, senderInk: .black, excerptInk: .black, palette: Self.palette(appearance))
-        let card = ActivityMentionCard { _ in style }
+        let card = ActivityMentionCard { _, _ in style }
         let photoBitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 20, height: 20), appearance: .light) { _ in
             ActivityCardField(fill: Self.colour(240))
         })

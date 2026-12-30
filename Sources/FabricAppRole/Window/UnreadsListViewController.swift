@@ -32,6 +32,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     private let scheduler: any FrameScheduling
     /// The locale texts are formatted in.
     private let locale: Locale
+    weak var avatars: (any RoomAvatarImages)?
     private let open: (Destination) -> Void
     /// Marks a conversation read.
     private let markRead: (RoomId) -> Void
@@ -86,11 +87,6 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         emptyState != nil
     }
 
-    /// A roomless window shows the confirmation and return action in the main pane.
-    func showConfirmationInSidebar(_ show: Bool) {
-        emptyState?.isHidden = !show
-    }
-
     /// Builds the heading and the table.
     package override func loadView() {
         table.dataSource = self
@@ -102,6 +98,8 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         table.onReturn = { [weak self] row in
             self?.activate(row: row)
         }
+        table.onOpenFirst = { [weak self] in self?.openFirst() }
+        table.onCancel = { [weak self] in self?.showRooms() }
         table.onDisclosure = { [weak self] expand in self?.discloseSelection(expand) }
         table.setAccessibilityLabel(L10n.unreadsListLabel())
         let pane = MentionsListPane(
@@ -402,12 +400,16 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
             return UnreadGroupHeaderView.height(forWidth: rowWidth)
         }
         guard case .shown(let content) = message.event else { return ActivityCardGeometry.mentionHeight }
-        return ActivityCardGeometry.height(for: excerpt(content), width: rowWidth, font: FabricFont.font(.mentionsRowMessage))
+        let font = FabricFont.font(ActivityCardGeometry.readingWidth(rowWidth) ? .messageBody : .mentionsRowMessage)
+        return ActivityCardGeometry.height(for: excerpt(content).text, width: rowWidth, font: font)
     }
 
-    private func excerpt(_ content: TimelineItemContent) -> String {
+    private func excerpt(_ content: TimelineItemContent) -> (text: String, mentions: [Range<Int>]) {
+        if case .message(let message) = content, case .naming(let me) = message.mentionsOfYou.pills {
+            return VisibleText.shown(of: message.document, marking: .user(me))
+        }
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: .unknown)
-        return TimelineText.summary(of: content, context: context)
+        return (TimelineText.summary(of: content, context: context), [])
     }
 
     /// Every line can hold the keyboard's place, so ↑ and ↓ pass headers too.
@@ -431,9 +433,13 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
             return true
         }
         if case .shown(let content) = message.event, let header = TimelineRowHeader.header(of: content) {
+            let preview = excerpt(content)
             view.show(
-                time: message.time, sender: TimelineText.senderName(header.senderLabel), excerpt: excerpt(content),
+                time: message.time, sender: TimelineText.senderName(header.senderLabel), excerpt: preview.text, mentions: preview.mentions,
                 picture: .generated(header.sender), open: activate)
+            if let photo = header.senderAvatar {
+                view.portrait.show(person: PersonPictureInput(user: header.sender, photo: photo, room: message.room), from: avatars)
+            }
         } else {
             view.show(time: message.time, sender: "", excerpt: "", picture: .unknown, open: activate)
         }

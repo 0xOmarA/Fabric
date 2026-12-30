@@ -1460,6 +1460,7 @@ extension MainWindowController: MenuBarFacts {
                 showUnreadsList()
             } else {
                 if unreadsList != nil {
+                    if pane.tabContent is UnreadsListViewController { pane.showStatus(AppCopy.noRoomSelected) }
                     session.sidebar.showReplacement(nil)
                     if let window { focus.register(session.list.table, as: .roomList, in: window) }
                     session.updateFirstConversationCard()

@@ -8,7 +8,7 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
     package static let height = UnreadGroupMetrics.headerHeight
     /// In a narrow list the name gets its own line above the count and action.
     package static func height(forWidth width: CGFloat) -> CGFloat {
-        width < 244 ? 50 : height
+        width < 244 ? 50 : ActivityCardGeometry.readingWidth(width) ? 46 : height
     }
 
     /// Opens or collapses the group.
@@ -68,7 +68,7 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
     override package func layout() {
         super.layout()
         let metrics = UnreadGroupMetrics.self
-        let stacked = bounds.height > Self.height
+        let stacked = bounds.width < 244
         let middle = stacked ? 14 : bounds.height / 2
         let inset: CGFloat = stacked ? 8 : metrics.inset
         let gap: CGFloat = stacked ? 4 : metrics.gap
@@ -90,7 +90,7 @@ package final class UnreadGroupHeaderView: FlippedProgrammaticView {
             x: bounds.width - inset - ceil(action.width), y: lower - ceil(action.height) / 2, width: ceil(action.width), height: ceil(action.height))
         let countSize = count.intrinsicContentSize
         let titleHeight = ceil(title.intrinsicContentSize.height)
-        let end = markRead.frame.minX - gap - ceil(countSize.width)
+        let end = markRead.frame.minX - (ActivityCardGeometry.readingWidth(bounds.width) ? 16 : gap) - ceil(countSize.width)
         let room = max((stacked ? bounds.width - inset : end - gap) - x, 0)
         title.frame = CGRect(x: x, y: middle - titleHeight / 2, width: room, height: titleHeight)
         count.frame = CGRect(

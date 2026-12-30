@@ -24,6 +24,7 @@ struct UnreadsViewCompositionTests {
             at: 1_700_000_401_000)
         let open = try await OpenWindow.launch(rooms: 2, extra: [short, long])
         let window = try #require(open.window.window)
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         SearchWindowTests.resize(window, to: NSSize(width: 975, height: 710))
         open.window.openAllUnreads()
         let list = try #require(open.window.unreadsList)
@@ -38,7 +39,7 @@ struct UnreadsViewCompositionTests {
         #expect(table.rect(ofRow: second).height < initial)
         SearchWindowTests.resize(window, to: NSSize(width: 975, height: 710))
         #expect(table.rect(ofRow: second).height == initial)
-        #expect(table.selectedRow == second && open.session.shownRoom == nil)
+        #expect(table.selectedRow == second && open.session.shownRoom == open.rooms[0])
         await open.close()
     }
 
@@ -120,16 +121,12 @@ struct UnreadsViewCompositionTests {
         let host = try #require(window.window)
         let normal = host.frame.size
         SearchWindowTests.resize(host, to: ShellWindow.minimumSize)
-        let hidden = try #require(window.pane.tabContent?.view as? CatchUpView)
-        #expect(hidden.browse.accessibilityLabel() == L10n.emptyPaneViewUnreads())
+        #expect(window.pane.tabContent === list && !list.view.isHiddenOrHasHiddenAncestor)
         window.openAllUnreads()
-        let compact = try #require(window.railPeek.popover?.content as? UnreadsListViewController)
-        await open.scene.settle { compact.firstUnread != nil }
-        #expect(compact.model === list.model)
+        #expect(!window.railPeek.isShown && host.firstResponder === list.table)
         SearchWindowTests.resize(host, to: normal)
         #expect(!window.railPeek.isShown)
-        let visible = try #require(window.pane.tabContent?.view as? TextStateView)
-        #expect(visible.buttons.first?.title == L10n.unreadsOpenFirst())
+        #expect(window.pane.tabContent === list && list.selectedGroup == selected)
         #expect(open.session.shownRoom == nil)
         await open.close()
     }

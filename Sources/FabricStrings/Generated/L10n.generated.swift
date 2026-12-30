@@ -421,8 +421,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case emptyPaneUnreadOne
     case emptyPaneViewUnreads
     case emptyPaneCatchUp
-    case unreadsChoose
-    case unreadsOpenFirst
     case unreadsShowRooms
     case mentionsOlderNotLoaded
     case mentionsOlderLoading
@@ -3003,8 +3001,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .emptyPaneUnreadOne: return .literal("One conversation has unread messages.")
         case .emptyPaneViewUnreads: return .literal("View unread messages")
         case .emptyPaneCatchUp: return .literal("Catch up")
-        case .unreadsChoose: return .literal("Choose a message in the list to read it here.")
-        case .unreadsOpenFirst: return .literal("Open first unread")
         case .unreadsShowRooms: return .literal("Back to conversations")
         case .mentionsOlderNotLoaded: return .literal("Older mentions on the server aren't loaded yet.")
         case .mentionsOlderLoading: return .literal("Loading older mentions…")
