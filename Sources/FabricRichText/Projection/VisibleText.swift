@@ -4,22 +4,22 @@ internal import FabricCore
 package enum VisibleText {
     /// The visible text of a document, with maths as source.
     package static func of(_ document: RichDocument) -> String {
-        projected(document, maths: .source, target: nil).text
+        projected(document, reading: .source, target: nil).text
     }
 
     /// The source projection of inline content. A line break is a newline.
     package static func of(_ inlines: [RichInline]) -> String {
-        text(of: inlines, maths: .source, target: nil).text
+        text(of: inlines, reading: .source, target: nil).text
     }
 
-    /// The timeline projection uses the maths fallback a reader sees.
+    /// Excerpts use the visible maths fallback and leave spoiler contents concealed.
     package static func shown(of document: RichDocument) -> String {
-        projected(document, maths: .shown, target: nil).text
+        projected(document, reading: .shown, target: nil).text
     }
 
     /// The same visible text with UTF-16 ranges only for actual pills naming the given target.
     package static func shown(of document: RichDocument, marking target: MentionTarget) -> (text: String, mentions: [Range<Int>]) {
-        let passage = projected(document, maths: .shown, target: target)
+        let passage = projected(document, reading: .shown, target: target)
         return (passage.text, passage.mentions)
     }
 
@@ -71,30 +71,30 @@ package enum VisibleText {
     }
 
     /// Joins the document's visible lines in the chosen projection.
-    private static func projected(_ document: RichDocument, maths: MathsReading, target: MentionTarget?) -> Passage {
-        Passage(joining: lines(of: document.blocks, maths: maths, target: target), with: "\n")
+    private static func projected(_ document: RichDocument, reading: Reading, target: MentionTarget?) -> Passage {
+        Passage(joining: lines(of: document.blocks, reading: reading, target: target), with: "\n")
     }
 
     /// The lines of blocks. Math, table cells and list items keep their existing separators.
-    private static func lines(of blocks: [RichBlock], maths: MathsReading, target: MentionTarget?) -> [Passage] {
+    private static func lines(of blocks: [RichBlock], reading: Reading, target: MentionTarget?) -> [Passage] {
         blocks.flatMap { block -> [Passage] in
             switch block {
-            case .paragraph(let content), .heading(_, let content): [text(of: content, maths: maths, target: target)]
+            case .paragraph(let content), .heading(_, let content): [text(of: content, reading: reading, target: target)]
             case .maths(let source, let fallback):
-                switch maths {
+                switch reading {
                 case .source: [Passage(source.revealForDisplay())]
                 case .shown:
                     switch MathsDisplay.of(source: source, fallback: fallback) {
-                    case .fallback(let blocks): lines(of: blocks, maths: maths, target: target)
+                    case .fallback(let blocks): lines(of: blocks, reading: reading, target: target)
                     case .source(let source): [Passage(source.revealForDisplay())]
                     }
                 }
-            case .quote(let blocks): lines(of: blocks, maths: maths, target: target)
+            case .quote(let blocks): lines(of: blocks, reading: reading, target: target)
             case .codeBlock(_, let code): [Passage(code.revealForDisplay())]
             case .list(let style, let items):
                 items.enumerated().flatMap { offset, item in
-                    var content = lines(of: item, maths: maths, target: target)
-                    if case .shown = maths, case .numbered(let start) = style, let first = content.first {
+                    var content = lines(of: item, reading: reading, target: target)
+                    if case .shown = reading, case .numbered(let start) = style, let first = content.first {
                         content[0] = Passage(joining: [Passage(start.displayMarker(at: offset)), first])
                     }
                     return content
@@ -102,41 +102,46 @@ package enum VisibleText {
             case .table(let table):
                 (table.header + table.body).map { row in
                     Passage(joining: row.cells.map { cell in
-                        Passage(joining: lines(of: cell.content, maths: maths, target: target), with: " ")
+                        Passage(joining: lines(of: cell.content, reading: reading, target: target), with: " ")
                     }, with: "\t")
                 }
-            case .details(let summary, let body): [text(of: summary, maths: maths, target: target)] + lines(of: body, maths: maths, target: target)
+            case .details(let summary, let body): [text(of: summary, reading: reading, target: target)] + lines(of: body, reading: reading, target: target)
             case .rule: []
             }
         }
     }
 
     /// The visible text and marks of inline content in source order.
-    private static func text(of inlines: [RichInline], maths: MathsReading, target: MentionTarget?) -> Passage {
-        Passage(joining: inlines.map { text(of: $0, maths: maths, target: target) })
+    private static func text(of inlines: [RichInline], reading: Reading, target: MentionTarget?) -> Passage {
+        Passage(joining: inlines.map { text(of: $0, reading: reading, target: target) })
     }
 
     /// Keeps mention identity through the same projection that flattens ordinary styles and links.
-    private static func text(of inline: RichInline, maths: MathsReading, target: MentionTarget?) -> Passage {
+    private static func text(of inline: RichInline, reading: Reading, target: MentionTarget?) -> Passage {
         switch inline {
         case .text(let text): Passage(text.revealForDisplay())
         case .mention(let mention, let children, _):
             if mention == target {
                 // The marked mention reads as the transcript draws its pill, "@name" (A149: the Mentions card said
                 // "Paper Fox" where the conversation said "@Paper Fox").
-                Passage(Self.atName(text(of: children, maths: maths, target: nil).text), marked: true)
+                Passage(Self.atName(text(of: children, reading: reading, target: nil).text), marked: true)
             } else {
-                text(of: children, maths: maths, target: target)
+                text(of: children, reading: reading, target: target)
             }
-        case .styled(_, let children), .link(_, let children), .colored(_, let children), .spoiler(_, let children):
-            text(of: children, maths: maths, target: target)
+        case .spoiler(let reason, let children):
+            switch reading {
+            case .source: text(of: children, reading: reading, target: target)
+            case .shown: Passage(SpoilerFallback.text(for: reason))
+            }
+        case .styled(_, let children), .link(_, let children), .colored(_, let children):
+            text(of: children, reading: reading, target: target)
         case .inlineImage(_, let alt, _): Passage(alt.revealForDisplay())
         case .maths(let source, let fallback):
-            switch maths {
+            switch reading {
             case .source: Passage(source.revealForDisplay())
             case .shown:
                 switch MathsDisplay.of(source: source, fallback: fallback) {
-                case .fallback(let inlines): text(of: inlines, maths: maths, target: target)
+                case .fallback(let inlines): text(of: inlines, reading: reading, target: target)
                 case .source(let source): Passage(source.revealForDisplay())
                 }
             }
@@ -145,10 +150,10 @@ package enum VisibleText {
     }
 }
 
-/// Which side of a maths element a reading takes.
-private enum MathsReading {
-    /// The LaTeX source, as the composer edits it.
+/// Source and display use different words for maths, lists and spoilers.
+private enum Reading {
+    /// The text being edited.
     case source
-    /// What the timeline draws (MathsDisplay).
+    /// Text for summaries, quotes and other surfaces without a reveal action.
     case shown
 }

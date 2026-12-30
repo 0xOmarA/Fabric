@@ -119,6 +119,19 @@ struct PlainProjectionTests {
         ]
 
         #expect(texts == ["the end: [spoiler]", "the end: [spoiler]", "the end: [hidden spoiler]", "the end: they win", "the end: they win"])
+        #expect(VisibleText.shown(of: document) == "the end: [Spoiler]")
+        #expect(VisibleText.of(document) == "the end: they win")
+    }
+
+    @Test func aPreviewSkipsTheWordsAndMentionsInsideASpoiler() throws {
+        let person = MentionTarget.user(try UserId("@alex:example.org"))
+        let name = RichInline.mention(person, [.text("Alex")])
+        let document = RichDocument(blocks: [.paragraph([
+            .text("Winner: "), .spoiler(.stated(UserText("round one")), [.text("Rose and "), name]), .text(". Ask "), name,
+        ])])
+        let preview = VisibleText.shown(of: document, marking: person)
+        #expect(preview.text == "Winner: [Spoiler for round one]. Ask @Alex")
+        #expect(preview.mentions == [preview.text.utf16.count - 5..<preview.text.utf16.count])
     }
 
     /// Mentions show the display name; the search index adds the user ID; a person without a known name reads as the
