@@ -174,6 +174,45 @@ struct DraftSentTests {
         #expect(surface.draftsButton.isEnabled)
     }
 
+    @Test(arguments: [false, true])
+    func returningToAnswerWithTwoUnfinishedMessagesDoesNotSendEither(withFile: Bool) async throws {
+        let clock = Mutex<Int64>(100)
+        let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey(), now: { clock.withLock { $0 } })
+        let keeper = DraftKeeper(store: store, now: { clock.withLock { $0 } })
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let first = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await first.restoreDraft()
+        first.textView.insertText("I’m outside.", replacementRange: first.textView.selectedRange())
+        try #require(first.setDraftAside())
+        first.textView.insertText("The tickets are here.", replacementRange: first.textView.selectedRange())
+        if withFile { first.attach([.file(try Self.file().deletingLastPathComponent().appending(path: "Tickets.pdf"))]) }
+        first.textView.selectAll(nil)
+        await first.saveDraft()
+        clock.withLock { $0 = 200 }
+
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        let window = ShellWindow(size: CGSize(width: 850, height: 600))
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        writer.window = window
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        window.contentView = surface
+        surface.bind(writer)
+        await writer.restoreDraft()
+        try #require(window.makeFirstResponder(writer.textView))
+        ReturningComposer.waitForDraft(in: writer, answering: true)
+        writer.keepDraftNow()
+        let saved = try #require(try await keeper.drafts(of: ComposerFixture.draftKey.account).first)
+        #expect(saved.savedAt == 100)
+        writer.textView.insertText("Are we going?", replacementRange: writer.textView.selectedRange())
+        writer.send()
+        await writer.sendsSettled()
+        #expect(sender.sent.isEmpty)
+        #expect(writer.needsDraftReview)
+        #expect(writer.textView.string == "The tickets are here.\nAre we going?")
+        #expect(writer.earlierMessage?.read()?.document == RichDocument(blocks: [.paragraph([.text("I’m outside.")])]))
+    }
+
     @Test func aThirdThoughtCannotSendOrReplaceUnseenText() async throws {
         let url = try Self.file()
         let key = DraftStoreTests.SwitchableKey()

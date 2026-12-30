@@ -347,9 +347,9 @@ extension ComposerController {
         return true
     }
 
-    /// If a second message is already set aside or the draft is too large,
-    /// keep both pieces of text without replacing a saved selection. A queued
-    /// Return must not send the combined contents.
+    /// The same rule applies before and after the first keystroke arrives.
+    /// If a note or its files cannot be set aside, protect them from both
+    /// replacement and submission until the writer reviews the draft.
     func beginSeparateMessage() {
         guard !textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil else { return }
         if setDraftAside(whenOpening: true) { return }
@@ -357,7 +357,11 @@ extension ComposerController {
         pendingAnswer = nil
         let end = NSRange(location: textView.string.utf16.count, length: 0)
         textView.setSelectedRange(end)
-        if end.location > 0 { textView.insertText("\n", replacementRange: end) }
+        // Position the editor without publishing a typing signal or changing
+        // a saved message on a visit that only reads the conversation.
+        if end.location > 0, !textView.string.hasSuffix("\n") {
+            textView.editingAsComposer { textView.insertText("\n", replacementRange: end) }
+        }
         stateChanged()
     }
 
@@ -509,6 +513,7 @@ extension ComposerController {
         }
         // The room saves its selection before detaching the editor. Deinit can run after the
         // surface belongs to another room, when this editor can no longer report a poll answer.
+        if needsDraftReview, !draftChanged, !changedByPerson { return }
         guard draftChanged || textView.enclosingScrollView != nil else { return }
         let position = draftPosition
         guard draftChanged || ((!textView.string.isEmpty || pollForDraft != nil) && position != nil && position != savedEditingPosition) else {

@@ -123,7 +123,7 @@ package final class ReturningComposer {
         else { return nil }
         if composer.draftRestored {
             guard !window.isUnderSheet, !window.isComposing else { return nil }
-            if answering { composer.setDraftAside(whenOpening: true) }
+            if answering { composer.beginSeparateMessage() }
             return composer.resumePollAnswer(in: window)
         }
         let pending = ReturningComposer(draft: draft, reply: composer.textView, intent: answering ? .answer : .resume)
@@ -262,7 +262,7 @@ package final class ReturningComposer {
         if edit == nil {
             switch intent {
             case .resume: break
-            case .answer where keys.isEmpty, .jump(_, true) where keys.isEmpty: composer.setDraftAside(whenOpening: true)
+            case .answer where keys.isEmpty, .jump(_, true) where keys.isEmpty: composer.beginSeparateMessage()
             case .jump, .answer:
                 if keys.first?.startsMessage == true { composer.beginSeparateMessage() }
             }
