@@ -225,7 +225,7 @@ extension TimelineViewController {
         // Applied when the place changed, or when the row under the pointer is a view that lost its hover look (reloaded
         // under it): otherwise every row is already as the place says, and a frame of the scroll touches none.
         let lostLook: Bool =
-            if case .row(let id) = place, let row = rowView(under: point), row.item?.id == id { !row.hovering } else { false }
+            if let id = place.message, let row = rowView(under: point), row.item?.id == id { !row.hovering } else { false }
         let changed = place != pointerOver || lostLook
         pointerOver = place
         if changed, menuItem == nil {
@@ -234,14 +234,6 @@ extension TimelineViewController {
             applyPointer(place, lingers: false)
         }
         followPointerInBar()
-        // Only the rows on screen: a replies bar scrolled out of sight is under no pointer.
-        let shown = table.rows(in: scrollView.contentView.documentVisibleRect)
-        for index in shown.location..<NSMaxRange(shown) {
-            HoverWork.rowVisits += 1
-            if let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, !row.repliesBar.isHidden {
-                row.repliesBar.pointerIsAt(point)
-            }
-        }
     }
 
     /// The bar's cells draw their hover fill where the pointer was last reported, after the bar moved or showed under
@@ -344,7 +336,7 @@ extension TimelineViewController {
         if case .entered(let row) = crossing, row.bounds.contains(row.convert(point, from: nil)), let id = row.item?.id,
             index(of: id) != nil
         {
-            return .row(id)
+            return pointerPlace(on: row, id: id, at: point)
         }
         let left: TimelineRowView? = if case .left(let row) = crossing { row } else { nil }
         guard let row = rowView(under: point), let id = row.item?.id,
@@ -352,6 +344,15 @@ extension TimelineViewController {
         else {
             return .nothing
         }
+        return pointerPlace(on: row, id: id, at: point)
+    }
+
+    /// Keep the message as the scroll anchor, but let a reaction or a
+    /// thread link give its own feedback where the reader is looking.
+    private func pointerPlace(on row: TimelineRowView, id: TimelineRowID, at point: CGPoint) -> PointerPlace {
+        let replies = row.repliesBar
+        if !replies.isHidden, replies.style == .bar, replies.bounds.contains(replies.convert(point, from: nil)) { return .inline(id) }
+        if row.pills.hasPill(atWindowPoint: point, includingAdd: true) { return .inline(id) }
         return .row(id)
     }
 
@@ -359,8 +360,14 @@ extension TimelineViewController {
     /// row, its parts, the inline editor, the scroller), or something else lying over them or beside them. Outside a
     /// window, nothing covers the list.
     private func clickReach(at point: CGPoint) -> ClickReach {
+        let current = view.windowHit(at: point)
+        // A control that moved under a still pointer can light without an
+        // entry event. Don't depend on a matching exit to turn it off.
+        if let lit = ListPointerLight.lit, lit.isDescendant(of: scrollView), !lit.receivesClick(at: point, given: current) {
+            lit.pointerIsAt(nil, hit: nil)
+        }
         let hit: NSView
-        switch view.windowHit(at: point) {
+        switch current {
         case .outsideWindow: return .list
         case .nothing: return .outside
         case .view(let found): hit = found
@@ -408,7 +415,7 @@ extension TimelineViewController {
         let target: TimelineRowView?
         switch place {
         case .bar: target = hoverBar.isHidden ? nil : hoveredRow
-        case .row(let id): target = shownRow(of: id)
+        case .row(let id), .inline(let id): target = shownRow(of: id)
         case .nothing: target = nil
         }
         if let target {
@@ -416,6 +423,8 @@ extension TimelineViewController {
                 target.setHovering(true)
             } else if hoveredItem != target.item?.id {
                 hoverChanged(target, hovering: true)
+            } else if let hoveredItem, hoverBar.isHidden || place == .inline(hoveredItem) {
+                placeHoverBar()
             }
         }
         // Only the rows that took a hover look (each passes `hoverChanged` as it does), not every loaded row.
@@ -627,7 +636,9 @@ extension TimelineViewController {
         let mirror = LayoutMirror(view)
         let x = mirror.x(view.bounds.maxX - inset - width, width: width)
         // Keep every action and the familiar trailing edge, without reflowing a message on hover.
-        guard width <= visible.width else {
+        let usingInlineAction = pointerOver == .inline(hoveredItem) && menuItem == nil &&
+            !(table.keyboardFocus == .focused && table.selectedRow == index)
+        guard width <= visible.width, !usingInlineAction else {
             dismissBarTooltip()
             hoverBar.isHidden = true
             followPointerInBar()
@@ -1078,8 +1089,16 @@ package enum PointerPlace: Equatable {
     /// The bar, whose whole area belongs to the message it shows for.
     case bar
     case row(TimelineRowID)
+    case inline(TimelineRowID)
     /// Neither: outside the list, or where no row is.
     case nothing
+
+    var message: TimelineRowID? {
+        switch self {
+        case .row(let id), .inline(let id): id
+        case .bar, .nothing: nil
+        }
+    }
 }
 
 extension TimelineViewController {

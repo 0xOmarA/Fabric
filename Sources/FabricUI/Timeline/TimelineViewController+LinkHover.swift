@@ -12,10 +12,9 @@ extension TimelineViewController {
         let point = scrollHoverRest == nil ? linkPointer() : nil
         MessageTextView.pointerRested(at: point, over: point.flatMap(messageText(under:)), in: scrollView)
         // Every other hover look in the rows (a sender's name, a link card, the intro's button) follows the same
-        // pointer: the part under it, among the parts of the one row there, lights, and the one lit before dims. The
-        // replies bars are the scroll's own pass's (`pointerRested()`), which re-aims them already.
+        // pointer: the part under it, among the parts of the one row there, lights, and the one lit before dims.
         ListPointerLight.rested(at: point, in: scrollView) { [weak self] point in
-            self?.shownRow(under: point)?.pointerParts.filter { !($0 is RepliesBarView) } ?? []
+            self?.shownRow(under: point)?.pointerParts ?? []
         }
     }
 

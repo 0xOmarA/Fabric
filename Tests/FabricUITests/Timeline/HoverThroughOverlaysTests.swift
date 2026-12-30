@@ -141,12 +141,51 @@ struct HoverThroughOverlaysTests {
 
         pointer.move(to: CGPoint(x: crossing, y: bar.midY))
         let underBar = (hovered: replies.hovered, state: scene.state())
-        pointer.move(to: CGPoint(x: crossing, y: repliesFrame.minY + 3))
-        let beside = (hovered: replies.hovered, state: scene.state())
+        let destination = CGPoint(x: crossing, y: repliesFrame.minY + 3)
+        pointer.move(to: destination)
+        let timeline = scene.window.timeline
+        #expect(replies.hovered && root.hovering && timeline.hoverBar.isHidden)
+        #expect(timeline.actionUnderPointer(at: destination) == scene.upper.id)
+        let frame = scene.upperRowFrame()
+        pointer.move(to: CGPoint(x: frame.minX + 64, y: frame.maxY - 6))
+        let backOnMessage = scene.state()
         await scene.close()
 
         #expect(!underBar.hovered && underBar.state == scene.hoveredLower, "\(underBar)")
-        #expect(beside.hovered && beside.state == scene.hoveredUpper, "\(beside)")
+        #expect(backOnMessage == scene.hoveredUpper)
+    }
+
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func theReactionKeepsItsTargetWithoutShowingTheSameActionsTwice(direction: LayoutDirection) async throws {
+        let scene = try await HoverScene.make(direction: direction, ownReaction: "👀")
+        let root = try #require(scene.row(scene.upper))
+        let timeline = scene.window.timeline
+        let pointer = PointerPath(window: scene.window.window)
+        for button in root.pills.buttons {
+            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            pointer.move(to: point)
+            #expect(root.hovering && timeline.hoverBar.isHidden)
+            #expect(timeline.actionUnderPointer(at: point) == scene.upper.id)
+        }
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        #expect(scene.state() == scene.hoveredLower)
+        await scene.close()
+    }
+
+    /// When the list catches up with incoming messages, a thread can move
+    /// under a stationary pointer without AppKit delivering an entry or exit.
+    @Test func leavingAThreadThatMovedUnderThePointerClearsItsHighlight() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, threadOn: 0)
+        let link = try #require(scene.row(scene.upper)?.repliesBar)
+        let next = try #require(scene.row(scene.lower))
+        let resting = link.convert(CGPoint(x: 46, y: link.bounds.midY), to: nil)
+        let timeline = scene.window.timeline
+        timeline.pointerSource = { resting }
+        timeline.viewportChanged()
+        #expect(link.hovered)
+        timeline.pointerMoved(in: next, to: scene.inLowerRowAwayFromBar)
+        #expect(!link.hovered && timeline.hoveredItem == scene.lower.id)
+        await scene.close()
     }
 
     /// The pointer rests on a thread root's replies bar, which shows its hover; a scroll then moves the bar from under

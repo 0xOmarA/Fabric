@@ -78,9 +78,11 @@ package final class ReactionPillsView: FlippedProgrammaticView {
     }
 
     /// Whether `point` (window coordinates) is on a reaction pill, where a secondary click opens no menu as in Slack.
-    package func hasPill(atWindowPoint point: CGPoint) -> Bool {
+    package func hasPill(atWindowPoint point: CGPoint, includingAdd: Bool = false) -> Bool {
         guard !isHidden, !pills.isEmpty else { return false }
         let location = strip.convert(point, from: nil)
+        guard strip.bounds.contains(location) else { return false }
+        if includingAdd, showsAddPill, addPill.frame.contains(location) { return true }
         return pills.contains { !$0.isHidden && $0.frame.contains(location) }
     }
 
