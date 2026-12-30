@@ -3,25 +3,17 @@ internal import FabricCore
 internal import FabricRichText
 internal import FabricUI
 
-/// A sent message's row text as Slack's Sent tab writes it (`surfaces/sent-1.png`): its first line only, "…" after it
-/// when the message goes on, bold, italic, struck and underlined words and emoji kept, inline code as Slack's chip
-/// (its edge, corners and side padding; `chip`), and the structure of lists, quotes and code blocks dropped (a list's first item, a quote's first line and
-/// a code block's first line stand as the line). Mentions read as the transcript's pills, "@name" and "#room", and
-/// links as their words, in the row's own colour.
-///
-/// ```swift
-/// SentPreviewLine.text(of: document, names: mentionNames, font: font, colour: grey)
-/// // "Release checklist 📋…", its first two words bold
-/// ```
+/// A short, styled excerpt for Sent. Keep the message's lines, including a
+/// schedule after its heading or the steps in a list. Code stays in chips
+/// and folded details and spoilers remain closed.
 @MainActor
 enum SentPreviewLine {
+    static let lineLimit = 4
+
     /// The row text of `document`, its pills named by `names`, in `font` and `colour`.
     static func text(of document: RichDocument, names: any MentionNameLookup, font: NSFont, colour: NSColor) -> NSAttributedString {
         var writer = Writer(names: names, font: font, colour: colour)
-        let more = writer.firstLine(of: document.blocks)
-        if more {
-            writer.append("…", style: Style())
-        }
+        writer.write(document.blocks)
         return writer.output
     }
 
@@ -75,54 +67,52 @@ enum SentPreviewLine {
         var code = false
     }
 
-    /// Writes the first line and reports whether anything follows it.
+    /// Keep enough of a short message to read without opening the conversation.
+    /// Only add a break if there are more words. A blank paragraph costs no space.
     private struct Writer {
-        /// The pills' names.
         let names: any MentionNameLookup
         let font: NSFont
         let colour: NSColor
-        /// The text so far.
         let output = NSMutableAttributedString()
+        var pendingBreak = false
+        var remainingBreaks = SentPreviewLine.lineLimit - 1
+        var stopped = false
 
-        /// Writes the first line of `blocks`; true when more of the message follows it.
-        mutating func firstLine(of blocks: [RichBlock]) -> Bool {
-            for (index, block) in blocks.enumerated() {
-                let later = index < blocks.count - 1
+        mutating func write(_ blocks: [RichBlock]) {
+            for block in blocks {
+                if stopped { return }
                 switch block {
-                case .paragraph(let inlines), .heading(_, let inlines):
-                    if inlines.isEmpty { continue }
-                    return line(of: inlines) || later
+                case .paragraph(let words), .heading(_, let words):
+                    write(words, style: Style())
                 case .details(let summary, let body):
-                    return line(of: summary) || !body.isEmpty || later
+                    write(summary, style: Style())
+                    if !body.isEmpty { truncate() }
                 case .quote(let inner):
-                    return firstLine(of: inner) || later
-                case .list(_, let items):
-                    guard let first = items.first else { continue }
-                    return firstLine(of: first) || items.count > 1 || later
+                    write(inner)
+                case .list(let style, let items):
+                    for (index, item) in items.enumerated() {
+                        if stopped { return }
+                        let marker = switch style {
+                        case .bulleted: "•\u{00a0}"
+                        case .numbered(let start): "\(start.number(at: index)).\u{00a0}"
+                        }
+                        append(marker, style: Style())
+                        write(item)
+                    }
                 case .codeBlock(_, let code):
-                    let lines = code.revealForDisplay().split(separator: "\n", omittingEmptySubsequences: false)
-                    append(String(lines.first ?? ""), style: Style(code: true))
-                    return lines.count > 1 || later
+                    append(code.revealForDisplay(), style: Style(code: true))
                 case .maths(let source, _):
                     append(source.revealForDisplay(), style: Style())
-                    return later
                 case .table, .rule:
                     continue
                 }
+                pendingBreak = true
             }
-            return false
         }
 
-        /// Writes `inlines` up to their first line break; true when words follow it.
-        private mutating func line(of inlines: [RichInline]) -> Bool {
-            var stopped = false
-            write(inlines, style: Style(), stopped: &stopped)
-            return stopped
-        }
-
-        /// Writes `inlines` in `style`, setting `stopped` at the first line break that has words after it.
-        private mutating func write(_ inlines: [RichInline], style: Style, stopped: inout Bool) {
-            for (index, inline) in inlines.enumerated() where !stopped {
+        private mutating func write(_ inlines: [RichInline], style: Style) {
+            for inline in inlines {
+                if stopped { return }
                 switch inline {
                 case .text(let text):
                     append(text.revealForDisplay(), style: style)
@@ -136,21 +126,18 @@ enum SentPreviewLine {
                     case .code: inner.code = true
                     case .superscript, .subscript: break
                     }
-                    write(children, style: inner, stopped: &stopped)
+                    write(children, style: inner)
                 case .spoiler(let reason, _):
                     append(SpoilerFallback.text(for: reason), style: style)
                 case .link(_, let children), .colored(_, let children):
-                    write(children, style: style, stopped: &stopped)
+                    write(children, style: style)
                 case .mention(let target, _, _):
                     append(Self.pill(target, names: names), style: style)
                 case .inlineImage(_, let alt, _):
                     append(alt.revealForDisplay(), style: style)
                 case .maths(let source, _):
                     append(source.revealForDisplay(), style: style)
-                case .lineBreak:
-                    if inlines[(index + 1)...].contains(where: { $0 != .lineBreak }) {
-                        stopped = true
-                    }
+                case .lineBreak: pendingBreak = true
                 }
             }
         }
@@ -172,7 +159,28 @@ enum SentPreviewLine {
             }
         }
 
-        mutating func append(_ text: String, style: Style) {
+        private mutating func truncate() {
+            guard !stopped else { return }
+            emit("…", style: Style())
+            stopped = true
+        }
+
+        private mutating func append(_ text: String, style: Style) {
+            if text.first?.isNewline == true { pendingBreak = true }
+            for (index, part) in text.split(maxSplits: SentPreviewLine.lineLimit, whereSeparator: \.isNewline).enumerated() {
+                if index > 0 { pendingBreak = true }
+                if pendingBreak, output.length > 0 {
+                    guard remainingBreaks > 0 else { truncate(); return }
+                    emit("\n", style: Style())
+                    remainingBreaks -= 1
+                }
+                pendingBreak = false
+                emit(String(part), style: style)
+            }
+            if text.last?.isNewline == true { pendingBreak = true }
+        }
+
+        private func emit(_ text: String, style: Style) {
             guard !text.isEmpty else { return }
             var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: colour, .font: font]
             if style.code {

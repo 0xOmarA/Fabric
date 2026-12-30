@@ -6,8 +6,7 @@ import FabricTestViews
 import FabricUI
 import Testing
 
-/// A Sent row's text as Slack's Sent tab writes it (`surfaces/sent-1.png`): the first line, "…" when the message goes on,
-/// inline styles kept, block structure dropped, pills as "@name" and "#room", links as their words.
+/// A Sent row and its spoken text share the same short preview.
 @MainActor
 struct SentPreviewLineTests {
     static let font = NSFont.systemFont(ofSize: 15)
@@ -27,9 +26,7 @@ struct SentPreviewLineTests {
         SentPreviewLine.text(of: RichContent.document(html: html), names: Names(), font: font, colour: .gray)
     }
 
-    /// Each kind of message gives its first line: a paragraph followed by a list, a list's first item without its
-    /// marker, a quote's first line, a code block's first line, a lone line with no "…", and a line broken by `<br>`.
-    @Test func eachMessageGivesItsFirstLine() {
+    @Test func aHeadingDoesNotHideTheDetailsBelowIt() {
         let messages = [
             "<p><strong>Lists</strong> with nesting</p><ul><li>one</li></ul>",
             "<ul><li>first item</li><li>second</li></ul>",
@@ -37,11 +34,18 @@ struct SentPreviewLineTests {
             "<pre><code>let a = 1\nlet b = 2</code></pre>",
             "Just this",
             "Top line<br>second line",
+            "<strong>Screening</strong><br><br>Orbit<br>Expedition<br>Talk<br>Tea",
+            #"<ol start="4"><li>Door</li><li><span data-mx-spoiler>answer</span></li></ol>"#,
+            "<details><summary>Results</summary>Not yet announced</details>",
         ]
 
         let lines = messages.map { SentPreviewLine.plain(Self.line($0)) }
 
-        #expect(lines == ["Lists with nesting…", "first item…", "Quoted line…", "let a = 1…", "Just this", "Top line…"])
+        #expect(lines == [
+            "Lists with nesting\n•\u{00a0}one", "•\u{00a0}first item\n•\u{00a0}second", "Quoted line\nafter",
+            "let a = 1\nlet b = 2", "Just this", "Top line\nsecond line", "Screening\nOrbit\nExpedition\nTalk…",
+            "4.\u{00a0}Door\n5.\u{00a0}[Spoiler]", "Results…"
+        ])
     }
 
     @Test func theStyledLineAndItsSpokenTextKeepSpoilersClosed() {

@@ -242,6 +242,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         drafts.fitPreviews()
+        sent.fitPreviews()
     }
 
     /// The header over the tabs over the lists.
@@ -464,8 +465,7 @@ package final class DraftsPageController: ProgrammaticViewController {
         return Self.oneLine(TimelineText.summary(of: content, context: context))
     }
 
-    /// A sent message's first line with its inline styles, as Slack's Sent tab draws it; nil for a row that is not a
-    /// message's words.
+    /// Keep line breaks and inline styles in the text and its spoken equivalent.
     private func styledText(of message: SentMessage) -> NSAttributedString? {
         guard case .shown(.message(let item)) = message.event else {
             return nil
@@ -964,7 +964,6 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     private var previewWidth: CGFloat = 0
 
     func fitPreviews() {
-        guard kind == .drafts else { return }
         let content = NSScrollView.contentSize(
             forFrameSize: scroll.bounds.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
             borderType: scroll.borderType, controlSize: scroll.verticalScroller?.controlSize ?? .regular, scrollerStyle: scroll.scrollerStyle)
@@ -1271,7 +1270,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
     private static let padding: CGFloat = 12
     private static let leadingColumn: CGFloat = 46
-    private static let previewLines = 4
+    private static let previewLines = SentPreviewLine.lineLimit
     private static let previewFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
 
     static func textWidth(in width: CGFloat, choosing: Bool) -> CGFloat {
@@ -1280,9 +1279,15 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
 
     static func height(for card: DraftsPageCard, width: CGFloat) -> CGFloat {
         let base: CGFloat = 69 + (card.address == nil ? 0 : 22) + (card.contextLine == nil ? 0 : 22)
-        guard case .draft = card.target else { return base }
         let available = width - (card.fileNames.isEmpty ? 0 : 56)
-        let text = ActivityCardGeometry.excerptHeight(card.text, width: available, font: previewFont, limit: CGFloat(previewLines) * 20)
+        let limit = CGFloat(previewLines) * 20
+        let text: CGFloat
+        if let styled = card.styled, available > 0, card.text.utf8.count <= 512 {
+            let rect = styled.boundingRect(with: NSSize(width: available, height: limit), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            text = min(limit, ceil(rect.height) + 2)
+        } else {
+            text = ActivityCardGeometry.excerptHeight(card.text, width: available, font: previewFont, limit: limit)
+        }
         return base + max(0, text - 20)
     }
     /// The list's inset on each side.
@@ -1417,8 +1422,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         for label in [threadIn, name] {
             label.textColor = FabricColor.color(isDraft ? .draftCardName : .bodyText)
         }
-        words.maximumNumberOfLines = isDraft ? Self.previewLines : 1
-        words.lineBreakMode = isDraft ? .byWordWrapping : .byTruncatingTail
+        words.maximumNumberOfLines = Self.previewLines
+        words.lineBreakMode = .byWordWrapping
         words.cell?.truncatesLastVisibleLine = true
         words.textColor = FabricColor.color(isDraft ? .draftCardText : .listCardDetail)
         time.textColor = FabricColor.color(isDraft ? .draftCardTime : .listCardDetail)
@@ -1546,20 +1551,15 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             previewX = fileCount.frame.maxX + 5
         }
         let previewWidth = max(card.maxX - pad - previewX + 2, 0)
-        if isDraft {
-            let top = lineOne + 24 + offset
-            words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - 11 - top))
-        } else {
-            words.sizeToFit()
-            words.frame = centred(words, x: previewX, width: previewWidth, line: lineOne + 22.5 + offset, half: .down)
-        }
+        let top = lineOne + 24 + offset
+        words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - 11 - top))
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
-    private func centred(_ label: NSTextField, x: CGFloat, width: CGFloat, line: CGFloat, half: FloatingPointRoundingRule? = nil) -> NSRect {
+    private func centred(_ label: NSTextField, x: CGFloat, width: CGFloat, line: CGFloat) -> NSRect {
         let height = ceil(label.intrinsicContentSize.height)
         let y = line + (22.5 - height) / 2
-        return NSRect(x: x, y: half.map { (y * 2).rounded($0) / 2 } ?? y.rounded(), width: width, height: height)
+        return NSRect(x: x, y: y.rounded(), width: width, height: height)
     }
 
     /// The card's fill and edges, and a room's tile.
