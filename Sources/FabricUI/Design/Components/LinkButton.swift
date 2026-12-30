@@ -51,27 +51,49 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
     package var isHovered: Bool { presentation.isHovered }
     /// Whether a pointer press started on the link.
     package var isPressed: Bool { presentation.isPressed }
+    /// When the link is a row, its containing surface shares the same feedback.
+    var faceChanged: ((ContentLinkButton) -> Void)?
     /// The visible underline policy for this state.
     package var isUnderlined: Bool { presentation.isUnderlined }
 
     /// Projects the host's reachable pointer region to the kit link.
     package func pointerHoverChanged(_ hovered: Bool) {
         presentation.setHovered(hovered, on: self)
+        faceChanged?(self)
     }
 
     /// Drops cancelled pointer state and redraws the native title.
     override package var isEnabled: Bool {
-        didSet { presentation.updateAvailability(on: self) }
+        didSet {
+            presentation.updateAvailability(on: self)
+            faceChanged?(self)
+        }
     }
 
     /// Shows the press on the title until the native mouse-up reaches the view.
     override package func mouseDown(with event: NSEvent) {
         presentation.beginPress(on: self)
+        faceChanged?(self)
+    }
+
+    override package func mouseDragged(with event: NSEvent) {
+        if isPressed, !receivesClick(at: event.locationInWindow) { cancelPress() }
+    }
+
+    func cancelPress() {
+        pointerHover.reset()
+        presentation.setNativePress(false, on: self)
+        pointerHoverChanged(false)
     }
 
     /// Forwards a pointer release for the link's reach and native target-action.
     override package func mouseUp(with event: NSEvent) {
+        guard !isHiddenOrHasHiddenAncestor, receivesClick(at: event.locationInWindow) else {
+            cancelPress()
+            return
+        }
         presentation.releasePress(on: self, at: event.locationInWindow)
+        faceChanged?(self)
     }
 
     /// The native title and optional symbol are measured together by the kit.

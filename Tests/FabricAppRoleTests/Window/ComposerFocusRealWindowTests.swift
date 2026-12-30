@@ -172,6 +172,34 @@ struct ComposerFocusRealWindowTests {
         #expect(Self.allFocused(results), "\(results)")
     }
 
+    @Test func theDraftAboveTheCaretIsOneKeyboardStopAway() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        let window = try #require(open.window.window as? ShellWindow)
+        window.keyboardNavigation = { true }
+        try await open.showRoomWithRows(open.rooms[0])
+        let writer = try #require(open.window.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("The last train.", replacementRange: writer.textView.selectedRange())
+        writer.textView.setSelectedRange(NSRange(location: 4, length: 4))
+        try await open.showRoomWithRows(open.rooms[1])
+        open.session.openFromConversationList(open.rooms[0], origin: .pointer)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] && open.window.pane.composer?.draftRestored == true && window.returningComposer == nil }
+        window.layoutIfNeeded()
+        let text = try #require(open.window.pane.composer?.textView)
+        let surface = open.window.pane.composerSurface
+        let preview = surface.noticeRow.sentence
+        let point = preview.convert(CGPoint(x: 24, y: preview.bounds.midY), to: nil)
+        #expect(window.contentView?.hitTest(point) === surface.draftRetry)
+        window.sendEvent(try #require(WindowFocusOrderTests.tab(backward: true, in: window)))
+        #expect(window.firstResponder === surface.draftRetry)
+        window.sendEvent(try Self.key("\r", window, code: 36))
+        #expect(window.firstResponder === text && text.string == "The last train.")
+        #expect(text.selectedRange() == NSRange(location: 4, length: 4))
+        await open.close()
+    }
+
     /// After switching to another room, a click in the new room's box gives that box the keyboard.
     @Test func clickAfterSwitchingRoomsGivesTheNewBoxTheKeyboard() async throws {
         let open = try await Self.launch()

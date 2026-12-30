@@ -436,6 +436,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         reviewFiles.isHidden = true
         draftRetry.target = self
         draftRetry.action = #selector(retryDraftRead(_:))
+        draftRetry.faceChanged = { [weak noticeRow] link in
+            noticeRow?.actionFill = link.isPressed ? FabricColor.color(.rowPressed) :
+                (link.isHovered ? FabricColor.color(.composerText).withAlphaComponent(0.065) : nil)
+        }
         trustReview.target = self
         trustReview.action = #selector(reviewTrust(_:))
         trustClose.target = self
@@ -468,6 +472,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Revisions belong to one editor. Two fresh drafts can both be at zero
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
+            draftRetry.cancelPress()
             endSelectionOffer()
             resumedDraft = false
             installedPoll?.lastAnswer = nil
@@ -811,6 +816,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             offeringEarlierMessage = earlier
             noticeRow.glyph.image = earlier ? draftsButton.image : FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize))
         }
+        let previousContent = noticeRow.content
         if let missing {
             noticeRow.show(missing, actionTitle: composer?.mayAttach == true ? L10n.composerChooseAgain() : nil)
         } else if let refusal {
@@ -822,9 +828,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         } else if earlier, let quote = composer?.earlierQuote {
             let empty = composer?.textView.string.isEmpty == true && chips.isEmpty
             let action = empty ? L10n.newMessageResumeDraft() : (composer?.earlierHasExtras == true ? nil : L10n.composerJoinEarlierDraft())
-            noticeRow.show(L10n.composerEarlierDraft(quote: quote), actionTitle: action)
+            noticeRow.show(L10n.composerEarlierDraft(quote: quote), actionTitle: action, content: empty ? .resumeDraft : .draft)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
+        }
+        if previousContent != noticeRow.content {
+            draftRetry.cancelPress()
+            draftRetry.activatesFocusedReturn = noticeRow.content == .resumeDraft
         }
         return refusal == nil && missing == nil && composer?.needsDraftReview != true
     }

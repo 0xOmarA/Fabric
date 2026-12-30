@@ -172,6 +172,11 @@ struct SharedControlStatesTests {
         let afterClick = recorder.count
         link.mouseDown(with: try Self.event(.leftMouseDown, at: middle, in: window))
         link.mouseUp(with: try Self.event(.leftMouseUp, at: outside, in: window))
+        link.pointerHoverChanged(true)
+        link.mouseDown(with: try Self.event(.leftMouseDown, at: middle, in: window))
+        link.mouseDragged(with: try Self.event(.leftMouseDragged, at: outside, in: window))
+        #expect(!link.isPressed && !link.isHovered)
+        link.mouseUp(with: try Self.event(.leftMouseUp, at: middle, in: window))
         window.close()
 
         #expect(accepts)

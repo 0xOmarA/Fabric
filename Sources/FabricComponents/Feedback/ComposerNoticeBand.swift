@@ -10,6 +10,18 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         case trust
     }
 
+    /// Resuming an earlier draft is safe anywhere on its preview. Combining
+    /// two messages or acting on a warning takes the explicit link.
+    package enum Content {
+        case notice, draft, resumeDraft
+    }
+
+    package private(set) var content: Content = .notice
+    /// The resume link can light its whole preview, including the excerpt.
+    package var actionFill: NSColor? {
+        didSet { if oldValue != actionFill { needsDisplay = true } }
+    }
+
     /// The colour roles of the surrounding composer.
     package struct Look {
         /// The toolbar's fill, if the appearance has one.
@@ -103,7 +115,12 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     }
 
     /// Updates the sentence, its optional help, and which controls are reachable.
-    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false) {
+    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false, content: Content = .notice) {
+        if self.content != content {
+            self.content = content
+            needsDisplay = true
+            refreshInk()
+        }
         sentence.stringValue = text
         sentence.setAccessibilityLabel(text)
         sentence.cell?.setAccessibilityLabel(text)
@@ -153,7 +170,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     override package func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let palette = look()
-            layer?.backgroundColor = palette.fill.cgColor
+            layer?.backgroundColor = (content == .resumeDraft ? actionFill ?? palette.fill : palette.fill).cgColor
             rule.layer?.backgroundColor = palette.rule.cgColor
         }
     }
@@ -182,6 +199,12 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
             close.frame = placed(CGRect(x: bounds.width - inset - Metrics.closeSide, y: y, width: Metrics.closeSide, height: Metrics.closeSide))
         }
         if let review, !review.isHidden {
+            if content == .resumeDraft {
+                review.alignment = userInterfaceLayoutDirection == .rightToLeft ? .left : .right
+                review.frame = CGRect(x: inset, y: 0, width: max(0, bounds.width - 2 * inset), height: inner)
+                return
+            }
+            review.alignment = .center
             let link = review.intrinsicContentSize
             review.frame = placed(CGRect(x: bounds.width - inset - closingWidth - link.width, y: 0, width: link.width, height: link.height))
             review.frame.origin.y = below > 0 ? actionsY + (below - Metrics.actionGap - link.height) / 2 :
@@ -198,7 +221,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     /// Sets the native controls' ink. Dynamic colours resolve inside the controls as well.
     private func refreshInk() {
         let palette = look()
-        glyph.contentTintColor = palette.glyph
+        glyph.contentTintColor = content == .notice ? palette.glyph : palette.text
         sentence.textColor = palette.text
     }
 
