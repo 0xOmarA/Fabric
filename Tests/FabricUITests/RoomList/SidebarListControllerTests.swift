@@ -666,6 +666,32 @@ struct SidebarListControllerTests {
         await store.release()
     }
 
+    @Test func aJumpKeepsItsNeighboursWhenAnUnreadArrivesAbove() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<150).map { ListsRoom(room: Self.id("room\($0)"), name: "Studio \($0)") }
+        try await store.joinAll(rooms)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        window.window.setContentSize(NSSize(width: 260, height: 573))
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let ordered = Self.drawn(list)
+        list.select(ordered[36])
+        let room = ordered[15]
+        list.select(room)
+        let table = list.table
+        let row = table.rect(ofRow: table.selectedRow)
+        let before = table.convert(row, to: nil)
+        try await store.syncRoomAccountData(ordered[0], type: "m.marked_unread", content: #"{"unread":true}"#)
+        await window.run { !list.mentionsCapsule.isHidden && list.mentionsCapsule.direction == .above && window.scheduler.state == .paused }
+        #expect(list.readingOffset(of: room) != nil)
+        #expect(table.convert(table.rect(ofRow: table.selectedRow), to: nil) == before)
+        let first = table.rows(in: table.visibleRect).location
+        #expect(abs(table.rect(ofRow: first).minY - table.visibleRect.minY) < 0.5)
+        window.close()
+        await store.release()
+    }
+
     @Test func automaticallyRevealingARoomLeavesAWholeRowAtTheTop() async throws {
         let store = try await ListsStore.make()
         let rooms = (100..<146).map { ListsRoom(room: Self.id("room\($0)"), name: "Studio \($0)") }

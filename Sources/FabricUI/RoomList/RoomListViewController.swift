@@ -653,11 +653,13 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 scrollView.reflectScrolledClipView(clip)
             }
         }
-        // Keep the open row visible when a resize or a new footer takes away space. A wheel scroll
-        // can move the unread capsule between edges and must never snap back to the selection.
-        if !updatingCapsule, !followEnd, viewport.height < previous.height, table.selectedRow >= 0 {
+        // An unread can switch edges without changing the viewport height.
+        // Only protect a jump here. A scroll clears revealedRow and must win.
+        let landing = updatingCapsule && rows.indices.contains(table.selectedRow)
+            && rows[table.selectedRow].id == revealedRow && hover.current == nil
+        if !followEnd, table.selectedRow >= 0, landing || (!updatingCapsule && viewport.height < previous.height) {
             let row = table.rect(ofRow: table.selectedRow)
-            if row.minY >= previous.minY, row.maxY <= previous.maxY {
+            if row.minY >= previous.minY, row.maxY <= previous.maxY, !landing || !listVisibleRect.contains(row) {
                 revealSelectedRow(alignAfterClamp: wasAtEnd)
             }
         }
@@ -2092,6 +2094,14 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             let roomForHeader = keepingContext ? viewport.height / 2 : viewport.height
             if sectionStart.height <= roomForHeader { target = sectionStart }
         }
+        // A jump past several rooms should land among familiar names, clear
+        // of either unread banner. Stepping by a row keeps its usual rhythm.
+        if scope != .directMessages, clearanceBelow == 0,
+           row.maxY < viewport.minY - row.height || row.minY > viewport.maxY + row.height {
+            let neighbour = row.maxY < viewport.minY ? max(0, index - 2) : min(rows.count - 1, index + 2)
+            let context = target.union(table.rect(ofRow: neighbour))
+            if context.height <= viewport.height { target = context }
+        }
         if keepingContext {
             // A distant destination is easier to locate with neighbours on both sides.
             target.size.height += max(0, (viewport.height - target.height) / 2)
@@ -2413,7 +2423,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         return range.location..<(range.location + range.length)
     }
 
-    /// Shows the capsule 8 pt from the head or foot of the list, toward the unread rows. The capsule sits in its
+    /// Shows the capsule at the head or foot of the list, toward the unread rows. The capsule sits in its
     /// host, the pane's `list-capsule-host`, as large as the capsule; a hidden capsule's host leaves the view tree, so no
     /// glass of it is ever drawn.
     private func updateMentionsCapsule() {
@@ -2449,8 +2459,13 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         mentionsCapsule.isHidden = false
         let size = mentionsCapsule.intrinsicContentSize
-        keepCapsuleBand(size.height + 2 * UnreadMentionsCapsule.bottomGap, at: direction)
-        let gap = UnreadMentionsCapsule.bottomGap
+        // At the head of a compact list, an incoming banner can take the
+        // place of two whole names without cutting into either one.
+        var gap = UnreadMentionsCapsule.bottomGap
+        if direction == .above, rowDensity == .compact, listHead - listFoot >= 4 * environment.listSize.rowPitch {
+            gap = max(gap, environment.listSize.rowPitch - size.height / 2)
+        }
+        keepCapsuleBand(size.height + 2 * gap, at: direction)
         mentionsCapsuleHost.frame = NSRect(
             x: ((view.bounds.width - size.width) / 2).rounded(), y: direction == .above ? listHead - gap - size.height : listFoot + gap,
             width: size.width, height: size.height)
