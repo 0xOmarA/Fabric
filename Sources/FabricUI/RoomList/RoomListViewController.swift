@@ -198,6 +198,9 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     }
     /// Opens a link's page, for a click, Return or VoiceOver's press on it; the window sets it.
     package var openLink: (SidebarLink) -> Void = { _ in }
+    /// A conversation can already be selected while Threads, Pins or Files
+    /// occupies its pane. An explicit press then reveals the existing messages.
+    package var revealMessages: (RoomId) -> Bool = { _ in false }
     /// The section header that holds the keyboard cursor, if one does.
     package var focusedHeader: SidebarSectionID? {
         if case .header(let section)? = focusedMark { section } else { nil }
@@ -913,7 +916,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         if let directMatch {
             chooseDirectMatch(directMatch)
         } else if let first = rows.lazy.compactMap(\.item).first {
-            environment.open(first.id, .keyboard)
+            openConversation(first.id, .keyboard)
         } else if let model {
             switch model.content {
             case .loading:
@@ -962,7 +965,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     private func chooseDirectMatch(_ room: RoomId) {
         guard findingDirect, row(of: room) != nil else { return }
         finishDirectFind()
-        environment.open(room, .keyboard)
+        openConversation(room, .keyboard)
     }
 
     /// Down enters the results on the first match. Keep an unfiltered list's usual
@@ -1291,7 +1294,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         case .header(let header):
             toggle(header.section)
         case .room(let item, _):
-            environment.open(item.id, .keyboard)
+            openConversation(item.id, .keyboard)
         case .add(let section):
             openAddMenu(section)
         case .link(let link):
@@ -2676,8 +2679,11 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
     }
 
-    /// An assistive application pressed `room`'s row: the row is selected, as a click selects it, which opens the
-    /// conversation; a row already selected shows its conversation already. False when the list no longer shows it.
+    private func openConversation(_ room: RoomId, _ origin: OpenOrigin) {
+        if !revealMessages(room) { environment.open(room, origin) }
+    }
+
+    /// An assistive application pressed `room`'s row. False when the list no longer shows it.
     /// The selection runs on the main queue's next turn, once the press has answered: opening the conversation reloads
     /// the list's rows, and an element released while its press is still running answers the press as failed although
     /// the conversation opens.
@@ -2699,8 +2705,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 guard let self, let index = self.row(of: room) else { return }
                 if self.table.selectedRow != index {
                     self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-                } else if self.selectionCovered {
-                    self.environment.open(room, .pointer)
+                } else if self.selectionCovered || self.selectedRoom != room {
+                    self.openConversation(room, .pointer)
+                } else {
+                    _ = self.revealMessages(room)
                 }
             }
         }
@@ -2720,12 +2728,16 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             openLink(link)
             return
         }
-        if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom || selectionCovered {
+        if rows.indices.contains(index), case .room(let item, let section) = rows[index] {
+            guard item.id != selectedRoom || selectionCovered else {
+                _ = revealMessages(item.id)
+                return
+            }
             let previousSection = selectedSection
             cursorRoom = nil
             selectedRoom = item.id
             selectedSection = section
-            environment.open(item.id, .pointer)
+            openConversation(item.id, .pointer)
             finishSelection(from: previousSection)
             return
         }
@@ -3181,7 +3193,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         selectedRoom = item.id
         selectedSection = section
         focus(nil)
-        environment.open(item.id, .pointer)
+        openConversation(item.id, .pointer)
         finishSelection(from: previousSection)
     }
 }

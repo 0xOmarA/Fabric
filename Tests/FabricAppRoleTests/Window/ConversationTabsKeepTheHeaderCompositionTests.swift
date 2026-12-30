@@ -228,6 +228,37 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         #expect(keyboardInBox)
     }
 
+    @Test(arguments: [false, true])
+    func openingTheCurrentConversationFromTheSidebarReturnsToMessages(press: Bool) async throws {
+        let open = try await Layout.direct.launch()
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let list = open.session.list
+        let composer = try #require(controller.pane.composer)
+        let tab: HeaderTab = press ? .files : .threads
+        let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
+        controller.header.tabs[index].performClick(nil)
+        await open.scene.settle { controller.pane.showsTabContent }
+        let selected = try #require(list.row(of: open.rooms[0]))
+        try #require(selected == list.table.selectedRow)
+        try #require(window.makeFirstResponder(list.table))
+        if press {
+            let row = try #require(list.table.rowView(atRow: selected, makeIfNecessary: true) as? RoomListRowView)
+            #expect(row.pressTarget.accessibilityPerformPress())
+            await open.commandsSettled()
+        } else {
+            window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+        #expect(controller.shownTab == .messages)
+        #expect(controller.pane.composer === composer && window.firstResponder === composer.textView)
+        #expect(composer.textView.string == "y")
+        controller.perform(.back)
+        await open.commandsSettled()
+        #expect(controller.shownTab == tab)
+        await open.close()
+    }
+
     /// Back after a tab shows Messages of the same conversation, Forward the tab again; Back from Messages leaves for
     /// the conversation the person came from; and Back into that conversation's tab, chosen there before, shows the tab.
     @Test func backAndForwardWalkTheTabsOfTheConversation() async throws {

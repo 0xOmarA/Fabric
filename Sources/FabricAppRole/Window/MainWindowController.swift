@@ -1159,6 +1159,14 @@ package final class MainWindowController: NSWindowController {
             self?.performDrop(drop)
         }
         session.list.links = Self.sidebarLinks
+        session.list.revealMessages = { [weak self, weak session] room in
+            guard let self, let session, self.session === session, session.shownRoom == room,
+                offersConversationTabs, header.selectedTab != .messages else { return false }
+            _ = startNavigation()
+            chooseTab(.messages)
+            pane.focusChosenTab()
+            return true
+        }
         session.list.openLink = { [weak self] link in
             self?.openSidebarLink(link)
         }
