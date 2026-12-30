@@ -243,10 +243,14 @@ package final class RoomListModel: Observable {
         query.update(next)
     }
 
-    /// Keeps a newly created or joined room in the sidebar while it is the selected conversation.
-    package func revealRoom(_ room: RoomId) {
+    /// Keep a joined room in the sidebar even when it lies beyond the loaded
+    /// page. A distant jump can request its neighbours in this same read.
+    package func revealRoom(_ room: RoomId, includingNeighbours: Bool = false) {
         var next = query.parameters
         guard next.revealedRoom != room else { return }
+        if includingNeighbours, loadedParameters == next, case .loaded(let page) = storedContent, page.value.more == .available {
+            next.rowCount += PageLimit.maximum
+        }
         next.revealedRoom = room
         query.update(next)
     }

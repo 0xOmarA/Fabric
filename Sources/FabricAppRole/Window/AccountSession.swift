@@ -1363,14 +1363,14 @@ package final class AccountSession {
         let target: RoomListFilter
         if case .space(let space) = saved, rail.displayed.contains(where: { $0.id == space }) {
             target = .space(space)
-        } else if saved == .all {
+        } else if saved == .all || current == .all {
             target = .all
-        } else if case .space = current, list.scope.matches(current), !list.space.contains(room),
-            !list.displayed.contains(where: { $0.id == room })
-        {
-            target = .all
+        } else if case .space = current, list.scope.matches(current) {
+            target = list.space.contains(room) || list.displayed.contains(where: { $0.id == room }) ? current : .all
         } else { return }
         if target == current {
+            // The switcher searches the whole account. A room can be in
+            // this scope but beyond the page Home has drawn so far.
             if !list.displayed.contains(where: { $0.id == room }) {
                 listModel.revealRoom(room)
                 list.revealJoinedRoom(room)

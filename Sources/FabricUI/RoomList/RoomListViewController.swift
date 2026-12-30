@@ -1137,12 +1137,17 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         revealJoinedRoomIfReady()
     }
 
-    /// Home pages names together, but displays DMs below rooms. On a committed jump
-    /// across that boundary fetch the DM's neighbours alongside the conversation.
+    /// Read a missing destination alongside the conversation. A DM already on
+    /// the first page can also move a long way when earlier rooms arrive.
     package func prepareJump(to room: RoomId) {
-        guard let model, case .loaded(let page) = model.content, page.value.more == .available,
-              rowID(of: room) == .room(room, .directMessages), matchingOffset(for: room) != nil else { return }
-        model.loadMore(fullPage: true)
+        guard let model, case .loaded(let page) = model.content, page.value.more == .available else { return }
+        if let row = rowID(of: room) {
+            if row == .room(room, .directMessages), matchingOffset(for: room) != nil {
+                model.loadMore(fullPage: true)
+            }
+        } else if model.filter == .all || space.contains(room) {
+            model.revealRoom(room, includingNeighbours: true)
+        }
     }
 
     /// The selected room waiting for its neighbours, with a reading offset for a distant jump.

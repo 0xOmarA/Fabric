@@ -477,6 +477,26 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test func jumpingBeyondTheSidebarPageRevealsTheChosenConversation() async throws {
+        let room = try RoomId("!later:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 75) { scene, account in
+            try await scene.join([SceneRoom(room: room, name: "Zebra dispatch")], in: account.key)
+        }
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let window = try #require(open.window.window as? ShellWindow)
+        let field = open.window.searchField
+        let list = open.session.list
+        #expect(!list.displayed.contains { $0.id == room })
+        _ = window.shortcuts.perform("navigation.switcher")
+        await Self.typeWithoutRefocusing("Zebra dispatch", open, field)
+        field.driver.confirm()
+        await open.scene.settle { open.session.shownRoom == room }
+        _ = await open.scene.rest()
+        #expect(list.room(atRow: list.table.selectedRow) == room)
+        #expect(list.readingOffset(of: room) != nil)
+        await open.close()
+    }
+
     /// The switcher can prepare the highlighted room without leaving the draft. When the local
     /// page is ready, Return must not draw a new header over an empty transcript.
     @Test func returningOnASettledConversationDrawsItsMessagesImmediately() async throws {
