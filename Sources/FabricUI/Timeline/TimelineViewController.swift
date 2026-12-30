@@ -719,7 +719,14 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         reservedUnreadHeight = banner
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: max(0, bounds.height - inset - banner))
         let resized = scrollView.frame.size != frame.size
-        let pinned = resized && (isPinnedToLiveEdge || followingArrival)
+        // Opening a thread can wrap the room draft as well as the messages.
+        // Keep the clicked row in place before the width pass measures it.
+        // Following the bottom first would move it up by each extra draft line.
+        let holdingThread = scrollView.frame.width != frame.width &&
+            threadRowForWidthChange.flatMap(index(of:)).map {
+                table.rect(ofRow: $0).intersects(scrollView.contentView.documentVisibleRect)
+            } == true
+        let pinned = resized && !holdingThread && (isPinnedToLiveEdge || followingArrival)
         let keepActivity = pinned && readingPastIntro
         scrollView.frame = frame
         keyboardArrivalRing.frame = frame

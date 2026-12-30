@@ -263,6 +263,31 @@ struct ThreadPanelKeepsTheMessageInViewTests {
         #expect(tops.allSatisfy { top in top.map { abs($0 - before) <= 1 } ?? false }, "the root began at \(before) and read \(tops)")
     }
 
+    @Test func theClickedRepliesLineStaysPutWhenTheRoomDraftWraps() async throws {
+        let open = try await Self.launch(after: 3)
+        let window = try #require(open.window.window)
+        let timeline = open.window.timeline
+        window.setContentSize(NSSize(width: 1_280, height: 868))
+        let editor = try #require(open.window.pane.composer?.textView)
+        let question = "I can meet the photographer on the evening ferry. Do we have permission to use the recording from last night?"
+        editor.insertText(question, replacementRange: editor.selectedRange())
+        _ = await open.scene.rest()
+        timeline.jumpToLatestRows(nil)
+        window.layoutIfNeeded()
+        let bar = try ThreadPanelOpensInOneFrameTests.repliesBar(open)
+        let before = bar.convert(bar.bounds, to: nil).midY
+        let height = timeline.scrollView.frame.height
+        bar.onActivate()
+        await open.scene.settle { open.window.split.isRightCardShown }
+        _ = await open.scene.rest()
+        let opened = try ThreadPanelOpensInOneFrameTests.repliesBar(open)
+        let after = opened.convert(opened.bounds, to: nil).midY
+        #expect(timeline.scrollView.frame.height < height)
+        #expect(abs(after - before) < 1)
+        #expect(editor.string == question)
+        await open.close()
+    }
+
     /// C-435: in a 760 by 480 pt window the thread opened from the conversation shows its root whole at its top, author
     /// line and picture included. Mistake: the root's top cut above the card's content edge, a question with no asker.
     @Test func aThreadInASmallWindowShowsItsRootWhole() async throws {

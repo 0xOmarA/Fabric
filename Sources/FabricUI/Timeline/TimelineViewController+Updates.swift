@@ -438,7 +438,7 @@ extension TimelineViewController {
     /// Both width passes need the same edge. When opening an earlier thread at the bottom of the
     /// conversation, let newer messages rewrap below the clicked row. Keep following the bottom
     /// for a live resize or when the thread itself ends the conversation.
-    private var threadRowForWidthChange: TimelineRowID? {
+    var threadRowForWidthChange: TimelineRowID? {
         guard let openThreadRoot else { return nil }
         let row = TimelineRowID.item(.event(openThreadRoot))
         if followsLiveEdge, isInLiveResize || displayed.last?.id == row { return nil }
