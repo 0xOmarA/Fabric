@@ -21,6 +21,42 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OpensAtFirstUnreadTests {
+    @Test(arguments: [false, true])
+    func answeringANewDirectMessageLeavesThePreviousDraftIntact(switcher: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        let window = try #require(open.window.window as? ShellWindow)
+        try await open.showRoomWithRows(Self.room)
+        let note = try #require(open.window.pane.composer)
+        await open.scene.settle { note.draftRestored }
+        note.textView.insertText("Check the budget first.", replacementRange: note.textView.selectedRange())
+        try await open.showRoomWithRows(Self.other)
+        try await Self.commitUnread(in: open, messages: [
+            SceneMessage.text("$gate:fabric.test", in: Self.room, body: "Can I come in?", at: 1_700_000_400_000)
+        ])
+        await open.scene.settle { open.session.list.displayed.contains { $0.id == Self.room && $0.badge != .none && $0.badge != .notCounted } }
+        if switcher {
+            let picked = SearchConversation(room: Self.room, name: "Alice", mark: .person(AppScene.alice), line: .members(2),
+                                            membership: .joined, encrypted: false)
+            open.window.searchField.onOpenConversation(picked, "")
+        } else {
+            open.session.openFromConversationList(Self.room, origin: .pointer)
+        }
+        await open.scene.settle { open.session.shownRoom == Self.room && open.window.pane.composer?.draftRestored == true && window.returningComposer == nil }
+        let editor = try #require(open.window.pane.composer?.textView)
+        #expect(editor.string.isEmpty)
+        editor.insertText("Yes", replacementRange: editor.selectedRange())
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: Self.room) { _ in true }
+        #expect(sent?.content["body"] == "Yes")
+        try await open.showRoomWithRows(Self.other)
+        try await open.showRoomWithRows(Self.room)
+        await open.scene.settle { open.window.pane.composer?.draftRestored == true }
+        #expect(open.window.pane.composer?.textView.string == "Check the budget first.")
+        await open.close()
+    }
+
     /// A cold navigation can still be reading its local snapshot when the next
     /// character arrives. It belongs only in the room the person just opened.
     @Test(arguments: [OpenOrigin.keyboard, .pointer])

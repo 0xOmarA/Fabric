@@ -5605,7 +5605,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchOpenAddress
     case searchMessagePerson
     case searchFieldCompletion
-    case searchFieldCompletionDraft
     case searchForQuery
     case searchInNamedRoom
     case searchWordsInRoom
@@ -8313,11 +8312,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" — Open"),
-            ])
-        case .searchFieldCompletionDraft:
-            return L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" — Resume draft"),
             ])
         case .searchForQuery:
             return L10nTemplate(segments: [
@@ -12162,11 +12156,6 @@ extension L10n {
     /// Slack's completion drawn after the caret in the search field: the rest of the highlighted conversation's name, then what Return does.
     package static func searchFieldCompletion(rest: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchFieldCompletion, arguments: [.user(rest)])
-    }
-
-    /// The selected conversation's name suffix when opening it will resume an unsent message.
-    package static func searchFieldCompletionDraft(rest: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchFieldCompletionDraft, arguments: [.user(rest)])
     }
 
     /// Query row of the search suggestions; the query follows in bold.

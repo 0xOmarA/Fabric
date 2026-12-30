@@ -62,7 +62,7 @@ package final class ReturningComposer {
     private let edit: ComposerController?
     package enum Intent {
         case resume
-        case jump(following: String)
+        case jump(following: String, answering: Bool)
         case answer
     }
     private let intent: Intent
@@ -96,7 +96,7 @@ package final class ReturningComposer {
         self.edit = edit
         self.reply = edit?.textView ?? reply
         self.intent = intent
-        if case .jump(let words) = intent, !words.isEmpty {
+        if case .jump(let words, _) = intent, !words.isEmpty {
             // These words were typed after choosing the conversation. A new
             // Return or Delete belongs to them, just as if they arrived here.
             keys.append(.text(words))
@@ -117,15 +117,16 @@ package final class ReturningComposer {
 
     /// A warm transcript can be ready before the first read of its saved text and selection.
     @discardableResult
-    package static func waitForDraft(in composer: ComposerController?) -> NSTextView? {
+    package static func waitForDraft(in composer: ComposerController?, answering: Bool = false) -> NSTextView? {
         guard let composer, !composer.changedByPerson, let draft = composer.draftKey,
             let window = composer.window as? ShellWindow, window.returningComposer == nil, window.firstResponder === composer.textView
         else { return nil }
         if composer.draftRestored {
             guard !window.isUnderSheet, !window.isComposing else { return nil }
+            if answering { composer.setDraftAside() }
             return composer.resumePollAnswer(in: window)
         }
-        let pending = ReturningComposer(draft: draft, reply: composer.textView)
+        let pending = ReturningComposer(draft: draft, reply: composer.textView, intent: answering ? .answer : .resume)
         window.returningComposer = pending
         pending.resume(in: window, composer: composer)
         return nil
@@ -240,7 +241,7 @@ package final class ReturningComposer {
         // Keep keys already behind Return together, even if the transcript and
         // draft were in memory. Deliver them immediately. If there are none,
         // ordinary editing resumes on the next turn, without a typing timeout.
-        if case .jump = intent, edit == nil, keys.isEmpty, landing == nil,
+        if case .jump(_, false) = intent, edit == nil, keys.isEmpty, landing == nil,
            !composer.textView.string.isEmpty || !composer.attachments.isEmpty || composer.pollDraft != nil {
             landing = composer
             reply = composer.textView
@@ -261,7 +262,7 @@ package final class ReturningComposer {
         if edit == nil {
             switch intent {
             case .resume: break
-            case .answer where keys.isEmpty: composer.setDraftAside()
+            case .answer where keys.isEmpty, .jump(_, true) where keys.isEmpty: composer.setDraftAside()
             case .jump, .answer:
                 if keys.first?.startsMessage == true { composer.beginSeparateMessage() }
             }

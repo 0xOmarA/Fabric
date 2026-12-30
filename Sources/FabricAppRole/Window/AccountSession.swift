@@ -1189,6 +1189,18 @@ package final class AccountSession {
 
     /// Search belongs to the conversation just chosen, even during its local read.
     var selectedConversation: RoomId? { targetOpening?.room ?? shownRoom }
+
+    /// Capture this before opening the transcript can acknowledge it. An
+    /// unread DM is an opportunity to answer without sending an older draft.
+    func opensUnreadDirectMessage(_ room: RoomId) -> Bool {
+        guard shownRoom != room, let item = listModel.content.items.first(where: { $0.id == room }),
+              item.directness == .direct, item.standing == .member else { return false }
+        switch item.badge {
+        case .highlight, .notify, .quiet: return true
+        case .none, .markedUnread, .notCounted: return false
+        }
+    }
+
     /// Each space's explorer, kept so a reopened explorer starts from the rows it last showed.
     package var spaceExplorers: [RoomId: SpaceExplorerModel] = [:]
     /// Whether the account may add conversations to each space, as last read, so an explorer's footer is whole at once.
@@ -1642,6 +1654,7 @@ package final class AccountSession {
         // A selection initiates navigation exactly once, at the press. Finishing
         // a local read must not dismiss a switcher someone has opened since.
         if !revealsHome { personNavigated(room) }
+        let answering = !revealsHome && origin != .selection && opensUnreadDirectMessage(room)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let visibility = activityLines.visibility(of: room)
@@ -1656,7 +1669,7 @@ package final class AccountSession {
         else {
             if afterReading != nil { prepared?.keepUnreadBoundaryForSelection() }
             if revealsHome { filterChanged() }
-            present(room, origin: origin, prepared: prepared, focus: true)
+            present(room, origin: origin, prepared: prepared, focus: true, answering: answering)
             afterReading?()
             return
         }
@@ -1669,7 +1682,7 @@ package final class AccountSession {
         let input: ReturningComposer?
         if origin != .selection, let shell, let owner = shell.windowController as? MainWindowController {
             input = ReturningComposer(navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
-                                      edit: services.timeline.returningEdit(for: key))
+                                      edit: services.timeline.returningEdit(for: key), intent: answering ? .answer : .resume)
             input?.openEditor = { [weak self] in self?.finishOpeningForTyping() }
             shell.returningComposer = input
         } else {
@@ -1740,7 +1753,7 @@ package final class AccountSession {
         present(room, origin: origin, prepared: prepared, focus: true)
     }
 
-    private func present(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening?, focus: Bool) {
+    private func present(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening?, focus: Bool, answering: Bool = false) {
         if case .room(let current, _, _) = shown, current == room, services.pane.composer != nil {
             if origin == .keyboard && focus {
                 services.focus.roomOpened(room)
@@ -1769,7 +1782,7 @@ package final class AccountSession {
         if focus {
             services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
             services.timeline.resumeInlineEdit()
-            ReturningComposer.waitForDraft(in: services.pane.composer)
+            ReturningComposer.waitForDraft(in: services.pane.composer, answering: answering)
         }
         services.recording.record(.navigated(.room(surface.key, room)))
     }

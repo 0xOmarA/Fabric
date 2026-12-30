@@ -1116,9 +1116,9 @@ package final class SearchPanelDriver {
         default: break
         }
         guard let match = selectedCompletion else { return nil }
-        return panel.rowViews.indices.contains(index) && panel.rowViews[index].hasDraft
-            ? L10n.searchFieldCompletionDraft(rest: UserText(match.suffix))
-            : L10n.searchFieldCompletion(rest: UserText(match.suffix))
+        // The row labels its draft. Opening an unread conversation may
+        // offer that draft beside a new answer instead of editing it.
+        return L10n.searchFieldCompletion(rest: UserText(match.suffix))
     }
 
     /// The text after the matched prefix. Folding can change length (e.g. ß and ss), so take

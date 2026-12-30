@@ -237,7 +237,7 @@ struct SearchPanelWindowTests {
         #expect(window.shortcuts.perform("navigation.switcher"))
         await Self.typeWithoutRefocusing("Room 0", open, field)
         let match = try #require(field.driver.panel.rowViews.first)
-        #expect(field.field.completion.hasSuffix(" — Resume draft"))
+        #expect(field.field.completion.hasSuffix(" — Open"))
         #expect(match.accessibilityLabel()?.contains("Draft") == true)
         #expect(match.accessibilityLabel()?.contains("proposal") == false)
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
