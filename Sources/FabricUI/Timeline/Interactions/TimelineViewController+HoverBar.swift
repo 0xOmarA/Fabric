@@ -101,13 +101,16 @@ extension TimelineViewController {
     }
 
     /// Typing in either composer leaves the transcript free of incidental controls.
-    /// Preserve a keyboard selection, menu or button under the pointer. The thread
-    /// link itself stays clickable when its hover treatment goes away.
+    /// Keep a keyboard selection, open menu or floating button under the pointer.
+    /// Reactions and replies remain clickable without a hover. Don't hold back
+    /// new messages when the user has moved on to writing.
     package func pauseReadingHover() {
         guard pointerOver != nil, menuItem == nil, reactionPickerItem == nil, !selectionDragging,
             table.keyboardFocus != .focused || table.selectedRow < 0 else { return }
-        if let link = hoveredRow?.repliesBar, link.hovered {
-            link.setHovered(false)
+        if case .inline = pointerOver {
+            if let part = ListPointerLight.lit, part.isDescendant(of: view) {
+                part.pointerIsAt(nil, hit: nil)
+            }
         } else if actionUnderPointer() != nil {
             return
         }

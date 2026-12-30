@@ -739,6 +739,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             // Keep the same text at the same window coordinate when the
             // banner comes or goes. The newly available space opens above it.
             scroll(toY: origin + change)
+            // This adjustment isn't a reader scrolling away from a held action.
+            liveActionAnchor?.origin += change
         }
         layoutJumpPill()
         placeStickyDate()

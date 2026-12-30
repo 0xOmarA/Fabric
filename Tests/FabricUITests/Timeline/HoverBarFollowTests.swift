@@ -154,6 +154,39 @@ struct HoverBarFollowTests {
     }
 
     @Test(arguments: [false, true])
+    func writingAfterAReactionFollowsNewMessagesEvenWithThePointerStillParked(typingFirst: Bool) async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        let room = try RoomId("!reach:example.org")
+        let source = try #require(scene.lower.shownEvent)
+        let row = try #require(scene.row(scene.lower))
+        try await scene.window.store.sync([
+            ListsMessage("$own", in: room, from: ListsStore.me, type: "m.reaction",
+                         content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(source.rawValue)","key":"👍"}}"#, at: 1_699_968_000_000)
+        ])
+        await scene.window.run { !row.pills.buttons.isEmpty }
+        scene.window.layout()
+        let pill = try #require(row.pills.buttons.first)
+        let point = pill.convert(CGPoint(x: pill.bounds.midX, y: pill.bounds.midY), to: nil)
+        timeline.pointerSource = { point }
+        PointerPath(window: scene.window.window).move(to: point)
+        try #require(timeline.actionUnderPointer() == scene.lower.id && timeline.followsLiveEdge)
+        if typingFirst { timeline.pauseReadingHover() }
+        let next = try EventId("$next")
+        try await scene.window.store.sync([
+            ListsMessage(next.rawValue, in: room, from: ListsStore.alice, body: "The doors have moved", at: 1_699_968_001_000)
+        ])
+        await scene.window.run { timeline.displayedItem(of: next) != nil }
+        if !typingFirst {
+            #expect(timeline.jumpPillCount == 1 && timeline.actionUnderPointer() == scene.lower.id)
+            timeline.pauseReadingHover()
+        }
+        scene.window.layout()
+        #expect(timeline.followsLiveEdge && timeline.jumpPillCount == nil)
+        await scene.close()
+    }
+
+    @Test(arguments: [false, true])
     func addingAReactionAtTheBottomDoesNotLoseTheNextMessage(own: Bool) async throws {
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
         let timeline = scene.window.timeline
