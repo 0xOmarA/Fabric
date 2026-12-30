@@ -44,8 +44,38 @@ nonisolated package enum EmojiTable {
     /// The same short names used on reaction pills, once per table rather than on every keystroke.
     private static let reactionNames = entries.map { EmojiNames.shortName(of: $0.emoji)?.lowercased() ?? $0.name }
 
-    /// Match an exact reaction name when searching by name. Shortcodes follow in exact, prefix and
-    /// substring order, shortest first, then partial Unicode names in catalogue order.
+    /// People often look for what they want to say. These are search hints
+    /// only. They never turn a typed :word: into an emoji or name a reaction.
+    private static let reactions: [String: (choices: [Int], whole: Bool)] = {
+        var words: [String: (choices: [Int], whole: Bool)] = [:]
+        for (terms, choices) in [
+            ("thank thanks thankyou thx grateful", "🙏🙌❤️"),
+            ("highfive", "🙌🙏✋"), ("please", "🙏🥺"),
+            ("yes yep agree agreed like", "👍✅"), ("no nope disagree dislike", "👎❌"),
+            ("done complete completed approve approved approval", "✅👍"),
+            ("check tick checkmark", "✅✔️☑️"),
+            ("hi hello hey welcome bye goodbye", "👋"),
+            ("celebrate celebration congrats congratulations party yay hooray", "🎉🥳🙌"),
+            ("bravo welldone goodjob", "👏🙌"), ("great nice awesome", "🙌👍👏"),
+            ("love", "❤️😍🥰"), ("happy", "😊😄😀"), ("sad", "😢😞"),
+            ("sorry", "😔🙏"), ("lol haha laugh", "😂🤣😆"),
+            ("idea", "💡"), ("mindblown", "🤯"), ("wow", "😮🤯"),
+        ] {
+            let indices = choices.compactMap { byValue[bare(String($0))] }
+            // Offer “tha” for thanks while typing. Wait for a whole word
+            // before displacing a shortcode prefix such as “app” for apple.
+            for word in terms.split(separator: " ") {
+                for length in min(3, word.count)...word.count {
+                    let key = String(word.prefix(length))
+                    if words[key]?.whole != true { words[key] = (indices, length == word.count) }
+                }
+            }
+        }
+        return words
+    }()
+
+    /// An exact reaction label or shortcode comes first, then conversational terms,
+    /// shortcode prefixes and substrings, and partial Unicode names.
     package static func search(_ text: String, limit: Int, byName: Bool = true) -> [EmojiEntry] {
         ranked(text, limit: limit, byName: byName, scattered: false, recent: []).map(\.entry)
     }
@@ -111,20 +141,23 @@ nonisolated package enum EmojiTable {
             }
             return result
         }
-        var groups: [[(match: EmojiMatch, rank: Int)]] = [[], [], [], [], []]
+        let hints = reactions[wanted.filter { $0 != "_" && $0 != "-" }]
+        var groups: [[(match: EmojiMatch, rank: Int)]] = [[], [], [], [], [], [], []]
         for (index, entry) in entries.enumerated() {
             if byName, reactionNames[index] == words {
                 groups[0].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
             } else if entry.shortNames.contains(wanted) {
                 groups[0].append((EmojiMatch(entry: entry, name: wanted), 1))
+            } else if let hints, let position = hints.choices.firstIndex(of: index) {
+                groups[hints.whole ? 1 : 3].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), position))
             } else if let found = best(entry, { $0.hasPrefix(wanted) ? $0.count : nil }) {
-                groups[1].append((EmojiMatch(entry: entry, name: found.name), found.rank))
-            } else if let found = best(entry, { shortcode.occurs(in: $0) ? $0.count : nil }) {
                 groups[2].append((EmojiMatch(entry: entry, name: found.name), found.rank))
-            } else if byName, label.occurs(in: entry.name) || label.occurs(in: reactionNames[index]) {
-                groups[3].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
-            } else if scattered, let found = best(entry, { name in shortcode.spread(in: name).map { $0 * 1000 + name.count } }) {
+            } else if let found = best(entry, { shortcode.occurs(in: $0) ? $0.count : nil }) {
                 groups[4].append((EmojiMatch(entry: entry, name: found.name), found.rank))
+            } else if byName, label.occurs(in: entry.name) || label.occurs(in: reactionNames[index]) {
+                groups[5].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
+            } else if scattered, let found = best(entry, { name in shortcode.spread(in: name).map { $0 * 1000 + name.count } }) {
+                groups[6].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             }
         }
         var used: [String: Int] = [:]

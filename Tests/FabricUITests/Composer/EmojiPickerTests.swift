@@ -304,6 +304,20 @@ struct EmojiPickerTests {
         #expect(EmojiTable.suggestions(for: "pencil", limit: 1).first?.entry.emoji == "📝")
     }
 
+    @Test func aReactionCanBeFoundByIntentWithoutChangingTypedShortcodes() {
+        for (word, glyph) in [
+            ("check", "✅"), ("yes", "👍"), ("thanks", "🙏"), ("high five", "🙌"),
+            ("well done", "👏"), ("love", "❤️"), ("app", "🍎"), (":checkered_flag:", "🏁"),
+        ] {
+            let found = EmojiTable.pickerResults(for: word)
+            #expect(found.first?.emoji == glyph, "\(word)")
+            #expect(found.filter { $0.emoji == glyph }.count == 1)
+        }
+        let suggestions = ["tha", "than", "thank", "thanks"].map { EmojiTable.suggestions(for: $0, limit: 1).first?.shortcode }
+        #expect(suggestions.allSatisfy { $0 == ":pray:" })
+        #expect(EmojiTable.entry(named: "thanks") == nil)
+    }
+
     @Test func thePreviewAndItsAccessibleButtonFollowTheActualTone() throws {
         let fixture = ComposerControllerFixture()
         fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
