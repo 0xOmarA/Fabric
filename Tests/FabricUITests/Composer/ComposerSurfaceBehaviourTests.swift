@@ -23,6 +23,33 @@ struct ComposerSurfaceBehaviourTests {
         return window
     }
 
+    @Test func undoingAClearedMessageBringsBackSendAndTheReturnHint() throws {
+        let fixture = ComposerControllerFixture()
+        let window = Self.window()
+        defer { window.close() }
+        fixture.controller.window = window
+        let surface = ComposerSurfaceTests.surface(fixture)
+        window.contentView?.addSubview(surface)
+        let view = fixture.controller.textView
+        try #require(window.makeFirstResponder(view))
+        let undo = try #require(view.undoManager)
+        view.paste(.plain("Where should I leave the tablet?"), changeCount: 1)
+        view.selectAll(nil)
+        fixture.pressBackspace()
+        try #require(view.string.isEmpty && !surface.sendButton.isTinted)
+        let edits = view.statistics.reactions
+
+        undo.undo()
+        ComposerSurfaceTests.lay(surface)
+        #expect(view.string == "Where should I leave the tablet?")
+        #expect(surface.sendButton.isTinted && !surface.returnHint.isHidden)
+        #expect(view.statistics.reactions == edits + 1)
+        undo.redo()
+        ComposerSurfaceTests.lay(surface)
+        #expect(view.string.isEmpty && !surface.sendButton.isTinted && surface.returnHint.isHidden)
+        #expect(view.statistics.reactions == edits + 2)
+    }
+
     @Test(arguments: [true, false])
     func departingOrSwitchingComposerCancelsPendingRecording(departure: Bool) async {
         let fixture = ComposerControllerFixture()

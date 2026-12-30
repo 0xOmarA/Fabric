@@ -266,6 +266,26 @@ struct ComposerControllerTests {
         #expect(fixture.drafts.saves == [RichDocument(blocks: [.paragraph([.text("draft")])])])
     }
 
+    @Test func undoSavesTheOriginalWordsEvenWhenTheCaretDoesNotMove() async throws {
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        view.paste(.plain("Door A"), changeCount: 1)
+        view.selectAll(nil)
+        view.insertText("Door B", replacementRange: view.selectedRange())
+        await fixture.passDraftDelay(afterWaiting: 2)
+        await fixture.drafts.untilSaved(1)
+        let caret = view.selectedRange()
+        let undo = try #require(view.undoManager)
+        undo.undo()
+        try #require(view.string == "Door A" && view.selectedRange() == caret)
+        await fixture.passDraftDelay(afterWaiting: 1)
+        await fixture.drafts.untilSaved(2)
+        #expect(fixture.drafts.saves == [
+            RichDocument(blocks: [.paragraph([.text("Door B")])]),
+            RichDocument(blocks: [.paragraph([.text("Door A")])]),
+        ])
+    }
+
     /// Text pasted with no keystroke after it is saved as the draft.
     @Test func pasteAloneSavesTheDraft() async {
         let fixture = ComposerControllerFixture()

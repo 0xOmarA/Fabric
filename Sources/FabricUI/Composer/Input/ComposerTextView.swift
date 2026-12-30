@@ -131,9 +131,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// composer's edit reports itself once when it is done.
     var editSource = ComposerEditSource.textSystem
     /// Native Undo and Redo also edit storage without going through insertText.
-    private var addressEdits: NotificationObservation?
-    private var addressUndo: NotificationObservation?
-    private var typedAddressEdit: NSRange?
+    private var characterEdits: NotificationObservation?
+    private var pendingUndo: NotificationObservation?
+    private var pendingCharacterEdit: NSRange?
     /// The TextKit 2 content storage behind the view, kept alive with it.
     private let contentStorage: NSTextContentStorage
     /// Supplies the padded paragraph TextKit lays out for inline code.
@@ -258,17 +258,21 @@ package final class ComposerTextView: ComposerNativeEditorView {
         contentStorage.delegate = inlineCodeLayout
         configureTextSystem()
         if let storage {
-            addressEdits = NotificationObservation(
+            characterEdits = NotificationObservation(
                 center: .default, names: [NSTextStorage.willProcessEditingNotification], object: storage, delivery: .duringPost
             ) { [weak self] in
                 guard let self, let storage = self.storage, storage.editedMask.contains(.editedCharacters) else { return }
-                self.typedAddressEdit = storage.editedRange
-                if let undo = self.undoManager, undo.isUndoing || undo.isRedoing, self.addressUndo == nil {
-                    self.addressUndo = NotificationObservation(
+                self.pendingCharacterEdit = storage.editedRange
+                if let undo = self.undoManager, undo.isUndoing || undo.isRedoing, self.pendingUndo == nil {
+                    self.pendingUndo = NotificationObservation(
                         center: .default, names: [.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange], object: undo, delivery: .duringPost
                     ) { [weak self] in
-                        self?.addressUndo = nil
-                        self?.finishAddressEdit()
+                        guard let self else { return }
+                        pendingUndo = nil
+                        // Native undo can change the storage without asking the
+                        // editor to refresh or save. Composer edits have already
+                        // consumed the change in didChangeText.
+                        if pendingCharacterEdit != nil { didChangeText() }
                     }
                 }
             }
@@ -502,8 +506,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// Expanding the edited range during an input event moves the insertion point to the end of
     /// the link. Let AppKit finish the edit and place the caret before updating the destination.
     private func finishAddressEdit() {
-        guard let edit = typedAddressEdit, !hasMarkedText() else { return }
-        typedAddressEdit = nil
+        guard let edit = pendingCharacterEdit, !hasMarkedText() else { return }
+        pendingCharacterEdit = nil
         refreshTypedAddresses(after: edit)
     }
 
