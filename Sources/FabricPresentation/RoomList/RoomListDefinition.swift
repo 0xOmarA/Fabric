@@ -3,6 +3,7 @@ package import FabricE2EE
 internal import FabricJSON
 internal import FabricNotify
 package import FabricProtocol
+internal import FabricRichText
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -11,13 +12,8 @@ internal import Synchronization
 /// The room list's live query (ES 1.8.4; DC 10.6): one snapshot reads the page of list rows in `RoomListOrder`
 /// order, filtered, with each row's summary; the builder makes the cells' items.
 ///
-/// It listens to the projections the rows are made of (summaries, counts, list order, the space graph, outgoing
-/// items, room health), never to timelines, so a busy room costs the list one read per frame at most; and to trust,
-/// since a latest message from a device its owner has not cross-signed is not previewed (owner decision 16, answer 5;
-/// CR-W7-22), which the read decides through EI's `TrustReader` and this device. A sending device listed or
-/// cross-signed later changes only trust, so the list reads again; a latest message decrypted later changes its
-/// summary (DC's `RoomSummary` follows decryption), whose read decides the authenticity in the same snapshot, so the
-/// list does not listen to every decryption of the account's busy rooms.
+/// The sidebar reads summaries and trust in one snapshot. Only the DMs list also looks at the
+/// two positions before a preview, so it follows edits, decryption and gaps in that run too.
 nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// This device of the account, for the authenticity of its own user's messages.
     package let own: OwnDevice
@@ -40,13 +36,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The projections a list row is made of, the trust its preview's authenticity is read from, the push rules its
     /// Hide Alerts mark is read from and the room state its join-rule glyph and the space scope's name and topic are.
-    package var interest: Set<InputKind> {
+    private var rowChanges: Set<InputKind> {
         [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .trust, .pushRules, .roomState]
     }
 
-    /// Any change of those projections concerns the list, whichever room it is in.
+    package var interest: Set<InputKind> {
+        rowChanges.union([.timeline, .decryption, .relations, .redactions, .accountData, .membership])
+    }
+
+    /// Only the DMs page reads more than the latest preview. A change to a
+    /// previous message must also retire a prepared copy of that page.
     package func touches(_ changes: DirtySet, parameters: RoomListParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest)
+        ChangeMatch.touches(changes, kinds: parameters.filter == .people ? interest : rowChanges)
     }
 
     /// The filtered page and each row's summary, in one snapshot.
@@ -176,6 +177,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 preview = try latest.preview(
                     of: record, in: row.room, group: people.lead != nil,
                     namesFiles: dates[row.room] != nil && row.standing == .member, snapshot: snapshot)
+                if dates[row.room] != nil, row.standing == .member, record.directness == .direct,
+                   case .person(let peer) = face, peer != own.user, case .text(let last) = preview,
+                   case .event(let newest) = record.latest {
+                    let context = try startOfExchange(row.room, with: peer, endingAt: newest, locale: parameters.locale, in: snapshot)
+                    if !context.isEmpty { preview = .exchange(earlier: context, latest: last) }
+                }
                 // A person from another server named like someone the account shares a conversation with: their server,
                 // dimmed after the name (`PersonAsides.lookAlike`).
                 if let peer = people.peer, peer != own.user {
@@ -369,6 +376,34 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             subspaces.append(SubspaceRead(space: child, name: summary.displayName, rooms: Set(try SpaceChildren.descendants(of: child, in: snapshot))))
         }
         return SpaceSectionsRead(children: Set(children), subspaces: subspaces, unjoined: unjoined)
+    }
+
+    /// As in Unreads, only show the text the current reader can actually see.
+    private func startOfExchange(_ room: RoomId, with person: UserId, endingAt event: EventId, locale: Locale, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [UserText]
+    {
+        let interval = TranscriptRules.runInterval.components.seconds * 1_000
+        let previous = try snapshot.query(ConversationsSQL.preceding, FabricStore.Parameters(event.rawValue, interval))
+        guard previous.first?.event != nil else { return [] }
+        var rooms = MessageRooms(own: own)
+        guard let info = try rooms.room(room, in: snapshot) else { return [] }
+        let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: info.notices,
+                                         formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
+        var earlier: [UserText] = []
+        for position in previous {
+            guard let id = position.event else { break }
+            let source = try info.events.referenced(id, in: snapshot)
+            guard case .shown(.message(let item)) = classifier.referenced(source), item.header.sender == person,
+                  item.style == .text, item.header.edit != .editNotDecrypted else { break }
+            switch item.header.authenticity {
+            case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser): break
+            default: return earlier.reversed()
+            }
+            let line = PlainProjection.line(of: VisibleText.shown(of: item.document), limit: 82)
+            guard line != UserText("") else { break }
+            earlier.append(line)
+        }
+        return earlier.reversed()
     }
 
     /// The items of `page`.

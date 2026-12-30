@@ -865,6 +865,20 @@ struct SidebarListTests {
         #expect(row.previewLineFrames.map(\.frame.midY) == [68.25])
     }
 
+    @Test func aShortFollowUpNeverSkipsTheCorrectionBeforeIt() throws {
+        let question = "Can we start at eleven?"
+        let correction = "Actually, keep it at ten."
+        let preview = RoomPreview.exchange(earlier: [UserText(question), UserText(correction)], latest: UserText("Thanks!"))
+        let item = try Self.item("Noel", direct: true, preview: preview)
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 465, height: StandardRowGeometry.height(previewLines: 2)))
+        row.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "8:12 AM", avatars: RecordingRoomAvatars())
+        row.layoutSubtreeIfNeeded()
+        #expect(row.previewLineFrames.map(\.text) == [question, correction + "  ·  Thanks!"])
+        row.frame.size.width = 254
+        row.layoutSubtreeIfNeeded()
+        #expect(row.previewLineFrames.map(\.text) == [correction, "Thanks!"])
+    }
+
     @Test func standardRowDiscardsANameMeasurementFromItsOldWidth() async throws {
         let item = try Self.item("Adam Simmons, Shambu Pujar", direct: true, preview: .text(UserText("Thanks, see you then")))
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 170, height: 74))

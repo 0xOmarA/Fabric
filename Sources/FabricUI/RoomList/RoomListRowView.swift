@@ -1244,7 +1244,15 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.sizeToFit()
         suffix.sizeToFit()
         time.sizeToFit()
-        let flat = previewText.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let prior: [UserText]
+        let flat: String
+        if case .exchange(let earlier, let latest) = item?.preview {
+            prior = earlier
+            flat = latest.revealForDisplay()
+        } else {
+            prior = []
+            flat = previewText.split(whereSeparator: \.isNewline).joined(separator: " ")
+        }
         let lineHeight = name.frame.height
         let nameCentre = flat.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
@@ -1291,7 +1299,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let fullWidth = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let firstWidth = max(min(fullWidth, firstLineEnd - labelX), 0)
         let previewFont = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        let ownPreviewLines = flat.isEmpty ? 0 : min(max(PreviewLines.count(flat, font: previewFont, width: firstWidth - insets), 1), 2)
+        let ownPreviewLines = !prior.isEmpty ? 2 : PreviewLines.count(flat, font: previewFont, width: firstWidth - insets)
         if preferredNameLines + ownPreviewLines != slots, let onNameLines {
             let lines = preferredNameLines
             let rowWidth = bounds.width
@@ -1333,7 +1341,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let clear = box.insetBy(dx: -6, dy: 0)
         // Keep the word break fixed as the pointer crosses the inbox. A single-line preview
         // can still use the full resting width, since the button can only clip its trailing end.
-        if onMore != nil, previewLineCount > 1, first.intersects(clear) {
+        let fitsExchange = !prior.isEmpty && previewLineCount > 1 && PreviewLines.extent(flat, font: previewFont) <= fullWidth - insets
+        if !fitsExchange, onMore != nil, previewLineCount > 1, first.intersects(clear) {
             first.size.width = max(0, clear.minX - labelX)
         }
         if let actionsBar, !actionsBar.isHidden {
@@ -1350,9 +1359,22 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             }
             place(actionsBar, RowActionsBarMetrics.frame(around: box))
         }
-        let lines: (first: String, second: String?) = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: first.width - insets) : (flat, nil)
-        // Slack's second line runs on to an ellipsis; a lone first line ends in one.
-        preview.lineBreakMode = lines.second == nil ? .byTruncatingTail : .byClipping
+        let lines: (first: String, second: String?)
+        // Give the latest message the full width. A long update can still
+        // use both lines, even while its conversation's actions are showing.
+        if fitsExchange, let previous = prior.last?.revealForDisplay() {
+            // Never skip the middle of an exchange. It may be a correction.
+            let recent = previous + "  ·  " + flat
+            if prior.count == 2, PreviewLines.extent(recent, font: previewFont) <= fullWidth - insets {
+                lines = (prior[0].revealForDisplay(), recent)
+            } else {
+                lines = (previous, flat)
+            }
+            preview.lineBreakMode = .byTruncatingTail
+        } else {
+            lines = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: first.width - insets) : (flat, nil)
+            preview.lineBreakMode = lines.second == nil ? .byTruncatingTail : .byClipping
+        }
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty

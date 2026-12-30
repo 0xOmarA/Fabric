@@ -3319,6 +3319,10 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
             }
             let text = RoomListText.preview(item.preview)
             let names = nameLines(item)
+            if case .exchange = item.preview {
+                counts[item.id] = MeasuredPreview(text: text, extent: .infinity, width: width, lines: 2, nameLines: names)
+                continue
+            }
             let known = earlier.counts[item.id].flatMap { $0.text == text ? $0 : nil }
             if let known, known.width == width {
                 counts[item.id] = MeasuredPreview(text: text, extent: known.extent, width: width, lines: known.lines, nameLines: names)

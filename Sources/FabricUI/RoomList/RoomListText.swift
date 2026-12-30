@@ -56,6 +56,7 @@ nonisolated package enum RoomListText {
     /// The second line.
     package static func preview(_ preview: RoomPreview) -> String {
         switch preview {
+        case .exchange(let earlier, let latest): (earlier + [latest]).map { $0.revealForDisplay() }.joined(separator: "\n")
         case .text(let text): text.revealForDisplay()
         case .undecryptable: L10n.timelineUndecryptable()
         case .fromUnverifiedDevice(let sender): L10n.roomPreviewFromUnverifiedDevice(sender: sender)

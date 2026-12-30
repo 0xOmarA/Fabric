@@ -377,6 +377,8 @@ nonisolated package struct StackMember: Sendable, Hashable {
 
 /// What a room's row says under its name: the latest message's text or another kind of preview.
 nonisolated package enum RoomPreview: Sendable, Hashable {
+    /// Consecutive messages from the same person in a one-to-one conversation, oldest first.
+    case exchange(earlier: [UserText], latest: UserText)
     /// The latest message's plain projection, truncated by the summary projection.
     case text(UserText)
     /// The latest message cannot be decrypted yet.
