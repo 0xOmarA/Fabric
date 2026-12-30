@@ -484,10 +484,10 @@ package final class RoomPaneController: ProgrammaticViewController {
         guard controller !== tabContent else {
             return
         }
-        // Messages again after a tab that had the keyboard: the message box takes it, as it has it on opening a
-        // conversation (DECISIONS rule 5).
         let visible = leavingTab ?? (tabShows ? tabContent : nil)
-        let keyboardInTab = visible.map(ownsTabFocus) ?? false
+        // Back can beat a tab's first frame. While its list is loading,
+        // focusChosenTab has already put the keyboard on the window.
+        let keyboardInTab = (leavingTab ?? tabContent).map(ownsTabFocus) ?? false
         if keyboardInTab, controller == nil, returnsFocusToComposer, case .room = content {
             // Hiding a focused tab makes AppKit choose its next key view, often the
             // toolbar search field. Resign here and focus the composer once visible.
