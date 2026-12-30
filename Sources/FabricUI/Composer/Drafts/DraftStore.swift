@@ -179,7 +179,9 @@ package actor DraftStore: DraftStoring {
         }
         return rows.map { key, html, savedAt in
             let (body, position) = DraftEditingPosition.unpack(String(decoding: html, as: UTF8.self))
-            return DraftListing(key: key, document: RichContent.draft(html: body), savedAt: savedAt, position: position)
+            var draft = DraftListing(key: key, document: RichContent.draft(html: body), savedAt: savedAt, position: position)
+            draft.storedBytes = html.count
+            return draft
         }
     }
 
@@ -290,6 +292,14 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package let savedAt: Int64
     /// Where editing will resume, read from the same document as the preview.
     let position: DraftEditingPosition?
+    /// Size of the encoded text and editing state, known after reading the file.
+    fileprivate(set) var storedBytes: Int?
+
+    package static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.key == rhs.key && lhs.savedAt == rhs.savedAt && lhs.document == rhs.document &&
+            lhs.position == rhs.position && lhs.files == rhs.files
+    }
+
     /// The live session alone holds the original file selection and pasted bytes.
     package var files: DraftFiles?
     package var fileNames: [String] { files?.names ?? position?.fileNames ?? [] }

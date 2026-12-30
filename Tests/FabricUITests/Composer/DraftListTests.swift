@@ -104,6 +104,43 @@ struct DraftListTests {
         #expect(keeper.listedDraft(for: key) == nil)
     }
 
+    @Test func olderNotesInTheSidebarCanReopenWithoutAnEmptyEditor() async throws {
+        let url = try TestScratch.newFolder(named: "draft-workday").appending(path: "ui.sqlite")
+        let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
+        let account = ComposerFixture.account
+        let notes = try (0..<9).map { index in
+            TimelineKey(account: account, room: try RoomId("!project-\(index):example.org"), thread: .main)
+        }
+        let position = DraftEditingPosition(selection: NSRange(location: 2, length: 3), firstCharacter: 0, lineOffset: 0)
+        for key in notes {
+            try await store.save(Self.text("Meet at the pier"), position: position, for: key)
+        }
+        let keeper = DraftKeeper(store: store)
+        _ = try await keeper.drafts(of: account)
+        #expect(notes.allSatisfy { keeper.listedDraft(for: $0)?.position == position })
+        keeper.forgetSessionDrafts(of: account)
+        #expect(notes.allSatisfy { keeper.listedDraft(for: $0) == nil })
+    }
+
+    @Test func aPageOfLargeDraftsLeavesOlderWorkOnDiskAndAvailableToResume() async throws {
+        let url = try TestScratch.newFolder(named: "draft-archive").appending(path: "ui.sqlite")
+        let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
+        let account = ComposerFixture.account
+        let article = Self.text(String(repeating: "x", count: ComposerLimits.draftCap - 128))
+        for index in 0..<12 {
+            let key = TimelineKey(account: account, room: try RoomId("!article-\(index):example.org"), thread: .main)
+            try await store.save(article, for: key)
+        }
+        let keeper = DraftKeeper(store: store)
+        let listed = try await keeper.drafts(of: account)
+        #expect(listed.count == 12)
+        let first = try #require(listed.first)
+        let last = try #require(listed.last)
+        #expect(keeper.listedDraft(for: first.key) != nil)
+        #expect(keeper.listedDraft(for: last.key) == nil)
+        #expect(try await keeper.draft(for: last.key).read == .saved(article))
+    }
+
     @Test func aPreparedDraftBelongsToOneAccountAndExpiresOnChange() async throws {
         let url = try TestScratch.newFolder(named: "draft-return").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())

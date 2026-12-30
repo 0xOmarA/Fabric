@@ -99,12 +99,9 @@ package final class DraftKeeper: DraftStoring {
         // A database snapshot predating a save, send or deletion cannot put that text back.
         if generation == revision, removalsInFlight == 0 {
             listedDrafts = listedDrafts.filter { $0.key.account != account }
-            var roomCount = 0
+            var budget = RoomBudget()
             for draft in listed {
-                if draft.key.thread == .main {
-                    guard roomCount < WarmTimelines.rooms else { continue }
-                    roomCount += 1
-                }
+                if draft.key.thread == .main && !budget.reserve(draft) { continue }
                 listedDrafts[draft.key] = draft
             }
         }
@@ -365,6 +362,22 @@ package final class DraftKeeper: DraftStoring {
         return generation
     }
 
+    /// Keep at most one sidebar page of room drafts, within the previous
+    /// allowance for five maximum-size messages and their editing state.
+    /// A new save counts at full size until the sidebar reads its byte count.
+    @MainActor private struct RoomBudget {
+        var remaining = WarmTimelines.rooms * 2 * ComposerLimits.draftCap
+        var slots = RoomListModel.pageRows
+
+        mutating func reserve(_ draft: DraftListing) -> Bool {
+            let cost = draft.storedBytes ?? (2 * ComposerLimits.draftCap)
+            guard slots > 0, cost <= remaining else { return false }
+            slots -= 1
+            remaining -= cost
+            return true
+        }
+    }
+
     /// The file has hand-over `number` of `key`: it is no longer held unless newer text arrived meanwhile.
     private func saved(_ key: TimelineKey, _ number: UInt64) {
         guard let current = held[key], current.generation == number else {
@@ -372,13 +385,16 @@ package final class DraftKeeper: DraftStoring {
         }
         generation &+= 1
         if !current.isEmpty {
+            let draft = DraftListing(key: key, document: current.document, savedAt: current.savedAt, position: current.position)
             if key.thread == .main {
+                var budget = RoomBudget()
+                _ = budget.reserve(draft)
                 let rooms = listedDrafts.values.filter { $0.key.account == key.account && $0.key.thread == .main }
-                if rooms.count >= WarmTimelines.rooms, let oldest = rooms.min(by: { $0.savedAt < $1.savedAt }) {
-                    listedDrafts[oldest.key] = nil
+                for previous in rooms.sorted(by: { $0.savedAt > $1.savedAt }) where !budget.reserve(previous) {
+                    listedDrafts[previous.key] = nil
                 }
             }
-            listedDrafts[key] = DraftListing(key: key, document: current.document, savedAt: current.savedAt, position: current.position)
+            listedDrafts[key] = draft
         }
         held[key] = nil
         failing.remove(key)
