@@ -943,6 +943,31 @@ struct SearchPanelWindowTests {
 
     /// ⌥⌘F (Find in Conversation) writes `in:` and the open conversation at the start of the field, a space and the caret
     /// after it (Q14, S21). The field still names the account in its placeholder.
+    @Test(arguments: [false, true])
+    func findImmediatelyAfterAConfirmedJumpCannotSendTheQuery(asSwitcher: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        await Self.typeWithoutRefocusing("Room 1", open, field)
+        let post = SceneMessage.text("$update:fabric.test", in: open.rooms[1], body: "Find the lamp", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [post])
+        field.driver.confirm()
+        if asSwitcher { try #require(shell.shortcuts.perform("navigation.switcher")) }
+        else { open.window.perform(.findInConversation) }
+        await open.commandsSettled()
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("lamp", shell))
+        await field.driver.settled()
+        let query = field.field.stringValue
+        let focused = field.focused && shell.firstResponder === field.field.currentEditor()
+        let draft = open.window.pane.composer?.textView.string
+        let room = open.session.shownRoom
+        await open.close()
+
+        #expect(focused && draft == "")
+        #expect(room == open.rooms[1])
+        #expect(query == (asSwitcher ? "lamp" : "in:\"\u{2003}Room 1\" lamp"))
+    }
+
     @Test func findInConversationWritesInClause() async throws {
         let (open, field) = try await Self.launch(messages: 1)
         await open.scene.settle { open.window.canPerform(.findInConversation) }

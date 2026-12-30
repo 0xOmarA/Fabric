@@ -73,7 +73,12 @@ package final class ReturningComposer {
     package var openEditor: (() -> Void)?
 
     func finishTypingBeforeLeaving() {
-        guard hasInput, let openEditor else { return }
+        guard let openEditor else { return }
+        // Return in the switcher commits a destination even without typing.
+        // A subsequent Find belongs to that room, not the one being replaced.
+        if !hasInput {
+            guard case .jump = intent else { return }
+        }
         self.openEditor = nil
         openEditor()
     }

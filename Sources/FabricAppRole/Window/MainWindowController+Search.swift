@@ -444,10 +444,12 @@ extension MainWindowController {
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
-        shell.returningComposer = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: .jump(following: text))
-        func land(_ opening: PreparedTimelineOpening?) {
-            guard isLatestNavigation(ticket), shell.returningComposer?.navigation == ticket,
-                self.session === session, session.drawsInWindow else { return }
+        let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: .jump(following: text))
+        shell.returningComposer = input
+        let land: (PreparedTimelineOpening?) -> Void = { [weak self, weak session, weak shell, weak input] opening in
+            guard let self, let session, let input, shell?.returningComposer === input,
+                isLatestNavigation(ticket), self.session === session, session.drawsInWindow else { return }
+            input.openEditor = nil
             let leavesDMs = session.listView.tab == .directMessages &&
                 (conversation.mark == .privateRoom || conversation.mark == .publicRoom)
             show(room, of: key.account, anchor: .liveEnd, thread: .main, record: .room(key.account, room),
@@ -456,8 +458,12 @@ extension MainWindowController {
         }
         if session.readyForJump(to: key) { land(nil) }
         else {
-            tasks.spawn {
+            // Find or another jump can arrive before the first page. Commit
+            // the chosen room before the search field takes the keyboard.
+            input.openEditor = { land(nil) }
+            tasks.spawn { [weak input] in
                 let opening = await session.prepareHistoryReturn(to: room, at: .liveEnd)
+                guard input?.openEditor != nil else { return }
                 land(opening)
             }
         }
