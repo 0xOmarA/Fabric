@@ -35,6 +35,31 @@ struct CreationSetupTests {
 
     static let room = try! RoomId("!setup:example.org")
 
+    @Test func openingAShortConversationIncludesTheSetupBehindACrowdOfInvites() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Team lunch", members: [PresentationStore.alice])
+        var events = [
+            Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, at: 1),
+            Self.state("$rules", type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#, at: 2),
+            Self.state("$name", type: "m.room.name", content: #"{"name":"Team lunch"}"#, at: 3),
+        ]
+        events += (0..<26).map { index in
+            Self.state("$invite\(index)", type: "m.room.member", key: "@lunch\(index):example.org",
+                       content: #"{"membership":"invite"}"#, at: 4 + Int64(index))
+        }
+        events.append(TestMessage("$meeting", in: Self.room, body: "By the steps?", at: 1_700_000_000_030))
+        try await store.sync(events)
+        let context = store.timelineContext(frames: TestFrames())
+        let key = TimelineKey(account: context.account, room: Self.room, thread: .main)
+        let opening = try #require(await TimelineModel.prepareOpening(
+            context: context, key: key, at: .liveEnd, visibility: .everything, speculative: false))
+        let rows = opening.window.value.items
+        await store.release()
+
+        #expect(Self.events(of: rows) == ["$meeting"])
+        #expect(rows.contains { if case .collapsedRun = $0.content { true } else { false } })
+    }
+
     /// The creation, the creator's join, join rules, history visibility, encryption and name show no row; the invitation
     /// that follows, the first message and a later name change by the creator each show.
     @Test func creatorsSetupShowsNoRow() async throws {

@@ -689,13 +689,17 @@ nonisolated struct TimelineSnapshot {
             }
         }
         var examinedStart = windowRows.first?.cursor
-        // A burst of thread replies can spend almost the entire opening read
-        // without adding a single row to the parent. Skip the extra classification
-        // for a screenful of plain messages and never move an unread landing.
+        // Invitations and joins can fill the opening read but fold to one
+        // line. Count actual messages before skipping the look back, or the
+        // first frame can expose setup events that belong in the room intro.
         let screen = 20
         let compact = parameters.rows == .opening && windowRows.count == parameters.rows.value
             && (anchor == .liveEnd || (anchor == .readPosition && unreadStart == .nothingUnread))
-        let checkOpening = compact && plain.count < screen
+        let checkOpening = compact && rows.count(where: { row in
+            guard case .event(let event) = row.content else { return false }
+            return event.assignment == .main && event.payload.type?.rawValue == "m.room.message"
+                && event.replacement == .notAnEdit && event.redaction == .none
+        }) < screen
         if parameters.continuationOverlap != nil {
             let direction: (WindowEdge, WindowCursor)? =
                 switch anchor {
