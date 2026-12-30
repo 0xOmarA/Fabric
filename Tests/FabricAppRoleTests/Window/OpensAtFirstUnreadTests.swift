@@ -23,6 +23,45 @@ import Testing
 struct OpensAtFirstUnreadTests {
     enum Conversation { case channel, direct, answeredDirect }
 
+    enum ListChoice: CaseIterable { case read, unread, rememberedDM }
+
+    @Test(arguments: ListChoice.allCases, [false, true])
+    func keepingTheKeyboardInTheListDoesNotResumeAnUnrelatedMessage(choice: ListChoice, immediately: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(Self.other)
+        await open.scene.settled { controller.perform(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == Self.room && controller.pane.composer?.draftRestored == true }
+        let first = try #require(controller.pane.composer?.textView)
+        first.insertText("Confirm the price", replacementRange: first.selectedRange())
+        await open.scene.settled { controller.perform(.home) }
+        await open.scene.settle { open.session.shownRoom == Self.other && open.session.list.scope == .account }
+        if choice != .read {
+            let question = SceneMessage.text("$question:fabric.test", in: Self.room, body: "Ready?", at: 1_700_000_400_000)
+            try await Self.commitUnread(in: open, messages: [question])
+        }
+        try #require(shell.makeFirstResponder(open.session.list.table))
+        if choice == .rememberedDM {
+            controller.perform(.directMessages)
+        } else {
+            open.session.openFromConversationList(Self.room, origin: .selection)
+        }
+        if !immediately {
+            await open.scene.settle { open.session.shownRoom == Self.room && controller.pane.composer?.draftRestored == true }
+            #expect(shell.firstResponder === open.session.list.table)
+        }
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("y", shell, code: 16))
+        await open.scene.settle { open.session.shownRoom == Self.room && controller.pane.composer?.draftRestored == true && shell.returningComposer == nil }
+        let response = controller.pane.composer?.textView.string
+        let earlier = controller.pane.composerSurface.noticeRow.sentence.stringValue
+        await open.close()
+        #expect(response == "y")
+        #expect(earlier.contains("Confirm the price"))
+    }
+
     enum Question: CaseIterable { case unread, preview, search }
 
     @Test(arguments: Question.allCases)

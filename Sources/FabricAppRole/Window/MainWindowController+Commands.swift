@@ -267,7 +267,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         session.list.select(room, in: section)
-        session.open(room, origin: .selection)
+        session.open(room, origin: .selection, choosing: true)
     }
 
     /// Go › Back and Forward: the place shown before or after, in its account. The entry left keeps where the person was

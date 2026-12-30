@@ -1469,7 +1469,7 @@ package final class AccountSession {
     /// Prepared on this account only. The live watch takes over as soon as a room opens.
     private var preparedHeaders: [(facts: ShownConversationFacts, dirty: CommitLatch)] = []
     private var openingPreparation: (rooms: [RoomId], anchor: TimelineAnchor?, task: ModelTask)?
-    private var targetOpening: (room: RoomId, task: ModelTask, revealsHome: Bool, input: ReturningComposer?)?
+    private var targetOpening: (room: RoomId, task: ModelTask, revealsHome: Bool, answering: Bool, input: ReturningComposer?)?
     private var preparingRailRoom: RoomId?
 
     /// Prepares the alternate rail list as it is approached or after the first screen has drawn.
@@ -1632,7 +1632,7 @@ package final class AccountSession {
         if origin != .selection || afterReading != nil || readingStop(in: room) != nil {
             openWithLocalPage(room, origin: origin, afterReading: afterReading)
         } else {
-            open(room, origin: origin)
+            open(room, origin: origin, choosing: true)
         }
     }
 
@@ -1675,7 +1675,7 @@ package final class AccountSession {
         // A selection initiates navigation exactly once, at the press. Finishing
         // a local read must not dismiss a switcher someone has opened since.
         if !revealsHome { personNavigated(room) }
-        let answering = !resuming && !revealsHome && origin != .selection && startsMessage(in: room, from: shownRoom)
+        let answering = !resuming && !revealsHome && startsMessage(in: room, from: shownRoom)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let continuing = pending.flatMap {
@@ -1726,7 +1726,7 @@ package final class AccountSession {
             guard !Task.isCancelled, let self, self.drawsInWindow else { return }
             self.finishOpening(origin, prepared: opening)
         }
-        targetOpening = (room, task, revealsHome, input)
+        targetOpening = (room, task, revealsHome, answering, input)
     }
 
     func cancelOpening() {
@@ -1754,7 +1754,7 @@ package final class AccountSession {
         targetOpening.input?.openEditor = nil
         let focus = !services.focus.hasKeyboard(.searchField)
         if targetOpening.revealsHome, !list.drawPreparedScope() { filterChanged() }
-        present(targetOpening.room, origin: origin, prepared: prepared, focus: focus)
+        present(targetOpening.room, origin: origin, prepared: prepared, focus: focus, answering: targetOpening.answering)
         if let shell = services.pane.hostWindow as? ShellWindow { targetOpening.input?.resume(in: shell, composer: services.pane.composer) }
     }
 
@@ -1773,18 +1773,18 @@ package final class AccountSession {
         }
     }
 
-    /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
-    /// messages, else where the reader scrolled or at its live end, unless it is already shown.
-    package func open(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening? = nil) {
+    /// A synchronous opening. Choosing a destination in the list or menu
+    /// leaves a saved note available, just as choosing it in the switcher does.
+    package func open(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening? = nil, choosing: Bool = false) {
         guard drawsInWindow else {
             return
         }
         cancelOpening()
         personNavigated(room)
-        present(room, origin: origin, prepared: prepared, focus: true)
+        present(room, origin: origin, prepared: prepared, focus: true, answering: choosing && startsMessage(in: room, from: shownRoom))
     }
 
-    private func present(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening?, focus: Bool, answering: Bool = false) {
+    private func present(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening?, focus: Bool, answering: Bool) {
         if case .room(let current, _, _) = shown, current == room, services.pane.composer != nil {
             if origin == .keyboard && focus {
                 services.focus.roomOpened(room)
@@ -1810,6 +1810,9 @@ package final class AccountSession {
         } else {
             show(room, anchor: prepared?.anchor ?? openingAnchor(for: room), thread: .main, interactive: true, prepared: prepared)
         }
+        // A list selection can leave the keyboard in the sidebar. A later
+        // keystroke or click should find the same blank reply in either case.
+        if answering, !focus || origin == .selection { services.pane.composer?.prepareForReply() }
         if focus {
             services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
             services.timeline.resumeInlineEdit()

@@ -338,7 +338,7 @@ extension MainWindowController {
             guard let self, let session else {
                 return
             }
-            session.open(room, origin: .pointer)
+            session.open(room, origin: .pointer, choosing: true)
             self.openDetails(of: room, in: session, shownOnly: false)
         }, as: .details)
     }

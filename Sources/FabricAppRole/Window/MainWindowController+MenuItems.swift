@@ -207,7 +207,7 @@ extension MainWindowController {
     private func goTo(_ room: RoomId, in section: SidebarSectionID, of session: AccountSession) {
         let inList = (window?.firstResponder as? NSView).map { $0 === session.list.table || $0.isDescendant(of: session.list.table) } ?? false
         session.list.select(room, in: section)
-        session.open(room, origin: inList ? .keyboard : .pointer)
+        session.open(room, origin: inList ? .keyboard : .pointer, choosing: true)
     }
 
     /// View › Show Joins and Leaves: turns Settings' choice for people joining and leaving (DESIGN 3.8.8.4), as the
