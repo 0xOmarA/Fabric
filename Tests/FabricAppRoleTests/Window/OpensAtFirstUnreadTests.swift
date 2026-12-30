@@ -113,6 +113,36 @@ struct OpensAtFirstUnreadTests {
         await open.close()
     }
 
+    /// A heading can start with Command-B before the new conversation is on
+    /// screen. The saved note must have the same protection as for plain text.
+    @Test(arguments: [false, true])
+    func startingWithAHeadingKeepsTheUnfinishedMessageSeparate(selectAll: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3)
+        let shell = try #require(open.window.window as? ShellWindow)
+        try await open.showRoomWithRows(Self.room)
+        let writer = try #require(open.window.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("Check costs first.", replacementRange: writer.textView.selectedRange())
+        try await open.showRoomWithRows(Self.other)
+        try await Self.commitUnread(in: open, messages: [
+            SceneMessage.text("$doors:fabric.test", in: Self.room, body: "Opening hours?", at: 1_700_000_400_000)
+        ])
+        open.session.openFromConversationList(Self.room, origin: .pointer)
+        if selectAll {
+            let select = try ComposerFocusRealWindowTests.key("a", shell, modifiers: .command, code: 0)
+            #expect(shell.performKeyEquivalent(with: select))
+        }
+        let bold = try ComposerFocusRealWindowTests.key("b", shell, modifiers: .command, code: 11)
+        #expect(shell.performKeyEquivalent(with: bold))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("9", shell, code: 25))
+        await open.commandsSettled()
+        let result = open.window.pane.composer?.textView.document
+        let earlier = open.window.pane.composerSurface.noticeRow.sentence.stringValue
+        await open.close()
+        #expect(result == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("9")])])]))
+        #expect(earlier.contains("Check costs first."))
+    }
+
     /// A cold navigation can still be reading its local snapshot when the next
     /// character arrives. It belongs only in the room the person just opened.
     @Test(arguments: [OpenOrigin.keyboard, .pointer])

@@ -48,14 +48,6 @@ package final class ReturningComposer {
         case mention
         case newLine
         case resumeDraft
-
-        /// Selecting or formatting text first deliberately edits the restored draft.
-        var startsMessage: Bool {
-            switch self {
-            case .text, .typing, .shortcut(_, .paste): true
-            default: false
-            }
-        }
     }
     /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
     private weak var reply: ComposerTextView?
@@ -270,9 +262,11 @@ package final class ReturningComposer {
         if edit == nil {
             switch intent {
             case .resume, .directList, .jump(_, false): break
-            case .answer where keys.isEmpty, .jump(_, true) where keys.isEmpty: composer.beginSeparateMessage()
             case .jump(_, true), .answer:
-                if keys.first?.startsMessage == true { composer.beginSeparateMessage() }
+                // Command-B, Select All and @ act on the same empty field
+                // they would reach after arrival. Only Tab opts back in.
+                if case .resumeDraft = keys.first { break }
+                composer.beginSeparateMessage()
             }
         }
         let editor = composer.resumePollAnswer(in: window) ?? composer.textView
