@@ -1934,12 +1934,21 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// Works out the up pills from the rows shown and the visible ones (DESIGN C62).
     func updateAbovePills() {
-        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        let viewport = scrollView.contentView.documentVisibleRect
+        let visible = table.rows(in: viewport)
         guard !displayed.isEmpty, visible.length > 0 else {
             showAbovePills(.none)
             return
         }
-        showAbovePills(jumpTracker.update(rows: displayed, visible: visible.location..<(visible.location + visible.length)))
+        // Moving the jump into the tabs gives the banner's space back to
+        // the transcript. Only move it if an unread message will still be
+        // above that larger viewport. Otherwise every layout undoes the last.
+        var unreadTop = visible.location
+        if reservedUnreadHeight > 0, barSince != nil, earlierHeader != nil {
+            let expanded = viewport.union(viewport.offsetBy(dx: 0, dy: -reservedUnreadHeight))
+            unreadTop = table.rows(in: expanded).location
+        }
+        showAbovePills(jumpTracker.update(rows: displayed, visible: visible.location..<(visible.location + visible.length), unreadTop: unreadTop))
     }
 
     /// The unread pill was clicked: the New line scrolls to the top of the list.

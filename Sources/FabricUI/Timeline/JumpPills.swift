@@ -33,8 +33,9 @@ nonisolated package struct JumpPillTracker: Equatable {
     package init() {}
 
     /// The pills over `rows` while `visible` (positions in `rows`) is on screen; visible highlighted rows and a visible
-    /// New line count as seen from now on.
-    package mutating func update(rows: [TimelineItem], visible: Range<Int>) -> AbovePills {
+    /// New line count as seen from now on. The unread jump may have a taller
+    /// viewport than the one the reader can currently see.
+    package mutating func update(rows: [TimelineItem], visible: Range<Int>, unreadTop: Int? = nil) -> AbovePills {
         guard let marker = rows.firstIndex(where: { $0.content == .readMarker }) else {
             return .none
         }
@@ -45,11 +46,14 @@ nonisolated package struct JumpPillTracker: Equatable {
             seen.insert(rows[index].id)
         }
         let above = (marker + 1)..<min(max(visible.lowerBound, marker + 1), rows.count)
-        let unread: Int? =
-            !reachedNewLine && rows[above].contains(where: Self.unreadMessage)
-            ? rows[(marker + 1)...].count(where: Self.unreadMessage) : nil
+        let unread: Int?
+        if !reachedNewLine, let first = rows[above].firstIndex(where: Self.unreadMessage), first < (unreadTop ?? visible.lowerBound) {
+            unread = rows[first...].count(where: Self.unreadMessage)
+        } else {
+            unread = nil
+        }
         let mentions = above.filter { Self.highlighted(rows[$0]) && !seen.contains(rows[$0].id) }
-        return AbovePills(unread: unread == 0 ? nil : unread, mentions: mentions.map { rows[$0].id })
+        return AbovePills(unread: unread, mentions: mentions.map { rows[$0].id })
     }
 
     /// The reader jumped to the New line.

@@ -180,6 +180,37 @@ struct UnreadSinceBarTests {
         await store.release()
     }
 
+    /// If removing the bar would expose the first unread message, moving its
+    /// count to the tabs would immediately move it back on the next layout.
+    @Test func aMessageJustBehindTheBannerDoesNotToggleTheHeaderOnEveryLayout() async throws {
+        let store = try await Self.storeReadUpTo("$m10")
+        let window = TimelineWindow(store: store, screenReader: SwitchedScreenReader(running: false))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        let marker = try #require(timeline.index(of: .readMarker))
+        let bottom = timeline.table.rect(ofRow: marker + 1).maxY
+        let header = ConversationHeaderView()
+        header.show(ConversationHeaderViewTests.room(Self.room.rawValue))
+        timeline.scroll(toY: bottom + 8)
+        timeline.jumpTracker = JumpPillTracker()
+        timeline.earlierHeader = header
+        timeline.updateAbovePills()
+        let stays = !timeline.unreadBar.isHidden
+        // Don't drive a failing layout into AppKit's display-cycle limit.
+        if stays {
+            timeline.scroll(toY: bottom + 90)
+            window.layout()
+            #expect(timeline.unreadBar.isHidden && timeline.unreadAbovePillCount != nil)
+        }
+        timeline.earlierHeader = nil
+        window.close()
+        await store.release()
+        #expect(stays)
+    }
+
     /// The screen reader keeps both actions even for a short tail.
     @Test func theScreenReaderKeepsMarkAsReadAvailableAtTheLiveEnd() async throws {
         let store = try await Self.storeReadUpTo("$m298")
