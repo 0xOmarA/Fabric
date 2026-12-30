@@ -135,7 +135,16 @@ extension MainWindowController {
             pane.keepTabAttached(controller)
             if pane.tabContent !== controller { pane.showTabContent(controller, keepingWhenStatusChanges: true) }
             shell.showActivityHeader(for: nil)
-            clearInspector()
+            // A glance at the list can cover the conversation and its thread
+            // together. Opening a notification still replaces both editors.
+            if case .thread = inspector.content, let prior = history.coveredByActivity?.threadPlace,
+               prior.reading.timeline == threadCard.composer?.draftKey, !threadCard.awaitsRoot {
+                threadCard.composer?.keepDraftNow()
+                threadCard.timeline.setAttention(.setAside)
+                split.showRightCard(false)
+            } else {
+                clearInspector()
+            }
             split.showActivityLayout(detail: false)
             conversationCard.showsHeader = false
             if let window { focus.register(controller.keyboardTarget, as: .roomList, in: window) }
@@ -179,6 +188,16 @@ extension MainWindowController {
         }
         activitySourceShown = false
         if let target = session?.list.table, let window { focus.register(target, as: .roomList, in: window) }
+        if threadCard.timeline.attention == .setAside {
+            if let visit = history.current?.threadPlace, visit.reading.timeline == threadCard.composer?.draftKey,
+               lockedSlots.state == .active {
+                split.showRightCard(true)
+                threadCard.timeline.setAttention(.reported)
+                if visit.replying { threadCard.focusComposer() }
+            } else {
+                clearInspector(returningToActivity: false)
+            }
+        }
     }
 
     func lockActivityInbox() {

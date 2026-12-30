@@ -475,7 +475,7 @@ extension MainWindowController {
         } else {
             false
         }
-        if place != nil, openings.replies?.isCurrent == true, case .read(let rootItem?) = thread.model.threadRoot {
+        if place != nil, case .read(let rootItem?) = thread.model.threadRoot {
             showThread(opening, rootItem: rootItem, session: session)
         } else if let heldRoot, place == nil, !expectsReplies {
             showThread(opening, rootItem: heldRoot, session: session)

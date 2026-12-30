@@ -92,7 +92,7 @@ extension MainWindowController {
             register(command, enabled: { $0.shell.rail.canOpenShortcutMenu(menu) }) { $0.shell.rail.openShortcutMenu(menu) }
         }
         register(NavigationShortcuts.lastHome) { owner in
-            owner.session?.chooseView(.home)
+            owner.chooseConversationList(.home)
             owner.followListScope()
         }
         register(NavigationShortcuts.filterMenu, enabled: { $0.session?.list.header.filter.isEnabled == true }) {

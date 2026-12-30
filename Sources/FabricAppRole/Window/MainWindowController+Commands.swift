@@ -149,9 +149,9 @@ extension MainWindowController: MenuCommandHandling {
         case .findInConversation:
             if findsInActivity { activityInbox?.searchFeed() } else { findInConversation() }
         case .home:
-            if !browseCompactList(.tab(.home)) { session?.chooseView(.home, wholeAccount: true) }
+            if !browseCompactList(.tab(.home)) { chooseConversationList(.home, wholeAccount: true) }
         case .directMessages:
-            if !browseCompactList(.tab(.directMessages)) { session?.chooseView(.directMessages) }
+            if !browseCompactList(.tab(.directMessages)) { chooseConversationList(.directMessages) }
         case .mentions: showMentionsView()
         case .activityInbox: showActivityView()
         case .allUnreads: toggleUnreadsView()
@@ -336,10 +336,12 @@ extension MainWindowController: MenuCommandHandling {
             shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft))
         }
 
-        // A warm page can return in this same turn, including after leaving Search.
-        if entry.threadPlace == nil, let session, session.surface.key == entry.account, isSignedIn(entry.account),
+        // An unchanged room and its live thread can return together before
+        // the next shortcut. Older thread positions still need their own read.
+        if let session, session.surface.key == entry.account, isSignedIn(entry.account),
             let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around),
-            session.readyForJump(to: key, at: anchor) {
+            session.readyForJump(to: key, at: anchor),
+            entry.threadPlace.map({ $0.reading.pinned && session.readyForJump(to: $0.reading.timeline) }) != false {
             resumeReading(ReadingReturn(entry: entry, place: place, anchor: anchor), navigation: ticket)
             return
         }

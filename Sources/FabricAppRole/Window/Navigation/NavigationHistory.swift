@@ -39,6 +39,14 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
         return entries[index]
     }
 
+    /// The feed and its successive details share one stop. The visit it
+    /// interrupted still knows the room, sidebar, open thread and editor.
+    var coveredByActivity: HistoryEntry? {
+        guard current?.activity != nil, let index = target(of: .back) else { return nil }
+        let covered = entries[index]
+        return covered.isRoomVisit && covered.activity == nil ? covered : nil
+    }
+
     /// Records that the window shows `entry`.
     package mutating func visit(_ entry: HistoryEntry) {
         guard current?.shows(entry) != true else {

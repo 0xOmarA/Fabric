@@ -1540,11 +1540,37 @@ extension MainWindowController: MenuBarFacts {
         if browseCompactList(.tab(tab)) { return }
         railPeek.close()
         switch tab {
-        case .home: session.chooseView(.home)
-        case .directMessages: session.chooseView(.directMessages)
+        case .home, .directMessages: chooseConversationList(tab)
         case .mentions: perform(.activityInbox)
         }
         focusListAfterRailTab()
+    }
+
+    /// Home and DMs resume the visit covered by Activity. A room ID alone
+    /// cannot restore a reply or distinguish the room from its notification.
+    func chooseConversationList(_ tab: RailTab, wholeAccount: Bool = false) {
+        guard let session else { return }
+        let scope: RoomListFilter = tab == .directMessages ? .people : .all
+        guard session.listView.tab == .mentions, activityInbox != nil, lockedSlots.state == .active,
+              let visit = history.coveredByActivity, visit.account == session.surface.key,
+              visit.sidebar == scope, let place = visit.place,
+              visit.threadPlace != nil || visit.target.tab != .messages || session.shownRoom == visit.room else {
+            session.chooseView(tab, wholeAccount: wholeAccount)
+            return
+        }
+        saveHistoryPlace()
+        history.visit(visit)
+        // A mention can show the very room that Home covered. Keep the
+        // live editor and undo stack, and put the sidebar back immediately.
+        if visit.target.tab == .messages, visit.threadPlace == nil ||
+            (showsActivityFeedOnly && threadCard.composer?.draftKey == visit.threadPlace?.reading.timeline) {
+            if activitySourceShown { closeThread(returningToActivity: false) }
+            session.chooseView(tab, wholeAccount: wholeAccount)
+            _ = timeline.restoreAfterPreview(place)
+            refreshNavigation()
+            return
+        }
+        showHistoryEntry(visit, direction: .back, resumingInput: true)
     }
 
     /// The list takes the keyboard after a rail tab only from the rail or from nothing; a click leaves the composer focused, as Slack's rail does.

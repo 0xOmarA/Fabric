@@ -297,6 +297,8 @@ package final class ThreadCardController: ProgrammaticViewController {
         timeline.leaveInlineEdit()
         timeline.threadRoot = nil
         timeline.hide()
+        // A thread covered by Activity may be replaced before it is revealed.
+        timeline.setAttention(.reported)
         uploads.follow(nil)
         composerSurface.bind(nil)
         composer = nil

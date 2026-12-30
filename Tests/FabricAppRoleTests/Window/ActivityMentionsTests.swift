@@ -186,6 +186,67 @@ struct ActivityMentionsTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func homeResumesTheReplyInterruptedByAGlanceAtActivity(openSwitcher: Bool) async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 2)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let reply = try #require(controller.threadCard.composer)
+        await open.scene.settle { reply.draftRestored && controller.threadCard.timeline.readingPlace() != nil }
+        reply.textView.insertText("at", replacementRange: reply.textView.selectedRange())
+        controller.chooseRailTab(.mentions)
+        await open.scene.settle { controller.showsActivityFeedOnly }
+        guard case .app(let covered) = controller.publisher.facts else {
+            await open.close()
+            Issue.record("Missing window attention")
+            return
+        }
+        #expect(covered.alsoShown.isEmpty)
+        controller.chooseRailTab(.home)
+        window.sendEvent(try ComposerFocusRealWindowTests.key(" ", window, code: 49))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("5", window, code: 23))
+        if openSwitcher {
+            try #require(window.shortcuts.perform("navigation.switcher"))
+            let field = try #require(window.firstResponder as? NSTextView)
+            field.insertText("Room 1", replacementRange: field.selectedRange())
+        }
+        await open.scene.settle { controller.activityInbox == nil && window.returningComposer == nil }
+        await controller.searchField.driver.settled()
+        let keptEditor = controller.threadCard.composer === reply
+        #expect(keptEditor)
+        if case .app(let restored) = controller.publisher.facts {
+            #expect(restored.alsoShown.first?.thread == .thread(root: ThreadCardCompositionTests.root))
+        }
+        #expect(controller.threadCard.composer?.textView.string == "at 5")
+        if openSwitcher {
+            let hasFocus = controller.searchField.focused
+            #expect(hasFocus)
+            #expect(controller.searchField.driver.reading.text == "Room 1")
+        } else {
+            #expect(window.firstResponder === controller.threadCard.composer?.textView)
+        }
+        #expect(controller.pane.composer?.textView.string == "")
+        await open.close()
+    }
+
+    @Test func backAfterHomeReturnsToTheRoomInsteadOfItsEarlierNotification() async throws {
+        let (open, table, names) = try await inboxWithTwoMentions(fromHome: true)
+        let controller = open.window
+        let target = try #require((0..<table.numberOfRows).compactMap {
+            table.view(atColumn: 0, row: $0, makeIfNecessary: true)
+        }.first { $0.accessibilityLabel()?.contains(names[0].rawValue) == true })
+        try #require(target.accessibilityPerformPress())
+        await open.scene.settle { controller.activitySourceShown && open.session.shownRoom == open.rooms[0] }
+        await open.scene.settled { controller.chooseRailTab(.home) }
+        await open.openRoom(open.rooms[1])
+        controller.perform(.back)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        #expect(controller.activityInbox == nil)
+        #expect(open.session.listView.tab == .home)
+        await open.close()
+    }
+
     @Test func backFromAnActivityReplyResumesTheRoomItCovered() async throws {
         let open = try await ThreadCardCompositionTests.launch(replies: 2, laterMessages: 2)
         let controller = open.window
