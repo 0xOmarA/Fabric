@@ -2716,11 +2716,8 @@
 /* VoiceOver name of the Pins tab's list of pinned messages. */
 "pinsTabList" = "Pinned Messages";
 
-/* Heading over the Pins tab's pinned messages. */
-"pinsTabHeading" = "Pinned messages";
-
 /* Title of the Pins tab with no pinned message. */
-"pinsTabEmpty" = "No Pinned Messages";
+"pinsTabEmpty" = "No pinned messages yet";
 
 /* The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`). */
 "threadsTabEmptyEmoji" = "🧵";
@@ -2949,10 +2946,10 @@
 "threadsTabPeopleOthers" = "%1$d others";
 
 /* Body of the Pins tab's empty state when the user may pin messages. */
-"pinsTabEmptyMayPin" = "Pin a message from its menu to keep it here.";
+"pinsTabEmptyMayPin" = "Choose “Pin to room” from a message’s menu.";
 
 /* Body of the Pins tab's empty state when the user may not pin messages. */
-"pinsTabEmptyBody" = "Pinned messages appear here.";
+"pinsTabEmptyBody" = "Ask someone with permission to add a pin.";
 
 /* Title of the Pins tab when its pinned messages could not be read. */
 "pinsTabReadFailed" = "Couldn't Load Pinned Messages";

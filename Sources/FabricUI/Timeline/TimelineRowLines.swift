@@ -259,12 +259,8 @@ nonisolated package enum TimelineRowLines {
 
     // MARK: Message rows
 
-    /// The row tint (DESIGN C40): the root of the thread open beside the conversation takes Slack's yellow highlight
-    /// across the row, its 3 pt `threadRootBar` drawn by the row view (`TimelineRowView`); hovered or selected it keeps the
-    /// tint unchanged, as Slack's highlighted row does. A pinned message takes Slack's pinned tint, which hover leaves
-    /// alone too. A message that mentions the
-    /// account's user takes no tint: Slack lets the yellow pill carry the mention on a plain row (`messages/023`, `024`),
-    /// and VoiceOver says it where no pill does.
+    /// The thread source takes priority over a permanent pin. Keep both
+    /// translucent so the row's hover and jump feedback can show through.
     private static func tint(width: CGFloat, height: CGFloat, pinned: PinnedMark, thread: ThreadOpening, into drawing: inout RowDrawing) {
         let fill: ColourRole
         switch (thread, pinned) {

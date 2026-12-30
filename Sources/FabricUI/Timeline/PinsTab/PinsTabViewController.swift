@@ -17,7 +17,7 @@ package import FabricAPI
 /// A click on a card, Return on it or VoiceOver's press goes to the message (`open`); its context menu and VoiceOver
 /// actions hold Unpin, only while the room's power levels let the account change the list (`PinnedListOutput.mayEditPins`),
 /// and Copy Link. Pins still resolving are skeleton cards once the loading wait (150 ms) passed; with no displayable
-/// pin the tab shows "No Pinned Messages". Nothing here sends anything another person can see: the model reads the
+/// pin the tab shows its empty state. Nothing here sends anything another person can see: the model reads the
 /// store and fetches events by ID, and the rows report no visibility to the attention publisher.
 ///
 /// ```swift
@@ -61,8 +61,6 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
     private let pane = PinnedMessagesPane(listLabel: L10n.pinsTabList()) { native in
         FabricColor.resolved(.pinsCanvas, in: DesignAppearance(native)).color
     }
-    /// "Pinned messages" over the cards, as Slack's.
-    private let heading = FormKit.label(L10n.pinsTabHeading(), font: FabricFont.font(.pinsHeading), ink: .pinsHeadingText)
     /// The scroll view around the cards.
     private var scroll: NSScrollView { pane.scroll }
     /// The cards' document view.
@@ -186,7 +184,7 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
         shownPins = pins
         offersUnpin = mayEdit
         var kept: [EventId: PinCardView] = [:]
-        var ordered: [NSView] = [heading]
+        var ordered: [NSView] = []
         for pin in pins {
             let card = cards[pin.event] ?? PinCardView()
             kept[pin.event] = card
@@ -221,6 +219,21 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
                 window?.makeFirstResponder(neighbor)
             }
         }
+    }
+
+    /// Opening the list for reading doesn't select a message. Start keyboard
+    /// navigation where the reader is, including after a scroll.
+    override package func keyDown(with event: NSEvent) {
+        guard let window = FormKit.window(of: view), window.firstResponder === view,
+            event.modifierFlags.intersection([.shift, .command, .control, .option]).isEmpty,
+            let key = event.specialKey, [.upArrow, .downArrow, .carriageReturn, .enter].contains(key)
+        else { super.keyDown(with: event); return }
+        let viewport = scroll.documentVisibleRect
+        let visible = shownCards.filter { $0.canBecomeKeyView && viewport.intersects($0.frame) }
+        let whole = visible.filter { viewport.contains($0.frame) }
+        let choices = whole.isEmpty ? visible : whole
+        guard let card = key == .upArrow ? choices.last : choices.first, window.makeFirstResponder(card) else { return }
+        if key == .carriageReturn || key == .enter { card.keyDown(with: event) }
     }
 
     /// Configures every card's row from what is measured and prepared now.
@@ -394,11 +407,6 @@ package final class PinsTabViewController: ProgrammaticViewController, FrameClie
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
         }
-        // The label's own padding comes off the inset, so the words start at Slack's.
-        let inset = PinnedMessagesLayout.headingInset - 2
-        heading.alignment = direction == .rightToLeft ? NSTextAlignment.right : .left
-        heading.frame = CGRect(x: inset, y: PinnedMessagesLayout.headingInset, width: max(bounds.width - 2 * inset, 0), height: PinnedMessagesLayout.headingHeight)
-        heading.isHidden = shownPins.isEmpty
         if hoveredPin != nil {
             placeHoverBar()
         }

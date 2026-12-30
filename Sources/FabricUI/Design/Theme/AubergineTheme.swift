@@ -106,8 +106,8 @@ nonisolated extension ThemeColourRole {
         case .listFailure: .init(.init(hex: 0xFF6961), .init(hex: 0xFF6961), .init(hex: 0xFF8A80), .init(hex: 0xFF8A80))
         case .listFailureOnSelected: .init(.init(hex: 0xBE1E2B), .init(hex: 0xEFE1F5), .init(hex: 0xA3121F), .init(hex: 0xFFFFFF))
         case .tabUnderline: .init(.init(hex: 0x83388B), .init(hex: 0xE3CEEB), .init(hex: 0x611F69), .init(hex: 0xF7DDFB))
-        case .jumpFlashTint: .init(.init(hex: 0xF6ECF9), .white(alpha: 0.06), .init(hex: 0xEEDCF3), .white(alpha: 0.09))
-        case .jumpFlashBar: .init(.init(hex: 0x8C3D98), .init(hex: 0x8A8D91), .init(hex: 0x6E2079), .init(hex: 0xB0B3B7))
+        case .jumpFlashTint: .init(.init(hex: 0xF6ECF9), .init(hex: 0x2B2338), .init(hex: 0xEEDCF3), .init(hex: 0x362742))
+        case .jumpFlashBar: .init(.init(hex: 0x8C3D98), .init(hex: 0xCEA1DF), .init(hex: 0x6E2079), .init(hex: 0xE6B6FF))
         }
     }
 }

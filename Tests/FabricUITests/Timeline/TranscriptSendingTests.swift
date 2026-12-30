@@ -26,6 +26,22 @@ struct TranscriptSendingTests {
     /// The locale the words are checked in.
     static let locale = Locale(identifier: "en_US")
 
+    /// The pin or thread colour remains above a jump, with hover behind both.
+    @Test(arguments: [PaintRole.fixed(.pinnedTint), .fixed(.threadRootTint)])
+    func jumpingToAPinKeepsItsTextReadable(overlay: PaintRole) {
+        let inks: [(PaintRole, ContrastKind)] = [
+            (.fixed(.bodyText), .body), (.fixed(.metaText), .text), (.fixed(.link), .text),
+            (.fixed(.pinnedLabel), .text), (.theme(.jumpFlashBar), .glyph),
+        ]
+        for appearance in DesignAppearance.allCases {
+            for (role, kind) in inks {
+                let pair = ContrastPair(role, on: [overlay, .theme(.jumpFlashTint), .fixed(.messageRowHover)], base: .card, kind, role.name)
+                let ratio = ContrastRules.ratio(of: pair, in: appearance)
+                #expect(ratio >= kind.required(in: appearance), "\(appearance) \(role) \(ratio)")
+            }
+        }
+    }
+
     /// A pending message keeps its row as it is for 2 s, then its text takes `metaText`, which keeps 4.5:1 on the card
     /// in light and dark (text at 60 percent would not); a failed one keeps `bodyText`.
     @Test func pendingRowKeepsTextContrast() throws {

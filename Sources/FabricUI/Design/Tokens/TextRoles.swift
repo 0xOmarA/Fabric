@@ -93,7 +93,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case bannerQuote
     case emptyTitle
     case emptyBody
-    case pinsHeading
     case pinsEmptyTitle
     case pinsEmptyBody
     case fullPageHeadline
@@ -181,7 +180,6 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsBannerText, .pinsEmptyBody, .fullPageBody, .prefsDescription, .prefsBody, .prefsHelp:
             TextStyle(15, .regular, lineHeight: 22)
         case .emptyTitle: TextStyle(17, .bold)
-        case .pinsHeading: TextStyle(13, .bold, lineHeight: 18)
         case .prefsPaneTitle: TextStyle(22, .black, lineHeight: 28)
         case .prefsSectionTitle, .prefsLabel: TextStyle(15, .bold, lineHeight: 22)
         case .prefsLeadTitle: TextStyle(18, .bold, lineHeight: 24)

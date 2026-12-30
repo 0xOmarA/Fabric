@@ -108,7 +108,7 @@ struct PinsTabCompositionTests {
         #expect(count == 2)
     }
 
-    /// With nothing pinned the tab shows "No Pinned Messages" with the wording for someone who may pin, the header's
+    /// With nothing pinned the tab shows the wording for someone who may pin, the header's
     /// Pins tab has no count, and when the only pin is unpinned while the tab is open, the empty state replaces the list;
     /// the words sit high on the tab's grey field, their middle 26% of the way down, as Slack's empty Pins tab
     /// (`states/071`).
@@ -283,6 +283,26 @@ struct PinsTabCompositionTests {
         #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin(), L10n.messageMenuDelete()])
         #expect(help == "2")
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
+    }
+
+    @Test func readingPinsLeavesTheFirstKeyboardChoiceToTheReader() async throws {
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test","$b:fabric.test"]"#)])
+        let window = open.window
+        let shell = try #require(window.window as? ShellWindow)
+        shell.keyboardNavigation = { false }
+        open.scene.screenReader.state = .notRunning
+        try #require(shell.makeFirstResponder(window.pane.composer?.textView))
+        try Self.press(L10n.headerTabPins(), in: window)
+        await open.scene.settle { window.pinsTab?.shownCards.count == 2 && window.pane.showsTabContent }
+        shell.layoutIfNeeded()
+        let pins = try #require(window.pinsTab)
+        #expect(shell.firstResponder === pins.view)
+        let down = try #require(WindowFocusOrderTests.key(.downArrow, in: shell))
+        shell.firstResponder?.keyDown(with: down)
+        #expect(shell.firstResponder === pins.shownCards.first)
+        shell.firstResponder?.keyDown(with: down)
+        #expect(shell.firstResponder === pins.shownCards.last)
+        await open.close()
     }
 
     /// Each shown card is one stop of the window's key-view loop, the cards linked in the list's order and none of their

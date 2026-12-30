@@ -66,7 +66,7 @@ extension MainWindowController {
         switch content {
         case let threads as ThreadListViewController:
             target = threads.table
-        case let pins as PinsTabViewController:
+        case let pins as PinsTabViewController where parts.screenReader.state == .running:
             target = pins.shownCards.first(where: \.canBecomeKeyView) ?? pins.view
         case let files as FilesTabViewController:
             target = files.initialFocus

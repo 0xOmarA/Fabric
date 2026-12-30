@@ -6,14 +6,8 @@ nonisolated package struct PinnedMessagesLayout {
     package static let columnWidth: CGFloat = .greatestFiniteMagnitude
     /// The column's leading and trailing insets.
     package static let sideInset: CGFloat = 16
-    /// The heading's inset from the pane's top and leading edges.
-    package static let headingInset: CGFloat = 20
-    /// The heading's line height.
-    package static let headingHeight: CGFloat = 18
     /// The gap between cards.
     package static let gap: CGFloat = 8
-    /// The gap between the heading and the first card.
-    package static let headingGap: CGFloat = 10
     /// The avatar's inset from the card's top, leading and trailing edges.
     package static let padding: CGFloat = 13
     /// The space under the message's last line inside its card.
@@ -23,8 +17,8 @@ nonisolated package struct PinnedMessagesLayout {
     package static let skeletonHeight: CGFloat = 64
     /// The initial size before the conversation card lays out.
     package static let initialSize = CGSize(width: 720, height: 520)
-    /// The first card sits under the heading as Slack's first pin does.
-    private static let top = headingInset + headingHeight + headingGap
+    /// The selected tab names the list. Match the inset on the other sides.
+    private static let top = sideInset
     /// The leading offset to both text bars, measured from the picture's origin.
     private static let skeletonTextInset: CGFloat = 48
     /// The positions and widths of the two C38 placeholder bars.

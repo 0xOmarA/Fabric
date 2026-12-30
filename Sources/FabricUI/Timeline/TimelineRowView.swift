@@ -1212,15 +1212,12 @@ package final class TimelineRowView: TranscriptRowChrome {
     }
 
     /// Whether hover draws on this row: message rows and a deleted thread root in the conversation, never dividers, the
-    /// New line, gaps or other system rows (C51), and never a pinned one, whose tint Slack leaves as it is.
+    /// New line, gaps or other system rows (C51). A pin keeps its label and tint during hover.
     private var rowTakesHover: Bool {
         guard let configuration else {
             return false
         }
         let item = configuration.item
-        if TimelineRowHeader.header(of: item.content)?.pinned.isPinned == true {
-            return false
-        }
         switch TimelineRowMetrics.kind(of: item) {
         case .message, .echo, .media, .file, .notice, .poll: return true
         case .compact: return HoverBarCells.isDeletedRoot(item) && configuration.context.thread == .main

@@ -727,7 +727,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case filesTabSearchOlder
     case filesTabNoFilesBody
     case pinsTabList
-    case pinsTabHeading
     case pinsTabEmpty
     case threadsTabEmptyEmoji
     case threadsTabEmptyLine
@@ -3307,8 +3306,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .filesTabSearchOlder: return .literal("Search older messages")
         case .filesTabNoFilesBody: return .literal("Files, photos and videos shared here appear here.")
         case .pinsTabList: return .literal("Pinned Messages")
-        case .pinsTabHeading: return .literal("Pinned messages")
-        case .pinsTabEmpty: return .literal("No Pinned Messages")
+        case .pinsTabEmpty: return .literal("No pinned messages yet")
         case .threadsTabEmptyEmoji: return .literal("🧵")
         case .threadsTabEmptyLine: return .literal("Replies in threads you follow appear here.")
         case .threadsReplyBeside: return .literal("Reply in side panel")
@@ -3375,8 +3373,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .directoriesPageNoPeople: return .literal("No one matches your search")
         case .directoriesOutsideTitle: return .literal("This room is outside the space")
         case .directoriesPagePeopleFailed: return .literal("Fabric couldn’t read the people you know.")
-        case .pinsTabEmptyMayPin: return .literal("Pin a message from its menu to keep it here.")
-        case .pinsTabEmptyBody: return .literal("Pinned messages appear here.")
+        case .pinsTabEmptyMayPin: return .literal("Choose “Pin to room” from a message’s menu.")
+        case .pinsTabEmptyBody: return .literal("Ask someone with permission to add a pin.")
         case .pinsTabReadFailed: return .literal("Couldn't Load Pinned Messages")
         case .pinsTabReadFailedBody: return .literal("Fabric couldn't read this conversation's pinned messages.")
         case .pinsTabTryAgain: return .literal("Try Again")

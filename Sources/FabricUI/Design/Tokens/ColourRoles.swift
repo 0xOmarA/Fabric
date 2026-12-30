@@ -493,8 +493,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pinsCanvas
     /// A pinned message's card, darker than the canvas as Slack's in dark; the result card in light.
     case pinsCard
-    /// The Pins tab's "Pinned messages" heading, Slack's grey in dark; meta text in light.
-    case pinsHeadingText
     /// A pinned message card's edge, Slack's faint border in dark; the result card edge in light.
     case pinsCardEdge
     /// The ring round the chosen Preferences choice tile, Slack's in dark; the link colour in light.
@@ -941,7 +939,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .checkboxOn: .init(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
         case .threadRootTint: .init(.hex(0x611F69, alpha: 0.055), .hex(0xCBA3E2, alpha: 0.075), .hex(0x611F69, alpha: 0.11), .hex(0xCBA3E2, alpha: 0.13))
         case .threadRootBar: .init(.hex(0x803D8C, alpha: 0.68), .hex(0xCEA1DF, alpha: 0.7), .hex(0x611F69), .hex(0xE6B6FF))
-        case .pinnedTint: .init(.hex(0xFCFAEF), .hex(0xF2C744, alpha: 0.1), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
+        case .pinnedTint: .init(.hex(0xF2C744, alpha: 0.055), .hex(0xF2C744, alpha: 0.045), .hex(0xF2C744, alpha: 0.12), .hex(0xE28F20, alpha: 0.09))
         case .pinnedGlyph: .init(.hex(0x946510), .hex(0xE8912D), .hex(0x7A5300), .hex(0xF0B04C))
         case .pinnedLabel: .init(light: .role(.metaText), dark: .hex(0xE8E8E8, alpha: 0.7))
         // A mention of you is Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149: in
@@ -1034,7 +1032,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .headerButtonPressed: .init(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.22), .hex(0x1D1C1D, alpha: 0.18), .white(0.26))
         case .modalCloseHover: .init(light: .role(.iconButtonHover), dark: .hex(0x333438))
         case .pinsCanvas: .init(light: .role(.tabField), dark: .hex(0x212428))
-        case .pinsHeadingText: .init(light: .role(.metaText), dark: .hex(0xB9BABD))
         case .pinsCard: .init(light: .role(.resultCard), dark: .hex(0x1A1D21))
         case .pinsCardEdge: .overriding(.resultCardEdge, standardDark: .hex(0xD1D2D3, alpha: 0.1))
         case .detailsRowHover: .init(light: .role(.rowHover), dark: .hex(0xF8F8F8, alpha: 0.06))
