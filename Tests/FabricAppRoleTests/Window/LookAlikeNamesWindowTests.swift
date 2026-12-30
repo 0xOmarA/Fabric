@@ -209,13 +209,19 @@ struct LookAlikeNamesWindowTests {
                 try await scene.join([SceneRoom(room: room, name: "", others: [user], state: [leave])], in: account.key)
                 try await scene.name(user, "Alex Murphy", in: room, of: account.key)
             }
+            // A second server has an @sales. A short handle is ambiguous
+            // even when only one of those people has an existing direct chat.
+            let other = try UserId("@sales:another.test")
+            let team = try RoomId("!team:fabric.test")
+            try await scene.join([SceneRoom(room: team, name: "Team", others: [other])], in: account.key)
+            try await scene.name(other, "Cam Reed", in: team, of: account.key)
             try await scene.syncGlobalAccountData(type: "m.direct", content: """
                 {"\(pricing.rawValue)":["\(first.rawValue)"],"\(sales.rawValue)":["\(second.rawValue)"]}
                 """, in: account.key)
         }
         await open.waitUntilOwned()
         let list = open.session.list
-        await open.scene.settle { list.displayed.count == 2 }
+        await open.scene.settle { list.displayed.count == 3 }
         for (room, user) in [(first, pricing), (second, sales)] {
             let item = try #require(list.displayed.first { $0.id == room })
             #expect(RoomListText.accessibilityLabel(of: item, locale: .current).contains(user.rawValue))
@@ -225,6 +231,54 @@ struct LookAlikeNamesWindowTests {
             #expect(header.name.contains("Alex Murphy"))
             #expect(header.name.contains(user.rawValue.prefix { $0 != ":" }))
         }
+        // A fast Return and one after the directory responds should both leave
+        // the reply unaddressed until the person chooses a specific chat.
+        let shell = try #require(open.window.window as? ShellWindow)
+        let field = open.window.searchField
+        for ready in [true, false] {
+            try #require(shell.shortcuts.perform("navigation.switcher"))
+            let editor = try #require(field.field.currentEditor() as? NSTextView)
+            editor.insertText("Alex Murphy", replacementRange: editor.selectedRange())
+            if ready { await field.settled() }
+            field.driver.confirm()
+            if ready {
+                await field.settled()
+                await open.scene.settled {}
+                #expect(field.driver.jumpsToConversations)
+                #expect(field.driver.panel.rowViews.count == 2)
+            }
+            editor.insertText("Are you in?", replacementRange: editor.selectedRange())
+            await field.settled()
+            await open.scene.settled {}
+            let panel = field.driver.panel
+            #expect(field.driver.jumpsToConversations)
+            #expect(field.field.stringValue == "Are you in?")
+            #expect(panel.selection == .none)
+            #expect(panel.rowViews.map { $0.accessibilityLabel() } == ["Alex Murphy, @pricing:fabric.test", "Alex Murphy, @sales:fabric.test"])
+            field.driver.confirm()
+            #expect(open.session.shownRoom == second && open.window.search?.isOpen == false)
+            editor.selectAll(nil)
+            editor.deleteBackward(nil)
+            _ = field.driver.escape()
+        }
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        editor.insertText("@sales", replacementRange: editor.selectedRange())
+        await field.settled()
+        #expect(field.driver.panel.content.rows.first == .query("@sales"))
+        editor.selectAll(nil)
+        editor.insertText("@pric", replacementRange: editor.selectedRange())
+        await field.settled()
+        #expect(field.driver.panel.content.rows.first == .query("@pric"))
+        editor.insertText("ing", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        editor.insertText("Ready to order?", replacementRange: editor.selectedRange())
+        await field.settled()
+        await open.commandsSettled()
+        await open.scene.settled {}
+        #expect(open.session.shownRoom == first)
+        #expect(open.window.pane.composer?.textView.string == "Ready to order?")
+        #expect(open.window.search?.isOpen == false)
         await open.close()
     }
 

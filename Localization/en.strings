@@ -6329,8 +6329,14 @@
 /* Section header of the search suggestions: recently opened conversations. */
 "searchRecentConversations" = "Recent Conversations";
 
-/* A draft begun before the switcher identified a single conversation. Choosing a row never sends. */
-"searchDraftDestination" = "Continue this draft in…";
+/* Two destinations share a name or a message was started before the switcher identified a single match. */
+"searchDraftDestination" = "Choose a conversation";
+
+/* A message started while choosing a destination is only a draft. */
+"searchJumpMessage" = "Start a message (optional)";
+
+/* Return will ask which of several conversations with the same name to open. */
+"searchFieldChoose" = " — Choose";
 
 /* Section header of the search suggestions: matching conversations. */
 "searchConversationsHeader" = "Conversations";
@@ -7638,9 +7644,6 @@
 
 /* An unchanged draft remains in its original conversation. */
 "newMessageKeptOriginal" = "Your earlier draft stayed in its original conversation.";
-
-/* After typing through an ambiguous switcher result. Return in the draft focuses the recipient field. */
-"newMessageChoosePerson" = "Several people have this name. Choose a recipient in To before sending.";
 
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";

@@ -16,11 +16,24 @@ nonisolated package protocol SearchPanelDirectory: Sendable {
 
 /// Whole-name prefixes precede later matching words, with localized sorting within each group.
 nonisolated package enum SearchNameOrder {
-    package static func ordered<Item>(_ items: [Item], query: String, name: (Item) -> String) -> [Item] {
+    /// The directory's rank can flip on the last letter. Keep identical
+    /// names in address order while the person chooses between them.
+    package static func ordered(_ rooms: [SearchPanelConversation], query: String) -> [SearchPanelConversation] {
+        ordered(rooms, query: query, name: \.conversation.name) { $0.conversation.address ?? $0.conversation.room.rawValue }
+    }
+
+    package static func ordered(_ people: [SearchPerson], query: String) -> [SearchPerson] {
+        if query.hasPrefix("@") {
+            return ordered(people, query: query, name: { SearchConversation.localPart(of: $0.user.rawValue) }, address: \.user.rawValue)
+        }
+        return ordered(people, query: query, name: \.name, address: \.user.rawValue)
+    }
+
+    package static func ordered<Item>(_ items: [Item], query: String, name: (Item) -> String, address: (Item) -> String = { _ in "" }) -> [Item] {
         let typed = SearchPanelRules.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
-        let keyed = items.enumerated().map { offset, item in
+        let keyed = items.map { item in
             let title = name(item)
-            return (item: item, offset: offset, tier: tier(of: title, query: typed), name: title)
+            return (item: item, tier: tier(of: title, query: typed), name: title)
         }
         return keyed.sorted { left, right in
             if left.tier != right.tier {
@@ -30,7 +43,7 @@ nonisolated package enum SearchNameOrder {
             if byName != .orderedSame {
                 return byName == .orderedAscending
             }
-            return left.offset < right.offset
+            return address(left.item) < address(right.item)
         }.map(\.item)
     }
 

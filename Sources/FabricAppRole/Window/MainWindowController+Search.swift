@@ -288,18 +288,6 @@ extension MainWindowController {
                 navigate(to: .room(key, .room(conversation.room), via: []))
             }
         }
-        field.driver.chooseRecipient = { [weak self, weak session] name, text in
-            guard let self, let session, self.session === session, newMessage == nil, session.drawsInWindow,
-                Self.startRestriction(of: session) == nil, let window else { return false }
-            closeSearch(restore: false)
-            searchField.clear()
-            showNewMessage(in: session, resumeDraft: false)
-            guard let shown = newMessage, let editor = shown.unaddressed?.composer.textView else { return false }
-            window.makeFirstResponder(editor)
-            shown.pane.askWhichPerson(named: name)
-            editor.insertText(text, replacementRange: editor.selectedRange())
-            return true
-        }
         field.onOpenLink = { [weak self] link in
             self?.closeSearch(restore: false)
             self?.openPastedLink(link)
@@ -361,6 +349,16 @@ extension MainWindowController {
         feeds.recents = recentSearches(of: key)
         let echo = parts.echoClock
         let resolver = surface.searches.valueResolver
+        feeds.directConversation = { [links = surface.links] handle in
+            // A short handle can name several people on different servers.
+            // Reuse only the one-to-one chat this account already has open to them.
+            guard case .person(let person) = await resolver.resolve(person: .localpart(String(handle.dropFirst()))),
+                person.userID.rawValue.utf8.starts(with: (handle + ":").utf8),
+                case .existing(let room) = await links.directChat(with: person.userID),
+                let chat = await directory.conversations(of: [room]).first,
+                chat.membership == .joined, chat.mark == .person(person.userID) else { return nil }
+            return chat
+        }
         feeds.resolveConversation = { value in
             let kind: ConversationValue = value.hasPrefix("#") ? .alias(value) : .name(value)
             guard case .conversations(let matches) = await resolver.resolve(conversation: kind), matches.count == 1 else { return nil }

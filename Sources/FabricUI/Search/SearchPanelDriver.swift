@@ -22,6 +22,8 @@ package struct SearchPanelFeeds {
     package var conversation: (RoomId) -> SearchConversation? = { _ in nil }
     /// Resolves a typed name or address, using the same resolver as the results.
     package var resolveConversation: (String) async -> SearchConversation? = { _ in nil }
+    /// An existing direct conversation for an exact local handle in the switcher.
+    package var directConversation: (@Sendable (String) async -> SearchConversation?)?
     /// The account's recently opened conversations, newest first.
     package var recentRooms: () -> [RoomId] = { [] }
     /// Only a main conversation draft will be in the editor when a jump lands.
@@ -176,6 +178,7 @@ package final class SearchPanelDriver {
     /// Repeating the shortcut starts another jump from the same search.
     package func beginJump() {
         guard !field.editor.hasMarkedText() else { return }
+        if interrupted != nil { keepInterruptedMessage() }
         field.editor.breakUndoCoalescing()
         let origin = interrupted ?? InterruptedSearch(
             query: queryInField().text, shown: field.currentText, selection: field.currentEditor()?.selectedRange,
@@ -190,6 +193,11 @@ package final class SearchPanelDriver {
 
     /// A new search command takes over the text currently being typed.
     package func endJump() {
+        keepInterruptedMessage()
+        finishJump()
+    }
+
+    private func finishJump() {
         endDraftChoice()
         confirmJumpOnAnswer = nil
         interrupted = nil
@@ -230,8 +238,6 @@ package final class SearchPanelDriver {
     package var run: (String) -> Void = { _ in }
     /// A conversation opens.
     package var openConversation: (SearchConversation, String) -> Void = { _, _ in }
-    /// A name shared by several people needs a choice before their draft can be addressed.
-    package var chooseRecipient: (_ name: String, _ message: String) -> Bool = { _, _ in false }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -312,11 +318,9 @@ package final class SearchPanelDriver {
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
     /// text changed (3.6.8.2).
     package func textChanged(selectFirst: Bool = true, lookUpPeople: Bool = true) {
-        if afterJump != .compose { return }
-        if choosingForDraft {
-            guard field.currentText.isEmpty, !field.editor.hasMarkedText() else { return }
-            endDraftChoice()
-        }
+        // An empty draft is still a draft. Clearing it, or AppKit reporting
+        // the initial empty editor, must not turn the next sentence into a search.
+        guard afterJump == .compose, !choosingForDraft else { return }
         let read = queryInField()
         // Return already chose the query. While the local answer is in flight let the
         // field editor keep subsequent input, but never search the directory for it.
@@ -380,7 +384,7 @@ package final class SearchPanelDriver {
             terms.allSatisfy { SearchPanelRules.beginsAWord(of: candidate.conversation.name, with: $0) }
         }
         if jumpsToConversations {
-            inputs.conversations = SearchNameOrder.ordered(inputs.conversations, query: reading.trimmed, name: \.conversation.name)
+            inputs.conversations = SearchNameOrder.ordered(inputs.conversations, query: reading.trimmed)
         }
         inputs.people = inputs.people.filter { person in
             terms.allSatisfy { SearchPanelRules.beginsAWord(of: person.name, with: $0) }
@@ -440,7 +444,8 @@ package final class SearchPanelDriver {
         askNumber &+= 1
         let number = askNumber
         let reading = reading
-        let sources = SearchPanelAskSources(directory: feeds.directory, recents: feeds.recents)
+        let sources = SearchPanelAskSources(
+            directory: feeds.directory, recents: feeds.recents, directConversation: jumpsToConversations ? feeds.directConversation : nil)
         let remembers = feeds.remembersSearches()
         let rooms = reading.place == .nothing ? Array(feeds.recentRooms().prefix(SearchPanelRules.recentConversationLimit)) : []
         if reading.place == .nothing {
@@ -485,10 +490,10 @@ package final class SearchPanelDriver {
             switch modifier.values {
             case .people:
                 let people = typed.isEmpty ? [] : await directory?.people(matching: typed) ?? []
-                answer.valuePeople = SearchNameOrder.ordered(people, query: typed, name: \.name)
+                answer.valuePeople = SearchNameOrder.ordered(people, query: typed)
             case .conversations:
                 let found = typed.isEmpty ? [] : await directory?.conversations(matching: typed) ?? []
-                answer.valueConversations = SearchNameOrder.ordered(found, query: typed, name: \.conversation.name)
+                answer.valueConversations = SearchNameOrder.ordered(found, query: typed)
             case .dates, .fixed, .none:
                 break
             }
@@ -497,10 +502,15 @@ package final class SearchPanelDriver {
             guard !reading.hasConversationFilter, !terms.isEmpty else {
                 break
             }
-            let conversations = await directory?.conversations(matching: terms) ?? []
+            if let direct = feeds.directConversation, terms == reading.trimmed, terms.hasPrefix("@"),
+                terms != "@", !terms.contains(":"), !terms.contains(where: \.isWhitespace) {
+                if let chat = await direct(terms) { answer.conversations = [SearchPanelConversation(chat, alias: nil)] }
+            } else {
+                let rooms = await directory?.conversations(matching: terms) ?? []
+                answer.conversations = SearchNameOrder.ordered(rooms, query: terms)
+            }
             let people = await directory?.people(matching: terms) ?? []
-            answer.conversations = SearchNameOrder.ordered(conversations, query: terms, name: \.conversation.name)
-            answer.people = SearchNameOrder.ordered(people, query: terms, name: \.name)
+            answer.people = SearchNameOrder.ordered(people, query: terms)
         case .missing, .unreadableDate, .prefixTooShort:
             break
         }
@@ -567,12 +577,18 @@ package final class SearchPanelDriver {
             case .conversation(let chosen, _) = selectedShortcutRow, chosen.membership == .joined, chosen.mark != .space
         else { return false }
         let text = String(current.dropFirst(reading.text.count))
-        let exact = inputs.conversations.map(\.conversation).filter { $0.name.localizedCaseInsensitiveCompare(reading.trimmed) == .orderedSame }
-        if exact.count > 1, exact.allSatisfy({ if case .person = $0.mark { true } else { false } }) {
-            return chooseRecipient(reading.trimmed, text)
+        let position = caret(in: current) - reading.text.utf16.count
+        if let choices = namesakes {
+            chooseDestination(for: text, among: choices, selected: nil, caret: position)
+            return true
         }
-        guard inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else {
-            chooseDestination(for: text, selected: chosen.room, caret: caret(in: current) - reading.text.utf16.count)
+        let exact = inputs.conversations.map(\.conversation).filter { $0.name.localizedCaseInsensitiveCompare(reading.trimmed) == .orderedSame }
+        guard automaticSelection == nil || inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else {
+            let matches = panel.content.rows.filter { row in
+                guard case .conversation(let room, _) = row else { return false }
+                return room.membership == .joined && room.mark != .space
+            }
+            chooseDestination(for: text, among: matches, selected: chosen.room, caret: position)
             return true
         }
         hide()
@@ -580,13 +596,24 @@ package final class SearchPanelDriver {
         return true
     }
 
+    /// Ranking is not a choice of recipient. Use the same name comparison
+    /// that puts distinguishing addresses beside look-alike rows.
+    private var namesakes: [SearchPanelRow]? {
+        guard jumpsToConversations, automaticSelection == panel.selection, inputs.conversations.count > 1,
+            case .conversation(let selected, let query) = selectedShortcutRow,
+            selected.membership == .joined, selected.mark != .space else { return nil }
+        let name = DisplayNames.key(selected.name)
+        let matches = inputs.conversations.compactMap { item -> SearchPanelRow? in
+            let room = item.conversation
+            guard room.membership == .joined, room.mark != .space, DisplayNames.key(room.name) == name else { return nil }
+            return .conversation(room, query: query)
+        }
+        return matches.count > 1 ? matches : nil
+    }
+
     /// Freeze the local results while the same native editor accepts corrections
     /// to the message. No further searches or directory requests use those words.
-    private func chooseDestination(for text: String, selected: RoomId, caret: Int) {
-        let matches = panel.content.rows.filter { row in
-            guard case .conversation(let room, _) = row else { return false }
-            return room.membership == .joined && room.mark != .space
-        }
+    private func chooseDestination(for text: String, among matches: [SearchPanelRow], selected: RoomId?, caret: Int) {
         let index = matches.firstIndex { row in
             if case .conversation(let room, _) = row { room.room == selected } else { false }
         }
@@ -599,7 +626,7 @@ package final class SearchPanelDriver {
         (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: location, length: 0))
         field.completion = ""
         let section = SearchPanelSection(header: .draftDestination, rows: matches)
-        panel.show(SearchPanelContent(chips: [], sections: [section], footer: true), selection: .row(index ?? 0))
+        panel.show(SearchPanelContent(chips: [], sections: [section], footer: true), selection: index.map(SearchPanelSelection.row) ?? .none)
         refreshDrafts()
         placed()
     }
@@ -678,7 +705,7 @@ package final class SearchPanelDriver {
     package func hide() {
         showsQuickFilters = false
         showsShortcutFilters = false
-        endJump()
+        finishJump()
         confirmedConversation = nil
         jumpOffset = 0
         automaticSelection = nil
@@ -692,7 +719,6 @@ package final class SearchPanelDriver {
 
     /// Clears the displayed data and reads belonging to the departing account.
     func forgetAccount() {
-        chooseRecipient = { _, _ in false }
         resultsQuery = { nil }
         unreadableDateDraftChanged = { _ in }
         inputs = SearchPanelInputs()
@@ -866,6 +892,10 @@ package final class SearchPanelDriver {
         // Explicit choices and regular message search still act immediately.
         if awaitingJumpMatches {
             confirmJumpOnAnswer = askNumber
+            return
+        }
+        if let choices = namesakes {
+            chooseDestination(for: "", among: choices, selected: nil, caret: 0)
             return
         }
         switch panel.selection {
@@ -1162,6 +1192,7 @@ package final class SearchPanelDriver {
         default: break
         }
         guard let match = selectedCompletion else { return nil }
+        if namesakes != nil { return L10n.searchFieldChoose() }
         // The row labels its draft. Opening a direct conversation may
         // offer that draft beside a new answer instead of editing it.
         return L10n.searchFieldCompletion(rest: UserText(match.suffix))
@@ -1172,9 +1203,12 @@ package final class SearchPanelDriver {
     private var selectedCompletion: (room: RoomId, suffix: String)? {
         guard !choosingForDraft, !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index),
               case .conversation(let conversation, _) = panel.content.rows[index], conversation.hasKnownName,
-              !field.stringValue.isEmpty,
-              let prefix = conversation.name.range(of: field.stringValue, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+              !field.stringValue.isEmpty
         else { return nil }
+        if case .person(let user) = conversation.mark, SearchConversation.localPart(of: user.rawValue) == field.stringValue {
+            return (conversation.room, "")
+        }
+        guard let prefix = conversation.name.range(of: field.stringValue, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) else { return nil }
         return (conversation.room, String(conversation.name[prefix.upperBound...]))
     }
 
@@ -1322,6 +1356,7 @@ private struct SearchPanelAskSources: Sendable {
     let directory: (any SearchPanelDirectory)?
     /// Recent searches.
     let recents: (any RecentSearchKeeping)?
+    let directConversation: (@Sendable (String) async -> SearchConversation?)?
 }
 
 /// The extra configurable actions of the search field.

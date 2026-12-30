@@ -197,7 +197,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// accounts share the server.
     package func name(server: String, user: String?) {
         basePlaceholder = user.map { L10n.toolbarSearchPlaceholderUser(user: $0) } ?? L10n.toolbarSearchPlaceholder(server: server)
-        field.placeholderString = basePlaceholder
+        if !driver.choosingForDraft, field.placeholderString != basePlaceholder { field.placeholderString = basePlaceholder }
     }
 
     /// Writes the open conversation into the query and focuses the field.
@@ -521,12 +521,16 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Places the panel around the toolbar field while the native text editor remains in the band.
     /// Closing the panel restores the band's idle field width.
     private func placeDriverPanel() {
+        // Replacing the placeholder of an empty search field restarts AppKit
+        // editing. That temporary focus change belongs to this same panel.
+        placingPanel = true
+        defer { placingPanel = false }
+        let placeholder = driver.choosingForDraft ? L10n.searchJumpMessage() : basePlaceholder
+        if field.placeholderString != placeholder { field.placeholderString = placeholder }
         field.filters.isHidden = driver.panel.isHidden || driver.choosingForDraft
         field.filters.isOn = driver.showsQuickFilters
         field.filters.setAccessibilityExpanded(driver.showsQuickFilters)
         watchClicksOutside(!driver.panel.isHidden)
-        placingPanel = true
-        defer { placingPanel = false }
         let panel = driver.panel
         guard !panel.isHidden, let host else {
             band?.expandedSearchPlace = nil

@@ -1523,6 +1523,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case timelineEdited
     case searchRecentConversations
     case searchDraftDestination
+    case searchJumpMessage
+    case searchFieldChoose
     case searchConversationsHeader
     case searchGoToMessage
     case searchGoToConversation
@@ -1844,7 +1846,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case newMessageMoveDraftDetail
     case newMessageMove
     case newMessageKeptOriginal
-    case newMessageChoosePerson
     case newMessageAddRecipientPlaceholder
     case invitePastePeople
     case newMessageNobodyChosen
@@ -4101,7 +4102,9 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageShowMore: return .literal("... Show more")
         case .timelineEdited: return .literal("(edited)")
         case .searchRecentConversations: return .literal("Recent Conversations")
-        case .searchDraftDestination: return .literal("Continue this draft in…")
+        case .searchDraftDestination: return .literal("Choose a conversation")
+        case .searchJumpMessage: return .literal("Start a message (optional)")
+        case .searchFieldChoose: return .literal(" — Choose")
         case .searchConversationsHeader: return .literal("Conversations")
         case .searchGoToMessage: return .literal("Go to message")
         case .searchGoToConversation: return .literal("Go to conversation")
@@ -4423,7 +4426,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .newMessageMoveDraftDetail: return .literal("This message started as a draft in another conversation. Move all the current text and attachments for review? The original draft will stay there. Nothing will be sent yet.")
         case .newMessageMove: return .literal("Move Draft")
         case .newMessageKeptOriginal: return .literal("Your earlier draft stayed in its original conversation.")
-        case .newMessageChoosePerson: return .literal("Several people have this name. Choose a recipient in To before sending.")
         case .newMessageAddRecipientPlaceholder: return .literal("Add another recipient")
         case .invitePastePeople: return .literal("To add several people, paste their Matrix IDs separated by commas or line breaks.")
         case .newMessageNobodyChosen: return .literal("Choose who to write to by name or Matrix ID.")

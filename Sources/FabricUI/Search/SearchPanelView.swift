@@ -538,8 +538,12 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     func show(_ row: SearchPanelRow, distinguishing ambiguous: Set<UserId> = [], addresses: [RoomId: String] = [:]) {
         var handle: String?
         if let conversation = row.destinationRoom {
-            if case .person(let user) = conversation.mark, ambiguous.contains(user), conversation.name != user.rawValue {
-                handle = user.rawValue
+            if case .person(let user) = conversation.mark, conversation.name != user.rawValue {
+                switch row {
+                case .recentConversation: handle = user.rawValue
+                case .conversation(_, let query) where query.hasPrefix("@"): handle = user.rawValue
+                default: if ambiguous.contains(user) { handle = user.rawValue }
+                }
             } else if let address = addresses[conversation.room], address != conversation.name {
                 handle = address
             }

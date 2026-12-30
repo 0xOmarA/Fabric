@@ -303,6 +303,47 @@ struct SearchSurfaceTests {
         #expect(following == (cancel ? [] : ["Can we meet?"]))
     }
 
+    /// The same keys should address the same person whether the matches are
+    /// already on screen or arrive after the beginning of the reply.
+    @Test(arguments: [false, true])
+    func aSharedNameWaitsForAChoiceBeforeAddressingTheReply(ready: Bool) async throws {
+        let (controller, window) = Self.field()
+        defer { window.close() }
+        let driver = controller.driver
+        let rooms = try ["rivera", "sam"].map { id in
+            SearchConversation(
+                room: try RoomId("!\(id):example.org"), name: "Sam Rivera", mark: .person(try UserId("@\(id):example.org")),
+                line: .members(2), membership: .joined, encrypted: true)
+        }
+        driver.feeds.directory = AnsweringRecents(recents: ready ? rooms : rooms.reversed())
+        driver.beginJump()
+        var opened: [RoomId] = []
+        var drafts: [String] = []
+        controller.onOpenConversation = { chat, text in
+            opened.append(chat.room)
+            drafts.append(text)
+        }
+        Self.type("Sam Rivera", into: controller)
+        if ready { await controller.settled() }
+        driver.confirm()
+        try #require(opened.isEmpty)
+        Self.type(controller.field.stringValue + "Twelve prints", into: controller)
+        await controller.settled()
+        #expect(controller.field.stringValue == "Twelve prints")
+        Self.type("", into: controller)
+        Self.type("One for Nora", into: controller)
+        await controller.settled()
+        #expect(driver.panel.rowViews.count == 2)
+        #expect(driver.panel.selection == .none)
+        driver.confirm()
+        #expect(opened.isEmpty)
+        driver.move(by: 1)
+        driver.move(by: 1)
+        driver.confirm()
+        #expect(opened == [rooms[1].room])
+        #expect(drafts == ["One for Nora"])
+    }
+
     /// Subsequent typing belongs to the draft, even when a quick jump needs a second look.
     @Test(arguments: [false, true])
     func aDraftCanWaitForAnExplicitConversationChoice(cancel: Bool) async throws {
@@ -597,14 +638,13 @@ actor GatedRecents: SearchPanelDirectory {
     }
 }
 
-/// A describer that answers the recents at once with `recents` and matches nothing.
+/// A local list that answers without pausing the test.
 struct AnsweringRecents: SearchPanelDirectory {
     /// The recents it answers.
     let recents: [SearchConversation]
 
-    /// No matches.
     func conversations(matching text: String) async -> [SearchPanelConversation] {
-        []
+        recents.filter { $0.name.hasPrefix(text) }.map { SearchPanelConversation($0, alias: nil) }
     }
 
     func conversations(of rooms: [RoomId]) async -> [SearchConversation] {

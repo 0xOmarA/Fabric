@@ -227,13 +227,6 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         focus(suggesting: false)
     }
 
-    /// Keep the addressee uncommitted. Continuing to type edits only the message.
-    package func askWhichPerson(named name: String) {
-        picker.hideSuggestions()
-        field.text = name
-        say(L10n.newMessageChoosePerson())
-    }
-
     /// An unchanged private draft stays in the conversation in which it was written.
     package func notePrivateDraft() {
         say(L10n.newMessageKeptOriginal())
