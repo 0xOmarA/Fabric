@@ -124,8 +124,7 @@ extension MainWindowController {
             showEvent(event, in: room, of: account, thread: thread)
             return
         }
-        show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event)) { [weak self] _ in
-            self?.timeline.flashSearchResult(event, marks: [])
-        }
+        guard let session, session.surface.key == account, lockedSlots.state == .active else { return }
+        openPickedRoom(room, in: session, at: event)
     }
 }

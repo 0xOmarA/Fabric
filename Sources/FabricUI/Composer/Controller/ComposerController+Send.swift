@@ -312,7 +312,7 @@ extension ComposerController {
     private func noteDraftRestored() {
         guard !draftRestored else { return }
         draftRestored = true
-        if separateReplyOnRestore { prepareForActivityReply() }
+        if separateReplyOnRestore { prepareForReply() }
         draftRestoredChanged()
     }
 
@@ -348,9 +348,9 @@ extension ComposerController {
         return true
     }
 
-    /// An Activity row keeps keyboard focus while its conversation opens.
-    /// Prepare the same fresh reply for a click as for typing from the feed.
-    package func prepareForActivityReply() {
+    /// Activity and search keep the keyboard while showing a conversation.
+    /// Offer a fresh reply before the first click or keystroke inside it.
+    package func prepareForReply() {
         separateReplyOnRestore = !draftRestored
         guard draftRestored, !changedByPerson, !draftChanged, model.mode == model.restingMode,
               !textView.hasMarkedText(), !draftSendCheckPending, notice?.isDraftRecovery != true else { return }

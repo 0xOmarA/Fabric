@@ -1192,8 +1192,8 @@ package final class AccountSession {
 
     /// Choosing another conversation starts a message. Back, a draft choice
     /// and returning Home resume the earlier work at its insertion point.
-    func startsMessage(in room: RoomId, mark: SearchRoomMark? = nil) -> Bool {
-        guard shownRoom != room else { return false }
+    func startsMessage(in room: RoomId, from source: RoomId?, mark: SearchRoomMark? = nil) -> Bool {
+        guard source != room else { return false }
         if let item = listModel.content.items.first(where: { $0.id == room }) ?? peekModel?.content.items.first(where: { $0.id == room }) {
             return item.standing == .member && !item.ownConversation
         }
@@ -1680,7 +1680,7 @@ package final class AccountSession {
         // A selection initiates navigation exactly once, at the press. Finishing
         // a local read must not dismiss a switcher someone has opened since.
         if !revealsHome { personNavigated(room) }
-        let answering = !resuming && !revealsHome && origin != .selection && startsMessage(in: room)
+        let answering = !resuming && !revealsHome && origin != .selection && startsMessage(in: room, from: shownRoom)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let continuing = pending.flatMap {

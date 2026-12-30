@@ -23,6 +23,50 @@ import Testing
 struct OpensAtFirstUnreadTests {
     enum Conversation { case channel, direct, answeredDirect }
 
+    enum Question: CaseIterable { case unread, preview, search }
+
+    @Test(arguments: Question.allCases)
+    func answeringAQuestionElsewhereKeepsTheSavedNoteSeparate(route: Question) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        try await open.showRoomWithRows(Self.room)
+        let previous = try #require(controller.pane.composer)
+        await open.scene.settle { previous.draftRestored }
+        previous.textView.insertText("Tomorrow", replacementRange: previous.textView.selectedRange())
+        try await open.showRoomWithRows(Self.other)
+        let event = try EventId("$table:fabric.test")
+        try await Self.commitUnread(in: open, messages: [
+            SceneMessage.text(event.rawValue, in: Self.room, body: "Coffee?", at: 1_700_000_400_000)
+        ])
+        switch route {
+        case .unread:
+            controller.router.perform(.showAllUnreads, sender: nil)
+            let list = try #require(controller.unreadsList)
+            await open.scene.settle { list.entries.contains { UnreadsViewCompositionTests.line($0) == event.rawValue } }
+            let row = try #require(list.entries.firstIndex { UnreadsViewCompositionTests.line($0) == event.rawValue })
+            list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            list.table.keyDown(with: try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        case .preview, .search:
+            let search = try #require(controller.search)
+            await open.scene.settled { search.search(for: "coffee") }
+            await open.scene.settle { search.page.cards.contains { $0.result.record.event == event } }
+            search.page.choose(event)
+            if route == .preview {
+                await open.scene.settle { controller.timeline.searchJump?.event == event && controller.pane.composer?.draftRestored == true }
+            }
+            search.page.commitChosen()
+        }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+        await open.scene.settle { open.session.shownRoom == Self.room && window.returningComposer == nil && controller.pane.composer?.draftRestored == true }
+        let editor = try #require(controller.pane.composer?.textView)
+        #expect(editor.string == "y")
+        #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("Tomorrow"))
+        #expect(window.firstResponder === editor)
+        await open.close()
+    }
+
     @Test(arguments: [false, true], [Conversation.channel, .direct, .answeredDirect])
     func choosingAConversationLeavesThePreviousDraftIntact(switcher: Bool, kind: Conversation) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in

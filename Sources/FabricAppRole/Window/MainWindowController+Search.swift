@@ -436,10 +436,12 @@ extension MainWindowController {
     /// Return may beat the speculative local read. Keep the outgoing conversation intact
     /// and route subsequent typing only to this account, room and editor.
     func openPickedRoom(
-        _ room: RoomId, mark: SearchRoomMark, in session: AccountSession, following text: String = "", resumeDraft: Bool = false
+        _ room: RoomId, mark: SearchRoomMark? = nil, in session: AccountSession, at event: EventId? = nil,
+        following text: String = "", resumeDraft: Bool = false
     ) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
-        let answering = !resumeDraft && session.startsMessage(in: room, mark: mark)
+        let answering = !resumeDraft && session.startsMessage(in: room, from: session.shownRoom, mark: mark)
+        let anchor = event.map(TimelineAnchor.around) ?? .liveEnd
         leaveActivityForConversation(in: session)
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
@@ -452,11 +454,13 @@ extension MainWindowController {
                 isLatestNavigation(ticket), self.session === session, session.drawsInWindow else { return }
             input.openEditor = nil
             let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
-            show(room, of: key.account, anchor: .liveEnd, thread: .main, record: .room(key.account, room),
+            let record = event.map { NavigationRecord.event(key.account, room, $0) } ?? .room(key.account, room)
+            show(room, of: key.account, anchor: anchor, thread: .main, record: record,
                  navigation: ticket, interactive: true, prepared: opening, revealingIn: leavesDMs ? .all : nil)
+            if let event, timeline.model?.key == key { timeline.flashSearchResult(event, marks: []) }
             resumeHistoryTyping(ticket, in: pane.composer)
         }
-        let ready = session.readyForJump(to: key)
+        let ready = session.readyForJump(to: key, at: anchor)
         session.list.prepareJump(to: room)
         if ready { land(nil) }
         else {
@@ -464,7 +468,7 @@ extension MainWindowController {
             // the chosen room before the search field takes the keyboard.
             input.openEditor = { land(nil) }
             tasks.spawn { [weak input] in
-                let opening = await session.prepareHistoryReturn(to: room, at: .liveEnd)
+                let opening = await session.prepareHistoryReturn(to: room, at: anchor)
                 guard input?.openEditor != nil else { return }
                 land(opening)
             }
@@ -1060,6 +1064,12 @@ extension MainWindowController {
         }
         statistics.navigations += 1
         show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event), interactive: true, prepared: prepared)
+        // The preview can become the editor with no further room change.
+        // Compare with the conversation under search, not the last preview.
+        if thread == .main, let session, session.surface.key == account, session.startsMessage(in: room, from: search?.origin?.room),
+           pane.composer?.draftKey == TimelineKey(account: account, room: room, thread: .main) {
+            pane.composer?.prepareForReply()
+        }
     }
 
     /// Keep results on screen while reading the local page. A thread needs both
@@ -1106,7 +1116,9 @@ extension MainWindowController {
         let ticket = navigationTicket
         let draft = TimelineKey(account: account, room: room, thread: thread)
         let editor = thread == .main ? timeline : threadCard.timeline
-        let pending = ReturningComposer(navigation: ticket, draft: draft, reply: pane.composer?.textView, edit: editor.returningEdit(for: draft))
+        let answering = thread == .main && session.startsMessage(in: room, from: search.origin?.room)
+        let pending = ReturningComposer(navigation: ticket, draft: draft, reply: pane.composer?.textView, edit: editor.returningEdit(for: draft),
+                                        intent: answering ? .answer : .resume)
         shell.makeFirstResponder(search.page.document)
         shell.returningComposer = pending
         search.previewPreparation = tasks.spawnCancellable {

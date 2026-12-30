@@ -352,7 +352,7 @@ extension MainWindowController {
                         showActivityMessage(event, room: room, account: account, action: action, navigation: navigation,
                                             keepsFeedFocus: keepList, prepared: openings.parent)
                         if keepList, let composer = pane.composer, composer.draftKey == key {
-                            composer.prepareForActivityReply()
+                            composer.prepareForReply()
                         }
                         resumeHistoryTyping(navigation, in: pane.composer)
                     }
