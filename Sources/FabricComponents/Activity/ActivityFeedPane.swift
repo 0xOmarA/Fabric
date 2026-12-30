@@ -171,7 +171,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         heading.stringValue = labels.heading
         heading.setAccessibilityRole(NSAccessibility.Role(rawValue: "AXHeading"))
         tabs.setAccessibilityLabel(labels.views)
-        tabs.allowsArrowSelection = true
+        tabs.acceptsReselection = true
         tabs.moveFocus = { [weak self] view in self?.hostingWindow?.makeFirstResponder(view) }
         settings.reach = .local
         settings.setAccessibilityIdentifier("activity-settings")
@@ -517,16 +517,13 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         view.isDescendant(of: self) || view.isDescendant(of: headerBand)
     }
 
-    /// A fresh visit keeps the scroll position and filters. A previous visit's
-    /// selection must not arm single-key actions on an unseen row.
+    /// A fresh visit keeps the chosen view and its filters. A one-off search
+    /// must not hide new notifications or arm actions on a stale selection.
     package func focusOnEntry() {
         if state.checkedCount == 0 {
             clearActionHover()
             table.deselectAll(nil)
-            if !state.query.isEmpty {
-                focusSearch()
-                return
-            }
+            if searching { endSearch() }
         }
         hostingWindow?.makeFirstResponder(table)
     }
@@ -851,13 +848,17 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     }
 
     @objc private func dismissSearch() {
+        endSearch()
+        hostingWindow?.makeFirstResponder(search.isHidden ? overflow : search)
+    }
+
+    private func endSearch() {
         onDismissActions(closeSearch)
         query.stringValue = ""
         searchEdited()
         searching = false
         needsLayout = true
         layoutSubtreeIfNeeded()
-        hostingWindow?.makeFirstResponder(search.isHidden ? overflow : search)
     }
 
     @objc private func searchEdited() {

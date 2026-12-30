@@ -217,6 +217,8 @@ package final class TabStripView: ProgrammaticView {
     package var allowsArrowSelection = true
     /// Settings can defer the requested choice while confirming departure from an edited form.
     package var selectionFollowsHost = false
+    /// A filtered page can use a second press of its tab to show the whole view.
+    package var acceptsReselection = false
     /// A host can share its cursor across the controls mounted in its window.
     package var pointerChanged: ((Bool, AnyObject) -> Void)? {
         didSet { shareHostPointer() }
@@ -345,7 +347,7 @@ package final class TabStripView: ProgrammaticView {
 
     /// Requests or shows the choice according to the host's selection policy.
     private func select(_ id: String) {
-        if selectionFollowsHost {
+        if selectionFollowsHost || (acceptsReselection && selection.selected == id) {
             if selection.items.contains(where: { $0.id == id && $0.isEnabled }) { choose(id) }
             return
         }

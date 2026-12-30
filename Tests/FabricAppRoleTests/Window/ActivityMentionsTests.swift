@@ -65,6 +65,25 @@ struct ActivityMentionsTests {
         await open.close()
     }
 
+    @Test func historyRestoresAFilteredFeedButOpeningActivityShowsTheFullView() async throws {
+        let (open, table, _) = try await inboxWithTwoMentions(fromHome: true)
+        let controller = open.window
+        let feed = try #require(controller.activityInbox?.activityFeed)
+        await open.scene.settled { feed.onAction(.search("missing phrase")) }
+        await open.scene.settle { table.numberOfRows == 0 }
+        await open.scene.settled { controller.perform(.back) }
+        #expect(controller.activityInbox == nil)
+        await open.scene.settled { controller.perform(.forward) }
+        #expect(controller.activityInbox?.activityFeed === feed && table.numberOfRows == 0)
+        await open.scene.settled { controller.perform(.back) }
+        await open.scene.settled { controller.perform(.activityInbox) }
+        await open.commandsSettled()
+        #expect(controller.activityInbox?.selected == "mentions")
+        #expect(table.numberOfRows == 2 && table.selectedRow == -1)
+        #expect(controller.window?.firstResponder === table)
+        await open.close()
+    }
+
     @Test func typingAsActivityOpensCannotClearOrSelectNotifications() async throws {
         let (open, table, _) = try await inboxWithTwoMentions()
         let window = try #require(open.window.window as? ShellWindow)

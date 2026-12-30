@@ -679,6 +679,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         case .selectTab(let tab):
             // The outgoing view's rows stay until the new view's are read, as Slack's tabs never blank the list.
             if tab != selected { select(tab, keepingPage: true) }
+            else if !search.isEmpty, checked.isEmpty { feed.focusOnEntry() }
         case .addView: showViewChoices()
         case .settings: showSettingsMenu()
         case .showAllActivity:

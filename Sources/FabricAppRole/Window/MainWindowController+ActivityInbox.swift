@@ -19,7 +19,7 @@ extension MainWindowController {
 
     var showsActivityFeedOnly: Bool { activityInbox.map { pane.tabContent === $0 } ?? false }
 
-    /// A normal opener restores the current query. The retired command is a compatibility route into Mentions.
+    /// Open the current view. The retired command is a compatibility route into Mentions.
     func showActivityView() { selectActivity(mentions: false) }
 
     func showMentionsView() { selectActivity(mentions: true) }
