@@ -241,6 +241,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// Lets the shell present a change of view (Home, DMs, a space: `sameView(_:_:)`) with the destination's rows ready,
     /// so the window's other parts change in the same turn.
     package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
+    /// Leave the DMs layout intact while the Home conversation is being read.
+    package var waitForHome: ([RoomListItem]) -> Bool = { _ in false }
     /// A space scope's own children and subspace sections (3.5.4).
     package private(set) var space = SidebarSpace.none
     /// The space menu of a space (3.5.2), which the list header's name and chevron open in its scope; the window sets it.
@@ -765,6 +767,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         guard scope.matches(model.filter) || Self.sameView(scope, self.scope) else { return }
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
         if !Self.sameView(scope, self.scope) {
+            if self.scope == .directMessages, scope == .account, waitForHome(target) { return }
             rememberSidebarPosition()
             revealedRow = nil
             if (self.scope == .directMessages) != (scope == .directMessages), !rows.isEmpty {

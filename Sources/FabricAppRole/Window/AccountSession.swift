@@ -1207,15 +1207,20 @@ package final class AccountSession {
         return room
     }
 
-    /// Keep Activity and its detail together until Home can replace both panes.
-    func returnFromActivityIfNeeded() -> Bool {
+    /// Keep the old list and its conversation together until Home can replace both.
+    func returnHomeIfNeeded(in items: [RoomListItem]) -> Bool {
         if targetOpening?.revealsHome == true { return true }
         guard scopeChanged, restoresHomeRoom, listView.tab == .home, !showsPreview, !listView.showsUnreads,
-              let room = rememberedHome else { return false }
+              let room = lastHomeRoom, room != shownRoom, items.contains(where: { $0.id == room }) else { return false }
+        if list.scope == .directMessages {
+            let key = TimelineKey(account: surface.key, room: room, thread: .main)
+            guard items.contains(where: { $0.id == room && $0.standing == .member }),
+                  !readyForJump(to: key, at: listAnchor(for: room)) else { return false }
+        }
         scopeChanged = false
         restoresHomeRoom = false
-        openWithLocalPage(room, origin: .pointer, revealsHome: true)
-        return true
+        openWithLocalPage(room, origin: list.scope == .directMessages ? reopenOrigin : .pointer, revealsHome: true)
+        return targetOpening != nil || list.scope != .directMessages
     }
 
     /// Restores the conversation belonging to the rows that just reached the window.
@@ -1684,7 +1689,7 @@ package final class AccountSession {
         // A rail tab can show a cached sidebar while it refreshes. In that case only a checked
         // local opening can establish that the room still has nothing unread.
         guard prepared == nil, !hasWarmWindow(for: key, at: anchor), shownRoom != room,
-            list.displayed.first(where: { $0.id == room }).map({ $0.standing == .member }) ?? (origin == .keyboard)
+            (revealsHome ? listModel.content.items : list.displayed).first(where: { $0.id == room }).map({ $0.standing == .member }) ?? (origin == .keyboard)
         else {
             if afterReading != nil { prepared?.keepUnreadBoundaryForSelection() }
             if revealsHome { filterChanged() }
@@ -1731,6 +1736,9 @@ package final class AccountSession {
         if let shell = services.pane.hostWindow as? ShellWindow, shell.returningComposer === targetOpening.input {
             shell.returningComposer = nil
         }
+        if targetOpening.revealsHome, list.scope == .directMessages {
+            tasks.onNextTurn { [weak self] in _ = self?.list.drawPreparedScope() }
+        }
     }
 
     /// Finish the editor handoff before a second navigation can take it away.
@@ -1745,7 +1753,7 @@ package final class AccountSession {
         self.targetOpening = nil
         targetOpening.input?.openEditor = nil
         let focus = !services.focus.hasKeyboard(.searchField)
-        if targetOpening.revealsHome { filterChanged() }
+        if targetOpening.revealsHome, !list.drawPreparedScope() { filterChanged() }
         present(targetOpening.room, origin: origin, prepared: prepared, focus: focus)
         if let shell = services.pane.hostWindow as? ShellWindow { targetOpening.input?.resume(in: shell, composer: services.pane.composer) }
     }

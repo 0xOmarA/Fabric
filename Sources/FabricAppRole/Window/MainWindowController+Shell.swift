@@ -1387,6 +1387,10 @@ extension MainWindowController: MenuBarFacts {
             }
             self.followListScope()
         }
+        session.list.waitForHome = { [weak self, weak session] items in
+            guard let self, let session, self.session === session, lockedSlots.state == .active else { return false }
+            return session.returnHomeIfNeeded(in: items)
+        }
         session.list.presentScope = { [weak self, weak session] _, apply in
             guard let self, let session, self.session === session, session.listView.tab != .mentions else {
                 apply()
@@ -1452,7 +1456,7 @@ extension MainWindowController: MenuBarFacts {
         guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
             return
         }
-        if activitySourceShown, session.returnFromActivityIfNeeded() { return }
+        if activitySourceShown, session.returnHomeIfNeeded(in: session.list.displayed) { return }
         timeline.changingPane {
             if mentions {
                 showActivityFeed(true)

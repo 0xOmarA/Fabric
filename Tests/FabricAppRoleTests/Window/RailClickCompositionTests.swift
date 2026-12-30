@@ -17,6 +17,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
+    @Test func aNewMessageWhileInDMsReturnsWithItsHomeSidebarAndEditor() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let (home, direct) = (open.rooms[0], open.rooms[1])
+        let controller = open.window
+        let window = try #require(controller.window)
+        try await open.showRoomWithRows(home)
+        await open.scene.settled { controller.perform(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == direct && controller.pane.composer?.draftRestored == true }
+        let previous = try #require(controller.pane.composer?.textView)
+        window.makeFirstResponder(previous)
+        await open.session.listModel.prepareFilter(.all)
+        let question = SceneMessage.text("$print:fabric.test", in: home, body: "Can the cover wait?", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [question])
+        controller.perform(.home)
+        #expect(open.session.list.scope == .directMessages || open.session.shownRoom == home)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+        await open.commandsSettled()
+        #expect(open.session.list.scope == .account && open.session.shownRoom == home)
+        #expect(previous.string.isEmpty)
+        #expect(controller.pane.composer?.textView.string == "y")
+        #expect(window.firstResponder === controller.pane.composer?.textView)
+        await open.close()
+    }
+
     @Test(arguments: [true, false])
     func returningToDMsBeforeTheListRefreshesKeepsTypingOutOfHome(visited: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
