@@ -8,11 +8,32 @@ import Testing
 @MainActor
 struct HeaderNameRoomTests {
     /// A room's header content named `name`, with its people, bell, find and More.
-    static func room(named name: String) -> ConversationHeaderContent {
+    static func room(named name: String, tail: String? = nil) -> ConversationHeaderContent {
         ConversationHeaderContent(
             name: name, kind: .privateRoom, star: .off, notEncrypted: true,
             members: HeaderMembers(faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { AvatarContent.person($0) }, count: 12),
-            alerts: .alerting, tabs: .all, conversation: "!room:example.org", details: .offered, find: true, call: .hidden)
+            alerts: .alerting, tabs: .all, conversation: "!room:example.org", details: .offered, find: true, call: .hidden, titleTail: tail)
+    }
+
+    /// Another room can have the same suffix. Keep the project name and
+    /// the privacy wording together before spending space on portraits.
+    @Test func openingAThreadKeepsTheProjectNameAndPrivacyTogether() throws {
+        let content = Self.room(named: "Lantern journal", tail: "journal")
+        let header = Self.header(content, width: 900)
+        let whole = header.nameFrame.whole
+        let badge = try #require(header.notEncryptedBadgeFrame)
+        let people = header.facepileBox.frame
+        for width in [490, 400, 440, 510, 900] {
+            header.frame.size.width = CGFloat(width)
+            header.layoutSubtreeIfNeeded()
+            #expect(header.nameFrame.frame.width.rounded(.up) >= whole)
+            #expect(!header.facepileBox.isHidden && !header.find.isHidden)
+            let privacy = try #require(header.notEncryptedBadgeFrame)
+            #expect(header.titleButton.frame.contains(privacy))
+            #expect(privacy.maxX < header.facepileBox.frame.minX)
+            if width >= 490 { #expect(privacy.width == badge.width) }
+            if width == 900 { #expect(header.facepileBox.frame == people) }
+        }
     }
 
     /// A header `width` wide showing `content`, laid out.

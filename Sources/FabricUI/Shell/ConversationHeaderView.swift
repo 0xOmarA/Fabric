@@ -476,6 +476,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private var facepileSize = CGSize.zero
     /// The member count on the facepile.
     private let memberCount = ConversationHeaderChrome.label()
+    private let memberGlyph = ConversationHeaderChrome.symbol()
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
     package let facepileButton = HeaderShapedButton()
     /// The call split button's box [D26]; the in-call button and the Join pill fill it with their own colour.
@@ -726,6 +727,8 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         titleButton.action = #selector(titleClicked(_:))
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         memberCount.hideFromVoiceOver()
+        memberGlyph.image = FabricSymbol.image(SymbolUse(.person2, 14, .semibold))
+        memberGlyph.hideFromVoiceOver()
         // The bell opens the notification level menu (3.7.2); Hide Alerts is one of its levels, never a press of its own.
         bell.setVoiceOverLabel(L10n.tooltipEditNotifications())
         // Slack's bell only brightens under the pointer, with no plate.
@@ -786,6 +789,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             addSubview(view)
         }
         let facepileInner = NSView()
+        facepileInner.addSubview(memberGlyph)
         facepileInner.addSubview(memberCount)
         facepileInner.addSubview(facepileButton)
         facepileBox.contentView = facepileInner
@@ -1135,21 +1139,26 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         x = kindView.frame.maxX + nameGap
         let offersDetails = content.details == .offered
         name.sizeToFit()
-        // The name keeps its whole width or the floor before the trailing controls do (A148): each level drops one
-        // more control that has another place, the first level that leaves the name its room is the one drawn.
+        // Keep the name and privacy wording together before spending room on
+        // portraits. The count still opens Members. Keep Find while the
+        // name and shield fit, even if the privacy wording has to give way.
         let sealWidth = seal.isHidden ? 0 : Self.sealSide + FabricMetric.headerBadgeGap
         let minimumBadge = content.notEncrypted ? HeaderPrivacyBadge.compactWidth + FabricMetric.headerBadgeGap : 0
-        let wanted = min(content.title.distinction == nil ? name.frame.width : titleWidth(content.name), ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
+        let badgeText = content.notEncrypted ? badge.fittingWidth - HeaderPrivacyBadge.compactWidth : 0
+        let fullName = content.title.distinction == nil ? name.frame.width : titleWidth(content.name)
+        let leading = x + ConversationHeaderChrome.titleGap
+        let wanted = leading + min(fullName, ConversationHeaderChrome.nameFloor) + minimumBadge + sealWidth
         var trailingStart = layoutTrailing(width: width, centre: centre, dropping: 0)
-        for level in 1...Self.droppingLevels where trailingStart - x - ConversationHeaderChrome.titleGap < wanted {
+        if trailingStart < wanted + badgeText, facepile?.isHidden == false {
+            trailingStart = layoutTrailing(width: width, centre: centre, dropping: 1)
+        }
+        for level in 2...3 where trailingStart < wanted {
             trailingStart = layoutTrailing(width: width, centre: centre, dropping: level)
         }
-        let room = trailingStart - x - ConversationHeaderChrome.titleGap
+        let room = trailingStart - leading
         if let distinction = content.title.distinction {
-            let extra = content.notEncrypted ? badge.fittingWidth - HeaderPrivacyBadge.compactWidth : 0
             let available = room - minimumBadge - sealWidth
-            let width = titleWidth(distinction) <= available - extra ? available - extra : available
-            let fitted = content.title.fitted { titleWidth($0) <= width }
+            let fitted = content.title.fitted { titleWidth($0) <= available }
             let text = fitted ?? distinction
             let font = fitted == nil ? FabricFont.font(size: 14, weight: .bold, design: .standard) : FabricFont.font(.headerTitle)
             if name.stringValue != text || name.font != font {
@@ -1239,14 +1248,8 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         return max(name.frame.minX, min(name.frame.minX + 2 + ink.start + ink.width, name.frame.maxX - 2))
     }
 
-    /// Lays the trailing buttons out from the trailing edge: More's glyph centred 26 pt from it, Find 6 pt before More,
-    /// then the bell, the call split button and the facepile 6 pt apart, each centred on the title row; returns the
-    /// leading edge of the first one. Every button is a whole number of points wide at a whole point.
-    /// How many trailing controls can step aside for the name: the people capsule's portraits, then the find button.
-    static let droppingLevels = 2
-
-    /// Lays the trailing controls out from the header's end, `dropping` of them stepped aside (1: the people capsule
-    /// shows just its count; 2: the find button leaves too), and returns where they start.
+    /// Make room first by replacing portraits with a people symbol, then
+    /// by keeping just the count. Only then move Find into More.
     private func layoutTrailing(width: CGFloat, centre: CGFloat, dropping: Int) -> CGFloat {
         let side = Self.buttonSide
         let gap = FabricMetric.headerCapsuleGap
@@ -1254,7 +1257,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         closeControl.frame = CGRect(x: width - FabricMetric.headerTrailing - side, y: top, width: side, height: side)
         more.frame = CGRect(x: width - FabricMetric.headerTrailing - trailingReserve - side, y: top, width: side, height: side)
         bell.isHidden = bell.image == nil
-        find.isHidden = !(content?.find ?? true) || dropping >= 2
+        find.isHidden = !(content?.find ?? true) || dropping >= 3
         let call = content?.call ?? .hidden
         callBox.isHidden = call == .hidden
         facepileBox.isHidden = facepile == nil
@@ -1262,14 +1265,19 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
         if let facepile {
             memberCount.sizeToFit()
             facepile.isHidden = width < ConversationHeaderChrome.peopleCountOnlyWidth || dropping >= 1
-            let pile = facepile.isHidden ? CGSize.zero : facepileSize
-            let pileGap = facepile.isHidden ? 0 : ConversationHeaderChrome.peopleGap
+            memberGlyph.isHidden = !facepile.isHidden || dropping >= 2
+            let compact = memberGlyph.isHidden ? CGSize.zero : CGSize(width: 18, height: 18)
+            let pile = facepile.isHidden ? compact : facepileSize
+            let pileGap = facepile.isHidden ? (memberGlyph.isHidden ? 0 : 2) : ConversationHeaderChrome.peopleGap
             let countWidth = memberCount.frame.width.rounded(.up)
-            let boxWidth = (ConversationHeaderChrome.peopleLeading + pile.width + pileGap + countWidth + ConversationHeaderChrome.peopleTrailing).rounded(.up)
-            facepile.frame = CGRect(x: ConversationHeaderChrome.peopleLeading, y: ((side - pile.height) / 2).rounded(), width: pile.width, height: pile.height)
-            memberCount.frame = CGRect(x: ConversationHeaderChrome.peopleLeading + pile.width + pileGap, y: ((side - memberCount.frame.height) / 2).rounded(), width: countWidth, height: memberCount.frame.height)
+            let leading = memberGlyph.isHidden ? ConversationHeaderChrome.peopleLeading : 5
+            let trailing = memberGlyph.isHidden ? ConversationHeaderChrome.peopleTrailing : 5
+            let boxWidth = (leading + pile.width + pileGap + countWidth + trailing).rounded(.up)
+            facepile.frame = CGRect(x: leading, y: ((side - pile.height) / 2).rounded(), width: pile.width, height: pile.height)
+            memberGlyph.frame = facepile.frame
+            memberCount.frame = CGRect(x: facepile.frame.maxX + pileGap, y: ((side - memberCount.frame.height) / 2).rounded(), width: countWidth, height: memberCount.frame.height)
             facepileButton.frame = CGRect(x: 0, y: 0, width: boxWidth, height: side)
-            LayoutMirror(width: boxWidth, direction: userInterfaceLayoutDirection).apply(to: [facepile, memberCount, facepileButton])
+            LayoutMirror(width: boxWidth, direction: userInterfaceLayoutDirection).apply(to: [facepile, memberGlyph, memberCount, facepileButton])
             buttons.append((facepileBox, boxWidth, side))
         }
         callFill.isHidden = true
@@ -1477,6 +1485,7 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             kindGlyph.contentTintColor = roleColour(.bodyText)
             star.tint = content?.star == .on ? .favouriteStar : .bodyText
             memberCount.textColor = roleColour(.headerGlyph)
+            memberGlyph.contentTintColor = roleColour(.headerGlyph)
             callChevron.contentTintColor = roleColour(.headerGlyph)
             callDivider.show(roleColour(.headerButtonEdge))
             switch content?.call {

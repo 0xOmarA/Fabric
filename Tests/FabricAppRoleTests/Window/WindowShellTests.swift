@@ -556,8 +556,8 @@ struct WindowShellTests {
         #expect(composer.view.isDescendant(of: controller.shell.conversationCard.card))
     }
 
-    /// The side pane starts below the spanning conversation header. A supplied header replaces the default
-    /// header in place. Measure both slots while mounted, before closing relays the available space to the conversation.
+    /// The two headings sit side by side. A supplied header replaces the
+    /// default header in place without moving the body or composer slots.
     @Test func sideCardSlotsHostRegisteredViews() throws {
         let (scene, controller, window) = try AppScene.showingShell()
         defer { withExtendedLifetime(scene) {} }
@@ -573,7 +573,7 @@ struct WindowShellTests {
         controller.conversationCard.view.layoutSubtreeIfNeeded()
         let ownHeader = side.header.convert(side.header.bounds, to: nil)
         let conversationHeader = try #require(controller.slots.controller(in: .header)).view
-        let conversationBottom = conversationHeader.convert(conversationHeader.bounds, to: nil).minY
+        let conversation = conversationHeader.convert(conversationHeader.bounds, to: nil)
         side.slots.fill(.header, with: header)
         side.slots.fill(.composer, with: composer)
         side.view.layoutSubtreeIfNeeded()
@@ -585,7 +585,8 @@ struct WindowShellTests {
         side.header.close.performClick(nil)
 
         #expect(ownHeader.height == 51)
-        #expect(abs(ownHeader.maxY - conversationBottom) < 0.5)
+        #expect(abs(ownHeader.maxY - conversation.maxY) < 0.5)
+        #expect(!ownHeader.intersects(conversation))
         #expect(side.header.title == "Threads")
         #expect(headerFrame == CGRect(x: 0, y: 0, width: card.width, height: 51))
         #expect(ownHeaderHidden)
