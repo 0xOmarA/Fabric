@@ -103,11 +103,14 @@ package final class SearchPanelDriver {
     /// The last complete local answer. The people lookup can finish before or after it.
     private var answeredNumber: UInt64 = 0
     private var reversedMessages: [UInt64: UserText] = [:]
+    private enum AfterJump { case compose, find, runFind }
+    private var afterJump: AfterJump = .compose
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
     private var confirmJumpOnAnswer: UInt64? {
         didSet {
             if oldValue != confirmJumpOnAnswer {
+                afterJump = .compose
                 field.editor.submittedLength = confirmJumpOnAnswer == nil ? nil : field.currentText.utf16.count
             }
         }
@@ -154,6 +157,22 @@ package final class SearchPanelDriver {
     private var interrupted: InterruptedSearch?
     package var jumpsToConversations: Bool { interrupted != nil }
 
+    /// Return chose a conversation before its local directory read finished.
+    /// Find must keep the editor even if the outgoing room has no commands yet.
+    package var canFindAfterJump: Bool {
+        jumpsToConversations && confirmJumpOnAnswer == askNumber && !field.editor.hasMarkedText()
+            && (afterJump != .compose || queryInField().text == reading.text)
+    }
+
+    package func findAfterJump() {
+        afterJump = .find
+        field.editor.submittedLength = nil
+        field.editor.breakUndoCoalescing()
+        field.editor.editingHistory?.removeAllActions()
+        field.completion = ""
+        showQuery("", caret: 0)
+    }
+
     /// Repeating the shortcut starts another jump from the same search.
     package func beginJump() {
         guard !field.editor.hasMarkedText() else { return }
@@ -189,7 +208,7 @@ package final class SearchPanelDriver {
     private func keepInterruptedMessage() {
         if choosingForDraft, !field.currentText.isEmpty {
             feeds.keepMessage(nil, UserText(field.currentText))
-        } else if confirmJumpOnAnswer == askNumber {
+        } else if confirmJumpOnAnswer == askNumber, afterJump == .compose {
             let current = queryInField().text
             if current.hasPrefix(reading.text), current != reading.text {
                 let words = UserText(String(current.dropFirst(reading.text.count)))
@@ -293,6 +312,7 @@ package final class SearchPanelDriver {
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
     /// text changed (3.6.8.2).
     package func textChanged(selectFirst: Bool = true, lookUpPeople: Bool = true) {
+        if afterJump != .compose { return }
         if choosingForDraft {
             guard field.currentText.isEmpty, !field.editor.hasMarkedText() else { return }
             endDraftChoice()
@@ -510,12 +530,34 @@ package final class SearchPanelDriver {
         jumpOffset = 0
         confirmedConversation = jumpsToConversations ? selectedCompletion?.room : nil
         if confirmJumpOnAnswer == answeredNumber {
+            let next = afterJump
             confirmJumpOnAnswer = nil
             guard jumpsToConversations, !panel.isHidden else { return }
+            if next != .compose {
+                finishFindAfterJump(submit: next == .runFind)
+                return
+            }
             let current = queryInField().text
             if current == reading.text { confirm() }
             else if !finishTypingAhead(current) { textChanged(lookUpPeople: false) }
         }
+    }
+
+    /// Keep search terms out of the message handoff, including on a miss.
+    private func finishFindAfterJump(submit: Bool) {
+        let words = field.currentText
+        guard case .conversation(let chosen, _) = selectedShortcutRow, chosen.membership == .joined, chosen.mark != .space,
+              !field.editor.hasMarkedText(), let window = ShellWindow.holding(field) else {
+            endJump()
+            textChanged(lookUpPeople: false)
+            return
+        }
+        hide()
+        openConversation(chosen, "")
+        guard window.makeFirstResponder(field), let open = feeds.open(), open.conversation.conversation.room == chosen.room else { return }
+        let query = open.clause + " " + words
+        write(SearchFieldEdit(text: query, caret: query.utf16.count))
+        if submit && !words.isEmpty { perform(.run(query)) }
     }
 
     /// Only a unique local match can receive a draft without another choice.
@@ -807,6 +849,10 @@ package final class SearchPanelDriver {
 
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
+        if afterJump != .compose {
+            afterJump = .runFind
+            return
+        }
         if choosingForDraft {
             if case .row(let index) = panel.selection { act(onRow: index) }
             return

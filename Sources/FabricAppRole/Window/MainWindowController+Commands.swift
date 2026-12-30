@@ -41,6 +41,9 @@ internal import os
 extension MainWindowController: MenuCommandHandling {
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
+        if command == .findInConversation, searchField.focused, searchField.driver.canFindAfterJump {
+            return lockedSlots.state == .active
+        }
         if showsActivityFeedOnly, command == .threads || command == .findInConversation {
             return lockedSlots.state == .active && search?.isOpen != true
         }
@@ -147,7 +150,9 @@ extension MainWindowController: MenuCommandHandling {
             searchField.noteFocus()
             searchField.driver.removeConversationScope()
         case .findInConversation:
-            if findsInActivity { activityInbox?.searchFeed() } else { findInConversation() }
+            if searchField.focused, searchField.driver.canFindAfterJump { searchField.driver.findAfterJump() }
+            else if findsInActivity { activityInbox?.searchFeed() }
+            else { findInConversation() }
         case .home:
             if !browseCompactList(.tab(.home)) { chooseConversationList(.home, wholeAccount: true) }
         case .directMessages:

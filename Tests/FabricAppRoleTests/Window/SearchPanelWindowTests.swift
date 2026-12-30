@@ -968,6 +968,54 @@ struct SearchPanelWindowTests {
         #expect(controls.allSatisfy { !$0.intersects(panel) }, "panel \(panel), controls \(controls)")
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func findDuringTheDirectoryReadBelongsToTheRoomJustChosen(submit: Bool, startingUp: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        if !startingUp { await open.scene.settle { open.window.canPerform(.findInConversation) } }
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(shell.firstResponder as? NSTextView)
+        editor.insertText("Room 1", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        try #require(shell.shortcuts.perform("window.findInConversation"))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("rota", shell))
+        if submit { field.driver.confirm() }
+        await field.driver.settled()
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[1])
+        #expect(field.field.stringValue == "in:\"\u{2003}Room 1\" rota")
+        #expect(open.window.pane.composer?.textView.string == "")
+        #expect((open.window.search?.isOpen == true) == submit)
+        #expect(field.focused && shell.firstResponder === field.field.currentEditor())
+        #expect(try await open.session.surface.echoes.echoes(in: open.rooms[1]).isEmpty)
+        await open.close()
+    }
+
+    @Test(arguments: [false, true])
+    func aCancelledOrUnmatchedFindCannotBecomeAMessage(cancel: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let writer = try #require(open.window.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("Opening at nine.", replacementRange: writer.textView.selectedRange())
+        var kept = false
+        field.driver.feeds.keepMessage = { _, _ in kept = true }
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        editor.insertText(cancel ? "Room 1" : "No such room", replacementRange: editor.selectedRange())
+        field.driver.confirm()
+        try #require(shell.shortcuts.perform("window.findInConversation"))
+        editor.insertText("Room 1 rota", replacementRange: editor.selectedRange())
+        if cancel { _ = field.driver.escape() } else { field.driver.confirm() }
+        await field.driver.settled()
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(!kept && writer.textView.string == "Opening at nine.")
+        #expect(open.window.search?.isOpen != true)
+        if !cancel { #expect(field.focused && field.field.stringValue == "Room 1 rota") }
+        await open.close()
+    }
+
     @Test(arguments: [false, true])
     func findImmediatelyAfterAConfirmedJumpCannotSendTheQuery(asSwitcher: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 3, messages: 2)
