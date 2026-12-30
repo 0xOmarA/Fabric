@@ -282,7 +282,7 @@ extension MainWindowController {
                 presentSpaceExplorer(of: conversation.room, titled: SearchWords.conversationName(conversation))
             } else if conversation.membership == .joined {
                 closeSearch(restore: false)
-                openPickedRoom(conversation, in: current, following: following)
+                openPickedRoom(conversation.room, mark: conversation.mark, in: current, following: following)
             } else {
                 closeSearch(restore: false)
                 navigate(to: .room(key, .room(conversation.room), via: []))
@@ -435,10 +435,9 @@ extension MainWindowController {
 
     /// Return may beat the speculative local read. Keep the outgoing conversation intact
     /// and route subsequent typing only to this account, room and editor.
-    private func openPickedRoom(_ conversation: SearchConversation, in session: AccountSession, following text: String) {
+    func openPickedRoom(_ room: RoomId, mark: SearchRoomMark, in session: AccountSession, following text: String = "") {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
-        let room = conversation.room
-        let answering = session.opensDirectMessage(room, mark: conversation.mark)
+        let answering = session.opensDirectMessage(room, mark: mark)
         leaveActivityForConversation(in: session)
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
@@ -450,8 +449,7 @@ extension MainWindowController {
             guard let self, let session, let input, shell?.returningComposer === input,
                 isLatestNavigation(ticket), self.session === session, session.drawsInWindow else { return }
             input.openEditor = nil
-            let leavesDMs = session.listView.tab == .directMessages &&
-                (conversation.mark == .privateRoom || conversation.mark == .publicRoom)
+            let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
             show(room, of: key.account, anchor: .liveEnd, thread: .main, record: .room(key.account, room),
                  navigation: ticket, interactive: true, prepared: opening, revealingIn: leavesDMs ? .all : nil)
             resumeHistoryTyping(ticket, in: pane.composer)

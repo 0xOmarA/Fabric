@@ -9,6 +9,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestStore
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Foundation
@@ -23,6 +24,45 @@ import Testing
 struct ForwardFailureCompositionTests {
     /// Alice's message in Room 0, the one forwarded.
     nonisolated static let message = try! EventId("$m0-0:fabric.test")
+
+    @Test func onlyTheCurrentConfirmationCanOpenTheForwardDestination() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let editor = try #require(window.pane.composer?.textView)
+        editor.insertText("Waiting for a reply", replacementRange: editor.selectedRange())
+        let row = try #require(window.timeline.displayed.first { $0.id == .item(.event(Self.message)) })
+        var prior: ContentLinkButton?
+        for room in open.rooms.dropFirst() {
+            open.scene.prompts.conversation = room
+            let previous = window.toasts.showing
+            window.timeline.perform(.forward, on: row)
+            await open.scene.settle { window.toasts.showing != nil && window.toasts.showing !== previous }
+            let confirmation = try #require(window.toasts.showing)
+            let link = try #require(confirmation.subviews.compactMap { $0 as? ContentLinkButton }.first)
+            if let prior {
+                prior.performClick(nil)
+                #expect(window.toasts.showing === confirmation)
+            }
+            #expect(open.session.shownRoom == open.rooms[0])
+            #expect(editor.string == "Waiting for a reply")
+            prior = link
+        }
+        let link = try #require(prior)
+        let shell = try #require(window.window as? ShellWindow)
+        shell.keyboardNavigation = { true }
+        try #require(shell.makeFirstResponder(link))
+        await open.scene.time.advance(by: ToastView.onScreen + .milliseconds(100))
+        #expect(window.toasts.showing != nil)
+        #expect(shell.firstResponder === link)
+        link.performClick(nil)
+        await open.scene.settle { open.session.shownRoom == open.rooms[2] }
+        #expect(window.toasts.showing == nil)
+        window.perform(.back)
+        await open.scene.settle { window.pane.composer?.textView.string == "Waiting for a reply" }
+        #expect(open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
 
     /// With the account's disk full, Alice picks Room 1 in the chooser for Forward… on her message in Room 0's
     /// timeline. The composer reports a full disk, no sheet or toast appears, and Room 1 holds no copy.

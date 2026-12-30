@@ -19,6 +19,36 @@ package final class ToastView: AppKitToastView, PointerHoverable {
     }
     /// What the toast confirms.
     package let toast: Toast
+    private var follow: (() -> Void)?
+
+    /// Use the whole confirmation as one link, including its margins.
+    func offerDestination(inline: Bool, contrast: ContrastSetting, follow: @escaping () -> Void) {
+        self.follow = follow
+        let link = ContentLinkButton(
+            title: label.stringValue, font: label.font ?? ContentLinkButton.standardFont,
+            ink: inline ? .theme(.railGlyph) : .fixed(.glassLabel), trailingSymbol: SymbolUse(.chevronRight, 10, .semibold))
+        link.contrast = contrast
+        if inline {
+            // The link already includes its arrow. Don't reserve the capsule's
+            // icon slot and padding at the expense of covering a message.
+            capsule.isHidden = true
+            setFrameSize(CGSize(width: link.intrinsicContentSize.width + 12, height: bounds.height))
+        }
+        link.frame = bounds
+        link.target = self
+        link.action = #selector(openDestination)
+        link.activatesFocusedReturn = true
+        link.setAccessibilityLabel(label.stringValue)
+        link.setAccessibilityHelp(L10n.draftsPageViewRoom())
+        label.isHidden = true
+        symbol.isHidden = true
+        addSubview(link)
+    }
+
+    @objc private func openDestination() {
+        guard !isHiddenOrHasHiddenAncestor, let window = ShellWindow.holding(self), !window.isUnderSheet else { return }
+        follow?()
+    }
 
     /// Applies the host's current display and appearance options to the toast face.
     package init(_ toast: Toast, text: String, transparency: TransparencySetting, appearance: DesignAppearance, inline: Bool = false) {
@@ -128,13 +158,26 @@ package final class ToastPresenter {
     }
 
     /// Prefer the unused part of the title bar when the confirmation fits there.
-    package func show(_ toast: Toast, bottomInset: CGFloat, options: DisplayOptions, band: ToolbarBandView? = nil) {
+    package func show(
+        _ toast: Toast, bottomInset: CGFloat, options: DisplayOptions, band: ToolbarBandView? = nil, follow: (() -> Void)? = nil
+    ) {
         dismiss()
         let text = words(toast)
         let appearance = DesignAppearance(host.effectiveAppearance, contrast: options.contrast)
-        var view = ToastView(toast, text: text, transparency: options.transparency, appearance: appearance, inline: band != nil)
+        func makeView(inline: Bool) -> ToastView {
+            let view = ToastView(toast, text: text, transparency: options.transparency, appearance: appearance, inline: inline)
+            if let follow {
+                view.offerDestination(inline: inline, contrast: options.contrast) { [weak self, weak view] in
+                    guard let self, let view, self.showing === view else { return }
+                    self.dismiss()
+                    follow()
+                }
+            }
+            return view
+        }
+        var view = makeView(inline: band != nil)
         if band?.placeConfirmation(view) != true {
-            if band != nil { view = ToastView(toast, text: text, transparency: options.transparency, appearance: appearance) }
+            if band != nil { view = makeView(inline: false) }
             view.frame.origin = CGPoint(x: ((host.bounds.width - view.frame.width) / 2).rounded(), y: bottomInset + ToastView.aboveComposer)
             host.addSubview(view)
         }
@@ -159,6 +202,10 @@ package final class ToastPresenter {
         departure?.cancel()
         departure = schedule(ToastView.onScreen) { [weak self, weak view] in
             guard let self, let view, self.showing === view, !view.isHovered else {
+                return
+            }
+            if let key = ShellWindow.holding(view)?.firstResponder as? NSView, key.isDescendant(of: view) {
+                self.scheduleDeparture(of: view)
                 return
             }
             self.dismiss()

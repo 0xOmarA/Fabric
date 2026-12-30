@@ -29,6 +29,7 @@ extension MainWindowController {
         let source: TimelineKey
         /// The exact room the user chose.
         let destination: RoomId
+        let mark: SearchRoomMark
         /// The destination as it appeared in its chooser, with a distinguishing address when needed.
         let name: String
         /// The comment written to go before the copy; none when empty.
@@ -74,7 +75,11 @@ extension MainWindowController {
                 return
             }
             let name = ConversationChoice.display(choices)[index].menuTitle
-            var attempt = ForwardAttempt(event: event, revision: revision, source: timeline, destination: picked.room, name: name)
+            let mark: SearchRoomMark = switch choices[index].face {
+            case .person(let user, _): .person(user)
+            case .room(let access): access == .open ? .publicRoom : .privateRoom
+            }
+            var attempt = ForwardAttempt(event: event, revision: revision, source: timeline, destination: picked.room, mark: mark, name: name)
             attempt.comment = picked.comment
             self.submitForward(attempt, in: session, through: forwarding)
         }
@@ -193,7 +198,13 @@ extension MainWindowController {
             // A retry sends the copy only: the comment went, or was said not to, with the first attempt.
             switch await forwarding.forward(attempt.event, revision: attempt.revision, to: attempt.destination, comment: retry ? nil : attempt.comment) {
             case .sent:
-                if ui.isLive, self.session === session { self.showToast(.forwarded(destination: attempt.name)) }
+                guard ui.isLive, self.session === session else { return }
+                let room = attempt.destination, mark = attempt.mark
+                self.showToast(.forwarded(destination: attempt.name)) { [weak self, weak session] in
+                    guard let self, let session, self.session === session, session.ui.isLive, session.drawsInWindow else { return }
+                    closeSearch(restore: false)
+                    openPickedRoom(room, mark: mark, in: session)
+                }
             case .notForwardable:
                 self.sayForwardFailure(.forwardUnreadable, from: attempt.source, in: session, attempt: attempt)
             case .changed:
@@ -239,7 +250,7 @@ extension MainWindowController {
     }
 
     /// Keep feedback about a changed message clear of the wording the person needs to reread.
-    func showToast(_ toast: Toast, avoiding event: EventId? = nil) {
+    func showToast(_ toast: Toast, avoiding event: EventId? = nil, follow: (() -> Void)? = nil) {
         var bottom = pane.composerSurface.frame.maxY
         if let event, let row = timeline.shownRowView(of: .item(.event(event))), row.isDescendant(of: pane.body) {
             let occupied = row.convert(row.bounds, to: pane.body)
@@ -252,7 +263,7 @@ extension MainWindowController {
         case .linkCopied, .messageLinkCopied, .codeCopied, .fileSaved, .forwarded: toolbar.band
         default: nil
         }
-        toasts.show(toast, bottomInset: bottom, options: shell.options.options, band: band)
+        toasts.show(toast, bottomInset: bottom, options: shell.options.options, band: band, follow: follow)
     }
 
     /// A toast's departure after its time on screen, slept on the window's clock (`time`) in the window's `tasks`, so a
