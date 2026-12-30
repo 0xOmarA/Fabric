@@ -3086,7 +3086,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .sidebarLinkThreads: return .literal("Threads")
         case .sidebarLinkDraftsAndSent: return .literal("Drafts & sent")
         case .sidebarLinkDirectories: return .literal("Directories")
-        case .sidebarFavouritesHint: return .literal("Drag and drop important stuff here")
+        case .sidebarFavouritesHint: return .literal("Drop here to star")
         case .sidebarRowMoreActions: return .literal("More Actions")
         case .sidebarNewTagTitle: return .literal("New Tag")
         case .sidebarNewTagName: return .literal("Name")

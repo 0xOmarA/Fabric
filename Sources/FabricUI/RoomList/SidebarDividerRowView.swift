@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricStrings
 
 /// The rule between the links atop the Home list and its sections (DESIGN.md 3.4.3), Slack's sidebar divider (the
 /// reference Slack, 2026-12-05): a 24 pt row with a 1 pt `listDivider` line 12 pt down, inset 12 pt from the pane's inner
@@ -6,6 +7,10 @@ package import AppKit
 package final class SidebarDividerRowView: NSTableRowView {
     /// The reuse identifier of the rule's row.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.divider")
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if oldValue != sidebarPalette { needsDisplay = true } }
+    }
+    var listSize = ListSize.medium
 
     /// An empty row.
     package override init(frame frameRect: NSRect) {
@@ -35,8 +40,29 @@ package final class SidebarDividerRowView: NSTableRowView {
         FabricColor.resolved(.listDivider, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color
     }
 
-    /// The line.
+    /// The same gap can take the first starred conversation. Keep the rows
+    /// under the pointer in place for the entire drag.
+    var offersStar = false {
+        didSet {
+            guard oldValue != offersStar else { return }
+            setAccessibilityElement(offersStar)
+            setAccessibilityRole(.staticText)
+            setAccessibilityLabel(offersStar ? L10n.sidebarFavouritesHint() : nil)
+            needsDisplay = true
+        }
+    }
+
+    /// The rule gives way to a labelled drop target only during a drag.
     package override func drawBackground(in dirtyRect: NSRect) {
+        if offersStar {
+            let label = NSAttributedString(string: L10n.sidebarFavouritesHint(), attributes: [
+                .foregroundColor: sidebarPalette.color(.listTextUnread, in: sidebarPalette.appearance(effectiveAppearance)),
+                .font: FabricFont.font(.listHint, list: listSize),
+            ])
+            let size = label.size()
+            label.draw(at: NSPoint(x: (bounds.midX - size.width / 2).rounded(), y: (bounds.midY - size.height / 2).rounded()))
+            return
+        }
         ruleColour.setFill()
         ruleRect.fill(using: .sourceOver)
     }

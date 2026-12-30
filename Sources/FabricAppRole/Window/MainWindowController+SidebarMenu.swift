@@ -30,7 +30,7 @@ extension MainWindowController {
         case .room(let item, let section): return roomMenu(of: item, in: section, session: session)
         case .header(let header): return sectionMenu(of: header.section, list: source ?? session.list, session: session)
         case .add(let section): return addMenu(of: section)
-        case .link, .divider, .hint: return nil
+        case .link, .divider: return nil
         }
     }
 

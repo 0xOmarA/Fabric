@@ -70,8 +70,8 @@ struct SidebarListTests {
         RowUserTag(name: TagName(wireValue: "u.\(name)"), displayName: name, order: order)
     }
 
-    /// The section headers, room names, Add rows, links, rule and hints of `rows`, top to bottom ("[Rooms]", "Design",
-    /// "+Rooms", ">Directories", "---", "?Favourites").
+    /// The section headers, room names, Add rows, links and rule of `rows`, top to bottom ("[Rooms]", "Design",
+    /// "+Rooms", ">Directories", "---").
     static func outline(_ rows: [SidebarRow]) -> [String] {
         rows.map { row in
             switch row {
@@ -80,7 +80,6 @@ struct SidebarListTests {
             case .add(let section): "+\(section.title)"
             case .link(let link): ">\(link.title)"
             case .divider: "---"
-            case .hint(let section): "?\(section.title)"
             }
         }
     }

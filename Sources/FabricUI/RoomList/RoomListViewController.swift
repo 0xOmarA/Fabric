@@ -56,7 +56,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 case let row as SidebarSectionHeaderView: row.sidebarPalette = palette
                 case let row as SidebarAddRowView: row.sidebarPalette = palette
                 case let row as SidebarLinkRowView: row.sidebarPalette = palette
-                case let row as SidebarHintRowView: row.sidebarPalette = palette
+                case let row as SidebarDividerRowView: row.sidebarPalette = palette
                 default: break
                 }
             }
@@ -543,25 +543,10 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         revealedRow = nil
     }
 
-    /// The empty Starred header stays a drop target even where the coaching row would push rooms out of sight.
-    private var showsFavouritesHint = true
-
     /// Frames the header and list down to the window's footer and tracks the pointer over the list.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        // Lay out the rows that will actually occupy the shorter pane before
-        // deciding how far the selection needs to scroll.
-        let fits = view.bounds.height >= 580
-        let resizedSelection = fits != showsFavouritesHint && table.selectedRow >= 0
-            && listVisibleRect.contains(table.rect(ofRow: table.selectedRow))
-        if fits != showsFavouritesHint {
-            showsFavouritesHint = fits
-            if rows.contains(where: { $0.id == .header(.favourites) }) {
-                reloadRows(keepingScrollPosition: true, rebuildTable: true)
-            }
-        }
         frameList()
-        if resizedSelection { revealSelectedRow() }
         remeasurePreviews()
         if tracking == nil {
             let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
@@ -571,13 +556,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
         hover.recompute()
         updateMentionsCapsule()
-        // The landing may have been clamped while the window was still
-        // growing. Don't leave the tail of the Starred instructions by itself.
-        if let revealedRow, rows.indices.contains(table.selectedRow), rows[table.selectedRow].id == revealedRow,
-            let first = visibleRows.first, rows.indices.contains(first),
-            case .hint = rows[first], table.rect(ofRow: first).minY < listVisibleRect.minY {
-            revealSelectedRow(alignAfterClamp: true)
-        }
         revealJoinedRoomIfReady()
         loadMoreIfNeeded()
     }
@@ -983,7 +961,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             moveCursor(to: 0)
         case .room:
             if table.selectedRow < 0 { table.movingKeyboardCursor { moveCursor(to: 0) } }
-        case .add, .divider, .hint:
+        case .add, .divider:
             break
         }
         return true
@@ -1231,8 +1209,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     }
 
     /// Up or Down in the list: moves the keyboard cursor to the row, section header, Add row or link above or below it
-    /// (C33), so a collapsed section's header stays reachable whatever rows it lists; the rule under the links and an
-    /// empty section's hint are passed over. A header, the Add row or a link takes the cursor and leaves the selection;
+    /// (C33), so a collapsed section's header stays reachable whatever rows it lists; the rule under the links is passed
+    /// over. A header, the Add row or a link takes the cursor and leaves the selection;
     /// a room gets the keyboard highlight until Return opens it. With no cursor, Down starts at the top and Up at
     /// the bottom, including in the headerless DMs view.
     package func step(_ step: RowStep) -> Bool {
@@ -1261,7 +1239,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             focus(rows[target].id)
             table.scrollRowToVisible(target)
             announceFocus(at: target)
-        case .divider, .hint:
+        case .divider:
             break
         case .room:
             focus(nil)
@@ -1275,11 +1253,11 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
     }
 
-    /// Whether the keyboard cursor stops on `row`: every row but the rule under the links and an empty section's hint.
+    /// Whether the keyboard cursor stops on `row`: every row but the rule under the links.
     private static func takesCursor(_ row: SidebarRow) -> Bool {
         switch row {
         case .header, .room, .add, .link: true
-        case .divider, .hint: false
+        case .divider: false
         }
     }
 
@@ -1299,7 +1277,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             openAddMenu(section)
         case .link(let link):
             openLink(link)
-        case .divider, .hint:
+        case .divider:
             return false
         }
         return true
@@ -1888,8 +1866,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         // Slack's sidebar folds and unfolds a section's rows at once; only its caret turns.
         RowHeightChange.commit {
             if rebuildTable, scope == .directMessages || !plan.batches.isEmpty {
-                // Also used at the size boundary, where inserting an offscreen hint during
-                // layout can leave a reused row halfway over its neighbour.
                 table.reloadData()
             } else {
                 table.beginUpdates()
@@ -1909,8 +1885,6 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             case (.link(let link), let view as SidebarLinkRowView):
                 view.configure(link, listSize: environment.listSize)
                 view.badge = badge(of: link)
-            case (.hint(let section), let view as SidebarHintRowView):
-                view.configure(section, listSize: environment.listSize)
             default:
                 break
             }
@@ -1928,7 +1902,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                     return before != header.first
                 case .room(let item, _):
                     return previewLines.resized(item.id, since: linesBefore)
-                case .add, .link, .divider, .hint:
+                case .add, .link, .divider:
                     return false
                 }
             })
@@ -2227,7 +2201,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 : SidebarLayout.rows(
                     of: items, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
                     locale: self.environment.locale, adding: self.findText.isEmpty,
-                    links: self.findText.isEmpty ? self.links : [], showsHint: self.showsFavouritesHint)
+                    links: self.findText.isEmpty ? self.links : [])
         }
         var next = layout(selectedSection)
         guard let room = selectedRoom else {
@@ -2962,12 +2936,9 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return view
         case .divider:
             let view = tableView.makeView(withIdentifier: SidebarDividerRowView.reuseIdentifier, owner: nil) as? SidebarDividerRowView ?? SidebarDividerRowView()
-            view.alphaValue = dragAlpha(of: rows[row])
-            return view
-        case .hint(let section):
-            let view = tableView.makeView(withIdentifier: SidebarHintRowView.reuseIdentifier, owner: nil) as? SidebarHintRowView ?? SidebarHintRowView()
             view.sidebarPalette = sidebarPalette
-            view.configure(section, listSize: environment.listSize)
+            view.listSize = environment.listSize
+            view.offersStar = offersFirstStar
             view.alphaValue = dragAlpha(of: rows[row])
             return view
         }
@@ -3125,8 +3096,6 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return heights.height(of: .link, density: rowDensity, listSize: environment.listSize)
         case .divider:
             return heights.height(of: .divider, density: rowDensity, listSize: environment.listSize)
-        case .hint:
-            return heights.height(of: .hint, density: rowDensity, listSize: environment.listSize)
         }
     }
 
@@ -3227,8 +3196,6 @@ nonisolated package enum RowHeightKind: Sendable, Hashable {
     case link
     /// The rule under the links.
     case divider
-    /// An empty section's hint.
-    case hint
 }
 
 /// The row heights by kind, density and list size, computed once each (3.4.1: the height method is a lookup).
@@ -3259,7 +3226,6 @@ nonisolated package struct RowHeightCache: Sendable {
             case .header: SidebarSectionHeaderView.height(first: false, listSize: listSize)
             case .add, .link: RoomListDensity.compact.rowHeight(listSize)
             case .divider: SidebarRowMetrics.dividerHeight
-            case .hint: SidebarRowMetrics.hintHeight
             }
         heights[key] = height
         return height
@@ -3601,11 +3567,17 @@ extension RoomListViewController {
             return refusingSections.contains(header.section) ? 0.5 : 1
         case .room(let item, let section):
             return refusingSections.contains(section) || (item.id == source.room && section == source.section) ? 0.5 : 1
-        case .add(let section), .hint(let section):
+        case .add(let section):
             return refusingSections.contains(section) ? 0.5 : 1
         case .link, .divider:
             return 1
         }
+    }
+
+    /// Only a local conversation drag in an unfiltered list can introduce
+    /// Starred. Once it exists its own heading accepts the drop.
+    private var offersFirstStar: Bool {
+        dragSource != nil && !filter.isOn && !rows.contains { $0.id == .header(.favourites) }
     }
 
     /// Sets the opacity of every row view the table holds.
@@ -3613,6 +3585,7 @@ extension RoomListViewController {
         table.enumerateAvailableRowViews { view, index in
             if rows.indices.contains(index) {
                 view.alphaValue = dragAlpha(of: rows[index])
+                if let divider = view as? SidebarDividerRowView { divider.offersStar = offersFirstStar }
             }
         }
     }
@@ -3627,7 +3600,9 @@ extension RoomListViewController {
         else {
             return nil
         }
-        let members = rows.indices.filter { rows[$0].section == landing.section }
+        let members = rows.indices.filter {
+            rows[$0].section == landing.section || ($0 == landing.tableRow && rows[$0] == .divider)
+        }
         guard let first = members.first, let last = members.last else {
             return nil
         }
@@ -3638,8 +3613,7 @@ extension RoomListViewController {
             case .before(let room):
                 lineY = rows.indices.first { rows[$0].id == .room(room, landing.section) }.map { table.rect(ofRow: $0).minY }
             case .end:
-                // The line goes under the section's last room, above an Add row; an empty section, which shows its
-                // hint, draws its fill alone.
+                // Draw the line below the last room. An empty section uses just its heading's fill.
                 lineY = members.last { rows[$0].item != nil }.map { table.rect(ofRow: $0).maxY }
             }
         }
@@ -3649,19 +3623,18 @@ extension RoomListViewController {
     }
 
     /// The section and place under a drop at table row `row`: on a header, that section's end; above a room's row,
-    /// before it in its section (past the lifted row itself); on or above an Add row or an empty section's hint, its
-    /// section's end; above a header or below the last row, the end of the section above; nowhere on the links or
-    /// their rule.
+    /// before it in its section (past the lifted row itself); on or above an Add row, its
+    /// section's end; above a header or below the last row, the end of the section above; the rule offers a first star.
     private func landing(row: Int, operation: NSTableView.DropOperation, lifted: SidebarDragSource)
         -> (section: SidebarSectionID, place: SidebarDropPlace, tableRow: Int, operation: NSTableView.DropOperation)?
     {
+        if rows.indices.contains(row), case .divider = rows[row], offersFirstStar {
+            return (.favourites, .end, row, .on)
+        }
         if operation == .on, rows.indices.contains(row), case .header(let header) = rows[row] {
             return (header.section, .end, row, .on)
         }
         if rows.indices.contains(row), case .add(let section) = rows[row] {
-            return (section, .end, row, .above)
-        }
-        if rows.indices.contains(row), case .hint(let section) = rows[row] {
             return (section, .end, row, .above)
         }
         if rows.indices.contains(row), case .room(_, let section) = rows[row] {
