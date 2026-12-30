@@ -355,6 +355,12 @@ struct SidebarListControllerTests {
         list.table.keyDown(with: down)
         await window.run { window.scheduler.state == .paused }
         let afterKey = ringed(list.table.selectedRow)
+        let current = try #require(list.table.rowView(atRow: first, makeIfNecessary: false) as? RoomListRowView)
+        let pending = try #require(list.table.rowView(atRow: list.table.selectedRow, makeIfNecessary: false) as? RoomListRowView)
+        #expect(current !== pending && current.showsSelection && !pending.showsSelection)
+        #expect(list.room(atRow: first) == list.selectedRoom)
+        _ = window.window.makeFirstResponder(nil)
+        #expect(current.showsSelection && !pending.keyboardFocused && !pending.showsSelection)
         window.close()
         await store.release()
 

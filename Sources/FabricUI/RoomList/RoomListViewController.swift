@@ -1061,11 +1061,16 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         }
     }
 
-    /// The draft takes precedence over the selection used by a room transition.
+    /// Arrow keys move the ring. The filled row belongs to the open conversation
+    /// until Return commits a new one, including across a delayed opening.
     private func heldSelection(for row: SidebarRowID) -> Bool? {
         if findingDirect, case .room(let room, _) = row { return room == directMatch }
         if selectionCovered { return false }
-        return heldSelectionLook.map { $0 == row }
+        if let heldSelectionLook { return heldSelectionLook == row }
+        if cursorRoom != nil, case .room(let room, let section) = row {
+            return selectedRoom == room && selectedSection == section
+        }
+        return nil
     }
 
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
@@ -1330,6 +1335,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 view.keyboardFocused = view.link.map { .link($0) == shown } ?? false
             } else if let view = view as? RoomListRowView {
                 view.keyboardFocused = holdsKeyboardCursor(index)
+                if rows.indices.contains(index) { view.heldSelected = heldSelection(for: rows[index].id) }
             }
         }
     }
