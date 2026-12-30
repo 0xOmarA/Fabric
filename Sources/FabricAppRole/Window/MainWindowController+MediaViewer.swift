@@ -390,8 +390,8 @@ final class WindowMediaViewerSource: MediaViewerSource {
         guard let item, let window else {
             return
         }
-        if item.searchOrigin?.account == account, window.session?.surface.key == account, window.search?.isOpen == true {
-            window.search?.page.revealFile(item.id)
+        if item.searchOrigin?.account == account, window.session?.surface.key == account, let search = window.search, search.isOpen {
+            search.page.revealFile(item.id, keepingPreview: search.presenter.chosen)
         }
         for timeline in [window.pane.timeline, window.threadCard.timeline] {
             if let media = timeline.environment.media {

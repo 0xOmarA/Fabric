@@ -1063,7 +1063,12 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let fileRow = held.searchFileRow
         let item = fileRow?.row ?? held
         let words = Self.markedWords(of: card.result)
-        let files = fileRow.map { fileCards(of: card, file: $0.file, words: words) } ?? []
+        let files: [SearchPageFileCard]
+        if let fileRow, case .media(let media) = held.content {
+            files = [embeddedFile(in: card, media: media, kind: fileRow.file.kind, words: words)]
+        } else {
+            files = []
+        }
         files.first?.showPicture(messageRows.media.image(for: held.id))
         let key = messageRows.layoutTimeline(of: card.result.record.room)
         let layout = messageRows.textLayout
@@ -1101,39 +1106,31 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let configuration = TimelineRowConfiguration(
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
-        card.showRow(configuration, height: rowHeight, cut: cut, marks: words, files: files, textless: captionless)
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: words, files: files, textless: captionless, available: CGFloat(layoutWidth.points))
         card.showPills(for: model.item(of: event).flatMap { TimelineRowHeader.header(of: $0.content) })
         return card.height(at: width)
     }
 
-    /// The file card of `card`'s message: the one it shows, or a new one naming `file`, shared by its sender on its day.
-    private func fileCards(of card: SearchPageCardView, file: SearchAttachment, words: [String]) -> [SearchPageFileCard] {
-        if let shown = card.fileCards.first, shown.file == file {
-            return card.fileCards
+    /// The surrounding result already offers Share, More and Go to Message.
+    /// Only the tile opens the attachment. Recheck the current item before acting.
+    private func embeddedFile(in card: SearchPageCardView, media: MediaItem, kind: SearchFileKind, words: [String]) -> SearchPageFileCard {
+        let file = SearchAttachment(name: media.shownName, kind: kind)
+        let detail = TimelineRowLines.fileDetail(of: media, name: file.name)
+        if let shown = card.fileCards.first, shown.file == file, shown.shared.stringValue == detail { return shown }
+        let tile = SearchPageFileCard(file: file, shared: detail, marks: words) { [weak self, weak card] in
+            guard let self, let card, case .media(let current) = rowItem(of: card).content else { return }
+            savedFile(current, card.result)
         }
-        let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: model.calendar, locale: locale))
-        let shared = SearchPageWords.sharedBy(card.result.senderName, on: card.result.record.sent, now: model.now, style: style)
-        let made = SearchPageFileCard(file: file, shared: shared, marks: words, offersActions: true)
-        made.acted = { [weak self, weak card] action, button in
-            guard let self, let card else { return }
-            fileActed(action, in: card, from: button)
+        tile.openResult = { [weak self, weak card] in
+            guard let self, let card, case .media(let current) = rowItem(of: card).content else { return }
+            FormKit.window(of: document)?.makeFirstResponder(document)
+            if let pictures = pictures(opening: card.result.record.event) {
+                openedPictures(pictures)
+            } else {
+                openedFile(current, card.result.record.room)
+            }
         }
-        return [made]
-    }
-
-    /// An action over a hovered file card: Download and File details act on its file, Share and More as the result's own.
-    private func fileActed(_ action: SearchPageFileAction, in card: SearchPageCardView, from button: NSView) {
-        let media: MediaItem? = if case .media(let media) = rowItem(of: card).content { media } else { nil }
-        switch action {
-        case .download:
-            if let media { savedFile(media, card.result) }
-        case .details:
-            if let media { openedFile(media, card.result.record.room) }
-        case .share:
-            act(.forward, on: card.result, from: button)
-        case .more:
-            act(.more, on: card.result, from: button)
-        }
+        return tile
     }
 
     /// Keep short posts and checklists intact. On longer posts keep one
@@ -1570,11 +1567,20 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// to unrelated media from the room that happened to contain the first hit.
     private func pictures(opening event: EventId) -> MediaViewerSequence? {
         guard let account = messageRows?.account else { return nil }
-        let pictures = rowItems.compactMap { hit -> MediaViewerItem? in
-            guard case .file(let file) = hit, case .media(let media)? = model.item(of: file.event)?.content,
-                var picture = MediaViewerItem(media), picture.id == file.event
-            else { return nil }
-            picture.searchOrigin = TimelineKey(account: account, room: file.room, thread: file.thread)
+        let pictures: [MediaViewerItem] = (cards.isEmpty ? rowItems : cards.map { .message($0.result) }).compactMap { hit in
+            let event: EventId
+            let room: RoomId
+            let thread: ThreadSelection
+            switch hit {
+            case .file(let file):
+                (event, room, thread) = (file.event, file.room, file.thread)
+            case .message(let result):
+                (event, room, thread) = (result.record.event, result.record.room, result.record.thread)
+            case .conversation, .person: return nil
+            }
+            guard case .media(let media)? = model.item(of: event)?.content,
+                  var picture = MediaViewerItem(media), picture.id == event else { return nil }
+            picture.searchOrigin = TimelineKey(account: account, room: room, thread: thread)
             return picture
         }
         guard let index = pictures.firstIndex(where: { $0.id == event }) else { return nil }
@@ -1582,7 +1588,14 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     }
 
     /// Return from the viewer to the last picture visited, even after paging.
-    package func revealFile(_ event: EventId) {
+    package func revealFile(_ event: EventId, keepingPreview: Bool) {
+        if let card = cards.first(where: { $0.result.record.event == event }), let file = card.fileCards.first {
+            // A side-by-side selection still names the visible conversation.
+            // Otherwise continue keyboard traversal from the last picture seen.
+            if !keepingPreview { select(event) }
+            file.scrollToVisible(file.bounds)
+            return
+        }
         guard let index = rowItems.firstIndex(where: { SearchPageRow.key($0) == .file(event) }) else { return }
         select(nil)
         selectedRow = .file(event)

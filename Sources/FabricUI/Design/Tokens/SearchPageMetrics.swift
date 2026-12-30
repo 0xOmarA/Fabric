@@ -133,10 +133,10 @@ nonisolated package enum SearchPageMetrics {
     static let emptyBelowSort: CGFloat = 120
     /// A file card under a result's text, as Slack's: its width and height, the space above the first and between
     /// cards, the lead's inset, the words' leading edge, the name's and second line's tops, the lead's corners, and the
-    /// first card's top under the sender's baseline when the message has no text, the hover actions' inset and their More's width.
+    /// first card's top under the sender's baseline when the message has no text.
     static let fileCard = (
         width: CGFloat(300), height: CGFloat(62), gap: CGFloat(8), leadInset: CGFloat(13), wordsX: CGFloat(61), nameTop: CGFloat(10.5),
-        nameHeight: CGFloat(18), sharedTop: CGFloat(33), sharedHeight: CGFloat(16), leadRadius: CGFloat(8), belowName: CGFloat(12), actionsInset: CGFloat(12), moreWidth: CGFloat(28))
+        nameHeight: CGFloat(18), sharedTop: CGFloat(33), sharedHeight: CGFloat(16), leadRadius: CGFloat(8), belowName: CGFloat(12))
     /// The result's ordinary outline.
     static let cardStroke: CGFloat = 1
     /// The heavier outline of the selected result.

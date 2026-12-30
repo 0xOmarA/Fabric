@@ -160,7 +160,7 @@ package final class SearchPageCardView: SearchResultCardView {
     /// Shows the pills of the message's `header` as its conversation holds it.
     func showPills(for header: EventHeader?) {
         let replies: ThreadReplyCount? = if case .root(let count, _)? = header?.thread { count } else { nil }
-        showPills(Self.pills(replies: replies, reactions: header?.reactions ?? [], files: fileCards.count))
+        showPills(Self.pills(replies: replies, reactions: header?.reactions ?? []))
     }
 
     /// Where the sender line ends after any security badge, in the card's message view.
@@ -175,8 +175,11 @@ package final class SearchPageCardView: SearchResultCardView {
         ServerInstant(milliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()))
     }
 
-    /// The row's text when a press at `point` (in the row) lands on a link or pill of it; nil leaves it to the card.
+    /// File tiles and links are independent targets inside the message.
     private func press(at point: CGPoint) -> NSView? {
+        for file in fileCards {
+            if let target = file.hitTest(point) { return target }
+        }
         let text = row.textView
         let textPoint = text.convert(point, from: row)
         // Prepared regions can arrive before AppKit places the row. Only the visible text can take a press.
@@ -239,7 +242,7 @@ package final class SearchPageCardView: SearchResultCardView {
     /// with Show More under it while `cut` and `files` under its text (under the name line when `textless`); nil shows no
     /// message (a page without the window's text layout).
     package func showRow(
-        _ configuration: TimelineRowConfiguration?, height: CGFloat, cut: Bool, marks: [String], files: [SearchPageFileCard] = [], textless: Bool = false
+        _ configuration: TimelineRowConfiguration?, height: CGFloat, cut: Bool, marks: [String], files: [SearchPageFileCard] = [], textless: Bool = false, available: CGFloat = .greatestFiniteMagnitude
     ) {
         drawsRow = configuration != nil
         if let configuration {
@@ -272,10 +275,10 @@ package final class SearchPageCardView: SearchResultCardView {
         let card = SearchPageMetrics.fileCard
         let bottom = TimelineRowMetrics.runBottom
         var y = textless ? TimelineRowLines.nameBaseline + card.belowName : height - bottom + card.gap
-        row.frame = CGRect(x: 0, y: 0, width: Self.rowWidth(of: self), height: textless ? y : height)
+        row.frame = CGRect(x: 0, y: 0, width: Self.rowWidth(of: self), height: textless ? max(y, TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide) : height)
         row.autoresizingMask = [.width]
         for file in files {
-            file.frame = CGRect(x: TimelineRowMetrics.textLeading, y: y, width: card.width, height: card.height)
+            file.frame = CGRect(x: TimelineRowMetrics.textLeading, y: y, width: min(available, file.preferredWidth), height: card.height)
             y += card.height + card.gap
         }
         showMessage(body, height: y - card.gap + bottom, foldX: TimelineRowMetrics.textLeading, folded: cut && !whole)
@@ -293,10 +296,8 @@ package final class SearchPageCardView: SearchResultCardView {
     }
 }
 
-/// A file under a result's text, as Slack's result draws it, and a file of the Files results (DESIGN 3.6.3): a 36 pt lead
-/// (the picture the conversation shows for it once there is one, else a document's or a picture's glyph), the name with
-/// the query marked and its second line ("Shared by … on …" under a result, "sender · conversation · date" in the Files
-/// results), on a card whose edge lightens under the pointer.
+/// A file in search. The message already identifies the person and the
+/// room, so an embedded tile uses the second line for type and size.
 package final class SearchPageFileCard: FlippedProgrammaticView {
     /// The attachment variant of the common result plate.
     private let plate = searchResultPlate(attachment: true)
@@ -308,16 +309,12 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
     private let glyph: NSImage
     /// The name.
     private let name = searchLabel(FabricFont.font(size: 15, weight: .bold, design: .standard))
-    /// "Shared by … on …".
+    /// File information or the sender, room and date in the Files tab.
     package let shared = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The pointer's tracking area, which lightens the edge.
     private var tracking: NSTrackingArea?
-    /// Slack's Download, Share, File details and More over the hovered card, for a file under a result.
-    private let actions: RowActionsBar?
-    /// The second line's words: who shared the file and when.
-    private let sharedBy: String
-    /// A standalone Files result opens on release. The copy embedded in a
-    /// message result keeps its own action bar.
+    private let download: IconButton?
+    private let save: (() -> Void)?
     var openResult: (() -> Void)? {
         didSet { setAccessibilityRole(openResult == nil ? .staticText : .button) }
     }
@@ -329,19 +326,24 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
     private func updatePlate() {
         plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
     }
-    /// Told when one of the hovered card's actions is pressed, with its button, and with the card itself for a click.
-    package var acted: (SearchPageFileAction, NSView) -> Void = { _, _ in }
+    /// Reserve the picture's column before its thumbnail arrives.
+    private var pictureSpace: CGFloat { file.kind == .visual ? SearchFileLeadView.side : 0 }
 
-    /// A card of `file`, shared as `sharedBy` says, the words of `marks` marked in its name, with Slack's actions over it
-    /// while hovered when `offersActions`.
-    package init(file: SearchAttachment, shared sharedBy: String, marks: [String] = [], offersActions: Bool = false) {
+    /// Long names can use spare space without pushing the card outside a narrow pane.
+    var preferredWidth: CGFloat {
+        let metrics = SearchPageMetrics.fileCard
+        let labels = max(name.attributedStringValue.size().width, shared.attributedStringValue.size().width)
+        return max(metrics.width, ceil(labels) + metrics.wordsX + pictureSpace + metrics.leadInset + downloadSpace + 4)
+    }
+
+    private var downloadSpace: CGFloat { download == nil ? 0 : 36 }
+
+    package init(file: SearchAttachment, shared detail: String, marks: [String] = [], save: (() -> Void)? = nil) {
         self.file = file
-        self.sharedBy = sharedBy
-        actions = offersActions
-            ? RowActionsBar(
-                buttons: SearchPageFileAction.allCases.map(Self.actionButton), fill: FabricColor.color(.cardBackground),
-                ring: FabricColor.color(.actionsBarRing), lastWidth: SearchPageMetrics.fileCard.moreWidth)
-            : nil
+        self.save = save
+        download = save == nil ? nil : IconButton(
+            image: IconOutline.fileDownload.image(side: RowActionsBarMetrics.glyphSide), tint: .messageActionGlyph,
+            label: L10n.mediaHoverDownload(), shape: .messageAction)
         glyph = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, SearchFileLeadView.glyphSide)) ?? NSImage()
         lead = SearchFileLeadView(Self.resting(file, glyph: glyph), radius: SearchPageMetrics.fileCard.leadRadius) { appearance in
             let look = DesignAppearance(appearance)
@@ -352,48 +354,25 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
         super.init(frame: .zero)
         addSubview(plate)
         name.attributedStringValue = Self.name(file.name, marks: marks)
-        name.lineBreakMode = .byTruncatingTail
-        shared.stringValue = sharedBy
+        name.lineBreakMode = .byTruncatingMiddle
+        shared.stringValue = detail
         shared.textColor = FabricColor.color(.metaText)
         shared.lineBreakMode = .byTruncatingTail
         addSubview(lead)
         addSubview(name)
         addSubview(shared)
-        if let actions {
-            actions.isHidden = true
-            addSubview(actions)
-            for case let button as NSButton in actions.buttons {
-                button.target = self
-                button.action = #selector(actionPressed(_:))
-            }
+        if let download {
+            download.target = self
+            download.action = #selector(saveFile)
+            addSubview(download)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
-        setAccessibilityLabel("\(file.name), \(sharedBy)")
+        setAccessibilityLabel("\(file.name), \(detail)")
     }
 
-    /// One of the hover actions: Slack's glyph on a message action, tagged with its case's index.
-    private static func actionButton(_ action: SearchPageFileAction) -> IconButton {
-        let side = RowActionsBarMetrics.glyphSide
-        let (image, label): (NSImage, String) = switch action {
-        case .download: (IconOutline.fileDownload.image(side: side), L10n.mediaHoverDownload())
-        case .share: (IconOutline.shareMessage.image(side: side), L10n.searchFileShare())
-        case .details: (IconOutline.fileInfo.image(side: side), L10n.searchFileDetails())
-        case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
-        }
-        let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
-        button.colours = IconButtonColours(
-            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
-            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
-        button.tag = SearchPageFileAction.allCases.firstIndex(of: action) ?? 0
-        return button
-    }
-
-    /// A hover action was pressed.
-    @objc private func actionPressed(_ sender: NSButton) {
-        let all = SearchPageFileAction.allCases
-        guard all.indices.contains(sender.tag) else { return }
-        acted(all[sender.tag], sender)
+    @objc private func saveFile() {
+        save?()
     }
 
     /// The name in the body's ink with the matched words in the page's match colours.
@@ -430,15 +409,14 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
         let side = SearchFileLeadView.side
         let shift = ((bounds.height - card.height) / 2).rounded()
         let padding = SearchPageMetrics.labelPadding
-        let width = max(bounds.width - card.wordsX - card.leadInset + padding, 0)
-        lead.frame = CGRect(x: card.leadInset, y: (bounds.height - side) / 2, width: side, height: side)
-        name.frame = CGRect(x: card.wordsX - padding, y: shift + card.nameTop, width: width, height: card.nameHeight)
-        shared.frame = CGRect(x: card.wordsX - padding, y: shift + card.sharedTop, width: width, height: card.sharedHeight)
-        if let actions {
-            let box = RowActionsBarMetrics.box(buttons: actions.buttons.count, inRow: .zero, lastWidth: card.moreWidth)
-            let placed = CGRect(x: bounds.width - card.actionsInset - box.width, y: card.actionsInset, width: box.width, height: box.height)
-            actions.frame = RowActionsBarMetrics.frame(around: placed)
-        }
+        let extra = bounds.width >= card.width ? pictureSpace : 0
+        let height = extra == 0 ? side : side + 8
+        let x = card.wordsX + extra - padding
+        let width = max(bounds.width - x - card.leadInset - downloadSpace, 0)
+        lead.frame = CGRect(x: card.leadInset, y: (bounds.height - height) / 2, width: side + extra, height: height)
+        name.frame = CGRect(x: x, y: shift + card.nameTop, width: width, height: card.nameHeight)
+        shared.frame = CGRect(x: x, y: shift + card.sharedTop, width: width, height: card.sharedHeight)
+        download?.frame = CGRect(x: bounds.width - 40, y: floor(bounds.midY - 16), width: 32, height: 32)
     }
 
     /// Tracks the pointer over the card.
@@ -452,40 +430,26 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
         tracking = area
     }
 
-    /// The pointer came over the card: its edge lightens and its actions show.
     override package func mouseEntered(with event: NSEvent) {
         hovered = true
         updatePlate()
-        guard let actions else { return }
-        actions.isHidden = false
-        shared.attributedStringValue = Self.viewHint(of: file.name)
     }
 
-    /// The pointer left the card.
     override package func mouseExited(with event: NSEvent) {
         hovered = false
         updatePlate()
-        guard let actions else { return }
-        actions.isHidden = true
-        shared.stringValue = sharedBy
     }
 
     override package func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
+        if let download, hit === download || hit.isDescendant(of: download) { return download }
         return openResult == nil ? hit : self
     }
 
     override package func mouseDown(with event: NSEvent) {
-        if openResult != nil {
-            press.press(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
-            updatePlate()
-            return
-        }
-        guard actions != nil else {
-            super.mouseDown(with: event)
-            return
-        }
-        acted(.details, self)
+        guard openResult != nil else { super.mouseDown(with: event); return }
+        press.press(inside: bounds.contains(convert(event.locationInWindow, from: nil)))
+        updatePlate()
     }
 
     override package func mouseDragged(with event: NSEvent) {
@@ -508,35 +472,6 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
         openResult()
         return true
     }
-
-    /// The hovered card's second line, as Slack's reads: "View PNG in Fabric", the file's kind in bold.
-    private static func viewHint(of name: String) -> NSAttributedString {
-        let kind = (name as NSString).pathExtension.uppercased()
-        let shown = kind.isEmpty ? L10n.searchFileKindFallback() : kind
-        let line = NSMutableAttributedString(string: L10n.searchFileViewHint(kind: shown), attributes: [
-            .font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText),
-        ])
-        let range = (line.string as NSString).range(of: shown)
-        if range.location != NSNotFound {
-            line.addAttribute(.font, value: FabricFont.font(size: 13, weight: .bold, design: .standard), range: range)
-        }
-        let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingTail
-        line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
-        return line
-    }
-}
-
-/// The actions over a hovered file card under a result, as Slack's file card offers them.
-package enum SearchPageFileAction: CaseIterable {
-    /// Saves the file.
-    case download
-    /// Forwards its message.
-    case share
-    /// Opens the file in the viewer.
-    case details
-    /// Opens the card's menu.
-    case more
 }
 
 /// The actions over a hovered result card, as Slack's result offers them.

@@ -1,16 +1,13 @@
 package import AppKit
 
-/// The 36 pt lead of a file under a search result or in the Files results (C64, DESIGN 3.6.3): the picture the
-/// conversation already shows for the file, filling a rounded square with a hairline edge, or the file's glyph centred
-/// in that square while there is no picture (a document, a picture not loaded yet, or one that failed). Decorative: the
-/// row or card that holds it carries the file's accessible label.
+/// A thumbnail or file glyph in search. The file result carries its accessible label.
 @MainActor
 package final class SearchFileLeadView: ProgrammaticView {
     /// What the lead shows.
     package enum Content: Equatable {
         /// The file's symbol, centred.
         case glyph(NSImage)
-        /// The file's picture, filling the square.
+        /// The file's picture, fitted into the available space.
         case picture(CGImage)
         /// A kind's mark filling the square on the kind's tile, as Slack draws a PDF.
         case tile(NSImage)
@@ -67,7 +64,7 @@ package final class SearchFileLeadView: ProgrammaticView {
         self.looks = looks
         super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
         wantsLayer = true
-        picture.contentsGravity = .resizeAspectFill
+        picture.contentsGravity = .resizeAspect
         picture.cornerRadius = radius
         layer?.cornerRadius = radius
         picture.masksToBounds = true
@@ -107,14 +104,19 @@ package final class SearchFileLeadView: ProgrammaticView {
         if case .picture = content { true } else { false }
     }
 
-    /// Places the glyph in the middle and the picture over the whole square.
+    /// Keep the edges of a page or landscape visible, even in a compact result.
     override package func layout() {
         super.layout()
         let inset = (bounds.width - Self.glyphSide) / 2
         glyph.frame = isTile ? bounds : bounds.insetBy(dx: max(inset, 0), dy: max((bounds.height - Self.glyphSide) / 2, 0))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        picture.frame = bounds
+        if case .picture(let image) = content {
+            let scale = MediaViewerZoom.fittedScale(picture: CGSize(width: image.width, height: image.height), area: bounds.size)
+            let width = CGFloat(image.width) * scale
+            let height = CGFloat(image.height) * scale
+            picture.frame = CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+        }
         CATransaction.commit()
     }
 

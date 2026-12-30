@@ -1486,8 +1486,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageNotJoinedChip
     case searchPageNotJoinedSpoken
     case searchFileShare
-    case searchFileDetails
-    case searchFileKindFallback
     case searchPageShowConversations
     case searchPagePartialCoverage
     case searchPageCoverageDetails
@@ -4066,8 +4064,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchPageNotJoinedChip: return .literal("Not joined")
         case .searchPageNotJoinedSpoken: return .literal("a public conversation you haven't joined")
         case .searchFileShare: return .literal("Share")
-        case .searchFileDetails: return .literal("File details")
-        case .searchFileKindFallback: return .literal("file")
         case .searchPageShowConversations: return .literal("See gaps in search coverage")
         case .searchPagePartialCoverage: return .literal("These results cover only part of the message history.")
         case .searchPageCoverageDetails: return .literal("Search coverage")
@@ -5584,10 +5580,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case searchPageCoverageIndexing
     case searchPageCoverageOffline
     case searchPageRankedLine
-    case searchPageSharedBy
-    case searchPageSharedByToday
-    case searchPageSharedByYesterday
-    case searchFileViewHint
     case searchPageGapInRoom
     case searchPageLoadingHistory
     case searchPageLoadedHistory
@@ -8180,31 +8172,6 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 .literal("These are the best matches among the newest "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(". To narrow your search, add another word or sort by Newest."),
-            ])
-        case .searchPageSharedBy:
-            return L10nTemplate(segments: [
-                .literal("Shared by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" on "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-            ])
-        case .searchPageSharedByToday:
-            return L10nTemplate(segments: [
-                .literal("Shared by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" today"),
-            ])
-        case .searchPageSharedByYesterday:
-            return L10nTemplate(segments: [
-                .literal("Shared by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" yesterday"),
-            ])
-        case .searchFileViewHint:
-            return L10nTemplate(segments: [
-                .literal("View "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" in Fabric"),
             ])
         case .searchPageGapInRoom:
             return L10nTemplate(segments: [
@@ -12062,26 +12029,6 @@ extension L10n {
     /// One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000").
     package static func searchPageRankedLine(count: String, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.searchPageRankedLine, arguments: [.plain(count)])
-    }
-
-    /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
-    package static func searchPageSharedBy(person: UserText, date: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageSharedBy, arguments: [.user(person), .plain(date)])
-    }
-
-    /// Second line of a file under a result shared today, as Slack's ("Shared by Sara Chen today").
-    package static func searchPageSharedByToday(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageSharedByToday, arguments: [.user(person)])
-    }
-
-    /// Second line of a file under a result shared yesterday, as Slack's ("Shared by Sara Chen yesterday").
-    package static func searchPageSharedByYesterday(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchPageSharedByYesterday, arguments: [.user(person)])
-    }
-
-    /// A hovered file card's second line, as Slack's ("View PNG in Slack"); kind is the file's extension in capitals.
-    package static func searchFileViewHint(kind: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(key: L10nFormat.searchFileViewHint, arguments: [.plain(kind)])
     }
 
     /// Empty local search with one conversation that can supply more history.

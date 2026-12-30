@@ -11,6 +11,58 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchResultsPointerWindowTests {
+    @Test func embeddedFileOpensOnReleaseWithoutOpeningTheConversation() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
+        let window = try #require(open.window.window)
+        let search = try #require(open.window.search)
+        let page = search.page
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        await open.scene.settled { search.search(for: "report") }
+        await open.scene.settle { page.cards.first?.fileCards.isEmpty == false }
+        let card = try #require(page.cards.first)
+        let file = try #require(card.fileCards.first)
+        var opened: [String] = []
+        page.openedFile = { media, _ in opened.append(media.shownName) }
+        window.layoutIfNeeded()
+        let frame = file.convert(file.bounds, to: nil)
+        let inside = CGPoint(x: frame.midX, y: frame.midY)
+        let outside = CGPoint(x: frame.minX - 8, y: frame.midY)
+        let hit = try #require(window.contentView?.hitTest(inside))
+        #expect(hit === file)
+        #expect(card.row.frame.height >= TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide)
+        let down = try #require(Self.mouse(.leftMouseDown, at: inside, in: window))
+        let up = try #require(Self.mouse(.leftMouseUp, at: inside, in: window))
+        hit.mouseDown(with: down)
+        hit.mouseDragged(with: try #require(Self.mouse(.leftMouseDragged, at: outside, in: window)))
+        hit.mouseUp(with: up)
+        hit.mouseDown(with: down)
+        #expect(opened.isEmpty)
+        hit.mouseUp(with: up)
+        #expect(opened == ["report.pdf"])
+        #expect(page.chosen == nil && search.isOpen)
+        await open.close()
+    }
+
+    @Test func searchPicturesFollowTheMatchesAndKeepTheSearchOnClose() async throws {
+        let photos = [1, 2].map(FilesTabCompositionTests.photo)
+        let open = try await OpenWindow.launch(rooms: 1, extra: photos + FilesTabCompositionTests.media)
+        let window = try #require(open.window.window)
+        let search = try #require(open.window.search)
+        await open.scene.settled { search.search(for: "pic") }
+        await open.scene.settle { search.page.cards.count == 2 }
+        let cards = search.page.cards
+        let tile = try #require(cards.last?.fileCards.first)
+        #expect(tile.accessibilityPerformPress())
+        let viewer = try #require(MediaViewer.showing(in: window))
+        #expect(viewer.sequence.items.map(\.id) == cards.map { $0.result.record.event })
+        #expect(viewer.sequence.current.id == cards.last?.result.record.event)
+        #expect(viewer.sequence.current.searchOrigin?.room == open.rooms[0])
+        viewer.close()
+        #expect(search.isOpen && search.page.chosen == cards.last?.result.record.event)
+        #expect(window.firstResponder === search.page.document)
+        await open.close()
+    }
+
     /// A click selects the visible result it reaches and previews the event without visiting it.
     @Test func aClickSelectsAndPreviewsExactlyOneResult() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)

@@ -695,10 +695,16 @@ nonisolated package enum TimelineRowLines {
             voiceDetail(voice, duration: clockText(media.media.info?.duration), in: detailFrame, into: &drawing)
             return
         }
+        let detail = fileDetail(of: media, name: name)
+        drawing.lines.append(RowLine(text: detail, frame: detailFrame, style: .fileName))
+    }
+
+    /// A search attachment carries the same type warnings as a file in the conversation.
+    static func fileDetail(of media: MediaItem, name: String) -> String {
         let kind = fileKindLine(name: name, declared: media.media.info?.mimeType ?? .absent)
         let length = media.kind == .audio ? clockText(media.media.info?.duration) : ""
-        let detail = [kind, length, media.documentSize].filter { !$0.isEmpty }.joined(separator: " · ")
-        drawing.lines.append(RowLine(text: detail, frame: detailFrame, style: .fileName))
+        let size = MediaTileShown.size(of: media.media.info?.byteCount ?? .absent)
+        return [kind, length, size].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A voice message's detail line (C-417, as Slack draws an audio clip): the sender's waveform in the kit's bars and
