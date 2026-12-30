@@ -325,14 +325,9 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
         ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
     }
 
-    /// The pointer is at `point`, or off the bar (`ListPointerLight`): the same rule as `pointerIsAt(_:)`, with the
-    /// window's hit at `point` when the caller has it.
+    /// Both tracking events and layout changes use the same hover rule.
     package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
-        guard let point else {
-            setHovered(false)
-            return
-        }
-        setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit))
+        setHovered(receivesHover(at: point, given: hit))
     }
 
     /// Tracks the pointer for the hover fill.
@@ -345,14 +340,6 @@ package final class RepliesBarView: FlippedProgrammaticView, PointerFollowing {
         addTrackingArea(area)
         tracking = area
         click.install(on: self)
-    }
-
-    /// The pointer is at `point` (window coordinates), from its own tracking or from the timeline after a scroll moved the
-    /// bar under a still pointer: the bar shows its hover where the pointer is over it and a click there would reach it
-    /// (the window's hit test runs only when the point is inside the bar), so not under the next message's hover bar, which rises over this bar's lower part, nor under
-    /// anything else lying over it.
-    package func pointerIsAt(_ point: CGPoint) {
-        setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point))
     }
 
     /// The pointer entered.

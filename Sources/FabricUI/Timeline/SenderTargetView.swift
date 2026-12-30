@@ -39,9 +39,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     }
 
     private func follow(_ point: CGPoint?, hit: WindowHit?, moved: Bool) {
-        let reached = point.map { point in
-            sender != nil && !isHiddenOrHasHiddenAncestor && bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
-        } ?? false
+        let reached = sender != nil && !isHiddenOrHasHiddenAncestor && receivesHover(at: point, given: hit)
         // Layout may put a different author under a stationary pointer. Keep
         // the underline accurate, but only a move onto the author asks for a card.
         if moved { pointerCursor.follow(reached ? .pointingHand : .arrow) }

@@ -349,12 +349,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
     /// The pointer is at `point` (window coordinates), or off the pill: the look and the card follow, lit only where the
     /// point lies on the pill and the window's hit test reaches it.
     func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
-        let lit: Bool
-        if let point, !isHiddenOrHasHiddenAncestor, FormKit.window(of: self) != nil {
-            lit = bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
-        } else {
-            lit = false
-        }
+        let lit = !isHiddenOrHasHiddenAncestor && FormKit.window(of: self) != nil && receivesHover(at: point, given: hit)
         guard lit != isHovered else {
             return
         }
@@ -465,12 +460,7 @@ final class AddReactionPill: KeyStopButton, PointerFollowing, OwnsHoverCard {
 
     /// The pointer is at `point` (window coordinates), or off the pill: the look and the tip follow.
     func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
-        let lit: Bool
-        if let point, isEnabled, !isHiddenOrHasHiddenAncestor, FormKit.window(of: self) != nil {
-            lit = bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
-        } else {
-            lit = false
-        }
+        let lit = isEnabled && !isHiddenOrHasHiddenAncestor && FormKit.window(of: self) != nil && receivesHover(at: point, given: hit)
         guard lit != isHovered else {
             return
         }

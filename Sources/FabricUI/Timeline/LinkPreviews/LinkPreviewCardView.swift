@@ -119,14 +119,7 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     /// The shape for the pointer at `point` (window coordinates): the pointing hand over the card where a click would
     /// reach it and open the link (not over Hide Preview, nor under something lying over the card), the arrow elsewhere.
     package func cursor(at point: CGPoint) -> PointerShape {
-        shape(at: point, reached: reaches(point))
-    }
-
-    /// Whether a click at `point` (window coordinates) would reach the card (`receivesClick(at:)`): the one answer per
-    /// point that both the hover look and the pointer's shape follow, so the hand never shows where the look says no
-    /// click lands, under the next message's hover bar, a jump pill or anything else lying over the card.
-    private func reaches(_ point: CGPoint, given hit: WindowHit? = nil) -> Bool {
-        bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
+        shape(at: point, reached: receivesHover(at: point))
     }
 
     /// The pointer's shape at `point` given whether a click there `reached` the card: the hand, except over Hide Preview.
@@ -137,7 +130,7 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     /// The pointer is at `point` (window coordinates): the card shows its hover (Hide Preview's symbol) and the hand
     /// only where a click would reach it, from one hit test.
     private func pointerIsAt(_ point: CGPoint) {
-        let reached = reaches(point)
+        let reached = receivesHover(at: point)
         setHovering(reached)
         pointerCursor.follow(shape(at: point, reached: reached))
     }
@@ -146,7 +139,7 @@ package final class LinkPreviewCardView: MessageLinkPreview, PointerFollowing {
     /// under a still pointer (`ListPointerLight`): the hover look follows; the pointer's shape is the card's own
     /// tracking's to set. `hit` is the window's hit at `point` when the caller has it.
     package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
-        setHovering(point.map { reaches($0, given: hit) } ?? false)
+        setHovering(receivesHover(at: point, given: hit))
     }
 
     /// The pointer came over the card: its shape follows.

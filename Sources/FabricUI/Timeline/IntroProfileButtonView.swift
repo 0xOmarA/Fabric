@@ -24,7 +24,7 @@ package final class IntroProfileButtonView: MessageProfileAction, PointerFollowi
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
@@ -32,6 +32,11 @@ package final class IntroProfileButtonView: MessageProfileAction, PointerFollowi
     /// The pointer entered: the hover fill shows where a click would reach the button.
     package override func mouseEntered(with event: NSEvent) {
         pointerIsAt(event.locationInWindow)
+    }
+
+    package override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        if ListPointerLight.lit !== self { pointerIsAt(event.locationInWindow) }
     }
 
     /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
@@ -50,7 +55,7 @@ package final class IntroProfileButtonView: MessageProfileAction, PointerFollowi
     /// under a still pointer (`ListPointerLight`): the fill shows only where the point lies on the button and a click
     /// there would reach it. `hit` is the window's hit at `point` when the caller has it.
     package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
-        setHovering(point.map { bounds.contains(convert($0, from: nil)) && receivesClick(at: $0, given: hit) } ?? false)
+        setHovering(receivesHover(at: point, given: hit))
     }
 
     /// Shows or hides the hover fill (the row also clears it when it is reused).

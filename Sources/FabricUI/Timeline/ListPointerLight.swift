@@ -11,6 +11,16 @@ package protocol PointerFollowing: NSView {
     func pointerIsAt(_ point: CGPoint?, hit: WindowHit?)
 }
 
+extension PointerFollowing {
+    /// Growing the composer can slide a control under the pointer. Let the
+    /// next movement light it. A click still goes straight to the control.
+    func receivesHover(at point: CGPoint?, given hit: WindowHit? = nil) -> Bool {
+        guard let point, bounds.contains(convert(point, from: nil)),
+            (FormKit.window(of: self) as? ShellWindow)?.pointerIsParked(at: point) != true else { return false }
+        return receivesClick(at: point, given: hit)
+    }
+}
+
 /// The one hover look of the window's lists (the owner's report of 2026-11-16: a sender name kept its underline after a
 /// scroll carried it away from a still pointer, until nine names were underlined at once). At most one part is lit at a
 /// time, and it is the one under the pointer now:
@@ -40,7 +50,7 @@ package enum ListPointerLight {
         }
     }
 
-    /// The part lit now (tests read it).
+    /// The part lit now.
     package static var lit: (any PointerFollowing)? {
         litView as? any PointerFollowing
     }
