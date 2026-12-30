@@ -2430,7 +2430,7 @@ enum SearchPageRow {
         let row = SearchPanelRowView(suggestion, label: SearchPanelWords.value, avatars: avatars)
         row.useAsResult()
         if case .conversation(let hit) = item, let address = labels[hit.conversation.room] {
-            row.show(suggestion, addresses: [hit.conversation.room: address.compact])
+            row.show(suggestion, addresses: [hit.conversation.room: .init(full: address.full, text: address.compact)])
             row.toolTip = address.full
             row.setAccessibilityLabel(hit.conversation.name + ", " + address.full)
         }

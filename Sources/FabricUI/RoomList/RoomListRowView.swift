@@ -1135,14 +1135,18 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             layoutInvitation(item, inviter: inviter, x: nameX, available: available)
             return
         }
-        fitHandle(to: available)
-        let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
         let padding = SidebarRowMetrics.labelHorizontalInsets
         let attributes: [NSAttributedString.Key: Any] = [.font: name.font ?? FabricFont.font(.listRow, list: listSize)]
         let naturalName = ceil((roomTitle as NSString).size(withAttributes: attributes).width) + padding
+        // Keep a room's familiar name beside the distinguishing part of
+        // its alias. A fragment like “#…fr” means little on its own.
+        let alias = item?.addressLabel?.full.first == "#"
+        fitHandle(to: alias ? available - naturalName - suffixGap : available)
+        let suffixWidth = suffix.stringValue.isEmpty ? 0 : suffix.frame.width + suffixGap
         // At the narrowest widths, two ellipses can leave both contacts
         // looking identical. Give the handle the whole line in that case.
-        if let handle = item?.addressLabel, handle.full.first != "!", naturalName + suffixWidth > available {
+        if let handle = item?.addressLabel, handle.full.first != "!", naturalName + suffixWidth > available,
+            !alias || available - suffixWidth < 3 * (name.font?.pointSize ?? 15) {
             let full = ceil((handle.text as NSString).size(withAttributes: attributes).width) + padding
             name.stringValue = full <= available ? handle.text : handle.compact
             name.lineBreakMode = .byTruncatingTail
@@ -1167,6 +1171,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.isHidden = suffix.stringValue.isEmpty || dropsYou
         let truncated = dropsYou || nameWidth < naturalName
         toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? roomTitle : nil)
+        if alias, let handle = item?.addressLabel, truncated || suffix.stringValue != handle.text {
+            toolTip = roomTitle + "\n" + handle.full
+        }
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment
         place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: suffix.frame.width, height: suffix.frame.height))

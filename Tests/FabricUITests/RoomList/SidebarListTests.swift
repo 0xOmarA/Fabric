@@ -1035,6 +1035,29 @@ struct SidebarListTests {
         #expect(compact.spokenLabel.map(isolates)?.contains("@sam:example.org") == true)
     }
 
+    @Test func shortAliasSuffixesKeepTheirSharedRoomName() throws {
+        let title = "Production proofs"
+        var rooms = try ["fr", "ar"].map { language in
+            RoomListItem(
+                id: try RoomId("!\(language):example.org"), section: .rooms, title: .plain(UserText(title)), avatar: .none,
+                preview: .none, badge: language == "fr" ? .quiet : .none, directness: .notDirect, encryption: .unknown,
+                sendQueue: .empty, health: .healthy, addresses: [try RoomAlias("#publications-autumn-print-\(language):example.org")])
+        }
+        RoomListItem.distinguishNames(in: &rooms, own: try UserId("@reader:example.org"))
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 268, height: 28))
+        for room in rooms {
+            let address = try #require(room.addressLabel)
+            row.configure(room, density: .compact, locale: .current, avatars: RecordingRoomAvatars())
+            for width in [268, 520, 268] {
+                row.frame.size.width = CGFloat(width)
+                row.layoutSubtreeIfNeeded()
+                #expect(row.nameLines == [title])
+                #expect(row.suffixText == (width == 520 ? address.text : address.compact))
+                #expect(row.spokenLabel?.contains(address.full) == true)
+            }
+        }
+    }
+
     @Test func identicalInvitationsKeepTheDistinguishingPartOfTheInviter() throws {
         let area = "Brand guidelines and visual presentations · Spring programme"
         let senders = ["print", "digital"]

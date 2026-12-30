@@ -231,9 +231,9 @@ package final class SearchPanelView: FlippedProgrammaticView {
             return room.hasKnownName
         }
         let duplicateRooms = DisplayNames.ambiguousIDs(rooms.map { ($0.room, $0.name) })
-        let addresses = RoomListItem.distinguishingAddresses(rooms.compactMap { room in
+        let addresses = RoomListItem.addressLabels(RoomListItem.distinguishingAddresses(rooms.compactMap { room in
             duplicateRooms.contains(room.room) ? (room.room, room.addresses.first) : nil
-        })
+        }))
         for section in content.sections {
             if let header = section.header {
                 let view = keptHeaders.removeValue(forKey: header) ?? SearchPanelHeaderView(header)
@@ -471,7 +471,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     private var text = SearchSuggestionStyle.empty
     /// The context, filter clause or person address.
     private var subtitle = ""
-    private var identity: String?
+    private var identity: RoomListItem.AddressLabel?
     var hasDraft = false {
         didSet { if hasDraft != oldValue { apply() } }
     }
@@ -535,17 +535,18 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     }
 
     /// Shows `row` in this view: its parts are set again only when it differs from the row shown.
-    func show(_ row: SearchPanelRow, distinguishing ambiguous: Set<UserId> = [], addresses: [RoomId: String] = [:]) {
-        var handle: String?
+    func show(_ row: SearchPanelRow, distinguishing ambiguous: Set<UserId> = [], addresses: [RoomId: RoomListItem.AddressLabel] = [:]) {
+        var handle: RoomListItem.AddressLabel?
         if let conversation = row.destinationRoom {
-            if case .person(let user) = conversation.mark, conversation.name != user.rawValue {
-                switch row {
-                case .recentConversation: handle = user.rawValue
-                case .conversation(_, let query) where query.hasPrefix("@"): handle = user.rawValue
-                default: if ambiguous.contains(user) { handle = user.rawValue }
-                }
-            } else if let address = addresses[conversation.room], address != conversation.name {
+            if let address = addresses[conversation.room], address.full != conversation.name {
                 handle = address
+            } else if case .person(let user) = conversation.mark, conversation.name != user.rawValue {
+                let address = RoomListItem.AddressLabel(full: user.rawValue)
+                switch row {
+                case .recentConversation: handle = address
+                case .conversation(_, let query) where query.hasPrefix("@"): handle = address
+                default: if ambiguous.contains(user) { handle = address }
+                }
             }
         }
         guard row != self.row || identity != handle else { return }
@@ -588,17 +589,31 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         subtitle = ""
         configure(label: label)
         let inlineSubtitle: Bool
-        var spokenIdentity = identity
+        var spokenIdentity = identity?.full
+        toolTip = identity.flatMap { $0.text == $0.full ? nil : $0.full }
         switch row {
         case .person, .value(_, .person): inlineSubtitle = true
         case .value(_, .conversation):
-            if let identity { subtitle = identity }
+            if let identity { subtitle = identity.text }
             inlineSubtitle = identity != nil
         case .recentConversation(let conversation), .conversation(let conversation, _):
             if let space = SearchPanelWords.spaceLabel(conversation) {
                 subtitle = subtitle.isEmpty ? space : space + " · " + subtitle
             }
-            if let identity { subtitle = identity }
+            if let identity {
+                subtitle = identity.text
+                if identity.full.hasPrefix("!") {
+                    let count = switch conversation.line {
+                    case .members(let n), .notEncrypted(let n), .remote(let n, _): n
+                    default: 0
+                    }
+                    if count > 0 {
+                        let members = L10n.headerMemberCount(count: count)
+                        subtitle = members + " · " + identity.text
+                        spokenIdentity = members + ", " + identity.full
+                    }
+                }
+            }
             if identity == nil, conversation.hasKnownName, case .conversation(_, let query) = row {
                 spokenIdentity = conversation.matchedAddress(for: query)
             }
