@@ -2189,7 +2189,7 @@ package struct TimelineRowConfiguration {
     /// History-request state, freshness, names and locale.
     package let context: TimelineRowContext
     /// The people's pictures decoded so far, which the avatars show in place of the default avatar (C28).
-    package let photos: [PersonPhoto: CGImage]
+    package internal(set) var photos: [PersonPhoto: CGImage]
     /// The link preview cards under a message's text (C42), once they arrived.
     package let previews: [LinkPreviewCard]
     /// The transcript size used for the sender line and preview cards.

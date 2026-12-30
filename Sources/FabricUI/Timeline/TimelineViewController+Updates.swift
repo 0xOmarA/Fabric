@@ -307,18 +307,16 @@ extension TimelineViewController {
     /// configured by the update already. The owner's report of rows drawn again for no reason he could see (2026-11-17):
     /// opening a conversation configured every visible row a second time when the room's rules arrived.
     func followActions(from previous: TimelineRowContext, skipping: IndexSet = IndexSet()) {
-        var changed = IndexSet()
         table.enumerateAvailableRowViews { view, index in
-            guard !skipping.contains(index), let row = view as? TimelineRowView, displayed.indices.contains(index) else {
-                return
-            }
-            if TimelineRowView.drawsWhatItOffers(displayed[index], changedFrom: previous, to: rowContext) {
-                changed.insert(index)
+            guard !skipping.contains(index), let row = view as? TimelineRowView, let shown = row.configuration else { return }
+            // A permission change updates controls. The loaded row still owns
+            // its text even if preparing other conversations evicted the cache.
+            if TimelineRowView.drawsWhatItOffers(shown.item, changedFrom: previous, to: rowContext) {
+                row.configure(shown.with(context: rowContext))
             } else {
                 row.take(rowContext)
             }
         }
-        reconfigure(rows: changed)
         statistics.contextsTaken += 1
     }
 
@@ -326,7 +324,10 @@ extension TimelineViewController {
     /// Update the loaded rows in place, without changing the reader's position.
     func reconfigureDayDividers() {
         if case .thread = rowContext.thread {
-            reconfigure(rows: IndexSet(integersIn: displayed.indices))
+            table.enumerateAvailableRowViews { view, _ in
+                guard let row = view as? TimelineRowView, let shown = row.configuration else { return }
+                row.configure(shown.with(context: rowContext))
+            }
         } else {
             reconfigure(rows: IndexSet(dayRows))
         }

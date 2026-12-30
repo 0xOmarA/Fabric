@@ -1723,9 +1723,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
                 return TimelinePeoplePhotos.photos(of: item).contains(photo.uri)
             })
         for index in rows {
-            guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) else {
-                continue
-            }
+            guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView,
+                  var configuration = view.configuration, configuration.item.id == displayed[index].id else { continue }
+            configuration.photos = environment.people?.images ?? [:]
             view.configure(configuration)
         }
         openReceipts?.showPhotos(environment.people?.images ?? [:])

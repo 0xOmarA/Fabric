@@ -217,6 +217,30 @@ struct HoverBarFollowTests {
         #expect(!moved.filled, "the Reply cell away from the pointer draws no fill")
     }
 
+    /// Opening several conversations can evict the current room's typeset
+    /// lines before the room's power levels arrive.
+    @Test func refreshingReactionPermissionsKeepsTheVisibleMessage() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, ownReaction: "👀")
+        let timeline = scene.window.timeline
+        let message = try #require(scene.row(scene.upper))
+        let lines = try #require(message.textView.text)
+        let key = try #require(timeline.model?.key)
+        let width = try #require(timeline.layoutWidth)
+        let layout = scene.window.textLayout
+        let row = try #require(layout.textRow(for: scene.upper, width: width))
+        for index in 1...PreparedTextCache.rooms {
+            let room = try RoomId("!other\(index):example.org")
+            scene.window.prepared.store(lines, for: row.key, in: TimelineKey(account: key.account, room: room, thread: .main))
+        }
+        #expect(layout.preparedText(of: scene.upper, in: key, width: width) == nil)
+        let before = try WhoReactedTests.context(room: .notRead)
+        try #require(TimelineRowView.drawsWhatItOffers(scene.upper, changedFrom: before, to: timeline.rowContext))
+        timeline.followActions(from: before)
+        let kept = message.textView.text === lines
+        await scene.close()
+        #expect(kept)
+    }
+
     /// The pointer hovers a message the account has not reacted to; the account's 👀 on it then arrives (from this or
     /// another of the account's devices): the bar over it draws 👀 pressed and the message keeps its hover, with no
     /// pointer move.
