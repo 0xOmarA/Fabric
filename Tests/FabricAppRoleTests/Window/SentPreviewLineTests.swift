@@ -44,6 +44,12 @@ struct SentPreviewLineTests {
         #expect(lines == ["Lists with nesting…", "first item…", "Quoted line…", "let a = 1…", "Just this", "Top line…"])
     }
 
+    @Test func theStyledLineAndItsSpokenTextKeepSpoilersClosed() {
+        let line = Self.line(#"<strong>Clue</strong> <span data-mx-spoiler="final"><code>hidden</code></span> and <span data-mx-spoiler>answer</span>"#)
+        #expect(line.string == "Clue [Spoiler for final] and [Spoiler]")
+        #expect(SentPreviewLine.plain(line) == line.string)
+    }
+
     /// Bold words stay bold and inline code is a chip of its code; pills read as the transcript's, a link as its
     /// words, and a person this Mac does not know as their user ID.
     @Test func inlineStylesStayAndPillsReadAsTheTranscripts() throws {

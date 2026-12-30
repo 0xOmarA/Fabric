@@ -137,7 +137,9 @@ enum SentPreviewLine {
                     case .superscript, .subscript: break
                     }
                     write(children, style: inner, stopped: &stopped)
-                case .link(_, let children), .colored(_, let children), .spoiler(_, let children):
+                case .spoiler(let reason, _):
+                    append(SpoilerFallback.text(for: reason), style: style)
+                case .link(_, let children), .colored(_, let children):
                     write(children, style: style, stopped: &stopped)
                 case .mention(let target, _, _):
                     append(Self.pill(target, names: names), style: style)
