@@ -108,7 +108,9 @@ package enum UnreadStart {
     /// The unread messages of `room`'s main timeline for `account`, oldest first, at most `limit` of them (the Unreads
     /// view): the events after the read position that the count counts, by the same position and rules as the New line
     /// and the sidebar's number, so the view lists exactly what they say is unread. Empty when nothing is unread.
-    package static func unreadEvents(room: RoomNid, roomId: RoomId, account: UserId, limit: Int, in snapshot: borrowing ReadTransaction)
+    package static func unreadEvents(
+        room: RoomNid, roomId: RoomId, account: UserId, limit: Int, decoder: StoredPushRules = StoredPushRules(), in snapshot: borrowing ReadTransaction
+    )
         throws(StoreFailure) -> [EventId]
     {
         guard limit > 0, let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
@@ -124,7 +126,7 @@ package enum UnreadStart {
         case .at(let at): after = at.key
         case .beforeEverything: after = OrderKey(major: .min)
         }
-        let facts = try AccountCountingFacts.read(account: account, in: snapshot)
+        let facts = try AccountCountingFacts.read(account: account, in: snapshot, decoder: decoder)
         let rules = try UnreadRules.prepare(
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
             facts: facts, plaintext: DecryptedPayloadReader(), in: snapshot)

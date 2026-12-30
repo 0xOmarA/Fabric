@@ -36,7 +36,9 @@ package final class UnreadGroupsModel: Observable {
             parameters: UnreadGroupsParameters(
                 account: own.account, groups: Self.groupLimit, messages: Self.messagesPerGroup, formatter: formatter),
             reader: reader, feed: feed, scheduler: scheduler)
-        query.start { [weak self] application in
+        // Begin while the window is putting the list in place. Waiting
+        // for its first frame would leave an empty column for a full turn.
+        query.start(readImmediately: true) { [weak self] application in
             self?.applied(application)
         }
     }
@@ -105,6 +107,7 @@ package final class UnreadGroupsModel: Observable {
 
 /// The Unreads view's live query: the conversations with unread messages, then each one's messages.
 nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
+    private let pushRules = StoredPushRules()
     /// This device of the account: its user decides authorship, the device the authenticity of decrypted messages.
     package let own: OwnDevice
 
@@ -130,7 +133,7 @@ nonisolated package struct UnreadGroupsDefinition: LiveQueryDefinition {
         for listed in rooms.prefix(parameters.groups) {
             let nid = listed.nid
             let events = try UnreadStart.unreadEvents(
-                room: nid, roomId: listed.room, account: own.user, limit: parameters.messages, in: snapshot)
+                room: nid, roomId: listed.room, account: own.user, limit: parameters.messages, decoder: pushRules, in: snapshot)
             guard !events.isEmpty else {
                 continue
             }
