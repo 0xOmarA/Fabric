@@ -106,6 +106,24 @@ struct TimelineAssistiveTests {
         Task { await store.release() }
     }
 
+    @Test(arguments: [false, true])
+    func aDeferredReplyBelongsToTheRequestedMessage(reused: Bool) async throws {
+        let scene = try await Self.scene()
+        defer { Self.close(scene) }
+        let row = try #require(Self.rowView("$words", in: scene.window))
+        let next = try #require(Self.rowView("$linked", in: scene.window)?.configuration)
+        let client = try Self.client(of: row)
+        let action = try #require(client.actions.first { $0.hasPrefix("Name:Reply in Thread\n") })
+        try #require(client.perform(action))
+        if reused {
+            row.prepareForReuse()
+            row.configure(next)
+        }
+        await Task { @MainActor in }.value
+        let replies = scene.window.actions.performed.filter { $0.action == .replyInThread }
+        #expect(replies.map(\.row) == (reused ? [] : [Self.row("$words")]))
+    }
+
     // MARK: Show Menu (row B8)
 
     /// A message lists Show Menu; Show Menu answers, then opens the message's menu as Slack's card with the items the

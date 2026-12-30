@@ -9,6 +9,8 @@ package protocol MessageAccessibilitySource: AnyObject {
     func accessibilityHelp() -> String?
     /// The row's installed accessibility actions.
     func accessibilityCustomActions() -> [NSAccessibilityCustomAction]?
+    /// Binds a deferred action to the message that offered it, even when the table reuses its views.
+    func forCurrentMessage(_ action: @escaping @MainActor () -> Void) -> @MainActor () -> Void
     /// The parts the host is currently able to expose.
     func messageAccessibilityChildren(of element: MessageAccessibilityCell) -> [Any]
     /// Whether the message can be opened.
@@ -59,10 +61,12 @@ open class MessageAccessibilityCell: FlippedProgrammaticView {
     /// The row's actions, each once, each answering the assistive application before it acts
     /// (`MessageAccessibilityCell.afterResponding`).
     public override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        source?.accessibilityCustomActions()?.map { action in
+        guard let source else { return nil }
+        return source.accessibilityCustomActions()?.map { action in
             let handler = action.handler
+            let perform = source.forCurrentMessage { _ = handler?() }
             return NSAccessibilityCustomAction(name: action.name) {
-                Self.afterResponding { _ = handler?() }
+                Self.afterResponding(perform)
                 return true
             }
         }
@@ -148,7 +152,7 @@ open class MessageAccessibilityCell: FlippedProgrammaticView {
         guard let source, source.hasMessageMenu else {
             return false
         }
-        Self.afterResponding { source.showMessageMenu() }
+        Self.afterResponding(source.forCurrentMessage { source.showMessageMenu() })
         return true
     }
 

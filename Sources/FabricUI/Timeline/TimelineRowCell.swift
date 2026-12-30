@@ -55,6 +55,19 @@ package final class TimelineMessageElement: MessageAccessibilityCell {
 }
 
 extension TimelineRowView: MessageAccessibilitySource {
+    /// A new reaction or a layout pass can redraw the same message before
+    /// AppKit returns. A different message or conversation cannot take its action.
+    package func forCurrentMessage(_ action: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+        let id = item?.id
+        let handler = configuration?.handler
+        let timeline = handler?.previewTimeline(for: self)
+        return { [weak self, weak handler] in
+            guard let self, let id, item?.id == id, configuration?.handler === handler,
+                  handler?.previewTimeline(for: self) == timeline else { return }
+            action()
+        }
+    }
+
     /// Exposes the prepared parts or retained native children of this row.
     package func messageAccessibilityChildren(of element: MessageAccessibilityCell) -> [Any] {
         guard messageElement === element else { return [] }

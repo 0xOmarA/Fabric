@@ -1529,7 +1529,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let action = pressAction else {
             return false
         }
-        TimelineMessageElement.afterAnswering { self.perform(action) }
+        TimelineMessageElement.afterAnswering(forCurrentMessage { self.perform(action) })
         return true
     }
 
@@ -1763,7 +1763,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         if let sender = TimelineRowHeader.header(of: configuration.item.content)?.sender {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.actionsShowProfile()) { [weak self] in
-                    TimelineMessageElement.afterAnswering { self?.openSender(sender) }
+                    guard let self else { return false }
+                    TimelineMessageElement.afterAnswering(forCurrentMessage { self.openSender(sender) })
                     return true
                 })
         }
