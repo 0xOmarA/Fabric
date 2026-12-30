@@ -415,6 +415,11 @@ struct ActivityMentionsTests {
         let shell = try #require(open.window.window as? ShellWindow)
         inbox.focusRows()
         shell.sendEvent(try ComposerFocusRealWindowTests.key("c", shell, code: 8))
+        // Reading the row again leaves the reply visible. Continuing that
+        // sentence must not put the notification list into selection mode.
+        inbox.focusRows()
+        shell.sendEvent(try ComposerFocusRealWindowTests.key(" ", shell, code: 49))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("e", shell, code: 14))
         let reply = open.window.threadCard.composer?.textView.string
         let room = open.window.pane.composer?.textView.string
         await open.close()
@@ -425,6 +430,6 @@ struct ActivityMentionsTests {
         #expect(pressed)
         #expect(pending)
         #expect(opened == root)
-        #expect(reply == "c" && room?.isEmpty != false)
+        #expect(reply == "c e" && room?.isEmpty != false)
     }
 }

@@ -658,11 +658,16 @@ package final class MainWindowController: NSWindowController {
             let intent: ReturningComposer.Intent
             if let self, let inbox = activityInbox, inbox.ownsKeyboardFocus {
                 guard activitySourceShown, inbox.activityFeed.canTypeInDetail else { return .notHandled }
+                // A space can be the first character added to a visible reply.
+                // Shift-Space still extends a selection in the feed.
+                if event.characters == " ", event.modifierFlags.contains(.shift) { return .notHandled }
                 if case .thread = inspector.content {
                     return threadCard.forwardTyping(event) == .handled ? .handled : .notHandled
                 }
                 intent = .answer
             } else {
+                // Let the focused control use Space first (e.g. preview selected media).
+                guard event.characters != " " else { return .notHandled }
                 intent = .resume
             }
             self?.session?.finishOpeningForTyping()
