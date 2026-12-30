@@ -140,6 +140,42 @@ struct ThreadsTabReplyCompositionTests {
         #expect(hosted)
     }
 
+    @Test(arguments: [false, true])
+    func returningToAnUnfinishedReplyAfterAnotherThreadMoves(typeImmediately: Bool) async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        window.keyboardNavigation = { false }
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        list.reply(in: root)
+        let writer = try #require(list.replyComposer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("Meet at four.", replacementRange: writer.textView.selectedRange())
+        writer.textView.setSelectedRange(NSRange(location: 8, length: 4))
+        open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: ThreadsTabCardsCompositionTests.newReplySync)
+        let latest = try EventId("$older-3:fabric.test")
+        await open.scene.settle { list.rows.contains { $0.item?.shownEvent == latest } }
+        let messages = try #require(HeaderTab.allCases.firstIndex(of: .messages))
+        controller.header.tabs[messages].performClick(nil)
+        let main = try #require(controller.pane.composer?.textView)
+        main.insertText("Room note", replacementRange: main.selectedRange())
+        let tab = try #require(HeaderTab.allCases.firstIndex(of: .threads))
+        controller.header.tabs[tab].performClick(nil)
+        if !typeImmediately { _ = await open.scene.rest() }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("5", window, code: 23))
+        _ = await open.scene.rest()
+        let returned = controller.threadsTab
+        let text = returned?.replyComposer?.textView.string
+        let focused = window.firstResponder === returned?.replyComposer?.textView
+        let sameThread = returned?.replyingIn == root
+        let untouched = main.string
+        await open.close()
+        #expect(sameThread && focused)
+        #expect(text == "Meet at 5.")
+        #expect(untouched == "Room note")
+    }
+
     /// A draft typed in a card's box is in the thread panel's composer when the panel opens that thread; typed in the
     /// panel and the panel closed, it is in the card's box when the box goes live again.
     @Test func aDraftPassesBetweenTheCardAndThePanel() async throws {

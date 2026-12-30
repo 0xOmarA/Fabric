@@ -153,6 +153,8 @@ package final class MainWindowController: NSWindowController {
     /// The shown conversation's pinned messages, which the header's Pins tab counts and lists (DESIGN.md 3.7.3, 3.13.7).
     var shownPins: ShownPins?
     var preparedTabs: PreparedConversationTabs?
+    /// Only the selected tab may consume input while the previous one is still painted.
+    weak var incomingTab: ReturningComposer?
     /// Keep one alternate for a trip to another room and back. Its queries collect
     /// invalidations but neither scan history nor request older pages while away.
     var previousTabs: PreparedConversationTabs?

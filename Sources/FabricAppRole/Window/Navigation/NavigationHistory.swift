@@ -233,15 +233,15 @@ nonisolated package enum HistoryPage: Sendable, Hashable {
 
 /// A fresh list can contain new items above the one the reader left, or omit that item.
 nonisolated struct PageAnchor<ID: Hashable & Sendable>: Hashable, Sendable {
-    /// Stable identity of the first visible row, even if partially clipped.
+    /// Stable identity of the row to hold, usually the first visible row.
     let first: ID
     /// Distance from the start of that row to the visible top edge.
     let offset: CGFloat
 
-    /// Captures the first visible row only when the table can supply its identity.
-    @MainActor init?(table: NSTableView, scroll: NSScrollView, id: (Int) -> ID?) {
+    /// Keep an active editor at the same height, or keep the first visible line.
+    @MainActor init?(table: NSTableView, scroll: NSScrollView, holding: Int? = nil, id: (Int) -> ID?) {
         let visible = scroll.contentView.bounds
-        let row = table.rows(in: visible).location
+        let row = holding ?? table.rows(in: visible).location
         guard row != NSNotFound, let first = id(row) else { return nil }
         self.first = first
         offset = visible.minY - table.rect(ofRow: row).minY
@@ -250,9 +250,13 @@ nonisolated struct PageAnchor<ID: Hashable & Sendable>: Hashable, Sendable {
     /// Resolves the row in the current list before reapplying the saved offset.
     @MainActor func restore(table: NSTableView, scroll: NSScrollView, index: (ID) -> Int?) {
         guard let row = index(first), row < table.numberOfRows else { return }
-        let wanted = table.rect(ofRow: row).minY + offset
-        scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, wanted)))
-        scroll.reflectScrolledClipView(scroll.contentView)
+        let clip = scroll.contentView
+        var viewport = clip.bounds
+        viewport.origin.y = table.rect(ofRow: row).minY + offset
+        let origin = clip.constrainBoundsRect(viewport).origin
+        guard abs(origin.y - clip.bounds.minY) > 0.25 else { return }
+        clip.scroll(to: origin)
+        scroll.reflectScrolledClipView(clip)
     }
 }
 

@@ -60,7 +60,7 @@ package final class RoomPaneController: ProgrammaticViewController {
     var focusTabContent: (NSViewController) -> Void = { _ in }
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
-    private var tabWaits = false
+    private(set) var tabWaits = false
     /// The tab shown before a chosen tab that shows nothing yet: it stays up in its place until the chosen tab shows
     /// something, so no frame shows the messages between two tabs.
     private var leavingTab: NSViewController?

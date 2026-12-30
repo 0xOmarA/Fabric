@@ -19,6 +19,28 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HeaderTabsCompositionTests {
+    @Test(arguments: [HeaderTab.threads, .pins, .files])
+    func aTabChoiceStopsEditingTheCoveredRoomImmediately(tab: HeaderTab) async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        window.keyboardNavigation = { false }
+        let main = try #require(controller.pane.composer)
+        await open.scene.settle { main.draftRestored && controller.shownFacts?.room == open.rooms[0] }
+        try #require(window.makeFirstResponder(main.textView))
+        main.textView.insertText("Room note", replacementRange: main.textView.selectedRange())
+        let index = try #require(HeaderTab.allCases.firstIndex(of: tab))
+        controller.header.tabs[index].performClick(nil)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("q", window, code: 12))
+        _ = await open.scene.rest()
+        let draft = main.textView.string
+        let query = controller.filesTab?.searchField.stringValue
+        await open.close()
+        #expect(draft == "Room note")
+        if tab == .files { #expect(query == "q") }
+    }
+
     /// Looking for a file while answering someone must leave the reply intact.
     @Test func theChosenTabTakesTypingFromAnOpenThread() async throws {
         let open = try await ThreadCardCompositionTests.launch()

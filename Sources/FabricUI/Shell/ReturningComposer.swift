@@ -80,9 +80,10 @@ package final class ReturningComposer {
     private var pasteSource: (name: NSPasteboard.Name, change: Int)?
     private var hasTextInput = false
 
-    /// Starts before the destination or its saved draft is ready.
+    /// Starts before the destination or its saved draft is ready. A tab with
+    /// no selected message has no destination for the old editor's keys.
     package init(
-        navigation: Int? = nil, draft: TimelineKey, reply: ComposerTextView? = nil, edit: ComposerController? = nil, intent: Intent = .resume
+        navigation: Int? = nil, draft: TimelineKey?, reply: ComposerTextView? = nil, edit: ComposerController? = nil, intent: Intent = .resume
     ) {
         self.navigation = navigation
         self.draft = draft

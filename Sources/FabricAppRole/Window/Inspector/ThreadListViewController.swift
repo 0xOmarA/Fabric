@@ -236,6 +236,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     }
     /// The history position awaiting both rows and a measured viewport.
     var returningTo: ThreadsPagePlace?
+    weak var returningInput: ReturningComposer?
     /// The drafts to display while the shared reply editor is in another card.
     var replyDrafts: [TimelineKey: DraftListing] = [:]
     /// Prepared previews kept only while their corresponding drafts remain current.
@@ -273,25 +274,41 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     /// Remember the box if still in view, even when a sidebar click has already taken focus.
     var pagePlace: ThreadsPagePlace {
         if let returningTo { return returningTo }
-        let anchor = PageAnchor(table: table, scroll: scrollView) { rows.indices.contains($0) ? rows[$0].id : nil }
-        let reply = replyingIn.flatMap { root -> EventId? in
+        let editing = replyingIn.flatMap { root -> Int? in
             guard let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }),
                   table.rect(ofRow: index).intersects(scrollView.contentView.bounds) else { return nil }
-            return root
+            return index
         }
-        return ThreadsPagePlace(anchor: anchor, reply: reply, expanded: model?.expandedReplies ?? [:])
+        return ThreadsPagePlace(anchor: anchor(holding: editing), reply: editing == nil ? nil : replyingIn, expanded: model?.expandedReplies ?? [:])
+    }
+
+    private func anchor(holding index: Int?) -> PageAnchor<ThreadsTabRowKey>? {
+        PageAnchor(table: table, scroll: scrollView, holding: index) { rows.indices.contains($0) ? rows[$0].id : nil }
     }
 
     /// Restores the visible row before reopening a reply, provided focus is still on the list.
-    private func restorePage() {
+    func restorePage() {
         guard let place = returningTo, !rows.isEmpty, scrollView.contentSize.height > 0, layoutWidth != nil else { return }
+        if model?.room != nil, view.isHiddenOrHasHiddenAncestor { return }
         returningTo = nil
         place.anchor?.restore(table: table, scroll: scrollView) { key in rows.firstIndex { $0.id == key } }
         // Don't take focus back from a subsequent action or open a stale thread.
-        if let root = place.reply, FormKit.window(of: view)?.firstResponder === table,
-           rows.contains(where: { $0.id.root == root && $0.id.place == .reply }) {
-            reply(in: root)
+        if let root = place.reply, let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }) {
+            if FormKit.window(of: view)?.firstResponder === table {
+                reply(in: root)
+            } else if model?.room != nil {
+                // Keyboard Navigation keeps focus in the tab strip.
+                table.scrollRowToVisible(index)
+            }
         }
+        finishRestoringReply()
+    }
+
+    private func finishRestoringReply() {
+        if let shell = FormKit.window(of: view) as? ShellWindow {
+            returningInput?.resume(in: shell, composer: replyComposer)
+        }
+        returningInput = nil
     }
     /// The live composer and the thread model it came with.
     var liveReply: (model: TimelineModel, composer: ComposerController)?
@@ -687,7 +704,10 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         displayed = items
         if let root = replyingIn, rowsChanged { showReplySubject(of: root) }
         if rowsChanged { apply(target) }
-        if output != nil, rows.isEmpty { returningTo = nil }
+        if !framedLoading, rows.isEmpty {
+            returningTo = nil
+            finishRestoringReply()
+        }
         restorePage()
         if let root = replyingIn, let timeline = liveReply?.model, !timeline.echoesAwaitingDraw.isEmpty {
             revealSentReply(in: root, pending: timeline.echoesAwaitingDraw)
@@ -791,22 +811,13 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             if let editing { revealReply(in: editing) }
             table.placeRowViews(afterUpdate: true)
         }
-        let visible = scrollView.contentView.bounds
         let pinEditor = liveReply?.model.echoesAwaitingDraw.isEmpty == false ? nil : editing
-        let first = pinEditor.flatMap { root in
+        let editor = pinEditor.flatMap { root in
             rows.firstIndex { $0.id.root == root && $0.id.place == .reply }
-        } ?? table.rows(in: visible).location
-        let anchor = rows.indices.contains(first) ? (key: rows[first].id, offset: table.rect(ofRow: first).minY - visible.minY) : nil
+        }
+        let place = anchor(holding: editor)
         change()
-        guard let anchor, let index = rows.firstIndex(where: { $0.id == anchor.key }) else {
-            return
-        }
-        let wanted = table.rect(ofRow: index).minY - anchor.offset
-        guard abs(wanted - scrollView.contentView.bounds.minY) > 0.25 else {
-            return
-        }
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: max(wanted, 0)))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
+        place?.restore(table: table, scroll: scrollView) { key in rows.firstIndex { $0.id == key } }
     }
 
     /// Measures `row` at the text column's width, including the reaction frames a message shows.

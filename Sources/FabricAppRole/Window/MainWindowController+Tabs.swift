@@ -43,6 +43,18 @@ extension MainWindowController {
         guard let window else {
             return
         }
+        let threads = content as? ThreadListViewController
+        let restoringReply = threads?.returningInput != nil
+        defer {
+            threads?.restorePage()
+            if let input = incomingTab, let shell = window as? ShellWindow, shell.returningComposer === input {
+                if let files = content as? FilesTabViewController, let key = timeline.model?.key {
+                    input.resumeFileQuery(in: shell, for: key, files: files)
+                } else if !restoringReply {
+                    shell.returningComposer = nil
+                }
+            }
+        }
         if let files = content as? FilesTabViewController, files.resumeEditing(in: window) { return }
         if ShellWindow.keyboardNavigation(for: header),
             let index = HeaderTab.allCases.firstIndex(of: header.selectedTab),
@@ -141,9 +153,20 @@ extension MainWindowController {
 
     /// Presents the chosen tab immediately and lets its local snapshot populate it.
     private func showTab(_ tab: HeaderTab) {
+        if let input = incomingTab, let shell = window as? ShellWindow, shell.returningComposer === input {
+            shell.returningComposer = nil
+        }
         if tab != .threads { header.threadJump = nil }
         dismissMessagePickers()
         searchField.giveWay()
+        if tab != .threads, let threads = threadsTab, let preparedTabs,
+           threads.model?.room == preparedTabs.key.room {
+            self.preparedTabs?.threadPlace = nil
+            if let editor = threads.replyComposer, !editor.textView.string.isEmpty || !editor.attachments.isEmpty || editor.pollDraft != nil {
+                editor.keepDraftNow()
+                self.preparedTabs?.threadPlace = threads.pagePlace
+            }
+        }
         if tab != .files, let files = filesTab, let key = timeline.model?.key, preparedTabs?.key == key,
             files.model.room == key.room, files.model.holdForReopening()
         {
@@ -158,6 +181,21 @@ extension MainWindowController {
             showPinsTab()
         case .files:
             showFilesTab()
+        }
+        // An outgoing tab can stay visible for a frame. It should not keep
+        // the keyboard, especially when the room composer contains a draft.
+        if pane.tabWaits, let shell = window as? ShellWindow, shell.returningComposer == nil,
+           shell.firstResponder === shell || (shell.firstResponder as? NSView)?.isDescendant(of: pane.view) == true {
+            var destination = tab == .files ? timeline.model?.key : nil
+            if let threads = threadsTab, let root = threads.returningTo?.reply, let key = timeline.model?.key,
+               !ShellWindow.keyboardNavigation(for: header) {
+                destination = TimelineKey(account: key.account, room: key.room, thread: .thread(root: root))
+            }
+            let input = ReturningComposer(navigation: navigationTicket, draft: destination, reply: pane.composer?.textView)
+            if destination != nil { threadsTab?.returningInput = input }
+            incomingTab = input
+            shell.returningComposer = input
+            pane.focusChosenTab()
         }
     }
 
@@ -190,18 +228,22 @@ extension MainWindowController {
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
         preparedTabs = PreparedConversationTabs(
             key: key,
-            threads: returning?.threads ?? makeThreadsModel(for: key.room, in: session, preparing: true),
+            threads: returning?.threads ?? makeThreadsModel(for: key.room, in: session, preparing: true, place: returning?.threadPlace),
             files: returning?.files ?? GalleryModel(
-                context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true, includesLinks: true))
+                context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true, includesLinks: true),
+            threadPlace: returning?.threadPlace)
     }
 
-    private func makeThreadsModel(for room: RoomId, in session: AccountSession, preparing: Bool = false) -> ThreadListModel {
+    private func makeThreadsModel(
+        for room: RoomId, in session: AccountSession, preparing: Bool = false, place: ThreadsPagePlace? = nil
+    ) -> ThreadListModel {
         let surface = session.surface
         return ThreadListModel(
             scope: .room(room), own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key),
             reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: surface.threads,
-            events: surface.events, clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies, defersHistory: preparing)
+            events: surface.events, clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies, defersHistory: preparing,
+            expandedReplies: place?.expanded ?? [:])
     }
 
     private func galleryContext(in session: AccountSession, formatter: TimeFormatter) -> GalleryContext {
@@ -264,16 +306,21 @@ extension MainWindowController {
         threads.performRowAction = { [weak self] action, item, root in
             self?.actOnCardMessage(action, item, anchor: nil, root: root, in: conversation)
         }
+        let place = preparedTabs?.key == conversation ? preparedTabs?.threadPlace : nil
         let model: ThreadListModel
         if let preparedTabs, preparedTabs.key == conversation, let prepared = preparedTabs.threads {
             model = prepared
             self.preparedTabs?.threads = nil
             model.openPrepared(through: session.surface.threads)
         } else {
-            model = makeThreadsModel(for: room, in: session)
+            model = makeThreadsModel(for: room, in: session, place: place)
         }
         threads.show(model)
         threads.showPanel(inspector.content)
+        if let place, let root = place.reply, threads.panelRoot != root,
+           threads.replyDrafts[TimelineKey(account: account, room: room, thread: .thread(root: root))] != nil {
+            threads.returningTo = place
+        }
         pane.showTabContent(threads)
     }
 
@@ -543,4 +590,5 @@ struct PreparedConversationTabs {
     let key: TimelineKey
     var threads: ThreadListModel?
     var files: GalleryModel?
+    var threadPlace: ThreadsPagePlace?
 }
