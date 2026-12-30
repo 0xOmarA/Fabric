@@ -105,7 +105,10 @@ package final class SearchPanelDriver {
     /// The last complete local answer. The people lookup can finish before or after it.
     private var answeredNumber: UInt64 = 0
     private var reversedMessages: [UInt64: UserText] = [:]
-    private enum AfterJump { case compose, find, runFind }
+    private enum AfterJump {
+        case compose, resumeDraft, find, runFind
+        var finding: Bool { self == .find || self == .runFind }
+    }
     private var afterJump: AfterJump = .compose
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
@@ -163,7 +166,7 @@ package final class SearchPanelDriver {
     /// Find must keep the editor even if the outgoing room has no commands yet.
     package var canFindAfterJump: Bool {
         jumpsToConversations && confirmJumpOnAnswer == askNumber && !field.editor.hasMarkedText()
-            && (afterJump != .compose || queryInField().text == reading.text)
+            && (afterJump.finding || queryInField().text == reading.text)
     }
 
     package func findAfterJump() {
@@ -216,7 +219,7 @@ package final class SearchPanelDriver {
     private func keepInterruptedMessage() {
         if choosingForDraft, !field.currentText.isEmpty {
             feeds.keepMessage(nil, UserText(field.currentText))
-        } else if confirmJumpOnAnswer == askNumber, afterJump == .compose {
+        } else if confirmJumpOnAnswer == askNumber, !afterJump.finding {
             let current = queryInField().text
             if current.hasPrefix(reading.text), current != reading.text {
                 let words = UserText(String(current.dropFirst(reading.text.count)))
@@ -236,8 +239,8 @@ package final class SearchPanelDriver {
 
     /// The panel's actions: a search runs, something opens, or the field's text changes.
     package var run: (String) -> Void = { _ in }
-    /// A conversation opens.
-    package var openConversation: (SearchConversation, String) -> Void = { _, _ in }
+    /// A conversation opens with the words and any request to resume made after Return.
+    package var openConversation: (SearchConversation, _ following: String, _ resumeDraft: Bool) -> Void = { _, _, _ in }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -320,7 +323,7 @@ package final class SearchPanelDriver {
     package func textChanged(selectFirst: Bool = true, lookUpPeople: Bool = true) {
         // An empty draft is still a draft. Clearing it, or AppKit reporting
         // the initial empty editor, must not turn the next sentence into a search.
-        guard afterJump == .compose, !choosingForDraft else { return }
+        guard !afterJump.finding, !choosingForDraft else { return }
         let read = queryInField()
         // Return already chose the query. While the local answer is in flight let the
         // field editor keep subsequent input, but never search the directory for it.
@@ -543,13 +546,13 @@ package final class SearchPanelDriver {
             let next = afterJump
             confirmJumpOnAnswer = nil
             guard jumpsToConversations, !panel.isHidden else { return }
-            if next != .compose {
+            if next.finding {
                 finishFindAfterJump(submit: next == .runFind)
                 return
             }
             let current = queryInField().text
-            if current == reading.text { confirm() }
-            else if !finishTypingAhead(current) { textChanged(lookUpPeople: false) }
+            if current == reading.text, next == .compose { confirm() }
+            else if !finishTypingAhead(current, resumeDraft: next == .resumeDraft) { textChanged(lookUpPeople: false) }
         }
     }
 
@@ -563,7 +566,7 @@ package final class SearchPanelDriver {
             return
         }
         hide()
-        openConversation(chosen, "")
+        openConversation(chosen, "", false)
         guard window.makeFirstResponder(field), let open = feeds.open(), open.conversation.conversation.room == chosen.room else { return }
         let query = open.clause + " " + words
         write(SearchFieldEdit(text: query, caret: query.utf16.count))
@@ -572,7 +575,7 @@ package final class SearchPanelDriver {
 
     /// Only a unique local match can receive a draft without another choice.
     /// The handoff itself never sends.
-    private func finishTypingAhead(_ current: String) -> Bool {
+    private func finishTypingAhead(_ current: String, resumeDraft: Bool) -> Bool {
         guard current.hasPrefix(reading.text), !field.editor.hasMarkedText(),
             case .conversation(let chosen, _) = selectedShortcutRow, chosen.membership == .joined, chosen.mark != .space
         else { return false }
@@ -592,7 +595,7 @@ package final class SearchPanelDriver {
             return true
         }
         hide()
-        openConversation(chosen, text)
+        openConversation(chosen, text, resumeDraft)
         return true
     }
 
@@ -875,7 +878,7 @@ package final class SearchPanelDriver {
 
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
-        if afterJump != .compose {
+        if afterJump.finding {
             afterJump = .runFind
             return
         }
@@ -915,6 +918,12 @@ package final class SearchPanelDriver {
     /// Tab accepts the visible name suffix or completes a modifier, value or filter. Otherwise the
     /// key view loop moves on. Only Return opens a conversation.
     package func complete() -> Bool {
+        // After Return the keyboard belongs to the incoming conversation.
+        // Only a Tab before the first word asks to resume its saved draft.
+        if jumpsToConversations, confirmJumpOnAnswer == askNumber, !afterJump.finding, !field.editor.hasMarkedText() {
+            if queryInField().text == reading.text { afterJump = .resumeDraft }
+            return true
+        }
         if fillConversationName() { return true }
         guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else {
             return false
@@ -1078,7 +1087,7 @@ package final class SearchPanelDriver {
         case .openConversation(let conversation):
             let draft = choosingForDraft ? field.currentText : ""
             hide()
-            openConversation(conversation, draft)
+            openConversation(conversation, draft, false)
         case .openAddress(let alias):
             hide()
             openAddress(alias)

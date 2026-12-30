@@ -1190,19 +1190,18 @@ package final class AccountSession {
     /// Search belongs to the conversation just chosen, even during its local read.
     var selectedConversation: RoomId? { targetOpening?.room ?? shownRoom }
 
-    /// Addressing someone leaves a previous note within reach, even if a
-    /// forward or a read on another device already cleared their badge.
-    /// Back and an explicit draft choice restore the original editor.
-    func opensDirectMessage(_ room: RoomId, mark: SearchRoomMark? = nil) -> Bool {
+    /// Choosing another conversation starts a message. Back, a draft choice
+    /// and returning Home resume the earlier work at its insertion point.
+    func startsMessage(in room: RoomId, mark: SearchRoomMark? = nil) -> Bool {
         guard shownRoom != room else { return false }
         if let item = listModel.content.items.first(where: { $0.id == room }) ?? peekModel?.content.items.first(where: { $0.id == room }) {
-            return item.directness == .direct && item.standing == .member && !item.ownConversation
+            return item.standing == .member && !item.ownConversation
         }
         // The switcher can reach a conversation outside the current page.
         switch mark {
         case .person(let user): return user != surface.account.userId
-        case .group, .personNotKnown: return true
-        default: return false
+        case .space: return false
+        default: return true
         }
     }
 
@@ -1241,7 +1240,7 @@ package final class AccountSession {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack opens a workspace on its last conversation, else its first, with focus in the composer.
             if let room = scopeRooms[listModel.filter], list.displayed.contains(where: { $0.id == room }) {
-                openWithLocalPage(room, origin: .pointer)
+                openWithLocalPage(room, origin: .pointer, resuming: true)
             } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in
                 if case .room(let item, _) = row, item.section != .invites { item.id } else { nil }
             }).first {
@@ -1255,7 +1254,7 @@ package final class AccountSession {
         } else if listView.tab == .home {
             defer { restoresHomeRoom = false }
             if let room = rememberedHome {
-                openWithLocalPage(room, origin: reopenOrigin)
+                openWithLocalPage(room, origin: reopenOrigin, resuming: true)
             }
             if let room = acceptedActivityRoomToReveal, room == shownRoom {
                 acceptedActivityRoomToReveal = nil
@@ -1673,14 +1672,15 @@ package final class AccountSession {
 
     /// Keep the current transcript readable until the destination's local page can take its place.
     func openWithLocalPage(
-        _ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil, revealsHome: Bool = false, continuing pending: ReturningComposer? = nil
+        _ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil,
+        resuming: Bool = false, revealsHome: Bool = false, continuing pending: ReturningComposer? = nil
     ) {
         guard drawsInWindow else { return }
         cancelOpening()
         // A selection initiates navigation exactly once, at the press. Finishing
         // a local read must not dismiss a switcher someone has opened since.
         if !revealsHome { personNavigated(room) }
-        let answering = !revealsHome && origin != .selection && opensDirectMessage(room)
+        let answering = !resuming && !revealsHome && origin != .selection && startsMessage(in: room)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let continuing = pending.flatMap {

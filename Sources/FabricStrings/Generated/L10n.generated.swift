@@ -858,6 +858,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case composerForwardUnreadable
     case composerForwardChanged
     case composerResumeLatest
+    case composerResumeKey
+    case composerResumeHelp
     case composerCheckDraft
     case composerKeepTogether
     case composerSetDraftAside
@@ -3437,6 +3439,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerForwardUnreadable: return .literal("The message wasn't forwarded because it was removed or can't be read any more.")
         case .composerForwardChanged: return .literal("The message changed. Open Forward again to review the latest version.")
         case .composerResumeLatest: return .literal("Resume latest")
+        case .composerResumeKey: return .literal("Tab")
+        case .composerResumeHelp: return .literal("Press Tab in the empty message field to resume the draft.")
         case .composerCheckDraft: return .literal("This message includes text from a saved draft. Check it before sending.")
         case .composerKeepTogether: return .literal("Keep together")
         case .composerSetDraftAside: return .literal("Set draft aside")

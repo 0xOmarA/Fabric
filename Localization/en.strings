@@ -3202,6 +3202,12 @@
 /* Resume the note shown in the preview. Other unsent notes stay separate. */
 "composerResumeLatest" = "Resume latest";
 
+/* Keyboard hint beside the previous draft while the message field is empty. */
+"composerResumeKey" = "Tab";
+
+/* Accessible description of the shortcut offered by an empty message field. */
+"composerResumeHelp" = "Press Tab in the empty message field to resume the draft.";
+
 /* The person began writing before seeing an existing draft that cannot be set aside. */
 "composerCheckDraft" = "This message includes text from a saved draft. Check it before sending.";
 

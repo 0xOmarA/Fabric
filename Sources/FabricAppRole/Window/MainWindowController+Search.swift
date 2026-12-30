@@ -273,7 +273,7 @@ extension MainWindowController {
             search.page.step(1)
             return true
         }
-        field.onOpenConversation = { [weak self] conversation, following in
+        field.onOpenConversation = { [weak self] conversation, following, resumeDraft in
             guard let self, let current = self.session, current.surface.key == key else { return }
             if conversation.mark == .space, conversation.membership == .joined {
                 closeSearch()
@@ -282,7 +282,7 @@ extension MainWindowController {
                 presentSpaceExplorer(of: conversation.room, titled: SearchWords.conversationName(conversation))
             } else if conversation.membership == .joined {
                 closeSearch(restore: false)
-                openPickedRoom(conversation.room, mark: conversation.mark, in: current, following: following)
+                openPickedRoom(conversation.room, mark: conversation.mark, in: current, following: following, resumeDraft: resumeDraft)
             } else {
                 closeSearch(restore: false)
                 navigate(to: .room(key, .room(conversation.room), via: []))
@@ -435,9 +435,11 @@ extension MainWindowController {
 
     /// Return may beat the speculative local read. Keep the outgoing conversation intact
     /// and route subsequent typing only to this account, room and editor.
-    func openPickedRoom(_ room: RoomId, mark: SearchRoomMark, in session: AccountSession, following text: String = "") {
+    func openPickedRoom(
+        _ room: RoomId, mark: SearchRoomMark, in session: AccountSession, following text: String = "", resumeDraft: Bool = false
+    ) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
-        let answering = session.opensDirectMessage(room, mark: mark)
+        let answering = !resumeDraft && session.startsMessage(in: room, mark: mark)
         leaveActivityForConversation(in: session)
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)

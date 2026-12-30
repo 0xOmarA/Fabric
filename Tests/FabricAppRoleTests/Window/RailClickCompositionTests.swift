@@ -61,7 +61,7 @@ struct RailClickCompositionTests {
         if usingSwitcher {
             let jump = SearchConversation(
                 room: channel, name: "Room 1", mark: .privateRoom, line: .members(3), membership: .joined, encrypted: false)
-            window.searchField.onOpenConversation(jump, "Can someone print the tags?")
+            window.searchField.onOpenConversation(jump, "Can someone print the tags?", false)
         } else {
             window.perform(.newMessage)
             let editor = try #require(window.newMessage?.pane)

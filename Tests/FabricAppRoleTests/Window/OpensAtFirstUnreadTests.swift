@@ -21,10 +21,14 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OpensAtFirstUnreadTests {
-    @Test(arguments: [false, true], [false, true])
-    func choosingADirectMessageLeavesThePreviousDraftIntact(switcher: Bool, alreadyAnswered: Bool) async throws {
+    enum Conversation { case channel, direct, answeredDirect }
+
+    @Test(arguments: [false, true], [Conversation.channel, .direct, .answeredDirect])
+    func choosingAConversationLeavesThePreviousDraftIntact(switcher: Bool, kind: Conversation) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
-            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+            if kind != .channel {
+                try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+            }
         }
         let window = try #require(open.window.window as? ShellWindow)
         try await open.showRoomWithRows(Self.room)
@@ -36,7 +40,7 @@ struct OpensAtFirstUnreadTests {
             SceneMessage.text("$gate:fabric.test", in: Self.room, body: "Can I come in?", at: 1_700_000_400_000)
         ])
         await open.scene.settle { Self.counted(open, Self.room) }
-        if alreadyAnswered {
+        if kind == .answeredDirect {
             // Forwarding a message to Alice without opening her DM also
             // clears her badge. It doesn't make this a draft selection.
             try await Self.commitUnread(in: open, messages: [
@@ -45,9 +49,9 @@ struct OpensAtFirstUnreadTests {
             await open.scene.settle { !Self.counted(open, Self.room) }
         }
         if switcher {
-            let picked = SearchConversation(room: Self.room, name: "Alice", mark: .person(AppScene.alice), line: .members(2),
+            let picked = SearchConversation(room: Self.room, name: "Alice", mark: kind == .channel ? .privateRoom : .person(AppScene.alice), line: .members(2),
                                             membership: .joined, encrypted: false)
-            open.window.searchField.onOpenConversation(picked, "")
+            open.window.searchField.onOpenConversation(picked, "", false)
         } else {
             open.session.openFromConversationList(Self.room, origin: .pointer)
         }

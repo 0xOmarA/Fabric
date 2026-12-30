@@ -47,6 +47,7 @@ package final class ReturningComposer {
         case selectAll
         case mention
         case newLine
+        case resumeDraft
 
         /// Selecting or formatting text first deliberately edits the restored draft.
         var startsMessage: Bool {
@@ -84,8 +85,6 @@ package final class ReturningComposer {
         intent = answering ? .answer : .resume
         return true
     }
-    /// A prepared conversation can open synchronously inside the switcher's Return.
-    private weak var landing: ComposerController?
     /// When the next action interrupts a list choice, commit typing already
     /// addressed to it before the new action moves focus.
     package var openEditor: (() -> Void)?
@@ -186,7 +185,7 @@ package final class ReturningComposer {
         if event.type == .keyDown, !event.modifierFlags.intersection([.command, .control]).isEmpty,
            (reply?.shortcutBindings ?? .shared).keys(for: WindowShortcuts.selectAll).contains(where: { $0.matches(event) }),
            canTakeInput(in: window) {
-            if !switchingAccounts && !awaitingDirectList { accept(.selectAll, in: window) }
+            if !switchingAccounts && !awaitingDirectList { keys.append(.selectAll) }
             return true
         }
         // On Back the incoming composer may not exist yet. The outgoing field can identify
@@ -198,7 +197,7 @@ package final class ReturningComposer {
             pasteSource = (board.name, board.changeCount)
             hasTextInput = true
         }
-        accept(.shortcut(event, shortcut), in: window)
+        keys.append(.shortcut(event, shortcut))
         return true
     }
 
@@ -210,17 +209,22 @@ package final class ReturningComposer {
             if modified { return false }
         }
         guard canTakeInput(in: window) else { return false }
+        // Return then Tab in the switcher can arrive before the editor.
+        // Explicitly continue the saved note at its caret in that case too.
+        if event.keyCode == 48, event.modifierFlags.intersection([.shift, .option]).isEmpty, keys.isEmpty, !switchingAccounts, edit == nil {
+            switch intent {
+            case .jump(_, true), .answer:
+                keys.append(.resumeDraft)
+                return true
+            default: break
+            }
+        }
         let editing = event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 51
         guard editing || TypingForward.isTyping(event) else { return false }
         guard draft != nil || awaitingDirectList else { return true }
         if !editing { hasTextInput = true }
-        if hasTextInput { accept(.typing(event), in: window) }
+        if hasTextInput { keys.append(.typing(event)) }
         return true
-    }
-
-    private func accept(_ input: Input, in window: ShellWindow) {
-        keys.append(input)
-        if let landing { resume(in: window, composer: landing) }
     }
 
     /// Back can reveal a file query in place of the incoming room editor. Only
@@ -256,20 +260,6 @@ package final class ReturningComposer {
             }
             return
         }
-        // Keep keys already behind Return together, even if the transcript and
-        // draft were in memory. Deliver them immediately. If there are none,
-        // ordinary editing resumes on the next turn, without a typing timeout.
-        if case .jump(_, false) = intent, edit == nil, keys.isEmpty, landing == nil,
-           !composer.textView.string.isEmpty || !composer.attachments.isEmpty || composer.pollDraft != nil {
-            landing = composer
-            reply = composer.textView
-            RunLoop.main.perform(inModes: [.common]) { [weak self, weak window, weak composer] in
-                MainActor.assumeIsolated {
-                    if let window { self?.resume(in: window, composer: composer) }
-                }
-            }
-            return
-        }
         window.returningComposer = nil
         guard composer.notice?.isDraftRecovery != true, composer.textView.isEditable else { return }
         // Never substitute something copied later for what the person meant to paste.
@@ -279,9 +269,9 @@ package final class ReturningComposer {
         }
         if edit == nil {
             switch intent {
-            case .resume, .directList: break
+            case .resume, .directList, .jump(_, false): break
             case .answer where keys.isEmpty, .jump(_, true) where keys.isEmpty: composer.beginSeparateMessage()
-            case .jump, .answer:
+            case .jump(_, true), .answer:
                 if keys.first?.startsMessage == true { composer.beginSeparateMessage() }
             }
         }
@@ -292,6 +282,7 @@ package final class ReturningComposer {
             case .text(let words): editor.insertText(words, replacementRange: editor.selectedRange())
             case .typing(let event): editor.keyDown(with: event)
             case .selectAll: editor.selectAll(nil)
+            case .resumeDraft: break
             case .mention:
                 if editor === composer.textView { composer.insertMentionTrigger() }
             case .shortcut(let event, _):

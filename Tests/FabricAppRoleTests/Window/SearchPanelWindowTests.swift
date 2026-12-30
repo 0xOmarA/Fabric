@@ -224,7 +224,7 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
-    @Test func aJumpWarnsAboutResumingADraftWithoutRevealingItsContents() async throws {
+    @Test func aJumpOffersTheDraftInItsRoomWithoutRevealingItsContentsInSearch() async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         let window = try #require(open.window.window as? ShellWindow)
         let composer = try #require(open.window.pane.composer)
@@ -241,8 +241,47 @@ struct SearchPanelWindowTests {
         #expect(match.accessibilityLabel()?.contains("Draft") == true)
         #expect(match.accessibilityLabel()?.contains("proposal") == false)
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
-        await open.scene.settle { open.window.pane.composer?.textView.string == "Unfinished proposal" }
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] && open.window.pane.composer?.draftRestored == true }
+        let surface = open.window.pane.composerSurface
+        #expect(open.window.pane.composer?.textView.string == "")
+        #expect(surface.noticeRow.sentence.stringValue.contains("Unfinished proposal"))
+        surface.draftRetry.performClick(nil)
+        #expect(open.window.pane.composer?.textView.string == "Unfinished proposal")
         #expect(open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
+    enum WritingStart: CaseIterable { case duringLookup, duringOpening, afterOpening }
+
+    @Test(arguments: WritingStart.allCases, [false, true])
+    func tabResumesAnUnfinishedLineOnlyInAnEmptyReply(start: WritingStart, resume: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let first = try #require(open.window.pane.composer)
+        await open.scene.settle { first.draftRestored }
+        first.textView.insertText("Bring bags", replacementRange: first.textView.selectedRange())
+        first.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        try await open.showRoomWithRows(open.rooms[1])
+        let event = SceneMessage.text("$arrival:fabric.test", in: open.rooms[0], body: "How many?", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [event])
+
+        try #require(shell.shortcuts.perform("navigation.switcher"))
+        let query = try #require(shell.firstResponder as? NSTextView)
+        query.insertText("Room 0", replacementRange: query.selectedRange())
+        if start != .duringLookup { await field.driver.settled() }
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        if start == .afterOpening { await open.commandsSettled() }
+        let tab = try ComposerFocusRealWindowTests.key("\t", shell, code: 48)
+        if resume { shell.sendEvent(tab) }
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("4", shell, code: 21))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key(" ", shell, code: 49))
+        await field.driver.settled()
+        await open.commandsSettled()
+        shell.sendEvent(tab)
+        let editor = try #require(open.window.pane.composer?.textView)
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(editor.string == (resume ? "Bring 4 bags" : "4 "))
+        #expect(shell.firstResponder === editor)
         await open.close()
     }
 
@@ -295,7 +334,7 @@ struct SearchPanelWindowTests {
         try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [post])
         let picked = SearchConversation(room: open.rooms[0], name: "Room 0", mark: .privateRoom, line: .members(2),
                                         membership: .joined, encrypted: false)
-        field.onOpenConversation(picked, words)
+        field.onOpenConversation(picked, words, false)
         try #require(shell.returningComposer != nil)
         shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
         await open.commandsSettled()
@@ -305,7 +344,8 @@ struct SearchPanelWindowTests {
         } else {
             let sent = try await open.session.surface.echoes.echoes(in: open.rooms[0])
             #expect(sent.isEmpty)
-            #expect(open.window.pane.composer?.textView.string == "Earlier note")
+            #expect(open.window.pane.composer?.textView.string == "")
+            #expect(open.window.pane.composerSurface.noticeRow.sentence.stringValue.contains("Earlier note"))
         }
         await open.close()
     }

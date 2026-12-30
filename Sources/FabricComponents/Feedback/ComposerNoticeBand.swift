@@ -86,6 +86,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     private let look: () -> Look
     /// Help supplied by the host, independent of any visible truncation.
     private var help: String?
+    private var keycap: EnterKeycapView?
     /// Creates a band with the caller's symbol, font, and available native controls.
     package init(kind: Kind, inset: CGFloat, image: NSImage?, font: NSFont, look: @escaping () -> Look, review: NSButton? = nil, close: NSButton? = nil) {
         self.kind = kind
@@ -115,7 +116,15 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     }
 
     /// Updates the sentence, its optional help, and which controls are reachable.
-    package func show(_ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false, content: Content = .notice) {
+    package func show(
+        _ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false,
+        content: Content = .notice, keycap: EnterKeycapView? = nil
+    ) {
+        if self.keycap !== keycap {
+            self.keycap?.removeFromSuperview()
+            self.keycap = keycap
+            if let keycap { addSubview(keycap, positioned: .below, relativeTo: review) }
+        }
         if self.content != content {
             self.content = content
             needsDisplay = true
@@ -128,8 +137,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         sentence.toolTip = help
         sentence.setAccessibilityHelp(help)
         sentence.cell?.setAccessibilityHelp(help)
-        sentence.maximumNumberOfLines = kind == .validation ? 2 : 0
-        sentence.lineBreakMode = .byWordWrapping
+        sentence.maximumNumberOfLines = content == .notice ? (kind == .validation ? 2 : 0) : 1
+        sentence.lineBreakMode = content == .notice ? .byWordWrapping : .byTruncatingTail
         review?.isHidden = actionTitle == nil
         if let actionTitle, review?.title != actionTitle {
             review?.title = actionTitle
@@ -145,6 +154,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
 
     /// The number of lines reserved at the band's current available width.
     package func lines(forWidth width: CGFloat) -> Int {
+        // Changing Resume to Insert when typing must not shift the conversation.
+        if content != .notice { return 1 }
         let textWidth = max(availableTextWidth(in: width), 1)
         switch kind {
         case .validation:
@@ -181,7 +192,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         let inner = max(bounds.height - Metrics.ruleThickness, 0)
         let width = max(availableTextWidth(in: bounds.width), kind == .validation ? 0 : 1)
         let measured = sentenceHeight(at: max(width, 1), rounding: true)
-        let height = kind == .validation ? min(measured, Metrics.validationWrap + Metrics.extraLine, inner) : measured
+        let extra = content == .notice ? Metrics.extraLine : 0
+        let height = kind == .validation ? min(measured, Metrics.validationWrap + extra, inner) : measured
         let below = actionSpace(in: bounds.width)
         let textTop = ((inner - height - below) / 2).rounded()
         let actionsY = textTop + height + Metrics.actionGap
@@ -202,6 +214,13 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
             if content == .resumeDraft {
                 review.alignment = userInterfaceLayoutDirection == .rightToLeft ? .left : .right
                 review.frame = CGRect(x: inset, y: 0, width: max(0, bounds.width - 2 * inset), height: inner)
+                if let keycap {
+                    let space = keycapSpace(in: bounds.width)
+                    keycap.isHidden = space == 0
+                    keycap.frame = placed(CGRect(
+                        x: bounds.width - inset - review.intrinsicContentSize.width - space,
+                        y: ((inner - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height))
+                }
                 return
             }
             review.alignment = .center
@@ -241,7 +260,13 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     /// The remaining width after placing both actions beside the sentence.
     private func inlineTextWidth(in width: CGFloat) -> CGFloat {
         let link = review.flatMap { $0.isHidden ? nil : $0.intrinsicContentSize.width + Metrics.linkGap } ?? 0
-        return width - textLeading - inset - link - closingWidth
+        return width - textLeading - inset - link - closingWidth - keycapSpace(in: width)
+    }
+
+    private func keycapSpace(in width: CGFloat) -> CGFloat {
+        guard let keycap, let review,
+              width - textLeading - inset - review.intrinsicContentSize.width > Metrics.trustColumn else { return 0 }
+        return keycap.width + Metrics.glyphGap
     }
 
     /// Reserves a separate action row if the trailing controls would squeeze the warning.

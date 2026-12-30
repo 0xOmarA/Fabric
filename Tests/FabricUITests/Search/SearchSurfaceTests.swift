@@ -259,7 +259,7 @@ struct SearchSurfaceTests {
         let second = SearchConversation(room: try RoomId("!proof:fabric.test"), name: "Proof B", mark: .privateRoom, line: .members(3), membership: .joined, encrypted: true)
         var opened: [RoomId] = []
         var searches: [String] = []
-        controller.onOpenConversation = { item, _ in opened.append(item.room) }
+        controller.onOpenConversation = { item, _, _ in opened.append(item.room) }
         controller.onSubmit = { searches.append($0) }
         Self.type("Proof", into: controller)
         await gate.waitForAsked(1)
@@ -287,7 +287,7 @@ struct SearchSurfaceTests {
         let chat = SearchConversation(room: Self.room, name: "Print", mark: .privateRoom, line: .members(2), membership: .joined, encrypted: true)
         var opened: [RoomId] = []
         var following: [String] = []
-        controller.onOpenConversation = { item, words in
+        controller.onOpenConversation = { item, words, _ in
             opened.append(item.room)
             following.append(words)
         }
@@ -319,7 +319,7 @@ struct SearchSurfaceTests {
         driver.beginJump()
         var opened: [RoomId] = []
         var drafts: [String] = []
-        controller.onOpenConversation = { chat, text in
+        controller.onOpenConversation = { chat, text, _ in
             opened.append(chat.room)
             drafts.append(text)
         }
@@ -355,7 +355,7 @@ struct SearchSurfaceTests {
         let second = SearchConversation(room: try RoomId("!press:fabric.test"), name: "Gallery press", mark: .privateRoom, line: .members(3), membership: .joined, encrypted: true)
         var opened: [RoomId] = []
         var drafts: [String] = []
-        controller.onOpenConversation = { item, draft in
+        controller.onOpenConversation = { item, draft, _ in
             opened.append(item.room)
             drafts.append(draft)
         }
@@ -386,7 +386,7 @@ struct SearchSurfaceTests {
         let glass = SearchConversation(room: Self.room, name: "glass-experiments", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
         var opened: [SearchConversation] = []
         var escaped = 0
-        controller.onOpenConversation = { item, _ in opened.append(item) }
+        controller.onOpenConversation = { item, _, _ in opened.append(item) }
         controller.onEscape = { escaped += 1 }
         Self.type("gl", into: controller)
         await describer.waitForAsked(1)
@@ -436,7 +436,7 @@ struct SearchSurfaceTests {
         var submitted: [String] = []
         var opened: [SearchConversation] = []
         controller.onSubmit = { text in submitted.append(text) }
-        controller.onOpenConversation = { item, _ in opened.append(item) }
+        controller.onOpenConversation = { item, _, _ in opened.append(item) }
         Self.type("gl", into: controller)
         await describer.waitForAsked(1)
         await describer.answer("gl", with: [glass])

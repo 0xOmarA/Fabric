@@ -174,6 +174,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let noticeRow: ComposerNoticeBand
     /// Retries a failed draft read without leaving this composer.
     package let draftRetry: ContentLinkButton
+    private lazy var resumeKey: EnterKeycapView = {
+        let key = EnterKeycapView(title: L10n.composerResumeKey(), font: FabricFont.font(.composerFillQuote))
+        key.colours = (FabricColor.color(.suggestionKeycap), FabricColor.color(.composerText), nil)
+        return key
+    }()
     private var offeringEarlierMessage = false
     /// The trust row: what the conversation says about the trust of the people in it, while it says anything.
     package let trustRow: ComposerNoticeBand
@@ -831,15 +836,24 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let resume = count > 1 ? L10n.composerResumeLatest() : L10n.newMessageResumeDraft()
             let action = empty ? resume : (composer?.earlierHasExtras == true ? nil : L10n.composerJoinEarlierDraft())
             let text = L10n.composerEarlierDrafts(count: count, quote: quote)
-            noticeRow.show(text, actionTitle: action, content: empty ? .resumeDraft : .draft)
+            noticeRow.show(text, actionTitle: action, content: empty ? .resumeDraft : .draft, keycap: empty ? resumeKey : nil)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
         if previousContent != noticeRow.content {
             draftRetry.cancelPress()
             draftRetry.activatesFocusedReturn = noticeRow.content == .resumeDraft
+            draftRetry.setAccessibilityHelp(noticeRow.content == .resumeDraft ? L10n.composerResumeHelp() : nil)
         }
         return refusal == nil && missing == nil && composer?.needsDraftReview != true
+    }
+
+    /// Only the empty editor's visible Resume action can accept Tab. Never
+    /// use it for Insert above, reattaching a file or confirming a warning.
+    func resumeDraftFromKeyboard() {
+        guard noticeRow.content == .resumeDraft, !draftRetry.isHiddenOrHasHiddenAncestor,
+              let composer, composer.textView.string.isEmpty, composer.attachments.isEmpty else { return }
+        retryDraftRead(draftRetry)
     }
 
     /// Act on the recovery notice currently visible in this composer.
@@ -1010,6 +1024,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Updates the inside outline before the next layout positions its outside halo.
     private func refreshFieldFocus() {
         edge.focus = fieldFocus
+        // Keep the excerpt still when the keyboard moves to a thread.
+        if noticeRow.content == .resumeDraft { resumeKey.alphaValue = textFocused ? 1 : 0 }
         sendButton.isPrimary = resting == nil && (textFocused || composer?.window == nil || composer?.pollDraft != nil)
     }
 

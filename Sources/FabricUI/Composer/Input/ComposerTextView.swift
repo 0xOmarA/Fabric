@@ -363,7 +363,11 @@ package final class ComposerTextView: ComposerNativeEditorView {
         case .removeBlock: removeBlock()
         case .indentItem: indentItems()
         case .outdentItem: outdentItems()
-        case .ignore: break
+        case .ignore:
+            if fallback == #selector(NSResponder.insertTab(_:)), string.isEmpty, trailingParagraph == nil,
+               !startedWithMarkedText, !hasMarkedText(), !isUnderSheet, let controller = actions as? ComposerController {
+                (controller.observer as? ComposerSurfaceView)?.resumeDraftFromKeyboard()
+            }
         case .openCodeBlock(let language): openCodeBlock(language)
         case .closeCodeBlock: closeCodeBlock()
         case .editLastMessage: editLastSentMessage()
