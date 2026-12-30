@@ -20,6 +20,25 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftSentTests {
+    @Test(arguments: [false, true])
+    func readingADirectMessageDoesNotRedateItsDraft(withFile: Bool) async throws {
+        let clock = Mutex<Int64>(100)
+        let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey(), now: { clock.withLock { $0 } })
+        let key = ComposerFixture.draftKey
+        let old = RichDocument(blocks: [.paragraph([.text("Bring a chair.")])])
+        let names = withFile ? ["Seating.pdf"] : []
+        try await store.save(old, position: DraftEditingPosition.including(names), for: key)
+        clock.withLock { $0 = 200 }
+        let keeper = DraftKeeper(store: store, now: { clock.withLock { $0 } })
+        let writer = Self.composer(drafts: keeper, sender: GatedSender(failing: nil, gate: Self.openGate()), sent: NoSentTransactions())
+        await writer.restoreDraft()
+        try #require(writer.setDraftAside(whenOpening: true))
+        writer.keepDraftNow()
+        let listed = try #require(try await keeper.drafts(of: key.account).first)
+        #expect(listed.savedAt == 100)
+        #expect(listed.document == old && listed.fileNames == names)
+    }
+
     /// The original message belongs to a different thought, even after
     /// re-opening, changing one's mind about combining, or a rejected send.
     @Test func aSeparateReplyKeepsBothMessagesAcrossRelaunchAndUndo() async throws {

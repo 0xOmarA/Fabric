@@ -154,7 +154,9 @@ package final class DraftKeeper: DraftStoring {
         var pending = selections.filter { $0.key.account == account && (!threadsOnly || $0.key.thread != .main) }
         var result = text.map { draft in
             guard let files = pending.removeValue(forKey: draft.key) else { return draft }
-            var entry = DraftListing(key: draft.key, document: draft.document, savedAt: max(draft.savedAt, files.selectedAt), position: draft.position)
+            // Recreating file reminders after launch is not a new selection.
+            let savedAt = files.items.allSatisfy(\.needsFile) ? draft.savedAt : max(draft.savedAt, files.selectedAt)
+            var entry = DraftListing(key: draft.key, document: draft.document, savedAt: savedAt, position: draft.position)
             entry.files = files
             return entry
         }

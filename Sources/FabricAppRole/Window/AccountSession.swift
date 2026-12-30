@@ -1190,14 +1190,19 @@ package final class AccountSession {
     /// Search belongs to the conversation just chosen, even during its local read.
     var selectedConversation: RoomId? { targetOpening?.room ?? shownRoom }
 
-    /// Capture this before opening the transcript can acknowledge it. An
-    /// unread DM is an opportunity to answer without sending an older draft.
-    func opensUnreadDirectMessage(_ room: RoomId) -> Bool {
-        guard shownRoom != room, let item = listModel.content.items.first(where: { $0.id == room }),
-              item.directness == .direct, item.standing == .member else { return false }
-        switch item.badge {
-        case .highlight, .notify, .quiet: return true
-        case .none, .markedUnread, .notCounted: return false
+    /// Addressing someone leaves a previous note within reach, even if a
+    /// forward or a read on another device already cleared their badge.
+    /// Back and an explicit draft choice restore the original editor.
+    func opensDirectMessage(_ room: RoomId, mark: SearchRoomMark? = nil) -> Bool {
+        guard shownRoom != room else { return false }
+        if let item = listModel.content.items.first(where: { $0.id == room }) ?? peekModel?.content.items.first(where: { $0.id == room }) {
+            return item.directness == .direct && item.standing == .member && !item.ownConversation
+        }
+        // The switcher can reach a conversation outside the current page.
+        switch mark {
+        case .person(let user): return user != surface.account.userId
+        case .group, .personNotKnown: return true
+        default: return false
         }
     }
 
@@ -1654,7 +1659,7 @@ package final class AccountSession {
         // A selection initiates navigation exactly once, at the press. Finishing
         // a local read must not dismiss a switcher someone has opened since.
         if !revealsHome { personNavigated(room) }
-        let answering = !revealsHome && origin != .selection && opensUnreadDirectMessage(room)
+        let answering = !revealsHome && origin != .selection && opensDirectMessage(room)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let visibility = activityLines.visibility(of: room)

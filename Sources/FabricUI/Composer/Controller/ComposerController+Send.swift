@@ -352,7 +352,7 @@ extension ComposerController {
     /// Return must not send the combined contents.
     func beginSeparateMessage() {
         guard !textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil else { return }
-        if setDraftAside() { return }
+        if setDraftAside(whenOpening: true) { return }
         needsDraftReview = true
         pendingAnswer = nil
         let end = NSRange(location: textView.string.utf16.count, length: 0)
@@ -378,7 +378,7 @@ extension ComposerController {
     }
 
     @discardableResult
-    func setDraftAside() -> Bool {
+    func setDraftAside(whenOpening: Bool = false) -> Bool {
         guard canSetDraftAside, let previous = EarlierMessage(textView.document, position: draftPosition) else { return false }
         if let draftKey { (drafts as? DraftKeeper)?.keepEarlierFiles(previous, for: draftKey) }
         earlierMessage = previous
@@ -386,8 +386,14 @@ extension ComposerController {
         pollDraft = nil
         pendingAnswer = nil
         textView.clear()
-        draftChanged = true
-        keepDraftNow()
+        if whenOpening, !draftChanged, !changedByPerson, let draftKey {
+            // This is still the saved message until the person starts a new
+            // one. A glance at a DM must not move it up in Drafts & sent.
+            (drafts as? DraftKeeper)?.reinstateFiles(for: previous, in: draftKey)
+        } else {
+            draftChanged = true
+            keepDraftNow()
+        }
         stateChanged()
         return true
     }

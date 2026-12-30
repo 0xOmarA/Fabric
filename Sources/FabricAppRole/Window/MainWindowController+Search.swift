@@ -440,7 +440,7 @@ extension MainWindowController {
     private func openPickedRoom(_ conversation: SearchConversation, in session: AccountSession, following text: String) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
         let room = conversation.room
-        let answering = session.opensUnreadDirectMessage(room)
+        let answering = session.opensDirectMessage(room, mark: conversation.mark)
         leaveActivityForConversation(in: session)
         let ticket = startNavigation()
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)

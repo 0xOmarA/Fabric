@@ -1116,7 +1116,7 @@ package final class SearchPanelDriver {
         default: break
         }
         guard let match = selectedCompletion else { return nil }
-        // The row labels its draft. Opening an unread conversation may
+        // The row labels its draft. Opening a direct conversation may
         // offer that draft beside a new answer instead of editing it.
         return L10n.searchFieldCompletion(rest: UserText(match.suffix))
     }

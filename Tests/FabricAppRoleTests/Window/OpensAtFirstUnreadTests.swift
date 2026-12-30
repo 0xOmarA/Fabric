@@ -21,8 +21,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OpensAtFirstUnreadTests {
-    @Test(arguments: [false, true])
-    func answeringANewDirectMessageLeavesThePreviousDraftIntact(switcher: Bool) async throws {
+    @Test(arguments: [false, true], [false, true])
+    func choosingADirectMessageLeavesThePreviousDraftIntact(switcher: Bool, alreadyAnswered: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
         }
@@ -35,7 +35,15 @@ struct OpensAtFirstUnreadTests {
         try await Self.commitUnread(in: open, messages: [
             SceneMessage.text("$gate:fabric.test", in: Self.room, body: "Can I come in?", at: 1_700_000_400_000)
         ])
-        await open.scene.settle { open.session.list.displayed.contains { $0.id == Self.room && $0.badge != .none && $0.badge != .notCounted } }
+        await open.scene.settle { Self.counted(open, Self.room) }
+        if alreadyAnswered {
+            // Forwarding a message to Alice without opening her DM also
+            // clears her badge. It doesn't make this a draft selection.
+            try await Self.commitUnread(in: open, messages: [
+                SceneMessage.ownText("$forward:fabric.test", in: Self.room, body: "Here is the schedule.", at: 1_700_000_401_000)
+            ])
+            await open.scene.settle { !Self.counted(open, Self.room) }
+        }
         if switcher {
             let picked = SearchConversation(room: Self.room, name: "Alice", mark: .person(AppScene.alice), line: .members(2),
                                             membership: .joined, encrypted: false)
