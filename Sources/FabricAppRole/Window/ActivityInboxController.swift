@@ -1112,9 +1112,15 @@ final class ActivityInboxController: ProgrammaticViewController {
     }
 
     private func portrait(for preview: ActivityPreview) -> NSImage {
-        if let address = preview.avatar, let image = portraits[address] { return image }
-        if case .invitation = preview.target, let address = preview.avatar, let image = session?.avatars.keptPhoto(address) {
-            return NSImage(cgImage: image, size: .zero)
+        // A filter releases the feed's subscriptions. The account can still
+        // have the exact picture, including on the first frame back.
+        if let address = preview.avatar {
+            if let image = portraits[address] { return image }
+            if let saved = session?.avatars.keptPhoto(address) {
+                let image = NSImage(cgImage: saved, size: .zero)
+                portraits[address] = image
+                return image
+            }
         }
         guard let actor = preview.actor else { return unknownPortrait }
         if let image = fallbackPortraits[actor] { return image }
