@@ -30,6 +30,9 @@ package final class WindowSearch {
     private let open: (String) -> Void
     /// What the content area showed when the results opened, which Escape shows again.
     var origin: SearchOrigin?
+    /// Keep the reading order through a temporary search. The live reply
+    /// still resigns and saves when the page leaves the window.
+    var coveredThreads: ThreadsPageController?
     /// Where focus was before the field took it, which Escape gives it back to. It is kept while the results are open,
     /// so focus taken by the field again to refine the query (from the results list) is not where Escape returns.
     var returnFocus = SearchReturnFocus.none
@@ -93,6 +96,8 @@ package final class WindowSearch {
 struct SearchOrigin {
     /// The account searched.
     let account: AccountKey
+    /// The place the reader left, including a reply or a scrolled Sent list.
+    var page: HistoryPage?
     /// The conversation shown, if any.
     let room: RoomId?
     /// Its timeline: the main timeline or a thread's view.
@@ -212,7 +217,7 @@ extension MainWindowController {
         }
         presenter.keepsConversation = { [weak self, weak session, weak search] in
             guard let self, let session, let search, self.session === session, self.search === search,
-                let origin = search.origin, origin.account == session.surface.key, let room = origin.room,
+                let origin = search.origin, origin.account == session.surface.key, origin.page == nil, let room = origin.room,
                 session.shownRoom == room, origin.thread == .main, timeline.model?.key.room == room,
                 timeline.model?.key.thread == .main, header.selectedTab == .messages, !pane.showsTabContent,
                 !paneCurtainShows, lockedSlots.state == .active, newMessage == nil, !activitySourceShown
@@ -474,7 +479,7 @@ extension MainWindowController {
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
-        guard let session, let room = session.selectedConversation else {
+        guard roomBrowser == nil, search?.origin?.page == nil, let session, let room = session.selectedConversation else {
             return nil
         }
         return SearchOpenConversation(panelConversation(of: room, in: session))
@@ -570,6 +575,8 @@ extension MainWindowController {
 
     /// Opens the results page for `text`, using the conversation and other filters written into the query.
     func openSearch(_ text: String, showing kind: SearchResultKind? = nil) {
+        let page = visiblePagePlace
+        if search?.isOpen == false { search?.coveredThreads = threadsPage }
         closeRoomBrowser()
         guard let session, let search else {
             return
@@ -583,7 +590,7 @@ extension MainWindowController {
             search.parked = nil
             search.landing = nil
             saveHistoryPlace()
-            search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main,
+            search.origin = SearchOrigin(account: session.surface.key, page: page, room: session.shownRoom, thread: session.shownThread ?? .main,
                                          place: timeline.readingPlace(), original: timeline.model)
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
             shell.rail.litsChosenTab = false
@@ -599,10 +606,23 @@ extension MainWindowController {
     /// search opened (3.6.6). Escape on open results parks them first (the field's `onEscape`), so Forward shows them
     /// again.
     func escapeSearch() {
+        let origin = search?.origin
+        let covered = search?.coveredThreads
         search?.parked = nil
         search?.landing = nil
         closeSearch()
-        restoreFocus()
+        if let origin, let page = origin.page, let session, origin.account == session.surface.key, lockedSlots.state == .active {
+            if case .threads(let place) = page, let covered, session.drawsInWindow {
+                covered.threads.showReplyDrafts(session.replyDrafts)
+                mountRoomBrowser(.threads(covered), in: session)
+                covered.threads.returningTo = place
+                covered.threads.restorePage()
+            } else {
+                restoreSidebarPage(page)
+            }
+        } else {
+            restoreFocus()
+        }
         refreshNavigation()
     }
 
@@ -624,6 +644,7 @@ extension MainWindowController {
         publisher.showsSearchPreview = false
         let origin = search.origin
         search.origin = nil
+        search.coveredThreads = nil
         defer {
             refreshWindowTitle()
             refreshNavigation()
@@ -644,7 +665,9 @@ extension MainWindowController {
                 return
             }
             let anchor = place?.pinned == false ? place?.event.map(TimelineAnchor.around) : nil
-            session.show(room, anchor: anchor ?? .liveEnd, thread: origin.thread, resuming: place)
+            // Removing a preview uncovers an existing visit. Inserting a new
+            // room visit here would put it between the page and its Back step.
+            session.show(room, anchor: anchor ?? .liveEnd, thread: origin.thread, resuming: place, recordingVisit: false)
         } else if session.shownRoom != nil {
             session.showNoRoom()
         }
@@ -924,12 +947,12 @@ extension MainWindowController {
             search.parked = nil
             closeSearch(restore: false)
             step(.back)
-            restoreFocus()
-            refreshNavigation()
+            if roomBrowser == nil { restoreFocus() }
         } else {
             escapeSearch()
         }
         search.parked = parked(history.current)
+        refreshNavigation()
     }
 
     /// The conversation a result's destination opens.
@@ -966,6 +989,11 @@ extension MainWindowController {
         }
         search.parked = nil
         search.origin = parked.origin
+        if let page = visiblePagePlace {
+            search.origin?.page = page
+            search.coveredThreads = threadsPage
+            closeRoomBrowser()
+        }
         search.returnFocus = parked.returnFocus
         searchField.show(text: parked.query)
         searchField.showsResultsPrefix(true)

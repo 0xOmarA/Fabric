@@ -340,6 +340,34 @@ struct ThreadsPageCompositionTests {
         await open.close()
     }
 
+    @Test func typingThroughEscapeFromSearchContinuesTheVisibleThreadsReply() async throws {
+        let open = try await Self.launch()
+        let controller = open.window
+        let window = try #require(controller.window)
+        try await open.showRoomWithRows(open.rooms[1])
+        try Self.pressThreadsLink(in: open)
+        let list = try #require(controller.threadsPage?.threads)
+        await open.scene.settle { list.displayed.count == 2 }
+        list.reply(in: Self.theirs)
+        await open.scene.settle { list.replyComposer?.draftRestored == true }
+        let box = try #require(list.replyComposer?.textView)
+        box.insertText("Next", replacementRange: box.selectedRange())
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "notes") }
+        await open.scene.settle { search.page.cards.count == 1 }
+        await open.scene.settled { search.page.choose(Self.mine) }
+        let key = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: "!", charactersIgnoringModifiers: "!", isARepeat: false, keyCode: 18))
+        controller.searchField.onEscape()
+        window.sendEvent(key)
+        await open.commandsSettled()
+        #expect(controller.threadsPage?.threads.replyingIn == Self.theirs)
+        #expect(controller.threadsPage?.threads.replyComposer?.textView.string == "Next!")
+        #expect(controller.pane.composer?.textView.string == "")
+        await open.close()
+    }
+
     @Test func choosingTheAlreadyMountedRoomKeepsThreadsInHistory() async throws {
         let open = try await Self.launch()
         let controller = open.window

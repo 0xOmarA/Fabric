@@ -365,6 +365,36 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func searchIsADetourFromSentEvenWhenPreviewingAnotherRoom(preview: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        controller.presentDraftsPage()
+        controller.draftsPage?.show(.sent)
+        await open.scene.settle { controller.draftsPage?.sent.loaded == true }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        if preview {
+            await open.scene.settle { search.page.cards.count == 2 }
+            let hit = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
+            await open.scene.settled { search.page.choose(hit.result.record.event) }
+            await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        }
+        await open.scene.settled { controller.searchField.onEscape() }
+        #expect(controller.draftsPage?.tab == .sent)
+        #expect(open.session.list.selectedRoom == nil)
+        #expect(controller.toolbar.navigation.forward == .enabled)
+        await open.scene.settled { controller.perform(.forward) }
+        #expect(search.isOpen && controller.draftsPage == nil)
+        await open.scene.settled { controller.perform(.back) }
+        #expect(controller.draftsPage?.tab == .sent)
+        controller.perform(.back)
+        await open.commandsSettled()
+        #expect(controller.draftsPage == nil && open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
     @Test func backKeepsTheSentTabAndOpeningADifferentPageDiscardsForward() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let controller = open.window

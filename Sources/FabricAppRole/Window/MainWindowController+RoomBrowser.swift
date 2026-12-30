@@ -412,12 +412,25 @@ extension MainWindowController {
         history.visit(HistoryEntry(account: current.account, room: current.room, target: .page(page)))
     }
 
-    /// Capture the active editor before detaching its card, not the room covered by it.
+    /// An account page can be open even before the first conversation has a history entry.
+    var visiblePagePlace: HistoryPage? {
+        guard roomBrowser?.session === session else { return nil }
+        if let directoryPage { return .directories(directoryPage.pagePlace) }
+        if let threadsPage { return .threads(threadsPage.threads.pagePlace) }
+        if let draftsPage { return .drafts(draftsPage.pagePlace) }
+        return nil
+    }
+
     func keepPagePlace() {
-        guard roomBrowser?.session === session else { return }
-        if let directoryPage { history.keepPage(.directories(directoryPage.pagePlace)) }
-        if let threadsPage { history.keepPage(.threads(threadsPage.threads.pagePlace)) }
-        if let draftsPage { history.keepPage(.drafts(draftsPage.pagePlace)) }
+        if let page = visiblePagePlace { history.keepPage(page) }
+    }
+
+    func restoreSidebarPage(_ page: HistoryPage) {
+        switch page {
+        case .directories(let place): presentDirectory(restoring: place)
+        case .threads(let place): presentThreadsPage(restoring: place)
+        case .drafts(let place): presentDraftsPage(restoring: place)
+        }
     }
 
     /// Escape and Back cancel a space's Join All question first, and return a result preview (or a space browser opened

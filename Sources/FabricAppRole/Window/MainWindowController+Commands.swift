@@ -299,12 +299,7 @@ extension MainWindowController: MenuCommandHandling {
             stepping = nil
             arrivalTab = nil
             restoreActivityLayout(for: entry)
-            guard let page = entry.page else { return }
-            switch page {
-            case .directories(let place): presentDirectory(restoring: place)
-            case .threads(let place): presentThreadsPage(restoring: place)
-            case .drafts(let place): presentDraftsPage(restoring: place)
-            }
+            if let page = entry.page { restoreSidebarPage(page) }
             return
         }
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).

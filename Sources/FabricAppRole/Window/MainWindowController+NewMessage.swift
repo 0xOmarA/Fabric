@@ -122,11 +122,9 @@ extension MainWindowController {
             }
             return
         }
-        keepPagePlace()
         saveHistoryPlace()
         let origin: NewMessagePresence.Origin
-        if let directoryPage { origin = .page(.directories(directoryPage.pagePlace)) }
-        else if roomBrowser?.page.isDestination == true, let page = history.current?.page { origin = .page(page) }
+        if let page = visiblePagePlace { origin = .page(page) }
         else if case .thread = inspector.content, let entry = history.current, entry.threadPlace != nil { origin = .thread(entry) }
         else if session.listView.tab == .mentions { origin = .activity }
         else { origin = .conversation(header.selectedTab) }
@@ -871,9 +869,7 @@ extension MainWindowController {
         case .activity:
             if let entry = history.current, entry.activity != nil { restoreActivityLayout(for: entry) }
             else { showActivityView() }
-        case .page(.directories(let place)): presentDirectory(restoring: place)
-        case .page(.threads(let place)): presentThreadsPage(restoring: place)
-        case .page(.drafts(let place)): presentDraftsPage(restoring: place)
+        case .page(let page): restoreSidebarPage(page)
         }
         if shown.returnsToResults, stepSearch(.back) {
             if case .thread(let entry) = shown.origin { search?.returnFocus = .interruptedThread(entry) }
