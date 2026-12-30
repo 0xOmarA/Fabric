@@ -85,7 +85,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
 
     /// A kept draft is shown in the editor using the same spoiler treatment as a quote.
     static func excerpt(_ document: RichDocument, files: [String]) -> UserText {
-        let text = PlainProjection.text(of: document, for: .preview(words), names: NoMentionNames())
+        let text = PlainProjection.activityText(of: document, vocabulary: words, names: NoMentionNames(), near: nil)
         let parts = files + [text.revealForDisplay()]
         return PlainProjection.line(of: parts.filter { !$0.isEmpty }.joined(separator: " · "), limit: 124)
     }

@@ -239,6 +239,11 @@ package final class DraftsPageController: ProgrammaticViewController {
         }
     }
 
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        drafts.fitPreviews()
+    }
+
     /// The header over the tabs over the lists.
     override package func loadView() {
         let root = DraftsPageView(
@@ -495,7 +500,7 @@ package final class DraftsPageController: ProgrammaticViewController {
 
     /// Include file names in the preview, including when there is no caption.
     private static func preview(of draft: DraftListing, editable: Bool) -> String {
-        let question = oneLine(VisibleText.shown(of: draft.document))
+        let question = VisibleText.shown(of: draft.document).split(whereSeparator: \.isNewline).joined(separator: "\n")
         let caption: String
         if let poll = draft.poll {
             let count = L10n.pollEditorChoiceCount(count: poll.answers.count)
@@ -712,7 +717,7 @@ package struct DraftsPageCard: Equatable {
     package let name: String
     /// Whether the draft or message is in a thread of it.
     package let inThread: Bool
-    /// The words on one line.
+    /// The written lines of a draft or the first line of a sent message.
     package let text: String
     package let time: String
     /// Where the row stands in its card.
@@ -801,7 +806,7 @@ nonisolated package struct DraftsPageSelection<Key: Hashable>: Equatable {
 package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// Which tab.
     package enum Kind {
-        /// Drafts: each card on its own, with Delete under the pointer.
+        /// Drafts share one list, with actions under the pointer.
         case drafts
         /// Sent: days' names over a card per day.
         case sent
@@ -921,6 +926,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     /// Shows the checkboxes while `choosing`, ticked where `chosen` says, or drops them.
     func showChoosing(_ choosing: Bool, chosen: @escaping (DraftsPageCard) -> Bool) {
         self.choosing = choosing
+        fitPreviews()
         self.chosen = chosen
         table.enumerateAvailableRowViews { view, index in
             guard let view = view as? DraftsPageRowView, rows.indices.contains(index), case .card(let card) = rows[index] else { return }
@@ -955,24 +961,35 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         rows.count
     }
 
+    private var previewWidth: CGFloat = 0
+
+    func fitPreviews() {
+        guard kind == .drafts else { return }
+        let content = NSScrollView.contentSize(
+            forFrameSize: scroll.bounds.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
+            borderType: scroll.borderType, controlSize: scroll.verticalScroller?.controlSize ?? .regular, scrollerStyle: scroll.scrollerStyle)
+        let width = DraftsPageRowView.textWidth(in: content.width, choosing: choosing)
+        guard width > 0, width != previewWidth else { return }
+        previewWidth = width
+        let anchor = readingPlace
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: rows.indices))
+        }
+        anchor?.restore(table: table, scroll: scroll) { key in rows.firstIndex { $0.id == key } }
+    }
+
     /// A day's name over its card, or a card's row: a draft's with room above it.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[row] {
         case .day: DraftsPageDayRowView.height
-        case .card(let card): DraftsPageRowView.height(for: card) + topGap(at: row) + bottomRoom
+        case .card(let card): DraftsPageRowView.height(for: card, width: previewWidth) + topGap(at: row)
         }
     }
 
-    /// The room above a row's card: each draft's card stands clear of the one above it, and from the second on the
-    /// row above holds a point of that room, the ring under its card.
+    /// Sent already has a day heading above the first row.
     private func topGap(at row: Int) -> CGFloat {
-        guard kind == .drafts else { return 0 }
-        return row == 0 ? DraftsPageRowView.draftGap : DraftsPageRowView.draftGap - DraftsPageRowView.ring
-    }
-
-    /// The room under a row's card: a draft's ring.
-    private var bottomRoom: CGFloat {
-        kind == .drafts ? DraftsPageRowView.ring : 0
+        kind == .drafts && row == 0 ? 12 : 0
     }
 
     /// The row's view, asking for more rows near the end.
@@ -987,7 +1004,8 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             return view
         case .card(let card):
             let view = tableView.makeView(withIdentifier: DraftsPageRowView.reuse, owner: nil) as? DraftsPageRowView ?? DraftsPageRowView()
-            view.show(card, gap: topGap(at: row), people: people, deletes: kind == .drafts)
+            let place = kind == .drafts ? DraftsPageCard.Place.of(row, in: rows.count) : card.place
+            view.show(card, gap: topGap(at: row), place: place, people: people)
             view.showChoosing(choosing, chosen: choosing && chosen(card))
             view.showHover(hover.current == card.id)
             view.onPress = { [weak self] in self?.open(card) }
@@ -1251,13 +1269,22 @@ private final class DraftsPageDayRowView: NSTableRowView {
 private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips {
     /// The reuse identifier.
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
-    static func height(for card: DraftsPageCard?) -> CGFloat {
-        69 + (card?.address == nil ? 0 : 22) + (card?.contextLine == nil ? 0 : 22)
+    private static let padding: CGFloat = 12
+    private static let leadingColumn: CGFloat = 46
+    private static let previewLines = 4
+    private static let previewFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
+
+    static func textWidth(in width: CGFloat, choosing: Bool) -> CGFloat {
+        width - (choosing ? choosingInset : inset) - inset - 2 * padding - leadingColumn
     }
-    /// The room above each draft's card.
-    static let draftGap: CGFloat = 16
-    /// The ring a draft's card draws outside its edge.
-    static let ring: CGFloat = 1
+
+    static func height(for card: DraftsPageCard, width: CGFloat) -> CGFloat {
+        let base: CGFloat = 69 + (card.address == nil ? 0 : 22) + (card.contextLine == nil ? 0 : 22)
+        guard case .draft = card.target else { return base }
+        let available = width - (card.fileNames.isEmpty ? 0 : 56)
+        let text = ActivityCardGeometry.excerptHeight(card.text, width: available, font: previewFont, limit: CGFloat(previewLines) * 20)
+        return base + max(0, text - 20)
+    }
     /// The list's inset on each side.
     static let inset: CGFloat = 20
     /// The card's leading edge while drafts are chosen, the checkbox before it.
@@ -1271,15 +1298,13 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private let tileGlyph = NSImageView()
     /// "Thread in".
     private let threadIn = NSTextField(labelWithString: L10n.draftsPageThreadIn())
-    /// A room's glyph before its name.
-    private let nameGlyph = NSImageView()
     /// The conversation's name.
     private let name = NSTextField(labelWithString: "")
     private let address = NSTextField(labelWithString: "")
     private let parent = NSTextField(labelWithString: "")
     /// The attachment count on a draft, also the target for inspecting the names.
     private var fileCount: SearchResultPillsView?
-    private let words = NSTextField(labelWithString: "")
+    private let words = NSTextField(wrappingLabelWithString: "")
     private let time = NSTextField(labelWithString: "")
     /// Delete, Edit and Send, framed, under the pointer.
     private let actions = DraftsPageActionGroup()
@@ -1291,8 +1316,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private var card: DraftsPageCard?
     /// The room above the card.
     private var gap: CGFloat = 0
-    /// Whether the row offers Delete.
-    private var deletes = false
+    private var place = DraftsPageCard.Place.alone
+    private var isDraft: Bool {
+        if case .draft = card?.target { return true }
+        return false
+    }
     /// Whether the pointer is over the card.
     private var hovered = false
     /// Whether drafts are being chosen.
@@ -1313,7 +1341,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             label.font = bold
             label.textColor = FabricColor.color(.bodyText)
         }
-        words.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+        words.font = Self.previewFont
         words.textColor = FabricColor.color(.listCardDetail)
         parent.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
         parent.textColor = FabricColor.color(.draftCardTime)
@@ -1326,17 +1354,15 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             label.maximumNumberOfLines = 1
             label.hideFromVoiceOver()
         }
-        for glyph in [tileGlyph, nameGlyph] {
-            glyph.contentTintColor = FabricColor.color(.bodyText)
-            glyph.imageScaling = .scaleNone
-            glyph.setAccessibilityElement(false)
-        }
+        tileGlyph.contentTintColor = FabricColor.color(.bodyText)
+        tileGlyph.imageScaling = .scaleNone
+        tileGlyph.setAccessibilityElement(false)
         actions.onDelete = { [weak self] in self?.onDelete() }
         actions.onEdit = { [weak self] in self?.onEdit() }
         actions.onSend = { [weak self] in self?.onSend() }
         actions.isHidden = true
         checkbox.isHidden = true
-        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, address, parent, words, time, actions] as [NSView] {
+        for view in [checkbox, avatar, tileGlyph, threadIn, name, address, parent, words, time, actions] as [NSView] {
             addSubview(view)
         }
         pressTarget.install(in: self)
@@ -1365,7 +1391,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     /// The card's part of the row.
     var cardFrame: NSRect {
         let x = choosing ? Self.choosingInset : Self.inset
-        return NSRect(x: x, y: gap, width: max(bounds.width - x - Self.inset, 0), height: Self.height(for: card))
+        let height = max(0, bounds.height - gap)
+        return NSRect(x: x, y: gap, width: max(bounds.width - x - Self.inset, 0), height: height)
     }
 
     /// What VoiceOver reads.
@@ -1382,18 +1409,19 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         return (fileCount, SlackTooltip(L10n.searchTabFiles(), subtitle: card.fileNames.joined(separator: "\n"), placement: .above))
     }
 
-    /// Shows `card` with `gap` above it; `deletes` offers Delete under the pointer.
-    func show(_ card: DraftsPageCard, gap: CGFloat, people: (any RoomAvatarImages)?, deletes: Bool) {
+    /// The position in the group affects the corners, never the identity of the message.
+    func show(_ card: DraftsPageCard, gap: CGFloat, place: DraftsPageCard.Place, people: (any RoomAvatarImages)?) {
+        self.place = place
         self.card = card
         self.gap = gap
-        self.deletes = deletes
-        // Slack's draft cards draw the name brighter and the words and time in their own greys.
         for label in [threadIn, name] {
-            label.textColor = FabricColor.color(deletes ? .draftCardName : .bodyText)
+            label.textColor = FabricColor.color(isDraft ? .draftCardName : .bodyText)
         }
-        nameGlyph.contentTintColor = FabricColor.color(deletes ? .draftCardName : .bodyText)
-        words.textColor = FabricColor.color(deletes ? .draftCardText : .listCardDetail)
-        time.textColor = FabricColor.color(deletes ? .draftCardTime : .listCardDetail)
+        words.maximumNumberOfLines = isDraft ? Self.previewLines : 1
+        words.lineBreakMode = isDraft ? .byWordWrapping : .byTruncatingTail
+        words.cell?.truncatesLastVisibleLine = true
+        words.textColor = FabricColor.color(isDraft ? .draftCardText : .listCardDetail)
+        time.textColor = FabricColor.color(isDraft ? .draftCardTime : .listCardDetail)
         let destination = card.destination
         threadIn.isHidden = !card.inThread
         actions.canSend = !card.needsComposer && !card.reviewOnly
@@ -1418,11 +1446,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             words.stringValue = card.text
         }
         time.stringValue = card.time
-        let glyph = Self.glyph(of: destination.mark)
-        nameGlyph.image = glyph
-        nameGlyph.isHidden = glyph == nil
         tileGlyph.image = Self.tileGlyph(of: destination.mark)
-        tileGlyph.isHidden = glyph == nil
+        tileGlyph.isHidden = tileGlyph.image == nil
         if let person = destination.person {
             avatar.isHidden = false
             avatar.show(person: person, photo: destination.personAvatar, in: destination.room, from: people)
@@ -1436,17 +1461,12 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     }
 
     /// The 15 pt hash of a room anyone may join, the padlock of one people must be invited to; none for a person.
-    private static func glyph(of mark: ConversationMark) -> NSImage? {
+    private static func tileGlyph(of mark: ConversationMark) -> NSImage? {
         switch mark {
         case .person: nil
-        case .room(.open): IconOutline.inlineHash.image(side: 15)
+        case .room(.open): IconOutline.channelFilled.image(side: 15)
         case .room(.closed): IconOutline.inlineLock.image(side: 15)
         }
-    }
-
-    /// The heavier 15 pt hash a room's tile draws, Slack's filled channel mark; the padlock as the name has it.
-    private static func tileGlyph(of mark: ConversationMark) -> NSImage? {
-        mark == .room(.open) ? IconOutline.channelFilled.image(side: 15) : glyph(of: mark)
     }
 
     /// Shows the checkbox while drafts are chosen, ticked when `chosen`, with the card moved after it; drops it otherwise.
@@ -1471,30 +1491,28 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
 
     /// The draft's actions in the time's place while hovered.
     private func updateHover() {
-        let offers = hovered && deletes && !choosing
+        let offers = hovered && isDraft && !choosing
         if actions.isHidden == offers { needsLayout = true }
         actions.isHidden = !offers
         time.isHidden = offers
         if !offers { actions.resetHover() }
     }
 
-    /// The picture, the lines and the time where Slack's stand on the card.
+    /// Drafts and Sent use the same columns. Extra lines grow below the controls.
     override func layout() {
         super.layout()
         let card = cardFrame
-        // Slack's draft cards hold their picture, words and time nearer the card's edges than its sent cards.
-        let pad: CGFloat = deletes ? 12 : 17
+        let pad = Self.padding
         let side = SlackCheckboxView.side
-        // Slack aligns the box on the card's baseline, which lands it half a point under the middle.
-        checkbox.frame = NSRect(x: Self.inset, y: card.midY - side / 2 + 0.5, width: side, height: side)
-        let content = card.minX + pad + (deletes ? 46 : 48)
+        let content = card.minX + pad + Self.leadingColumn
         avatar.frame = NSRect(x: card.minX + pad, y: card.minY + 16, width: 36, height: 36)
+        checkbox.frame = NSRect(x: Self.inset, y: avatar.frame.midY - side / 2, width: side, height: side)
         tileGlyph.frame = avatar.frame.insetBy(dx: 10.5, dy: 10.5)
         time.sizeToFit()
         let timeHeight = time.frame.height
-        let timeTop = card.minY + (deletes ? 17.125 : 12)
+        let lineOne = card.minY + 12
         time.frame = NSRect(
-            x: card.maxX - (deletes ? 14 : 18.5) - time.attributedStringValue.size().width, y: (timeTop + (16.25 - timeHeight) / 2).rounded(),
+            x: card.maxX - pad - 2 - time.attributedStringValue.size().width, y: (lineOne + (22.5 - timeHeight) / 2).rounded(),
             width: time.frame.width, height: timeHeight)
         // Only the first line yields to the actions. Keep the message preview in place and unobscured.
         let size = actions.size
@@ -1502,15 +1520,10 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + 4, width: size.width, height: size.height)
         let end = (actions.isHidden ? time.frame.minX : actions.frame.minX) - 8
         var x = content - 2
-        let lineOne = card.minY + 12
         if !threadIn.isHidden {
             threadIn.sizeToFit()
             threadIn.frame = centred(threadIn, x: x, width: threadIn.frame.width, line: lineOne)
             x = threadIn.frame.maxX
-        }
-        if let image = nameGlyph.image, !nameGlyph.isHidden {
-            nameGlyph.frame = NSRect(x: x + 2, y: (lineOne + (22.5 - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
-            x = nameGlyph.frame.maxX
         }
         name.sizeToFit()
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
@@ -1532,8 +1545,14 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
                                      height: ShellCardMetrics.draftAttachmentHeight)
             previewX = fileCount.frame.maxX + 5
         }
-        words.sizeToFit()
-        words.frame = centred(words, x: previewX, width: max(card.maxX - pad - previewX + 2, 0), line: lineOne + 22.5 + offset, half: .down)
+        let previewWidth = max(card.maxX - pad - previewX + 2, 0)
+        if isDraft {
+            let top = lineOne + 24 + offset
+            words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - 11 - top))
+        } else {
+            words.sizeToFit()
+            words.frame = centred(words, x: previewX, width: previewWidth, line: lineOne + 22.5 + offset, half: .down)
+        }
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -1547,27 +1566,16 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     override func drawBackground(in dirtyRect: NSRect) {
         guard let card = self.card else { return }
         let frame = cardFrame
-        let top: CGFloat = card.place == .alone || card.place == .first ? Self.radius : 0
-        let bottom: CGFloat = card.place == .alone || card.place == .last ? Self.radius : 0
+        let top: CGFloat = place == .alone || place == .first ? Self.radius : 0
+        let bottom: CGFloat = place == .alone || place == .last ? Self.radius : 0
         let outer = PageCardPath.make(frame, top: top, bottom: bottom)
-        // Slack keeps a draft card's fill on hover, where its action group shows instead.
-        FabricColor.color(isSelected || (hovered && !deletes) ? .listCardHover : .cardBackground).setFill()
+        FabricColor.color(isSelected || hovered ? .listCardHover : .cardBackground).setFill()
         outer.fill()
         if isSelected {
             let outline = PageCardPath.make(frame.insetBy(dx: 1, dy: 1), top: max(top - 1, 0), bottom: max(bottom - 1, 0))
             FabricColor.color(.focusRing).setStroke()
             outline.lineWidth = 2
             outline.stroke()
-        }
-        if deletes {
-            // Slack rings a draft's card outside its edge, light, where a sent card's rows draw dark lines inside.
-            let ring = NSBezierPath(roundedRect: frame.insetBy(dx: -Self.ring, dy: -Self.ring), xRadius: Self.radius + Self.ring, yRadius: Self.radius + Self.ring)
-            ring.append(outer)
-            ring.windingRule = .evenOdd
-            FabricColor.color(.draftCardEdge).setFill()
-            ring.fill()
-            drawTile(of: card)
-            return
         }
         let lined = top > 0 ? 1 : 0 as CGFloat
         let inner = PageCardPath.make(

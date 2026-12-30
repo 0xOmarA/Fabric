@@ -94,8 +94,12 @@ package enum VisibleText {
             case .list(let style, let items):
                 items.enumerated().flatMap { offset, item in
                     var content = lines(of: item, reading: reading, target: target)
-                    if case .shown = reading, case .numbered(let start) = style, let first = content.first {
-                        content[0] = Passage(joining: [Passage(start.displayMarker(at: offset)), first])
+                    if case .shown = reading, let index = content.firstIndex(where: { !$0.text.isEmpty }) {
+                        let prefix = switch style {
+                        case .bulleted: "•\u{00a0}"
+                        case .numbered(let start): start.displayMarker(at: offset)
+                        }
+                        content[index] = Passage(joining: [Passage(prefix), content[index]])
                     }
                     return content
                 }

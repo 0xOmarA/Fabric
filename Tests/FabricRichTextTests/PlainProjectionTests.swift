@@ -190,6 +190,18 @@ struct PlainProjectionTests {
         #expect(accessibility == "[quote]\nquoted\n[item]\n9.\u{00a0}nine\n[item]\n10.\u{00a0}ten\n[code]\nls -l")
     }
 
+    @Test func listPreviewsKeepTheirMarkersAndOffsetsWithoutChangingTheMessage() throws {
+        let person = MentionTarget.user(try UserId("@alex:example.org"))
+        let name = RichInline.mention(person, [.text("Alex")])
+        let document = RichDocument(blocks: [.list(.bulleted, items: [
+            [.paragraph([.text("Morning")])], [.paragraph([.text("Ask "), name])],
+        ])])
+        let preview = VisibleText.shown(of: document, marking: person)
+        #expect(preview.text == "•\u{00a0}Morning\n•\u{00a0}Ask @Alex")
+        #expect(preview.mentions == [preview.text.utf16.count - 5..<preview.text.utf16.count])
+        #expect(VisibleText.of(document) == "Morning\nAsk Alex")
+    }
+
     @Test func aQuantityInAListIsStillPartOfTheAnswer() {
         let document = RichContent.document(html: #"<ol start="22"><li>Keep the extras.</li></ol>"#)
         let visible = "22.\u{00a0}Keep the extras."

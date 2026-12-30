@@ -65,11 +65,16 @@ nonisolated package enum ActivityCardGeometry {
         let available = width - 2 * (mentionGutter + mentionPadding) - mentionPortraitSide - portraitGap - 4
         let limit = CGFloat(mentionPreviewLines) * (readingWidth(width) ? 20 : 17)
         guard available > 0 else { return mentionHeight }
-        guard excerpt.utf8.count <= 512 else { return chrome + limit }
+        return chrome + excerptHeight(excerpt, width: available, font: font, limit: limit)
+    }
+
+    /// Bound layout work for long messages and drafts in scrolling lists.
+    package static func excerptHeight(_ excerpt: String, width: CGFloat, font: NSFont, limit: CGFloat) -> CGFloat {
+        guard width > 0, excerpt.utf8.count <= 512 else { return limit }
         let text = NSAttributedString(string: excerpt, attributes: [.font: font])
         let setter = CTFramesetterCreateWithAttributedString(text)
-        let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: available, height: .greatestFiniteMagnitude), nil)
-        return chrome + min(limit, max(18, ceil(size.height) + 2))
+        let size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRange(), nil, CGSize(width: width, height: .greatestFiniteMagnitude), nil)
+        return min(limit, max(18, ceil(size.height) + 2))
     }
 
     /// Paths, labels, and the picture use the same top-down coordinates.
