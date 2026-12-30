@@ -129,6 +129,40 @@ struct HoverBarFollowTests {
     }
 
     @Test(arguments: [false, true])
+    func addingAReactionAtTheBottomDoesNotLoseTheNextMessage(own: Bool) async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        let last = try #require(timeline.displayed.last)
+        let event = try #require(last.shownEvent)
+        let pointer = PointerPath(window: scene.window.window)
+        let row = scene.frame(of: last)
+        pointer.move(to: CGPoint(x: row.midX, y: row.midY))
+        let cell = try scene.cellFrame(.addReaction)
+        var position = CGPoint(x: cell.midX, y: cell.midY)
+        pointer.move(to: position)
+        timeline.pointerSource = { position }
+        try #require(timeline.followsLiveEdge && scene.hitCell(at: position) == .addReaction)
+        try await scene.window.store.sync([
+            ListsMessage(
+                "$reaction", in: try RoomId("!reach:example.org"), from: own ? ListsStore.me : ListsStore.alice, type: "m.reaction",
+                content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(event.rawValue)","key":"🙏"}}"#, at: 1_699_968_000_000)
+        ])
+        await scene.window.run { timeline.displayed.last != last }
+        scene.window.layout()
+        if own {
+            #expect(timeline.followsLiveEdge)
+        } else {
+            #expect(scene.hitCell(at: position) == .addReaction)
+            #expect(timeline.jumpPillCount == nil)
+        }
+        position = CGPoint(x: -30, y: -30)
+        pointer.move(to: position)
+        scene.window.layout()
+        #expect(timeline.followsLiveEdge)
+        await scene.close()
+    }
+
+    @Test(arguments: [false, true])
     func aReactionPickerKeepsItsMessageStillUntilDismissed(scrolling: Bool) async throws {
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
         let timeline = scene.window.timeline

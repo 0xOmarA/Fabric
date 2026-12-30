@@ -74,10 +74,16 @@ extension TimelineViewController {
         let action = canHold ? reactionPickerItem ?? actionUnderPointer() : nil
         let wasFollowing = followsLiveEdge || liveActionAnchor != nil
         let held = activityRunAnchor ?? action.flatMap { id in target.contains { $0.id == id } ? id : nil }
+        // The pointer may still be over Add Reaction when the first pill
+        // appears. At the live end, show the result above the composer.
+        let revealReaction = if let action, reactionPickerItem == nil, let old = displayed.last, let new = target.last,
+            old.id == action, new.id == action {
+            Self.ownReactionCount(new) > Self.ownReactionCount(old)
+        } else { false }
         let rule = activityRunAnchor.map(AnchorRule.disclosure) ?? (held == nil ? .unchangedRow : .firstShown)
         activityRunAnchor = nil
         let before = captureAnchor(
-            model: model, holding: held, landingAtUnread: landsAtUnread, followingHeldEnd: held == nil, pinning: sendArrives)
+            model: model, holding: held, landingAtUnread: landsAtUnread, followingHeldEnd: held == nil || revealReaction, pinning: sendArrives)
         // A saved edit's editor whose row now shows the save goes before the rows are measured: the row takes its new
         // text and its height in this update, the frame the editor leaves.
         releaseSavedInlineEdit(arriving: target)
@@ -182,9 +188,11 @@ extension TimelineViewController {
         }
         refreshHoverBar()
         statistics.applications += 1
-        if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
+        if case .unpinned = before.edge, !isPinnedToLiveEdge {
+            // A new reaction, edit or thread link can also grow a held row.
+            // Resume following on pointer exit even if no new message arrived.
             if let action, wasFollowing { liveActionAnchor = (action, scrollView.contentView.bounds.minY) }
-            showJumpPill(adding: arrivals.count)
+            if !arrivals.isEmpty { showJumpPill(adding: arrivals.count) }
         }
         if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {
             raise(.listSwapping)
@@ -209,6 +217,10 @@ extension TimelineViewController {
         // A box send's composer clears in this update, the frame its row appears.
         model.echoesDrawn(target)
         onApplied()
+    }
+
+    private static func ownReactionCount(_ item: TimelineItem) -> Int {
+        TimelineRowHeader.header(of: item.content)?.reactions.count { $0.own != .none } ?? 0
     }
 
     /// The words of every cancelled upload's notice that `target` shows where `shown` showed the same message on its way:
