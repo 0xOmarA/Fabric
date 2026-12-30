@@ -20,6 +20,12 @@ extension NSView {
         guard let window = FormKit.window(of: self), let content = window.contentView else {
             return .outsideWindow
         }
+        // Outside the emoji grid the next press only dismisses it. The
+        // conversation behind it mustn't advertise actions it can't take.
+        if let picker = EmojiPickerController.showing(in: window),
+           !picker.pickerView.bounds.contains(picker.pickerView.convert(point, from: nil)) {
+            return .nothing
+        }
         HoverWork.hitTests += 1
         /* `hitTest` takes the point in the content view's superview, the window's frame view, which lies at the window's
            origin, unflipped and unscaled: a point in window coordinates is already in its coordinates. The content view

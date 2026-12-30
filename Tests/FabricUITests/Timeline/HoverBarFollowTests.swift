@@ -14,6 +14,31 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
+    @Test func movingPastAnotherMessageWhileChoosingAReactionKeepsTheChosenAuthor() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight)
+        let timeline = scene.window.timeline
+        let pointer = PointerPath(window: scene.window.window)
+        var point = scene.inLowerRowAwayFromBar
+        timeline.pointerSource = { point }
+        pointer.move(to: point)
+        try #require(scene.state() == scene.hoveredLower)
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen)
+        picker.show(from: timeline.hoverBar, placement: .reaction(rect: nil))
+        let dismiss = timeline.holdForReaction(on: scene.lower.id)
+        let upper = scene.upperRowFrame()
+        point = CGPoint(x: upper.minX + 60, y: upper.midY)
+        pointer.move(to: point)
+        timeline.pauseReadingHover()
+        #expect(scene.state() == scene.hoveredLower)
+        #expect(timeline.pointerPlace(at: point, crossing: nil) == .row(scene.lower.id))
+        picker.close()
+        dismiss()
+        point.x += 3
+        pointer.move(to: point)
+        #expect(scene.state() == scene.hoveredUpper)
+        await scene.close()
+    }
+
     @Test func typingClearsIncidentalActionsButKeepsAButtonAlreadyUnderThePointer() async throws {
         let scene = try await HoverScene.make(direction: .leftToRight)
         let timeline = scene.window.timeline

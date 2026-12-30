@@ -51,6 +51,7 @@ package final class TimelineHoverPreview {
 
     /// Resting over the same target keeps its original delay. A different pill in the same text starts a new request.
     package func rest(on view: NSView, target: MentionTarget, in timeline: TimelineKey, anchor: CGRect, alignLeading: Bool) {
+        guard EmojiPickerController.showing(in: FormKit.window(of: view)) == nil else { return }
         // The photo and name in one message lead to the same card. Keep its
         // original position while crossing the gap so the buttons don't move.
         let senderHost = (view as? SenderTargetView)?.senderHost
@@ -124,6 +125,15 @@ package final class TimelineHoverPreview {
         watch.area = area
         watch.view = frame
         self.watch = watch
+    }
+
+    /// An action can take the keyboard without a mouse or key event reaching
+    /// the application monitor, for instance React through Voice Control.
+    func pause(in window: NSWindow) {
+        guard let owner, FormKit.window(of: owner) === window else { return }
+        close()
+        (owner as? SenderTargetView)?.pointerIsAt(nil)
+        (owner as? MessageTextView)?.pointerIsAt(nil)
     }
 
     /// Closes the card, shown or waiting.

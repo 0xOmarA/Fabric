@@ -104,7 +104,7 @@ extension TimelineViewController {
     /// Preserve a keyboard selection, menu or button under the pointer. The thread
     /// link itself stays clickable when its hover treatment goes away.
     package func pauseReadingHover() {
-        guard pointerOver != nil, menuItem == nil, !selectionDragging,
+        guard pointerOver != nil, menuItem == nil, reactionPickerItem == nil, !selectionDragging,
             table.keyboardFocus != .focused || table.selectedRow < 0 else { return }
         if let link = hoveredRow?.repliesBar, link.hovered {
             link.setHovered(false)
@@ -275,10 +275,17 @@ extension TimelineViewController {
     /// Keep the same message beside the picker until it closes. A deliberate scroll or a change of
     /// conversation releases the hold first, so closing a stale picker cannot jump to the bottom.
     package func holdForReaction(on row: TimelineRowID) -> @MainActor () -> Void {
+        // Keep the strip that opened the grid attached to the chosen message.
+        // From an inline pill or assistive action, just highlight the message.
+        let origin: PointerPlace = hoveredItem == row && !hoverBar.isHidden ? .row(row) : .inline(row)
+        cancelApproach()
         reactionPickerItem = row
+        pointerOver = origin
+        applyPointer(origin, lingers: false)
         return { [weak self] in
             guard let self, self.reactionPickerItem == row else { return }
             self.reactionPickerItem = nil
+            self.pauseReadingHover()
             self.resumeAfterAction()
         }
     }
@@ -325,6 +332,7 @@ extension TimelineViewController {
 
     /// `pointerPlace(at:crossing:)` for a point whose click reach is already known.
     private func pointerPlace(at point: CGPoint, crossing: PointerCrossing?, reach: ClickReach) -> PointerPlace {
+        if reactionPickerItem != nil, let pointerOver { return pointerOver }
         guard reach != .elsewhere, reach != .outside else {
             return .nothing
         }

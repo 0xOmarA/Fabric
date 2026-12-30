@@ -104,6 +104,7 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
             if let other = Self.showing(in: window), other !== self {
                 other.close()
             }
+            TimelineHoverPreview.shared.pause(in: window)
             if case .status = placement {
                 // Keep the sheet's field editor and its selection intact. The grid takes the keyboard
                 // in a child panel and can extend beyond the dialog's short content area.

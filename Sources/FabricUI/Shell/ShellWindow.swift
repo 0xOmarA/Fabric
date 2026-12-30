@@ -48,6 +48,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         let point = mouseLocationOutsideOfEventStream
         guard keyboardPointer != point else { return }
         keyboardPointer = point
+        TimelineHoverPreview.shared.pause(in: self)
         keyboardInputBegan()
     }
     /// A local navigation or a thread click can precede its destination editor by several keys.
