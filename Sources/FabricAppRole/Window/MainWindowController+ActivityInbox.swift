@@ -321,8 +321,8 @@ extension MainWindowController {
             if opensBesideFeed {
                 // Read the new detail while the feed still owns the keyboard.
                 // Type-ahead belongs only to the requested room and thread.
+                let key = TimelineKey(account: account, room: room, thread: replyRoot.map(ThreadSelection.thread) ?? .main)
                 if let shell = window as? ShellWindow, !shell.isUnderSheet, !shell.isComposing {
-                    let key = TimelineKey(account: account, room: room, thread: replyRoot.map(ThreadSelection.thread) ?? .main)
                     let destination = replyRoot == nil ? self.timeline : threadCard.timeline
                     shell.returningComposer = ReturningComposer(
                         navigation: navigation, draft: key, edit: destination.returningEdit(for: key),
@@ -351,6 +351,9 @@ extension MainWindowController {
                     } else {
                         showActivityMessage(event, room: room, account: account, action: action, navigation: navigation,
                                             keepsFeedFocus: keepList, prepared: openings.parent)
+                        if keepList, group.isDirect, let composer = pane.composer, composer.draftKey == key {
+                            composer.prepareForDirectReply()
+                        }
                         resumeHistoryTyping(navigation, in: pane.composer)
                     }
                     if keepList { activityInbox?.focusRows() }

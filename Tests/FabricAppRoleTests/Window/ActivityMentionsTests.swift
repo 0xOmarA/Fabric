@@ -14,9 +14,12 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ActivityMentionsTests {
-    private func inboxWithTwoMentions(fromHome: Bool = false) async throws -> (OpenWindow, NSTableView, [UserId]) {
+    private func inboxWithTwoMentions(fromHome: Bool = false, direct: Bool = false) async throws -> (OpenWindow, NSTableView, [UserId]) {
         let other = try UserId("@design:fabric.test")
         let open = try await OpenWindow.launch(rooms: 2, messages: fromHome ? 3 : 0) { scene, account in
+            if direct {
+                try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+            }
             try await scene.name(AppScene.alice, "Alex", in: RoomId("!room0:fabric.test"), of: account.key)
             try await scene.name(other, "Alex", in: RoomId("!room1:fabric.test"), of: account.key)
         }
@@ -27,6 +30,7 @@ struct ActivityMentionsTests {
             await open.scene.settle { draft.draftRestored }
             draft.textView.insertText("Monday", replacementRange: draft.textView.selectedRange())
             draft.keepDraftNow()
+            if direct { try await open.showRoomWithRows(open.rooms[1]) }
         }
         let names = [AppScene.alice, other]
         let alerts = names.enumerated().map { index, user in
@@ -137,6 +141,31 @@ struct ActivityMentionsTests {
             surface.draftRetry.performClick(nil)
             #expect(editor.string == "Save me a seat")
         }
+        await open.close()
+    }
+
+    @Test(arguments: [false, true])
+    func aDMOpenedFromActivityOffersTheDraftBeforeTheFirstClick(switchTabs: Bool) async throws {
+        let (open, table, names) = try await inboxWithTwoMentions(fromHome: true, direct: true)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let row = try #require((0..<table.numberOfRows).compactMap {
+            table.view(atColumn: 0, row: $0, makeIfNecessary: true)
+        }.first { $0.accessibilityLabel()?.contains(names[0].rawValue) == true })
+        try #require(row.accessibilityPerformPress())
+        await open.scene.settle { controller.activitySourceShown && open.session.shownRoom == open.rooms[0] && window.returningComposer == nil }
+        #expect(window.firstResponder === table)
+        if switchTabs {
+            await open.scene.settled { controller.chooseRailTab(.directMessages) }
+            await open.scene.settle { open.session.list.selectedRoom == open.rooms[0] }
+        }
+        let composer = try #require(controller.pane.composer)
+        await open.scene.settle { composer.draftRestored }
+        let editor = composer.textView
+        try #require(window.makeFirstResponder(editor))
+        editor.insertText("Yes", replacementRange: editor.selectedRange())
+        #expect(editor.string == "Yes")
+        #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("Monday"))
         await open.close()
     }
 

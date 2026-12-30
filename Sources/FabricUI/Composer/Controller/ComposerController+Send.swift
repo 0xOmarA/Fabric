@@ -312,6 +312,7 @@ extension ComposerController {
     private func noteDraftRestored() {
         guard !draftRestored else { return }
         draftRestored = true
+        if separateReplyOnRestore { prepareForDirectReply() }
         draftRestoredChanged()
     }
 
@@ -345,6 +346,15 @@ extension ComposerController {
         scheduleDraftSave()
         setNotice(.replyNotSent)
         return true
+    }
+
+    /// Present the same empty reply whether the writer clicks in the editor,
+    /// moves to DMs or starts typing from the list. Leave an active edit alone.
+    package func prepareForDirectReply() {
+        separateReplyOnRestore = !draftRestored
+        guard draftRestored, !changedByPerson, !draftChanged, model.mode == model.restingMode,
+              !textView.hasMarkedText(), !draftSendCheckPending, notice?.isDraftRecovery != true else { return }
+        beginSeparateMessage()
     }
 
     /// The same rule applies before and after the first keystroke arrives.

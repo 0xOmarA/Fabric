@@ -72,6 +72,8 @@ package final class ComposerController: NSObject {
     package private(set) var notice: ComposerNotice?
     /// Whether the first read of the saved draft has ended, whether it put anything back or not (`restoreDraft()`).
     package internal(set) var draftRestored = false
+    /// A direct reply can appear alongside Activity while the list still owns the keyboard.
+    var separateReplyOnRestore = false
     /// Told once that first read ends.
     package var draftRestoredChanged: @MainActor () -> Void = {}
     /// The originating Add action waits for a one-off location reading.
