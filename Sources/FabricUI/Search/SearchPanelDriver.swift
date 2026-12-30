@@ -241,6 +241,7 @@ package final class SearchPanelDriver {
     package var run: (String) -> Void = { _ in }
     /// A conversation opens with the words and any request to resume made after Return.
     package var openConversation: (SearchConversation, _ following: String, _ resumeDraft: Bool) -> Void = { _, _, _ in }
+    package var openPage: (SearchPanelPage) -> Void = { _ in }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -650,6 +651,7 @@ package final class SearchPanelDriver {
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
         inputs.leadsWithConversation = jumpsToConversations
+        inputs.matchingPage = jumpsToConversations ? SearchPanelPage.matching(reading.trimmed) : nil
         var content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
             : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
         if showsQuickFilters {
@@ -1088,6 +1090,9 @@ package final class SearchPanelDriver {
             let draft = choosingForDraft ? field.currentText : ""
             hide()
             openConversation(conversation, draft, false)
+        case .openPage(let page):
+            hide()
+            openPage(page)
         case .openAddress(let alias):
             hide()
             openAddress(alias)
@@ -1197,6 +1202,7 @@ package final class SearchPanelDriver {
         }
         switch panel.content.rows[index] {
         case .query: return awaitingJumpMatches ? nil : L10n.searchFieldCompletionSearch()
+        case .page: return awaitingJumpMatches ? nil : L10n.searchFieldCompletion(rest: UserText(""))
         case .person: return L10n.searchFieldCompletionProfile()
         default: break
         }

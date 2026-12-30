@@ -7,6 +7,28 @@ package import FabricSearch
 internal import FabricStrings
 internal import FabricTextLayout
 
+extension SearchPanelPage {
+    static func matching(_ query: String) -> Self? {
+        guard query.count >= 3 else { return nil }
+        if query.localizedCaseInsensitiveCompare(L10n.searchDirectorySingular()) == .orderedSame { return .directories }
+        return allCases.first { $0.title.range(of: query, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    private var link: SidebarLink {
+        switch self {
+        case .threads: .threads
+        case .drafts, .sent: .draftsAndSent
+        case .directories: .directories
+        }
+    }
+
+    var title: String {
+        self == .sent ? L10n.draftsPageTabSent() : link.title
+    }
+
+    var glyph: SlackGlyph { link.glyph }
+}
+
 private extension SearchPanelRow {
     var destinationRoom: SearchConversation? {
         switch self {
@@ -530,7 +552,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         case .recentConversation(let conversation): .recentConversation(conversation.room)
         case .conversation(let conversation, _): .conversation(conversation.room)
         case .person(let person, _): .person(person.user)
-        case .address, .filter, .modifier, .value: .other(row)
+        case .address, .filter, .modifier, .value, .page: .other(row)
         }
     }
 
@@ -592,7 +614,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         var spokenIdentity = identity?.full
         toolTip = identity.flatMap { $0.text == $0.full ? nil : $0.full }
         switch row {
-        case .person, .value(_, .person): inlineSubtitle = true
+        case .person, .value(_, .person), .page: inlineSubtitle = true
         case .value(_, .conversation):
             if let identity { subtitle = identity.text }
             inlineSubtitle = identity != nil
@@ -648,6 +670,10 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             image = FabricSymbol.image(SymbolUse(.clock, 13))
             if let room = queryConversation(query) { conversationLead(room) }
             text = plain(displayQuery(query))
+        case .page(let page):
+            image = page.glyph.image(width: SearchSuggestionRow.glyphSide, label: "")
+            text = plain(page.title)
+            subtitle = L10n.railHome()
         case .recentConversation(let conversation):
             conversationLead(conversation)
             text = plain(conversation.hasKnownName ? conversation.name : L10n.roomTitleUnnamed())
@@ -924,6 +950,7 @@ package enum SearchPanelWords {
     package static func kind(of row: SearchPanelRow) -> String {
         switch row {
         case .recentSearch: L10n.searchKindRecentSearch()
+        case .page: L10n.railHome()
         case .recentConversation(let item), .conversation(let item, _):
             item.mark == .space ? L10n.createMenuSpace() : L10n.searchKindConversation()
         case .address: L10n.searchKindAddress()
@@ -940,6 +967,7 @@ package enum SearchPanelWords {
     ) -> String {
         switch row {
         case .recentSearch(let query): displayQuery(query)
+        case .page(let page): page.title
         case .recentConversation(let conversation), .conversation(let conversation, _):
             if let space = spaceLabel(conversation) { SearchWords.conversationName(conversation) + ", " + space }
             else if conversation.hasKnownName { SearchWords.conversationName(conversation) }

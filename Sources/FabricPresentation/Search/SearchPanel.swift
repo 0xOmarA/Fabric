@@ -321,8 +321,14 @@ nonisolated package enum SearchAddressOffer: Sendable, Hashable {
     case message(UserId)
 }
 
+/// Personal destinations that also have a place in Home.
+nonisolated package enum SearchPanelPage: Sendable, Hashable, CaseIterable {
+    case threads, drafts, sent, directories
+}
+
 /// One selectable row of the panel.
 nonisolated package enum SearchPanelRow: Sendable, Hashable {
+    case page(SearchPanelPage)
     /// A recent search: Return or a click runs it; its `xmark` removes it.
     case recentSearch(String)
     /// A recently opened conversation.
@@ -440,6 +446,8 @@ nonisolated package struct SearchPanelInputs {
     package var calendar = Calendar(identifier: .gregorian)
     /// Jump to Conversation keeps matching destinations together above message searches.
     package var leadsWithConversation = false
+    /// A local page whose displayed title matches the switcher query.
+    package var matchingPage: SearchPanelPage?
 
     /// Inputs naming the open conversation.
     package init(open: SearchOpenConversation? = nil) {
@@ -469,6 +477,7 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
     case run(String)
     /// Keep the kind: a space opens its children, not a message composer.
     case openConversation(SearchConversation)
+    case openPage(SearchPanelPage)
     /// The address opens.
     case openAddress(RoomAlias)
     /// The link opens, as a `matrix:` URI opened from another app does.
@@ -613,7 +622,11 @@ nonisolated package enum SearchPanelRules {
             top.append(.address(address))
         }
         let roomsFirst = inputs.leadsWithConversation && terms == query && top.isEmpty
-        if roomsFirst { top += conversations }
+        if roomsFirst {
+            top += conversations
+            // A page name must never displace a conversation of the same name.
+            if let page = inputs.matchingPage { top.append(.page(page)) }
+        }
         top.append(.query(query))
         if let open = inputs.open {
             top.append(.queryIn(query, open))
@@ -626,7 +639,9 @@ nonisolated package enum SearchPanelRules {
         if !people.isEmpty {
             sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
         }
-        let recents = inputs.recentSearches.prefix(recentSearchLimit).filter { beginsAWord(of: $0, with: query) }
+        let recents = inputs.recentSearches.prefix(recentSearchLimit).filter {
+            !$0.utf8.elementsEqual(query.utf8) && beginsAWord(of: $0, with: query)
+        }
         if !recents.isEmpty {
             sections.append(SearchPanelSection(header: .recentSearches, rows: recents.map(SearchPanelRow.recentSearch)))
         }
@@ -690,6 +705,7 @@ nonisolated package enum SearchPanelRules {
     package static func action(of row: SearchPanelRow, reading: SearchTextReading, now: Date, calendar: Calendar) -> SearchPanelAction {
         switch row {
         case .recentSearch(let query): return .run(query)
+        case .page(let page): return .openPage(page)
         case .recentConversation(let conversation), .conversation(let conversation, _): return .openConversation(conversation)
         case .address(.openRoom(let alias)): return .openAddress(alias)
         case .address(.openLink(let link)): return .openLink(link.link)
@@ -732,7 +748,7 @@ nonisolated package enum SearchPanelRules {
     package static func completes(_ row: SearchPanelRow) -> Bool {
         switch row {
         case .modifier, .value, .filter: true
-        case .recentSearch, .recentConversation, .address, .query, .queryIn, .conversation, .person: false
+        case .recentSearch, .recentConversation, .address, .query, .queryIn, .conversation, .person, .page: false
         }
     }
 

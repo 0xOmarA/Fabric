@@ -407,9 +407,19 @@ extension MainWindowController {
 
     /// Records a new page visit once and preserves the place the reader is leaving.
     private func recordPage(_ page: HistoryPage) {
-        guard let current = history.current, current.page?.link != page.link else { return }
-        history.keepPlace(readingPlaces())
-        history.visit(HistoryEntry(account: current.account, room: current.room, target: .page(page)))
+        if let current = history.current, current.page?.link != page.link {
+            history.keepPlace(readingPlaces())
+            history.visit(HistoryEntry(account: current.account, room: current.room, target: .page(page)))
+        }
+        // The switcher can reach these pages from any rail tab. Change
+        // the sidebar after remembering the DM or Activity visit for Back.
+        guard let session else { return }
+        if session.listView.tab == .mentions {
+            leaveActivityForConversation(in: session)
+        } else if session.listView.tab == .directMessages || session.listView.showsUnreads {
+            session.chooseView(.home, restoringConversation: false)
+        }
+        session.list.revealCurrentLink()
     }
 
     /// An account page can be open even before the first conversation has a history entry.

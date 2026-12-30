@@ -17,6 +17,29 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
+    @Test(arguments: [RailTab.directMessages, .mentions])
+    func openingDraftsByNameShowsHomeAndBackRestoresThePreviousView(_ origin: RailTab) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settled { controller.chooseRailTab(origin) }
+        if origin == .directMessages { await open.scene.settle { open.session.shownRoom == open.rooms[1] } }
+        try #require(window.shortcuts.perform("navigation.switcher"))
+        await SearchPanelWindowTests.typeWithoutRefocusing("Drafts", open, controller.searchField)
+        controller.searchField.driver.confirm()
+        await open.commandsSettled()
+        #expect(controller.draftsPage?.tab == .drafts && open.session.list.currentLink == .draftsAndSent)
+        #expect(open.session.listView.tab == .home && open.session.list.scope == .account)
+        controller.perform(.back)
+        await open.commandsSettled()
+        #expect(open.session.listView.tab == origin)
+        if origin == .directMessages { #expect(open.session.shownRoom == open.rooms[1]) }
+        await open.close()
+    }
+
     @Test func aNewMessageWhileInDMsReturnsWithItsHomeSidebarAndEditor() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)

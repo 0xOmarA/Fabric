@@ -293,6 +293,17 @@ extension MainWindowController {
                 navigate(to: .room(key, .room(conversation.room), via: []))
             }
         }
+        field.onOpenPage = { [weak self] page in
+            guard let self, let current = self.session, current.surface.key == key, current.drawsInWindow else { return }
+            closeSearch()
+            restoreFocus()
+            switch page {
+            case .threads: presentThreadsPage()
+            case .directories: presentDirectory()
+            case .drafts, .sent:
+                presentDraftsPage(selecting: page == .sent ? .sent : .drafts)
+            }
+        }
         field.onOpenLink = { [weak self] link in
             self?.closeSearch(restore: false)
             self?.openPastedLink(link)

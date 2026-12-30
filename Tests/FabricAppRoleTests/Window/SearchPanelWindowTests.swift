@@ -253,6 +253,30 @@ struct SearchPanelWindowTests {
 
     enum WritingStart: CaseIterable { case duringLookup, duringOpening, afterOpening }
 
+    @Test(arguments: ["Drafts", "Sent", "Threads", "Directories", "directory"])
+    func theSwitcherOpensAPersonalPageWithoutSearchingItsName(_ name: String) async throws {
+        let (open, field) = try await Self.launch(messages: 2)
+        let window = try #require(open.window.window as? ShellWindow)
+        let editor = try #require(open.window.pane.composer?.textView)
+        editor.insertText("Morning plan", replacementRange: editor.selectedRange())
+        try #require(window.shortcuts.perform("navigation.switcher"))
+        let input = try #require(window.firstResponder as? NSTextView)
+        input.insertText(name, replacementRange: input.selectedRange())
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        await field.driver.settled()
+        await open.commandsSettled()
+        switch name {
+        case "Threads": #expect(open.window.threadsPage != nil)
+        case "Directories", "directory": #expect(open.window.directoryPage != nil)
+        default: #expect(open.window.draftsPage?.tab == (name == "Sent" ? .sent : .drafts))
+        }
+        #expect(field.driver.panel.isHidden && field.field.stringValue.isEmpty)
+        open.window.perform(.back)
+        await open.commandsSettled()
+        #expect(open.window.pane.composer?.textView.string == "Morning plan")
+        await open.close()
+    }
+
     @Test(arguments: WritingStart.allCases, [false, true])
     func tabResumesAnUnfinishedLineOnlyInAnEmptyReply(start: WritingStart, resume: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)

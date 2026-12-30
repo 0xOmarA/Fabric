@@ -1838,6 +1838,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
                 table.endUpdates()
             }
             restoreSidebarPosition()
+            revealCurrentLink()
             restoringSelection = .idle
             restoreSelection()
             showKeyboardFocus()
@@ -2649,6 +2650,14 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             (view as? RoomListRowView)?.windowKey = state
             (view as? SidebarLinkRowView)?.windowKey = state
         }
+    }
+
+    /// A page chosen with the keyboard should be as easy to find in Home as
+    /// a room. Reveal it together with the other links if it was out of sight.
+    package func revealCurrentLink() {
+        guard let currentLink, let row = rows.firstIndex(where: { $0.id == .link(currentLink) }),
+            !listVisibleRect.contains(table.rect(ofRow: row)) else { return }
+        scrollList(to: 0)
     }
 
     /// The page shown changed: the link to it takes the selected pill and the others drop it.

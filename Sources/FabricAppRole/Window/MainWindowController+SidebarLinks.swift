@@ -100,9 +100,10 @@ extension MainWindowController {
     /// Shows the Drafts & sent page, or puts the keyboard in it while it shows: the account's unsent drafts and the
     /// messages it sent, as Slack's Drafts & sent view lists them. A draft opens its conversation or thread with the draft
     /// in the message box; a sent message opens at the message, in its thread for a reply; the page gives way.
-    func presentDraftsPage(restoring place: DraftsPagePlace? = nil) {
+    func presentDraftsPage(restoring place: DraftsPagePlace? = nil, selecting tab: DraftsPageController.Tab? = nil) {
         guard let session, session.drawsInWindow, let keeper = draftKeeper else { return }
         if let draftsPage {
+            if let tab, tab != draftsPage.tab { draftsPage.show(tab) }
             draftsPage.focus()
             return
         }
@@ -112,13 +113,13 @@ extension MainWindowController {
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
         let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account)
         let sent: SentMessagesModel
-        let refreshing: Bool
+        let preparesSent: Bool
         if let previous = session.heldSent, previous.requestedRows == (place?.sentRows ?? PageRows(clamping: SentMessagesModel.pageRows)) {
             previous.reopen()
             sent = previous
-            refreshing = if case .loading = previous.content { true } else { false }
+            preparesSent = true
         } else {
-            refreshing = false
+            preparesSent = tab == .sent
             sent = SentMessagesModel(
                 own: own, reader: surface.readers, feed: surface.feed,
                 scheduler: scheduler, formatter: formatter, restoringRows: place?.sentRows)
@@ -147,10 +148,11 @@ extension MainWindowController {
             })
         let page = DraftsPageController(sources: sources, actions: actions)
         if let place { page.restore(place) }
-        // If something changed on the trip out, keep the conversation visible for the
-        // local reread. A clean return can still mount the list in the click itself.
-        if refreshing, page.tab == .sent {
-            let ticket = startNavigation()
+        else if tab == .sent { page.restore(DraftsPagePlace(showingSent: true)) }
+        // A direct jump to Sent can be the very first read. Keep the current
+        // conversation visible until the local list can take its place.
+        if preparesSent, page.tab == .sent, case .loading = sent.content {
+            let ticket = startNavigation(keepingRoomBrowser: true)
             returningSent = page
             page.sentReady = { [weak self, weak session, weak page] in
                 guard let self, let session, let page, returningSent === page else { return }

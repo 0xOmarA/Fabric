@@ -57,6 +57,22 @@ struct SearchPanelRulesTests {
         SearchPanelRules.action(of: content.rows[index], reading: read(text), now: now, calendar: calendar)
     }
 
+    @Test func aRoomCalledDraftsStillOpensFirstAndTheSearchIsAvailable() {
+        let room = Self.conversation("Drafts")
+        var inputs = SearchPanelInputs()
+        inputs.conversations = [SearchPanelConversation(room, alias: nil)]
+        inputs.recentSearches = ["Drafts", "Drafts for review"]
+        inputs.matchingPage = .drafts
+        let search = Self.content("Drafts", inputs)
+        #expect(search.rows.first == .query("Drafts") && !search.rows.contains(.page(.drafts)))
+        inputs.leadsWithConversation = true
+        let jump = Self.content("Drafts", inputs)
+        #expect(jump.rows.last == .recentSearch("Drafts for review") && !jump.rows.contains(.recentSearch("Drafts")))
+        #expect(Self.action("Drafts", jump, row: 0) == .openConversation(room))
+        #expect(Self.action("Drafts", jump, row: 1) == .openPage(.drafts))
+        #expect(Self.action("Drafts", jump, row: 2) == .run("Drafts"))
+    }
+
     /// The focused, empty panel offers the newest ten recent queries and the recent conversations.
     @Test func focusedEmptyPanelShowsRecentSearchesAndConversations() {
         var inputs = SearchPanelInputs(open: Self.open)

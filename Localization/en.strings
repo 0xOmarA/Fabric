@@ -1849,6 +1849,9 @@
 /* The link atop the sidebar's Home list that opens the public room directory, and its VoiceOver name; as Slack's sidebar's Directories. */
 "sidebarLinkDirectories" = "Directories";
 
+/* Also recognize the name of the Directories page when typed in the singular. */
+"searchDirectorySingular" = "Directory";
+
 /* Appears between the Home links and the list during a conversation drag when nothing has been starred. */
 "sidebarFavouritesHint" = "Drop here to star";
 
