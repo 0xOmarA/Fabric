@@ -56,6 +56,9 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     /// The current room summary, independent of the notification sources enabled in this view.
     package let isDirect: Bool
     package let isOneToOne: Bool
+    /// Recent messages in the same unread DM, oldest first. The newest
+    /// preview still owns its target, timestamp, mentions and reply state.
+    package let precedingText: [UserText]
     /// The newest visible message is the one described by the preview.
     package enum Reply: Sendable, Equatable { case none, earlier, latest }
     package let reply: Reply
@@ -382,8 +385,24 @@ package struct ActivityInbox: Sendable {
             isDirect = false
             isOneToOne = false
         }
+        var preceding: [UserText] = []
+        if isOneToOne, newest.unread, newest.actor != nil, preview.reasons.contains(.direct), preview.reaction == nil,
+           case .message(let room, _, nil) = preview.target, case .text = preview.message {
+            // “Thanks!” should not replace the question it followed. Stay
+            // inside this query's visible members and use the same checked
+            // content as the latest message, including edits and redactions.
+            for prior in members.dropFirst().prefix(2) {
+                guard prior.unread, prior.room == newest.room, prior.actor == newest.actor,
+                      prior.reasons.contains(.direct), prior.reaction == nil,
+                      let source = try target(for: prior, in: snapshot), case .message(room, _, nil) = source,
+                      case .text(let text) = try message(source, member: prior, plainMessage: nil, builder: builder, in: snapshot).message,
+                      text != UserText("") else { break }
+                preceding.append(text)
+            }
+        }
         return ActivityGroup(id: id, members: ids, unread: members.count { $0.unread }, preview: preview, open: open,
-                             isDirect: isDirect, isOneToOne: isOneToOne, reply: try ActivityReply.status(newestFirst: ids, snapshot: snapshot))
+                             isDirect: isDirect, isOneToOne: isOneToOne, precedingText: preceding.reversed(),
+                             reply: try ActivityReply.status(newestFirst: ids, snapshot: snapshot))
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.

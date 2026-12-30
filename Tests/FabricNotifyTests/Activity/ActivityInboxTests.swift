@@ -2,11 +2,13 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 @testable import FabricNotify
+import FabricProtocol
 import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricVoIP
+import FabricWork
 
 import Testing
 
@@ -15,6 +17,34 @@ struct ActivityInboxTests {
     private static let release = try! RoomId("!release:example.org")
     private static let ben = try! UserId("@ben:example.org")
     private static let ava = try! UserId("@ava:example.org")
+
+    @Test func aShortFollowUpKeepsTheUnreadRequestButNeverAWithdrawnLine() async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(
+            #"{"type":"m.direct","content":{"@ben:example.org":["!release:example.org"]}}"#.utf8)).root)
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: .random(), in: &txn)
+        }
+        let request = TestEvent.text("$projector", from: Self.ben, "Can you bring the projector?")
+        var location = TestEvent.text("$stairs", from: Self.ben, "By the stairs.")
+        var thanks = TestEvent.text("$thanks", from: Self.ben, "Thanks!")
+        location.originTimestamp += 1
+        thanks.originTimestamp += 2
+        try await owner.sync(Self.release, [request, location, thanks], origin: LedgerOrigins.live())
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.redact(Self.release, location.id)
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        await owner.release()
+        let group = try #require(before.groups.first)
+        #expect(group.unread == 3 && group.isOneToOne)
+        #expect(group.open == .message(Self.release, request.id, thread: nil))
+        #expect(group.preview.message == .text(UserText("Thanks!")))
+        #expect(group.precedingText == [UserText("Can you bring the projector?"), UserText("By the stairs.")])
+        #expect(after.groups.first?.preview.message == .text(UserText("Thanks!")))
+        #expect(!after.groups.flatMap(\.precedingText).contains(UserText("By the stairs.")))
+    }
 
     @Test func reasonSetsAndBadgeCountOccurrences() {
         var direct = ActivityPost()

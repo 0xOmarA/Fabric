@@ -9405,10 +9405,10 @@
 "activityInboxOlderUnavailable" = "Your server doesn’t provide older mentions.";
 
 /* Activity row status for a notification with a queued or delivered reply. */
-"activityInboxReplied" = "Replied";
+"activityInboxReplied" = "You replied";
 
 /* A response to an older message in a group, without a response to the latest one. */
-"activityInboxRepliedEarlier" = "Replied to an earlier message";
+"activityInboxRepliedEarlier" = "You replied earlier";
 
 /* Activity inbox Invitation. */
 /* @args room:text */

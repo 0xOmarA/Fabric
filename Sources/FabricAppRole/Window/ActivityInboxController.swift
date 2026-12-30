@@ -1061,6 +1061,15 @@ final class ActivityInboxController: ProgrammaticViewController {
         let inReply = matchingTerm(in: reply)
         let inSubject = inReply == nil ? subject.flatMap { matchingTerm(in: $0) } : nil
         let lead = if let subject, inSubject != nil { subject + (density == .dense ? "  ·  " : "\n") } else { "" }
+        // As with the first line of a thread, the question belongs above
+        // the new words. A later correction must always have its own line.
+        let earlier: String?
+        if search.isEmpty, let first = group.precedingText.first {
+            earlier = density == .dense ? L10n.activityInboxSubject(topic: first)
+                : group.precedingText.map(ActivityFeedCopy.title).joined(separator: "  ·  ")
+        } else {
+            earlier = nil
+        }
         let text = lead + reply
         let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
         let emphasis = preview.reaction == nil ? [] : Self.reactionDescription(in: reply, quoting: body).map {
@@ -1071,7 +1080,7 @@ final class ActivityInboxController: ProgrammaticViewController {
             switch group.reply {
             case .none: nil
             case .latest: L10n.activityInboxReplied()
-            case .earlier: L10n.activityInboxRepliedEarlier()
+            case .earlier: group.unread > 0 ? nil : L10n.activityInboxRepliedEarlier()
             }
         case .joined: L10n.detailsGroupJoined()
         case .declined: L10n.designToastInvitationDeclined()
@@ -1086,7 +1095,7 @@ final class ActivityInboxController: ProgrammaticViewController {
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: glyphs[glyph],
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
-            threadSubject: inSubject == nil ? subject : nil, reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
+            threadSubject: inSubject == nil ? subject ?? earlier : nil, reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
             allowsMarkUnread: preview.reaction == nil, searchMatch: inReply ?? inSubject)
     }
 
