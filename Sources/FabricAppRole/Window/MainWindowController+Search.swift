@@ -439,22 +439,30 @@ extension MainWindowController {
     /// and route subsequent typing only to this account, room and editor.
     func openPickedRoom(
         _ room: RoomId, mark: SearchRoomMark? = nil, in session: AccountSession, at event: EventId? = nil,
-        following text: String = "", resumeDraft: Bool = false
+        following text: String = "", resumeDraft: Bool = false, fromPage page: DraftsPageController? = nil
     ) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
-        let answering = !resumeDraft && session.startsMessage(in: room, from: session.shownRoom, mark: mark)
-        let anchor = event.map(TimelineAnchor.around) ?? .liveEnd
+        // A room hidden behind Drafts & sent isn't the conversation being
+        // read. Only choosing a draft asks to continue the saved message.
+        let previous = roomBrowser == nil ? session.shownRoom : nil
+        let answering = !resumeDraft && session.startsMessage(in: room, from: previous, mark: mark)
+        let anchor = event.map(TimelineAnchor.around) ?? (page == nil ? .liveEnd : session.openingAnchor(for: room))
+        let tab = page?.tab
         leaveActivityForConversation(in: session)
-        let ticket = startNavigation()
+        let ticket = startNavigation(keepingRoomBrowser: page != nil)
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
-        let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key),
-                                      intent: .jump(following: text, answering: answering))
+        let intent: ReturningComposer.Intent = page == nil ? .jump(following: text, answering: answering) : (answering ? .answer : .resume)
+        let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: intent)
         shell.returningComposer = input
-        let land: (PreparedTimelineOpening?) -> Void = { [weak self, weak session, weak shell, weak input] opening in
+        let land: (PreparedTimelineOpening?) -> Void = { [weak self, weak session, weak shell, weak input, weak page] opening in
             guard let self, let session, let input, shell?.returningComposer === input,
                 isLatestNavigation(ticket), self.session === session, session.drawsInWindow else { return }
             input.openEditor = nil
+            if let tab, draftsPage !== page || page?.tab != tab {
+                shell?.returningComposer = nil
+                return
+            }
             let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
             let record = event.map { NavigationRecord.event(key.account, room, $0) } ?? .room(key.account, room)
             show(room, of: key.account, anchor: anchor, thread: .main, record: record,

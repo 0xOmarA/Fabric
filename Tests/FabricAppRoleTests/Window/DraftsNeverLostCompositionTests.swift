@@ -418,6 +418,36 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func typingOnAJumpFromSentKeepsTheDraftIntact(alreadyOpen: Bool) async throws {
+        let room = OpensAtFirstUnreadTests.room
+        let message = SceneMessage.ownText("$lunch:fabric.test", in: room, body: "One more?", at: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2, extra: [message])
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(room)
+        let original = try #require(controller.pane.composer)
+        await open.scene.settle { original.draftRestored }
+        original.textView.insertText("The agenda", replacementRange: original.textView.selectedRange())
+        if !alreadyOpen { try await open.showRoomWithRows(open.rooms[1]) }
+        controller.presentDraftsPage()
+        let page = try #require(controller.draftsPage)
+        page.show(.sent)
+        await open.scene.settle { page.sent.loaded }
+        let card = try #require(page.sent.rows.compactMap { row -> DraftsPageCard? in
+            if case .card(let card) = row { return card }
+            return nil
+        }.first)
+        page.sent.open(card)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+        await open.commandsSettled()
+        #expect(controller.draftsPage == nil && open.session.shownRoom == room)
+        #expect(controller.pane.composer?.textView.string == "y")
+        #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("The agenda"))
+        #expect(window.firstResponder === controller.pane.composer?.textView)
+        await open.close()
+    }
+
     @Test func sentKeepsItsPlaceUntilTheLastMessageClickedIsReadyAndYieldsToOtherPages() async throws {
         let first = try RoomId("!room1:fabric.test")
         let second = try RoomId("!room2:fabric.test")

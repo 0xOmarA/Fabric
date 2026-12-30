@@ -237,11 +237,10 @@ extension MainWindowController {
     /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard
     /// there: the page gives way, as any navigation makes it.
     private func openDraftFromPage(_ key: TimelineKey) {
+        guard let session, session.surface.key == key.account else { return }
         switch key.thread {
         case .main:
-            show(key.room, of: key.account, anchor: .readPosition, thread: .main, record: .room(key.account, key.room)) { [weak self] _ in
-                self?.focusComposer(of: key.room, turnsLeft: 3)
-            }
+            openPickedRoom(key.room, in: session, resumeDraft: true, fromPage: draftsPage)
         case .thread(let root):
             let conversation = TimelineKey(account: key.account, room: key.room, thread: .main)
             if let page = draftsPage {
@@ -333,12 +332,6 @@ extension MainWindowController {
         }
     }
 
-    /// Puts the keyboard in `room`'s message box, waiting a few turns for it to be drawn.
-    private func focusComposer(of room: RoomId, turnsLeft: Int) {
-        guard session?.shownRoom == room, focus.focus(.mainComposer(room)) != .focused, turnsLeft > 0 else { return }
-        tasks.onNextTurn { [weak self] in self?.focusComposer(of: room, turnsLeft: turnsLeft - 1) }
-    }
-
     /// Opens `message` of the Drafts & sent page in its conversation, in its thread for a reply.
     private func openSentFromPage(_ message: SentMessage) {
         guard let session else { return }
@@ -346,7 +339,7 @@ extension MainWindowController {
         if let root = message.root, let page = draftsPage {
             openPageThread(root, at: message.id, in: TimelineKey(account: account, room: message.room, thread: .main), from: page)
         } else {
-            showPinnedMessage(message.id, in: message.room, of: account, fromPage: draftsPage)
+            openPickedRoom(message.room, in: session, at: message.id, fromPage: draftsPage)
         }
     }
 }
