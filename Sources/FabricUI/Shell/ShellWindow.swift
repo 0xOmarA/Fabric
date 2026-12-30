@@ -88,12 +88,18 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// The conversation picture currently covering interactive controls.
     package weak var conversationCover: ConversationTransitionCover?
 
+    /// The switcher and sidebar can take focus before history records which
+    /// of two visible editors the person was using.
+    package private(set) weak var lastComposer: ComposerTextView?
+
     /// Defers focus into the incoming conversation until its controls can be seen.
     @discardableResult
     override package func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         guard conversationCover?.deferFocus(responder) != true else { return false }
         if responder !== firstResponder { returningComposer?.finishTypingBeforeLeaving() }
-        return super.makeFirstResponder(responder)
+        let accepted = super.makeFirstResponder(responder)
+        if let editor = firstResponder as? ComposerTextView { lastComposer = editor }
+        return accepted
     }
 
     /// Whether `view` was refused the keyboard only for now: it lies under the picture of the conversation shown before

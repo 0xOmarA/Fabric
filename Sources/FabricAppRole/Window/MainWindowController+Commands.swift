@@ -315,7 +315,7 @@ extension MainWindowController: MenuCommandHandling {
                 await self?.showStoredEvent(event, in: entry.room, of: entry.account, navigation: ticket)
             }
         } else if let place = entry.place {
-            returnTo(place, thread: entry.threadPlace, of: entry, resumingInput: resumingInput)
+            returnTo(place, of: entry, resumingInput: resumingInput)
         } else {
             restoreActivityLayout(for: entry)
             show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room), interactive: true)
@@ -326,18 +326,18 @@ extension MainWindowController: MenuCommandHandling {
     /// still holds, put back at its offset (a message gone since, deleted or no longer readable, gives way to the nearest
     /// row still there, and nothing is said), new messages that arrived meanwhile below it; the newest message when the
     /// view followed it. The thread card open then opens again at its own place.
-    private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry, resumingInput: Bool) {
+    private func returnTo(_ place: ReadingPlace, of entry: HistoryEntry, resumingInput: Bool) {
         let ticket = startNavigation()
         let shell = window as? ShellWindow
         let key = place.timeline
         if let shell, session?.surface.key == entry.account, resumingInput || shell.firstResponder is ComposerTextView, !shell.isComposing {
-            let draft = thread?.timeline ?? key
-            let destination = thread == nil ? timeline : threadCard.timeline
+            let draft = entry.threadPlace?.replyDraft ?? key
+            let destination = draft == key ? timeline : threadCard.timeline
             shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft))
         }
 
         // A warm page can return in this same turn, including after leaving Search.
-        if thread == nil, let session, session.surface.key == entry.account, isSignedIn(entry.account),
+        if entry.threadPlace == nil, let session, session.surface.key == entry.account, isSignedIn(entry.account),
             let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around),
             session.readyForJump(to: key, at: anchor) {
             resumeReading(ReadingReturn(entry: entry, place: place, anchor: anchor), navigation: ticket)
@@ -370,7 +370,7 @@ extension MainWindowController: MenuCommandHandling {
         let anchor = await Self.returnAnchor(of: place, in: session)
         guard isCurrentNavigation(ticket) else { return nil }
         var page = ReadingReturn(entry: entry, place: place, anchor: anchor)
-        if let thread = entry.threadPlace, case .thread(let root) = thread.timeline.thread {
+        if let thread = entry.threadPlace?.reading, case .thread(let root) = thread.timeline.thread {
             async let handles = session.replyMentionHandles(for: thread.timeline)
             page.threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
             (page.parent, page.replies) = await Self.threadOpenings(
@@ -407,10 +407,10 @@ extension MainWindowController: MenuCommandHandling {
                 pending.resumeFileQuery(in: shell, for: key, files: self.filesTab)
                 return
             }
-            guard let thread = entry.threadPlace, case .thread(let root) = thread.timeline.thread else {
+            if entry.threadPlace?.replyDraft == nil {
                 self.resumeHistoryTyping(ticket, in: self.pane.composer)
-                return
             }
+            guard let thread = entry.threadPlace, case .thread(let root) = thread.reading.timeline.thread else { return }
             self.openThread(root, in: key, restoring: thread, anchor: page.threadAnchor, navigation: ticket,
                             prepared: page.replies, mentionHandles: page.mentionHandles)
         }
@@ -440,8 +440,13 @@ extension MainWindowController: MenuCommandHandling {
 
     /// Where the person reads the window now: the conversation, and the thread card beside it while one is open.
     func readingPlaces() -> LeftPlaces {
-        let thread: ReadingPlace? =
-            if case .thread = inspector.content, split.isRightCardShown { threadCard.timeline.readingPlace() } else { nil }
+        var thread: ThreadVisit?
+        if case .thread = inspector.content, split.isRightCardShown, let reading = threadCard.timeline.readingPlace() {
+            let editor = (window as? ShellWindow)?.lastComposer
+            let writingInRoom = !pane.showsTabContent && !activitySourceShown && focusedRegion != .rightCard &&
+                (focusedRegion == .composer || (editor != nil && editor === pane.composer?.textView))
+            thread = ThreadVisit(reading: reading, replying: !writingInRoom)
+        }
         let main = timeline.readingPlace()
         let sidebar = session?.readingSidebar
         let offset = sidebar == nil ? nil : main.flatMap { session?.list.readingOffset(of: $0.timeline.room) }

@@ -88,7 +88,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             entries[index].files = files
         }
         entries[index].threadPlace = places.thread.flatMap {
-            $0.timeline.account == main.timeline.account && $0.timeline.room == main.timeline.room ? $0 : nil
+            $0.reading.timeline.account == main.timeline.account && $0.reading.timeline.room == main.timeline.room ? $0 : nil
         }
     }
 
@@ -157,7 +157,7 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     /// Where the person was reading when the window moved on, once it did.
     package var place: ReadingPlace?
     /// Where the person was reading the thread card open beside it then, if one was.
-    package var threadPlace: ReadingPlace?
+    var threadPlace: ThreadVisit?
     /// The filter, selection and scroll offset of this particular visit.
     var files: FilesTabPlace?
     /// Where this conversation was read. The same person can be open in Home or DMs.
@@ -189,19 +189,27 @@ nonisolated enum ActivityPlace: Hashable, Sendable {
     case source(String, ActivityReplySource?)
 }
 
+/// An open thread can stay beside a message the person is writing to the room.
+nonisolated struct ThreadVisit: Sendable, Hashable {
+    let reading: ReadingPlace
+    let replying: Bool
+
+    var replyDraft: TimelineKey? { replying ? reading.timeline : nil }
+}
+
 /// Where the person was reading when the window moved on: the conversation, and the thread card beside it if one was open.
 nonisolated package struct LeftPlaces: Sendable, Hashable {
     /// The conversation's place.
     package let main: ReadingPlace?
     /// The thread card's place.
-    package let thread: ReadingPlace?
+    let thread: ThreadVisit?
     let sidebar: RoomListFilter?
     let sidebarOffset: CGFloat?
     let files: FilesTabPlace?
 
     /// Places of their parts.
-    package init(
-        main: ReadingPlace?, thread: ReadingPlace? = nil, sidebar: RoomListFilter? = nil, sidebarOffset: CGFloat? = nil,
+    init(
+        main: ReadingPlace?, thread: ThreadVisit? = nil, sidebar: RoomListFilter? = nil, sidebarOffset: CGFloat? = nil,
         files: FilesTabPlace? = nil
     ) {
         self.main = main

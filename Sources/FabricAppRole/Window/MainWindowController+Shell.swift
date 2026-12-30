@@ -1023,7 +1023,7 @@ extension MainWindowController: MenuBarFacts {
         let last = histories[key]?.current
         let target = last.flatMap { entry -> TimelineKey? in
             guard entry.isRoomVisit else { return nil }
-            return entry.threadPlace?.timeline ?? TimelineKey(account: key, room: entry.room, thread: .main)
+            return entry.threadPlace?.replyDraft ?? TimelineKey(account: key, room: entry.room, thread: .main)
         }
         window?.returningComposer = ReturningComposer(switchingTo: target, navigation: ticket, from: pane.composer?.textView)
         tasks.spawn { [weak self, weak window] in

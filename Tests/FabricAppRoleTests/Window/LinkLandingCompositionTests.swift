@@ -337,16 +337,21 @@ struct LinkLandingCompositionTests {
         #expect(focused)
     }
 
-    /// The original composer has an unrelated draft of its own. Return must send only the completed thread reply.
-    @Test func typingAndSendingWithoutAPauseAfterBackKeepsTheRightParent() async throws {
+    /// Both panes have drafts. Back must restore the writer as well as the two transcripts.
+    @Test(arguments: [true, false])
+    func typingAndSendingWithoutAPauseAfterBackKeepsTheRightParent(replying: Bool) async throws {
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let controller = open.window
         let shell = try #require(controller.window as? ShellWindow)
         let thread = try #require(controller.threadCard.composer)
-        await open.scene.settle { thread.draftRestored && controller.threadCard.timeline.readingPlace() != nil }
+        let room = try #require(controller.pane.composer)
+        await open.scene.settle { room.draftRestored && thread.draftRestored && controller.threadCard.timeline.readingPlace() != nil }
         let caret = NSRange(location: NSNotFound, length: 0)
-        thread.textView.insertText("at ", replacementRange: caret)
+        let original = replying ? thread : room
+        (replying ? room : thread).textView.insertText("unrelated", replacementRange: caret)
+        original.textView.insertText("at ", replacementRange: caret)
+        try #require(shell.makeFirstResponder(original.textView))
         await open.openRoom(open.rooms[1])
         let leaving = try #require(controller.pane.composer)
         try #require(shell.makeFirstResponder(leaving.textView))
@@ -356,12 +361,16 @@ struct LinkLandingCompositionTests {
         shell.sendEvent(try ComposerFocusRealWindowTests.key("5", shell, code: 23))
         shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { $0.content["body"] == "at 5" }
+        await open.scene.settle { controller.threadCard.composer?.draftRestored == true && controller.pane.composer?.draftRestored == true }
+        let untouched = (replying ? controller.pane.composer : controller.threadCard.composer)?.textView.string
+        let opened = controller.split.isRightCardShown
         let other = try await open.session.surface.echoes.echoes(in: open.rooms[1])
         let kept = leaving.textView.string
         await open.close()
 
-        #expect(sent?.thread == .thread(root: ThreadCardCompositionTests.root))
-        #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == .string(ThreadCardCompositionTests.root.rawValue))
+        #expect(sent?.thread == (replying ? .thread(root: ThreadCardCompositionTests.root) : .main))
+        #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == (replying ? .string(ThreadCardCompositionTests.root.rawValue) : nil))
+        #expect(opened && untouched == "unrelated")
         #expect(other.isEmpty)
         #expect(kept == "keep")
     }

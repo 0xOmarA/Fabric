@@ -375,7 +375,7 @@ extension MainWindowController {
 
     /// Go Back restores the saved offset in the window around `anchor` before showing the thread card.
     func openThread(
-        _ root: EventId, in timeline: TimelineKey, restoring place: ReadingPlace, anchor: TimelineAnchor, navigation: Int,
+        _ root: EventId, in timeline: TimelineKey, restoring place: ThreadVisit, anchor: TimelineAnchor, navigation: Int,
         prepared: PreparedTimelineOpening?, mentionHandles: [UserId: Bool]
     ) {
         openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation,
@@ -420,7 +420,7 @@ extension MainWindowController {
 
     /// Opens stored threads immediately and gives an unresolved root its own right-card state.
     func openThread(
-        _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
+        _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ThreadVisit? = nil, anchor: TimelineAnchor = .liveEnd,
         navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top,
         openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) = (nil, nil),
         mentionHandles: [UserId: Bool] = [:]
@@ -491,7 +491,7 @@ extension MainWindowController {
 
     /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
     private func showPendingThreadRoot(_ opening: ThreadCardOpening, in session: AccountSession) {
-        if let ticket = opening.navigation { resumeHistoryTyping(ticket, in: nil) }
+        if let ticket = opening.replyNavigation { resumeHistoryTyping(ticket, in: nil) }
         let focusWasInCard = focusedRegion == .rightCard
         saveThreadDraft()
         yieldProfilePanel()
@@ -609,7 +609,7 @@ extension MainWindowController {
             }
             return
         }
-        guard let place = opening.place else {
+        guard let place = opening.place?.reading else {
             showThread(opening, rootItem: item, session: session)
             return
         }
@@ -661,7 +661,7 @@ extension MainWindowController {
         let content = ThreadCardContent(
             room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown.kind), notEncrypted: threadRoomNotEncrypted(timeline.room),
             repliesWords: replies)
-        if let place = opening.place {
+        if let place = opening.place?.reading {
             threadCard.timeline.expectReadingPlace(place)
         }
         threadCard.show(content, root: rootItem, model: opening.model, history: session.surface.pagination, composer: opening.composer)
@@ -681,7 +681,8 @@ extension MainWindowController {
         if opening.place != nil {
             sideCard.view.layoutSubtreeIfNeeded()
         }
-        threadCard.timeline.drawNow(restoring: opening.place)
+        threadCard.timeline.drawNow(restoring: opening.place?.reading)
+        guard opening.place?.replying != false else { return }
         if opening.jump?.focusComposer != false || opening.navigation.map(startedWriting(in:)) == true {
             threadCard.focusComposer()
             threadCard.timeline.resumeInlineEdit()
@@ -760,7 +761,7 @@ extension MainWindowController {
 
     /// Abandon input for a reply box that will no longer be presented.
     private func cancelThreadOpening() {
-        if let ticket = threadCardOpening?.navigation { resumeHistoryTyping(ticket, in: nil) }
+        if let ticket = threadCardOpening?.replyNavigation { resumeHistoryTyping(ticket, in: nil) }
         threadCardOpening = nil
     }
 
@@ -933,9 +934,11 @@ final class ThreadCardOpening {
     /// An optional destination within the new thread.
     let jump: ThreadCardJump?
     /// The saved row and offset for a history return.
-    let place: ReadingPlace?
+    let place: ThreadVisit?
     /// The history navigation that opened this thread, if any.
     let navigation: Int?
+    /// A background thread must not consume or cancel the room's pending input.
+    var replyNavigation: Int? { place?.replying == false ? nil : navigation }
     /// Whether the saved viewport's layout has started.
     var preparingPlace = false
     /// Identifies the current request, including an explicit retry.
@@ -949,7 +952,7 @@ final class ThreadCardOpening {
 
     /// A thread to show once its destination is ready.
     init(
-        root: EventId, conversation: TimelineKey, model: TimelineModel, composer: ComposerController, jump: ThreadCardJump?, place: ReadingPlace?,
+        root: EventId, conversation: TimelineKey, model: TimelineModel, composer: ComposerController, jump: ThreadCardJump?, place: ThreadVisit?,
         navigation: Int?
     ) {
         self.root = root
