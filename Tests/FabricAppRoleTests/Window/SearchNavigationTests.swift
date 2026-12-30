@@ -19,6 +19,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchNavigationTests {
+    @Test(arguments: [false, true])
+    func aRoomResultLeavesDMsOnlyWhenOpened(previewFirst: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: DetailsActionsCompositionTests.namedDirectChat())
+        }
+        let direct = DetailsActionsCompositionTests.direct
+        let controller = open.window
+        SearchWindowTests.resize(try #require(controller.window), to: NSSize(width: 1320, height: 840))
+        await open.scene.settled { controller.perform(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == direct }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.page.cards.count == 1 }
+        let result = try #require(search.page.cards.first?.result)
+        search.page.choose(result.record.event)
+        if previewFirst { await open.scene.settle { open.session.shownRoom == result.record.room } }
+        #expect(open.session.listView.tab == .directMessages && open.session.list.selectedRoom == direct)
+        await open.scene.settled { search.page.commitChosen() }
+        await open.scene.settle { !search.isOpen && open.session.shownRoom == result.record.room }
+        #expect(open.session.listView.tab == .home && open.session.list.selectedRoom == result.record.room)
+        await open.scene.settled { controller.perform(.back) }
+        #expect(search.isOpen)
+        await open.scene.settled { controller.perform(.back) }
+        await open.scene.settle { open.session.shownRoom == direct }
+        #expect(open.session.listView.tab == .directMessages && open.session.list.selectedRoom == direct)
+        await open.close()
+    }
+
     /// The person moves quickly down the list: the first conversation's draft restore is slow (held here), the second
     /// conversation opens and is kept, then the first's write lands. The next launch opens on the second, the one the
     /// person stopped on; without the order kept, the first's late write left the earlier conversation. The window

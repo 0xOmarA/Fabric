@@ -306,16 +306,13 @@ extension MainWindowController {
         }
         field.onEscape = { [weak self] in
             guard let self else { return }
-            guard let search = self.search, search.isOpen, let session = self.session else {
+            guard let search = self.search, search.isOpen, self.session != nil else {
                 escapeSearch()
                 return
             }
             // B-70: Escape closes the results as Back does and keeps them, so Forward shows them again as they were.
             searchField.driver.remember(search.page.model.text.text)
-            let parked = park(search, way: .forward, committed: search.recommit, account: session.surface.key)
-            escapeSearch()
-            search.parked = parked(history.current)
-            refreshNavigation()
+            leaveSearch()
         }
         field.onOpenProfile = { [weak self] user in
             self?.showProfile(user, of: key, click: nil)
@@ -585,6 +582,7 @@ extension MainWindowController {
         if !search.isOpen {
             search.parked = nil
             search.landing = nil
+            saveHistoryPlace()
             search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main,
                                          place: timeline.readingPlace(), original: timeline.model)
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
@@ -1081,6 +1079,13 @@ extension MainWindowController {
             let parked = park(search, way: .back, committed: destination, account: session.surface.key)
             searchField.clear()
             closeSearch(restore: false)
+            // The result may already be visible in a preview. Switch panes only
+            // when committing it, before its editor can receive a reply. Home can
+            // reveal any room, including one outside the loaded page of DMs.
+            if session.listView.tab == .directMessages, let room = Self.room(of: destination),
+               !session.listModel.content.items.contains(where: { $0.id == room && $0.directness == .direct }) {
+                session.chooseView(.home, restoringConversation: false, wholeAccount: true)
+            }
             leaveActivityForConversation(in: session)
             threadCard.timeline.cancelMessageLanding()
             open()

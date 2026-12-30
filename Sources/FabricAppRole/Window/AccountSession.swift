@@ -1277,7 +1277,10 @@ package final class AccountSession {
         if tab != before.tab, let room = roomToRestore {
             switch before.tab {
             case .home: lastHomeRoom = room
-            case .directMessages: lastDirectRoom = room
+            case .directMessages:
+                // A search preview can already occupy the transcript. The selected
+                // DM is still the conversation to return to when DMs reopens.
+                lastDirectRoom = targetOpening?.room ?? list.selectedRoom ?? room
             case .mentions: break
             }
         }
