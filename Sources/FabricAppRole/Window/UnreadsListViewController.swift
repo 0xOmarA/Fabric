@@ -419,9 +419,14 @@ extension UnreadsListViewController: NSTableViewDataSource, NSTableViewDelegate 
         return (TimelineText.summary(of: content, context: context), [])
     }
 
-    /// Every line can hold the keyboard's place, so ↑ and ↓ pass headers too.
+    /// Move between messages. A folded conversation still needs one stop to reopen it.
+    /// Left from any message selects its heading and folds the group.
     package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        entries.indices.contains(row)
+        guard entries.indices.contains(row) else { return false }
+        if case .header(let group, let collapsed) = entries[row] {
+            return collapsed || group.messages.isEmpty
+        }
+        return true
     }
 
     /// A message uses the sidebar's card row; a header is a plain row holding the kit's header.
