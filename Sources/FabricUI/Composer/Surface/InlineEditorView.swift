@@ -9,7 +9,7 @@ internal import FabricTextLayout
 /// formatting tools sit under the text. Cancel and Save keep their places when
 /// moving between the two fields or toggling the formatting tools.
 ///
-/// The box is Slack's: `composerEditFill` at its 4 pt radius, tighter than the message box's, with an opaque 1 pt
+/// The fill and outline share the message box's corners, with an opaque 1 pt
 /// `composerEditEdge` that darkens to `composerEdgeFocused` while its text has the focus, so all four sides always read
 /// one colour. A save that fails shows its
 /// reason under the box, as the message box's notice row would.
@@ -31,8 +31,6 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let textInset: CGFloat = ComposerLayout.textInset
     /// The box's trailing edge from the pane's trailing edge, Slack's.
     package static let trailingMargin = ComposerInlineMetrics.trailingMargin
-    /// The box's corner radius, tighter than the message box's, as Slack's edit box (`original-064`).
-    package static let radius: CGFloat = 4
     /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, inset as Slack's.
     package static let toolRowHeight = ComposerInlineMetrics.toolRowHeight
     /// Aa's and Emoji's cells, the message box's.
@@ -52,7 +50,7 @@ package final class InlineEditorView: ComposerFlippedView {
 
     /// The edit composer shown.
     package let composer: ComposerController
-    package let box = ComposerFillView(fill: .composerEditFill, radius: InlineEditorView.radius)
+    package let box = ComposerFillView(fill: .composerEditFill, radius: ComposerFieldMetrics.radius)
     /// The box's edge: light at rest, Slack's darker edge while the text has the focus.
     package let edge = ComposerFieldEdge(colour: ComposerFieldPalette.inlineOutline)
     private let textScroll = NSScrollView()

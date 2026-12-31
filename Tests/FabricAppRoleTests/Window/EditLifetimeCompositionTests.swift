@@ -34,7 +34,9 @@ struct EditLifetimeCompositionTests {
     /// accessibility parts, the box keeps its draft and takes the focus back. While the edit is open VoiceOver finds the
     /// editor as the last part of the edited message's element, though it floats over the row outside the table.
     @Test func cancelEndsTheEditAndVoiceOverFindsTheEditorInItsMessage() async throws {
-        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        let bench = try await WindowBench.launch(
+            rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")],
+            state: [0: [PinsCompositionTests.pins(#"["$own:fabric.test"]"#)]])
         try await bench.open.showRoomWithRows(bench.open.rooms[0])
         let window = bench.window
         let pane = window.pane
@@ -43,10 +45,15 @@ struct EditLifetimeCompositionTests {
         let table = window.timeline.table
         let index = try #require(window.timeline.displayed.firstIndex { $0.id == .item(.event(Self.own)) })
         let before = try await bench.commandKinds().filter { $0 != SetTypingCommand.kind.rawValue }
-        pane.perform(.edit, on: try Self.ownRow(in: bench), in: bench.open.timelineKey)
+        let item = try Self.ownRow(in: bench)
+        let attribution = TimelineRowMetrics.lead(of: item)
+        try #require(attribution > 0)
+        pane.perform(.edit, on: item, in: bench.open.timelineKey)
         let editor = try #require(pane.inlineEditor)
         editor.composer.textView.insertText(" maybe", replacementRange: NSRange(location: 0, length: 0))
         table.layoutSubtreeIfNeeded()
+        let editTop = table.convert(editor.view.bounds, from: editor.view).minY - table.rect(ofRow: index).minY
+        #expect(editTop >= attribution + TimelineRowMetrics.avatarTop)
         let message = try #require((table.view(atColumn: 0, row: index, makeIfNecessary: false) as? TimelineRowCell)?.element)
         let parts = message.accessibilityChildren() ?? []
         let parent = editor.view.accessibilityParent() as AnyObject?

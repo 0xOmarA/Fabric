@@ -582,8 +582,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.10; used by C61: the edit box's 1 pt edge at rest, opaque so all four sides read one colour (`composer/047`);
     /// `composerEdgeFocused` while the box's text has the focus (`message-actions/033`)
     case composerEditEdge
-    /// 2.6.10; used by C61: Slack's yellow across the row being edited (`message-actions/033`)
-    case composerEditRow
     /// 2.6.10; used by C61: the 1 pt outline of the edit's Cancel, Slack's small outlined button (`message-actions/033`)
     case composerEditButtonEdge
     /// The inline editor's Cancel: Slack's outlined button sits darker than the box, its words in the primary ink.
@@ -1078,7 +1076,6 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
             .init(.hex(0x46CFE7, alpha: 0.33), .hex(0x46CFE7, alpha: 0.33), .hex(0x1D9BD1, alpha: 0.45), .hex(0x6FDDF0, alpha: 0.45))
         case .composerEditFill: .init(light: .hex(0xFFFFFF), dark: .hex(0x222529))
         case .composerEditEdge: .init(.hex(0xDDDDDD), .hex(0x4A4C50), .hex(0xA5A4A5), .hex(0x7B7D7F))
-        case .composerEditRow: .init(standard: .hex(0xF2C744, alpha: 0.2), increased: .hex(0xF2C744, alpha: 0.3))
         case .composerEditButtonEdge: .init(.hex(0x1D1C1D, alpha: 0.24), .hex(0x797C81, alpha: 0.5), .hex(0x1D1C1D, alpha: 0.5), .hex(0xE8E8E8, alpha: 0.55))
         case .composerEditCancelFill: .init(light: .hex(0xFFFFFF), dark: .hex(0x1C1D21))
         case .composerEditCancelInk: .init(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))

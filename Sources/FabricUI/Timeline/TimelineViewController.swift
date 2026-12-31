@@ -1631,7 +1631,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, today: TranscriptToday? = nil,
         historyKeys: HistoryKeysLine?? = .none, preparedHeight: Double? = nil, inserting: Bool = false
     ) -> TimelineRowMeasurement {
-        if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
+        if let edited = inlineEditHeight(of: item), var measured = rowMeasurements[item.id] {
             measured.height = edited
             return measured
         }
@@ -2219,6 +2219,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
                 rowView.thread = root == opened ? .openBeside : .closed
             }
         }
+        if inlineEdit != nil { placeInlineEditor() }
+    }
+
+    func threadOpening(for item: TimelineItem) -> ThreadOpening {
+        openThreadRoot.map { item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
     }
 
     /// The person scrolled, or the pointer entered or left the scroller's strip: the scroller shows, and hides again
@@ -2481,7 +2486,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.tileAnimations = tileAnimations
         view.configure(configuration)
         view.dividerPillHidden = hiddenDividerPills.contains(configuration.item.id)
-        view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
+        view.thread = threadOpening(for: configuration.item)
         view.repliesBar.hasDraft = hasReplyDraft(configuration.item)
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)

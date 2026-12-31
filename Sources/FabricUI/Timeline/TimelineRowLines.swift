@@ -172,7 +172,10 @@ nonisolated package enum TimelineRowLines {
                 return RowDrawing()
             }
             var drawing = RowDrawing()
-            tint(width: width, height: height, pinned: header.pinned, thread: thread, into: &drawing)
+            if let fill = backgroundTint(pinned: header.pinned, thread: thread) {
+                let row = NSRect(x: 0, y: 0, width: width, height: height)
+                drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: fill, edge: nil)))
+            }
             pinnedLabel(of: item, pinned: header.pinned, textWidth: textWidth, scale: scale, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
@@ -261,15 +264,12 @@ nonisolated package enum TimelineRowLines {
 
     /// The thread source takes priority over a permanent pin. Keep both
     /// translucent so the row's hover and jump feedback can show through.
-    private static func tint(width: CGFloat, height: CGFloat, pinned: PinnedMark, thread: ThreadOpening, into drawing: inout RowDrawing) {
-        let fill: ColourRole
+    static func backgroundTint(pinned: PinnedMark, thread: ThreadOpening) -> ColourRole? {
         switch (thread, pinned) {
-        case (.openBeside, _): fill = .threadRootTint
-        case (_, .pinned): fill = .pinnedTint
-        default: return
+        case (.openBeside, _): .threadRootTint
+        case (_, .pinned): .pinnedTint
+        default: nil
         }
-        let row = NSRect(x: 0, y: 0, width: width, height: height)
-        drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: fill, edge: nil)))
     }
 
     /// Slack's pinned label over a pinned message's name row: its filled tack in `pinnedGlyph` at the avatar column's

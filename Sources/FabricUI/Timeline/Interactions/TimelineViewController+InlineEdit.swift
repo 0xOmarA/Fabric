@@ -9,7 +9,7 @@ internal import FabricTextLayout
 
 /// A message edited in place (DESIGN.md C61, Slack's `message-actions/033`): the editor stands in the message's row, over
 /// its name and body, its box's top level with the avatar's and its edge on the text column; the row takes the editor's
-/// height and Slack's yellow across its whole width and height; the avatar stays in its column. The editor's cover lies in the clip view above the table, in the table's
+/// height and keeps any pin label above the editor. The editor's cover lies in the clip view above the table, in the table's
 /// coordinates, so it scrolls with its row and no row view is ever drawn over it, and it is placed again each time the
 /// table tiles its rows; VoiceOver finds the editor as the last part of the edited message. As Slack does,
 /// the list scrolls the edited row into view when the editor opens and each time it grows, so typing never goes into a
@@ -17,8 +17,6 @@ internal import FabricTextLayout
 /// edit's editor stays over its row until the row shows the save (the queued edit's local echo), and the two change
 /// places with the focus's move to the composer in one frame.
 extension TimelineViewController {
-    /// The box's top above the avatar's top: none, the two level as Slack's are (`message-actions/033`).
-    static let inlineEditRaise: CGFloat = 0
     /// The space under the box to the row's bottom.
     static let inlineEditBottom: CGFloat = 8
     /// The longest a saved edit's editor waits for its row to show the save. The rows show the queued edit as soon as the
@@ -136,7 +134,7 @@ extension TimelineViewController {
         let pinned = isPinnedToLiveEdge
         let cover = InlineEditCover(
             editor: editor.view, textColumn: TimelineRowMetrics.textLeading - TimelineRowMetrics.avatarGap / 2,
-            background: FabricColor.color(.cardBackground), highlight: FabricColor.color(.composerEditRow))
+            background: FabricColor.color(.cardBackground))
         let item = row.id
         let previous = inlineEdit?.item
         inlineEdit?.deadline?.cancel()
@@ -281,7 +279,7 @@ extension TimelineViewController {
     /// Gives the edited row the editor's height, keeps a list that was `pinned` to the newest message pinned, places the
     /// editor and scrolls the row into view.
     func applyInlineEditHeight(pinned: Bool, revealsEditor: Bool = true) {
-        guard let item = inlineEdit?.item, let height = inlineEditHeight(of: item), let index = index(of: item) else {
+        guard let item = inlineEdit?.item, let index = index(of: item), let height = inlineEditHeight(of: displayed[index]) else {
             return
         }
         placeInlineEditHeight(height, at: index, pinned: pinned, revealsEditor: revealsEditor)
@@ -320,18 +318,13 @@ extension TimelineViewController {
 
     /// The edited row's height: the editor's at the width it is about to take, from the avatar's top, with Slack's space
     /// under the box; `nil` for every other row.
-    func inlineEditHeight(of item: TimelineRowID) -> CGFloat? {
-        guard let inlineEdit else {
-            return nil
-        }
-        guard inlineEdit.item == item else {
-            return nil
-        }
+    func inlineEditHeight(of item: TimelineItem) -> CGFloat? {
+        guard let inlineEdit, inlineEdit.item == item.id else { return nil }
         // The table already accounts for the current scrollbar and content insets. A hypothetical
         // scroll view can differ by a scrollbar's width and would rewrap the live field during measurement.
         let rows = table.bounds.width
         let editor = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: Self.inlineEditorFrame(inRowWidth: rows).width)
-        return TimelineRowMetrics.avatarTop - Self.inlineEditRaise + editor + Self.inlineEditBottom
+        return TimelineRowMetrics.lead(of: item, scale: previewScale) + TimelineRowMetrics.avatarTop + editor + Self.inlineEditBottom
     }
 
     /// The editor's leading edge and width in a row `width` wide: its box's edge on the text column, as Slack's stands
@@ -377,7 +370,12 @@ extension TimelineViewController {
         let neighbor = [index - 1, index + 1].first { displayed.indices.contains($0) && displayed[$0].id == .readMarker }
         cover.unreadLabel = neighbor.map { unreadLabelFrame(at: $0, in: cover) } ?? .null
         let place = Self.inlineEditorFrame(inRowWidth: row.width)
-        let top = TimelineRowMetrics.avatarTop - Self.inlineEditRaise
+        let item = displayed[index]
+        let pinned = TimelineRowHeader.header(of: item.content)?.pinned ?? .notPinned
+        cover.rowTint = TimelineRowLines.backgroundTint(pinned: pinned, thread: threadOpening(for: item)).map { FabricColor.color($0) }
+        let lead = TimelineRowMetrics.lead(of: item, scale: previewScale)
+        cover.headingHeight = lead + TimelineRowMetrics.runTop
+        let top = lead + TimelineRowMetrics.avatarTop
         let height = max(0, row.height - top - Self.inlineEditBottom)
         inlineEdit.cover.editor.frame = LayoutMirror(width: row.width, direction: inlineEdit.cover.userInterfaceLayoutDirection)(
             CGRect(x: place.x, y: top, width: place.width, height: height))

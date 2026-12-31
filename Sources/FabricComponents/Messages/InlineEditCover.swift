@@ -1,6 +1,6 @@
 package import AppKit
 
-/// The cover over an edited message: the base surface under the text column, and the edit highlight across the row.
+/// Covers the original words while leaving the portrait and pin attribution in place.
 package final class InlineEditCover<Editor: NSView>: FlippedProgrammaticView {
     package let editor: Editor
     /// Whether the editor had the keyboard focus when the cover was hidden, so it takes it back when shown.
@@ -9,8 +9,8 @@ package final class InlineEditCover<Editor: NSView>: FlippedProgrammaticView {
     private let textColumn: CGFloat
     /// The card colour that hides the original text.
     private let background: NSColor
-    /// The edit highlight over the entire row.
-    private let highlight: NSColor
+    package var headingHeight: CGFloat = 0
+    package var rowTint: NSColor?
     /// The adjacent unread marker can draw across the row boundary underneath this cover.
     package var unreadLabel: CGRect = .null
     /// Whether the editor takes clicks. A saved edit's editor, left over its row until the row shows the save, takes
@@ -18,11 +18,10 @@ package final class InlineEditCover<Editor: NSView>: FlippedProgrammaticView {
     package var takesInput = true
 
     /// A cover with the supplied editor and transcript palette.
-    package init(editor: Editor, textColumn: CGFloat, background: NSColor, highlight: NSColor) {
+    package init(editor: Editor, textColumn: CGFloat, background: NSColor) {
         self.editor = editor
         self.textColumn = textColumn
         self.background = background
-        self.highlight = highlight
         super.init(frame: .zero)
         clipsToBounds = true
         editor.wantsLayer = true
@@ -30,7 +29,7 @@ package final class InlineEditCover<Editor: NSView>: FlippedProgrammaticView {
         setAccessibilityElement(false)
     }
 
-    /// The card under the text column, then the row's yellow across the whole row.
+    /// Continue the row's colour under the editor without painting over the picture or label.
     override package func draw(_ dirtyRect: NSRect) {
         let overlap = bounds.intersection(unreadLabel)
         if !overlap.isEmpty {
@@ -39,10 +38,15 @@ package final class InlineEditCover<Editor: NSView>: FlippedProgrammaticView {
             paint.windingRule = .evenOdd
             paint.addClip()
         }
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
+        let covered = CGRect(x: rtl ? 0 : textColumn, y: headingHeight,
+                             width: max(bounds.width - textColumn, 0), height: max(0, bounds.height - headingHeight))
         background.setFill()
-        CGRect(x: textColumn, y: 0, width: max(bounds.width - textColumn, 0), height: bounds.height).fill()
-        highlight.setFill()
-        bounds.fill(using: .sourceOver)
+        covered.fill()
+        if let rowTint {
+            rowTint.setFill()
+            covered.fill(using: .sourceOver)
+        }
     }
 
     /// The editor, while it takes input, and nothing behind it takes clicks over the cover.
