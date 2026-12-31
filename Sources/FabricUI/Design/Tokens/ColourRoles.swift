@@ -22,8 +22,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case cardEdge
     /// 2.6.6; used by C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles
     case bodyText
-    /// 2.6.6; used by C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName`
+    /// The conversation, thread and search headings.
     case nameText
+    /// Repeated bylines get most of their emphasis from the weight of the type.
+    case senderText
     /// 2.6.6; used by 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs
     case metaText
     /// 2.6.6; used by C35's header buttons (the bell, Find, the call segments, the facepile count, More), its unselected
@@ -812,6 +814,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .cardEdge: .init(nil, nil, .hex(0x6E6874), .white(0.42))
         case .bodyText: .init(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
         case .nameText: .init(.hex(0x1D1C1D), .hex(0xF8F9FA), .hex(0x000000), .hex(0xFFFFFF))
+        case .senderText: .overriding(.nameText, standardDark: .hex(0xE3E4E5))
         case .metaText: .init(.hex(0x616061), .hex(0xABABAD), .hex(0x47424C), .hex(0xC4C5C7))
         case .headerGlyph: .init(.hex(0x454545), .hex(0xABABAD), .hex(0x2E2E2E), .hex(0xC4C5C7))
         case .headerSecondary: .init(.hex(0x616061), .hex(0xABABAD), .hex(0x454245), .hex(0xC4C5C7))

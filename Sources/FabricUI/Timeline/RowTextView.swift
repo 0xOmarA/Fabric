@@ -153,7 +153,7 @@ nonisolated package enum RowLineStyle: Equatable {
     /// The colour, resolved at draw time for the current appearance.
     package var color: NSColor {
         switch self {
-        case .sender: FabricColor.color(.nameText)
+        case .sender: FabricColor.color(.senderText)
         case .notice, .introPersonTitle: FabricColor.color(.bodyText)
         case .roomIntroTitle: FabricColor.color(.bodyText)
         case .roomIntroSentence: FabricColor.color(.roomIntroText)
