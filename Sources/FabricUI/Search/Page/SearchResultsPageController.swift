@@ -2150,6 +2150,13 @@ private final class MoreChoice: NSObject {
 
 /// The page's content, laid out top to bottom.
 package final class SearchPageDocumentView: SearchResultsDocumentView {
+    /// Select All from the list edits the query, even with a message preview open.
+    package var selectQuery: () -> Void = {}
+
+    package override func selectAll(_ sender: Any?) {
+        selectQuery()
+    }
+
     /// The page resolves the focused document's native commands.
     weak var page: SearchResultsPageController? {
         didSet { bindCommands(to: page) }

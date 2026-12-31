@@ -651,6 +651,13 @@ package final class MainWindowController: NSWindowController {
         }
         window.typing = { [weak self] event in
             guard self?.roomBrowser == nil else { return .notHandled }
+            // A conversation preview can reuse the original room's composer.
+            // Typing in results should never depend on which room it is.
+            if let self, let search, search.isOpen {
+                guard self.window?.firstResponder === search.page.document, event.characters != " " else { return .notHandled }
+                searchField.replaceQuery(startingWith: event)
+                return .handled
+            }
             let intent: ReturningComposer.Intent
             if let self, let inbox = activityInbox, inbox.ownsKeyboardFocus {
                 guard activitySourceShown, inbox.activityFeed.canTypeInDetail else { return .notHandled }

@@ -42,6 +42,7 @@ extension MainWindowController {
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
         page.roomList = { [weak session] in (session?.list.displayed ?? [], own.user) }
+        page.document.selectQuery = { [weak self] in self?.searchField.replaceQuery() }
         driver.conversationNamesChanged = { [weak page] in
             guard let page, page.isViewLoaded else {
                 return
@@ -181,9 +182,21 @@ extension MainWindowController {
         for (command, step) in steps {
             dispatcher.register(
                 command, isInScope: { [weak self] in self?.search?.isOpen == true },
-                isEnabled: { [weak self] in self?.search?.page.canEnterResults == true },
-                perform: { [weak self] in self?.search?.page.step(step, wrapping: true) })
+                isEnabled: { [weak self] in self?.lockedSlots.state == .active },
+                perform: { [weak self] in self?.stepSearch(step) })
         }
+    }
+
+    /// Find moves within search, even if the user was composing beside the results.
+    /// Leave the arrows and Return with the list. An empty page can still take a new query.
+    func stepSearch(_ step: Int) {
+        guard let search, search.isOpen, let window, lockedSlots.state == .active else { return }
+        guard search.page.canEnterResults else {
+            searchField.replaceQuery()
+            return
+        }
+        window.makeFirstResponder(search.page.document)
+        search.page.step(step, wrapping: true)
     }
 
     /// The step Find Next or Find Previous (Edit › Find, `sender`'s tag the text finder's action) takes through the results

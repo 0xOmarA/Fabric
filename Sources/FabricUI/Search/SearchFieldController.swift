@@ -201,6 +201,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         if !driver.choosingForDraft, field.placeholderString != basePlaceholder { field.placeholderString = basePlaceholder }
     }
 
+    /// A new search started in the results list. Let the native field editor
+    /// replace the previous query, including its filter tokens, in one edit.
+    package func replaceQuery(startingWith event: NSEvent? = nil) {
+        focusForFind()
+        guard let editor = field.currentEditor(), editor === window?.firstResponder, !field.editor.hasMarkedText() else { return }
+        editor.selectAll(nil)
+        if let event { editor.keyDown(with: event) }
+    }
+
     /// Writes the open conversation into the query and focuses the field.
     package func findInConversation() {
         focusForFind()

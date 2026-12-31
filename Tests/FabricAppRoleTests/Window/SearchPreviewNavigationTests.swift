@@ -133,6 +133,37 @@ struct SearchPreviewNavigationTests {
         await open.close()
     }
 
+    /// In the room search started from, type-anywhere used to send the next query as a message.
+    /// In a different room the very same keys disappeared.
+    @Test(arguments: [0, 1])
+    func typingFromAResultReplacesTheQueryAndNeverWritesToItsRoom(index: Int) async throws {
+        let (open, search) = try await Self.searching()
+        let window = try #require(open.window.window)
+        let room = open.rooms[index]
+        let card = try #require(search.page.cards.first { $0.result.record.room == room })
+        window.makeFirstResponder(search.page.document)
+        await open.scene.settled { search.page.choose(card.result.record.event) }
+        await open.scene.settle { search.presenter.arrangement == .beside && open.window.pane.composer?.draftRestored == true }
+        let composer = try #require(open.window.pane.composer?.textView)
+        #expect(window.firstResponder === search.page.document)
+        if index == 1 {
+            window.makeFirstResponder(composer)
+            let next = try #require(ConversationMenuTests.key("g", [.command], in: window))
+            #expect(window.performKeyEquivalent(with: next))
+            window.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil)
+        }
+        for letter in "train" {
+            window.sendEvent(try ComposerFocusRealWindowTests.key(String(letter), window))
+        }
+        await open.scene.settled {}
+        let field = open.window.searchField
+        #expect(field.field.stringValue == "train")
+        #expect(field.field.currentEditor() === window.firstResponder)
+        #expect(composer.string.isEmpty)
+        #expect(open.window.pane.composer?.textView.string.isEmpty == true)
+        await open.close()
+    }
+
     /// An adjacent hit in an existing preview moves the highlight without another read receipt.
     @Test func nearbyPreviewFollowsTheHighlightWithoutReplacingTheTranscriptOrDraft() async throws {
         let (open, search) = try await Self.searching()
