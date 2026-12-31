@@ -458,7 +458,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
                 favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack,
                 peerAside: entry.peerAside, ownConversation: entry.ownName != nil, sidebarOrder: row.sidebarOrder, unreadBeyondPage: entry.unreadBeyondPage,
-                pagedTags: entry.pagedTags, tagPageOnly: entry.tagPageOnly, addresses: entry.addresses)
+                pagedTags: entry.pagedTags, tagPageOnly: entry.tagPageOnly, addresses: entry.addresses, latest: summary.latest)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil

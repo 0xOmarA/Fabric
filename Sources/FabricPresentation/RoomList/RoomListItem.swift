@@ -24,6 +24,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let avatar: RoomAvatar
     /// What the second line shows.
     package let preview: RoomPreview
+    /// The message behind the preview, independent of its formatting and date.
+    package let latest: LatestItemRecord
     package private(set) var badge: RoomBadge
     /// Whether it is a direct chat.
     package let directness: Directness
@@ -113,7 +115,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil,
         favourite: Bool? = nil, lowPriority: Bool? = nil, stack: [StackMember] = [], peerAside: ServerName? = nil,
         ownConversation: Bool = false, sidebarOrder: [UInt8] = [], unreadBeyondPage: Bool = false,
-        pagedTags: [String: [UInt8]]? = nil, tagPageOnly: Bool = false, addresses: [RoomAlias] = []
+        pagedTags: [String: [UInt8]]? = nil, tagPageOnly: Bool = false, addresses: [RoomAlias] = [], latest: LatestItemRecord = .none
     ) {
         self.id = id
         self.addresses = addresses
@@ -127,6 +129,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.tagPageOnly = tagPageOnly
         self.avatar = avatar
         self.preview = preview
+        self.latest = latest
         self.badge = badge
         self.directness = directness
         self.encryption = encryption

@@ -1100,7 +1100,7 @@ package final class AccountSession {
         if listView.tab != .home {
             if fromNotification { chooseScope(.all) }
             else if listView.tab == .mentions {
-                homeVisit = RailConversation(room: room, resumesDraft: false)
+                homeVisit = RailConversation(room: room, draftAfter: nil)
                 acceptedActivityRoomToReveal = room
             }
         } else if case .space = listModel.filter, !list.space.contains(room) {
@@ -1145,13 +1145,24 @@ package final class AccountSession {
     /// an empty field must stay there, while a half-written sentence should continue.
     private struct RailConversation {
         let room: RoomId
-        let resumesDraft: Bool
+        /// The last message when we left a sentence in the field.
+        let draftAfter: LatestItemRecord?
+
+        func resumesDraft(in items: [RoomListItem]) -> Bool {
+            guard let draftAfter else { return false }
+            guard let now = items.first(where: { $0.id == room }), case .event = now.latest else { return true }
+            // An unread in this conversation can be a new question. Offer
+            // the older note separately, just as a click on the unread would.
+            return now.latest == draftAfter || !SidebarLayout.isUnread(now)
+        }
     }
 
     private func leavingConversation(_ room: RoomId) -> RailConversation {
         let writer = services.pane.composer
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
-        return RailConversation(room: room, resumesDraft: writer?.draftKey == key && writer?.hasActiveDraft == true)
+        guard writer?.draftKey == key, writer?.hasActiveDraft == true else { return RailConversation(room: room, draftAfter: nil) }
+        let latest = list.displayed.first { $0.id == room }?.latest ?? .none
+        return RailConversation(room: room, draftAfter: latest)
     }
 
     /// Closing a DM is an explicit choice to browse. Keep its cursor without
@@ -1175,7 +1186,7 @@ package final class AccountSession {
         case (.directMessages, .home) where listView.home == .all:
             return homeVisit?.room
         case (.home, .directMessages):
-            if list.displayed.contains(where: { $0.id == shownRoom && $0.directness == .direct }) { return nil }
+            if showingDirectConversation { return nil }
             return directConversation?.room
         default:
             return nil
@@ -1198,8 +1209,20 @@ package final class AccountSession {
         return selectedConversation
     }
 
-    /// Search belongs to the conversation just chosen, even during its local read.
-    var selectedConversation: RoomId? { targetOpening?.room ?? shownRoom }
+    /// Search belongs to the conversation just chosen, even before the
+    /// requested sidebar has enough rows to begin the transcript read.
+    var selectedConversation: RoomId? {
+        if let targetOpening { return targetOpening.room }
+        if scopeChanged {
+            if restoresHomeRoom, listModel.filter == .all { return homeVisit?.room ?? shownRoom }
+            if listView.tab == .directMessages, !showingDirectConversation { return directConversation?.room }
+        }
+        return shownRoom
+    }
+
+    private var showingDirectConversation: Bool {
+        list.displayed.contains { $0.id == shownRoom && $0.directness == .direct }
+    }
 
     /// Choosing another conversation starts a message. Back, a draft choice
     /// and returning Home resume the earlier work at its insertion point.
@@ -1233,6 +1256,17 @@ package final class AccountSession {
         return homeVisit
     }
 
+    private var restoringHomeDraft: Bool {
+        restoresHomeRoom && listView.tab == .home && homeVisit?.draftAfter != nil && homeVisit?.room != shownRoom
+    }
+
+    private func takeListInput() -> ReturningComposer? {
+        guard let shell = services.pane.hostWindow as? ShellWindow,
+              let input = shell.returningComposer, input.awaitingRailList else { return nil }
+        shell.returningComposer = nil
+        return input.hasInput ? input : nil
+    }
+
     /// Keep the old list and its conversation together until Home can replace both.
     func returnHomeIfNeeded(in items: [RoomListItem]) -> Bool {
         if targetOpening?.revealsHome == true { return true }
@@ -1246,23 +1280,26 @@ package final class AccountSession {
         }
         scopeChanged = false
         restoresHomeRoom = false
-        openWithLocalPage(room, origin: list.scope == .directMessages ? reopenOrigin : .pointer,
-                          resuming: homeVisit.resumesDraft, revealsHome: true)
+        let input = takeListInput()
+        let origin: OpenOrigin = list.scope == .directMessages ? reopenOrigin : .pointer
+        finishChoosing(room, origin: input == nil ? origin : .keyboard, resuming: homeVisit.resumesDraft(in: items),
+                          revealsHome: true, continuing: input)
         return targetOpening != nil || list.scope != .directMessages
     }
 
     /// Restores the conversation belonging to the rows that just reached the window.
     package func restoreRailConversation() {
+        let input = takeListInput()
         guard !showsPreview, !listView.showsUnreads else { return }
         if listView.tab == .home, case .space(let space) = listModel.filter {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack opens a workspace on its last conversation, else its first, with focus in the composer.
             if let room = scopeRooms[listModel.filter], list.displayed.contains(where: { $0.id == room }) {
-                openWithLocalPage(room, origin: .pointer, resuming: true)
+                finishChoosing(room, origin: .pointer, resuming: true)
             } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in
                 if case .room(let item, _) = row, item.section != .invites { item.id } else { nil }
             }).first {
-                openWithLocalPage(first, origin: .pointer)
+                finishChoosing(first, origin: .pointer)
             } else if let explore = list.exploreUnjoined(space) {
                 // A space with no conversation joined shows what it offers, never another space's conversation.
                 explore()
@@ -1272,7 +1309,8 @@ package final class AccountSession {
         } else if listView.tab == .home {
             defer { restoresHomeRoom = false }
             if let visit = rememberedHome {
-                openWithLocalPage(visit.room, origin: reopenOrigin, resuming: visit.resumesDraft)
+                finishChoosing(visit.room, origin: input == nil ? reopenOrigin : .keyboard,
+                                  resuming: visit.resumesDraft(in: list.displayed), continuing: input)
             }
             if let room = acceptedActivityRoomToReveal, room == shownRoom {
                 acceptedActivityRoomToReveal = nil
@@ -1280,13 +1318,11 @@ package final class AccountSession {
             }
         } else if listView.tab == .directMessages {
             let shell = services.pane.hostWindow as? ShellWindow
-            let pending = shell?.returningComposer.flatMap { $0.awaitingDirectList ? $0 : nil }
-            if pending != nil { shell?.returningComposer = nil }
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             if case .browsing(let cursor) = directVisit {
                 browseDirectMessages(at: cursor)
                 if let shell, shell.firstResponder === list.table {
-                    pending?.resumeDirectFind(in: shell, account: surface.key, field: list.findField)
+                    input?.resumeDirectFind(in: shell, account: surface.key, field: list.findField)
                 }
                 return
             }
@@ -1294,9 +1330,8 @@ package final class AccountSession {
                 list.displayed.contains(where: { $0.id == visit.room }) ? visit : nil
             }
             if let room = remembered?.room ?? list.displayed.first?.id {
-                let input = pending?.hasInput == true ? pending : nil
-                openWithLocalPage(room, origin: input == nil ? reopenOrigin : .keyboard,
-                                  resuming: remembered?.resumesDraft == true, continuing: input)
+                finishChoosing(room, origin: input == nil ? reopenOrigin : .keyboard,
+                                  resuming: remembered?.resumesDraft(in: list.displayed) == true, continuing: input)
             } else if shownRoom != nil {
                 showNoRoom()
             }
@@ -1358,19 +1393,20 @@ package final class AccountSession {
         // another room when the list arrives would replace that choice.
         scopeChanged = restoringConversation && (scopeChanged || tab != before.tab || filter != before.filter)
         chooseFilter(filter, startsNavigation: restoringConversation)
-        // A reordered DM list needs a local read. Protect the outgoing room
-        // immediately, and only carry input to the same remembered recipient.
-        if scopeChanged, tab == .directMessages, !showsPreview, let shell = services.pane.hostWindow as? ShellWindow,
-           let owner = shell.windowController as? MainWindowController, owner.session === self,
-           !shell.isUnderSheet, !shell.isComposing, shell.returningComposer == nil,
-           !list.displayed.contains(where: { $0.id == shownRoom && $0.directness == .direct }) {
-            let key = directConversation.map { TimelineKey(account: surface.key, room: $0.room, thread: .main) }
+        // The updated DM order or a paused Home draft may need a local read.
+        // Hold early keys for the remembered recipient while that read finishes.
+        let needsDM = tab == .directMessages && !showingDirectConversation
+        if scopeChanged, needsDM || (restoringHomeDraft && filter == .all), !showsPreview,
+           let shell = services.pane.hostWindow as? ShellWindow, let owner = shell.windowController as? MainWindowController,
+           owner.session === self, !shell.isUnderSheet, !shell.isComposing, shell.returningComposer == nil {
+            let destination = needsDM ? directConversation : homeVisit
+            let key = destination.map { TimelineKey(account: surface.key, room: $0.room, thread: .main) }
             shell.returningComposer = ReturningComposer(
                 navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
-                intent: .directList(surface.key))
+                intent: .railList(surface.key))
             // The same arrival can invalidate both the list and its transcript.
             // Fetch the remembered conversation alongside the new order.
-            if let room = directConversation?.room {
+            if let room = destination?.room {
                 prepareConversations([room], after: .zero, at: listAnchor(for: room))
             }
         }
@@ -1455,7 +1491,8 @@ package final class AccountSession {
 
     private func applyFilter(_ filter: RoomListFilter) {
         if case .space(let space) = filter { readSpaceAddRights(space) }
-        if filter != listModel.filter, listModel.setFilter(filter), list.drawPreparedScope() {
+        if filter != listModel.filter, listModel.setFilter(filter, requiringCurrent: filter == .all && restoringHomeDraft),
+           list.drawPreparedScope() {
             return
         }
         filterChanged()
@@ -1724,21 +1761,30 @@ package final class AccountSession {
         }
     }
 
-    /// Keep the current transcript readable until the destination's local page can take its place.
+    /// A row press starts a navigation. A rail choice already started one
+    /// before asking for its rows, so it goes straight to finishChoosing.
     func openWithLocalPage(
+        _ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil, continuing input: ReturningComposer? = nil
+    ) {
+        guard drawsInWindow else { return }
+        personNavigated(room)
+        finishChoosing(room, origin: origin, afterReading: afterReading, continuing: input)
+    }
+
+    /// Keep the current transcript readable until the destination's local page can take its place.
+    private func finishChoosing(
         _ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil,
         resuming: Bool = false, revealsHome: Bool = false, continuing pending: ReturningComposer? = nil
     ) {
         guard drawsInWindow else { return }
         cancelOpening()
-        // A selection initiates navigation exactly once, at the press. Finishing
-        // a local read must not dismiss a switcher someone has opened since.
-        if !revealsHome { personNavigated(room) }
+        // The switcher may have opened while the sidebar was being read.
+        let focus = !services.focus.hasKeyboard(.searchField)
         let answering = !resuming && startsMessage(in: room, from: shownRoom)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let continuing = pending.flatMap {
-            $0.addressDirectMessage(key, edit: services.timeline.returningEdit(for: key), answering: answering) ? $0 : nil
+            $0.addressMessage(key, edit: services.timeline.returningEdit(for: key), answering: answering) ? $0 : nil
         }
         let visibility = activityLines.visibility(of: room)
         let prepared = preparedOpenings.first { opening in
@@ -1754,7 +1800,7 @@ package final class AccountSession {
             if revealsHome { filterChanged() }
             let shell = services.pane.hostWindow as? ShellWindow
             if let continuing { shell?.returningComposer = continuing }
-            present(room, origin: origin, prepared: prepared, focus: true, answering: answering)
+            present(room, origin: origin, prepared: prepared, focus: focus, answering: answering)
             if let shell { continuing?.resume(in: shell, composer: services.pane.composer) }
             afterReading?()
             return
@@ -1762,11 +1808,11 @@ package final class AccountSession {
         openingPreparation?.task.cancel()
         openingPreparation = nil
         let shell = services.pane.hostWindow as? ShellWindow
-        shell?.makeFirstResponder(revealsHome ? nil : list.table)
+        if focus { shell?.makeFirstResponder(revealsHome ? nil : list.table) }
         // A click can precede the first local page by a word or a shortcut.
         // The old text view supplies the window's bindings, never its text.
         let input: ReturningComposer?
-        if origin != .selection, let shell, let owner = shell.windowController as? MainWindowController {
+        if focus, origin != .selection, let shell, let owner = shell.windowController as? MainWindowController {
             input = continuing ?? ReturningComposer(
                 navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
                 edit: services.timeline.returningEdit(for: key), intent: answering ? .answer : .resume)

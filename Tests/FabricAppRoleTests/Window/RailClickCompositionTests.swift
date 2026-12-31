@@ -121,6 +121,75 @@ struct RailClickCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [RailTab.home, .directMessages])
+    func returningToAListCannotTakeBackTheSwitcher(_ tab: RailTab) async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let host = try #require(controller.window as? ShellWindow)
+        let previous = open.rooms[tab == .home ? 0 : 1]
+        try await open.showRoomWithRows(open.rooms[0])
+        if tab == .directMessages { controller.chooseRailTab(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == previous && controller.pane.composer?.draftRestored == true }
+        let writer = try #require(controller.pane.composer?.textView)
+        writer.insertText("Leave this here", replacementRange: writer.selectedRange())
+        controller.chooseRailTab(tab == .home ? .directMessages : .home)
+        await open.scene.settle { open.session.shownRoom != previous && controller.pane.composer?.draftRestored == true }
+        let news = SceneMessage.text("$news:fabric.test", in: open.rooms[2], body: "Any news?", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [news])
+        controller.chooseRailTab(tab)
+        try #require(host.shortcuts.perform("navigation.switcher"))
+        let input = try #require(host.firstResponder as? NSTextView)
+        input.insertText("Room ", replacementRange: input.selectedRange())
+        func scopes() -> [RoomId] {
+            controller.searchField.driver.panel.content.rows.compactMap {
+                if case .queryIn(_, let target) = $0 { return target.conversation.conversation.room }
+                return nil
+            }
+        }
+        #expect(scopes() == [previous])
+        await open.commandsSettled()
+        await controller.searchField.settled()
+        #expect(scopes() == [previous])
+        host.sendEvent(try ComposerFocusRealWindowTests.key("2", host, code: 19))
+        await controller.searchField.settled()
+        #expect(controller.searchField.field.stringValue == "Room 2")
+        #expect(host.firstResponder === input)
+        #expect(controller.pane.composer?.textView.string == "Leave this here")
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[2])
+        for room in open.rooms {
+            #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+        }
+        await open.close()
+    }
+
+    @Test(arguments: [true, false])
+    func returningToHomeOnlySeparatesADraftForANewMessageHere(sameRoom: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let (home, direct) = (open.rooms[0], open.rooms[1])
+        let controller = open.window
+        let host = try #require(controller.window)
+        try await open.showRoomWithRows(home)
+        let writer = try #require(controller.pane.composer?.textView)
+        writer.insertText("Start at ", replacementRange: writer.selectedRange())
+        controller.perform(.directMessages)
+        await open.scene.settle { open.session.shownRoom == direct && controller.pane.composer?.draftRestored == true }
+        let question = SceneMessage.text("$chairs:fabric.test", in: sameRoom ? home : open.rooms[2], body: "Any chairs?", at: 1_700_000_400_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [question])
+        controller.perform(.home)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("9", host, code: 25))
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == home)
+        #expect(controller.pane.composer?.textView.string == (sameRoom ? "9" : "Start at 9"))
+        #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("Start at") == sameRoom)
+        await open.close()
+    }
+
     @Test(arguments: [false, true])
     func closingADirectMessageReturnsToItsRowWithoutOpeningAnother(revisit: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in

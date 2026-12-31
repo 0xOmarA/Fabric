@@ -342,6 +342,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.hide()
     }
 
+    /// A rail change can replace the originating editor while the switcher
+    /// is open. Keep its query and point Escape at the new editor.
+    package func conversationChanged(resuming writer: NSTextView?) {
+        if let writer { returnResponder = writer }
+        refresh()
+    }
+
     /// Updates visible suggestions after an action's availability changes.
     private func refresh() {
         guard focused, !driver.panel.isHidden else {

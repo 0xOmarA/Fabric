@@ -548,7 +548,8 @@ extension MainWindowController {
         let item = session.list.displayed.first { $0.id == room }
         // Find works in the current conversation even when a sidebar filter or
         // the first page of a long room list leaves it out. Use the header's facts.
-        let shown = self.session === session && session.shownRoom == room && shownFacts?.room == room ? shownFacts : nil
+        let shown = self.session === session && session.shownRoom == room && shownFacts?.room == room
+            ? shownFacts : (item == nil ? session.preparedHeader(for: room) : nil)
         let title = item?.title ?? shown?.name.map { RoomTitle($0, locale: parts.locale) }
         let name = title.map { RoomListText.title($0, locale: parts.locale) } ?? L10n.searchUnnamedConversation()
         let mark: SearchRoomMark =
@@ -900,6 +901,10 @@ extension MainWindowController {
     func visit(_ destination: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
+        }
+        if let search, !search.isOpen, searchField.focused, session?.shownRoom == destination.room {
+            let writer: NSTextView? = if case .composer = search.returnFocus { pane.composer?.textView } else { nil }
+            searchField.conversationChanged(resuming: writer)
         }
         var entry = destination
         if activitySourceShown, let id = activityInbox?.opened, session?.surface.key == entry.account,

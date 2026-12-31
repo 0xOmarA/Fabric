@@ -187,14 +187,16 @@ package final class RoomListModel: Observable {
     /// A new DM moves its author to the top. Showing an old order even for a
     /// frame can put someone else under the next click. Reuse only a checked
     /// page there, or read immediately while the previous view is still intact.
+    /// Restoring a draft also depends on the current last message.
     @discardableResult
-    package func setFilter(_ filter: RoomListFilter) -> Bool {
+    package func setFilter(_ filter: RoomListFilter, requiringCurrent: Bool = false) -> Bool {
         guard filter != query.parameters.filter else { return false }
         let (next, cached) = destination(filter)
+        let mayUsePrevious = filter != .people && !requiringCurrent
         var hasPage = false
         registrar.withMutation(of: self, keyPath: \.filter) {
             selectedPageChanges = nil
-            if let (parameters, page, dirty) = preparedPage, parameters == next, filter != .people || !dirty.isSet {
+            if let (parameters, page, dirty) = preparedPage, parameters == next, mayUsePrevious || !dirty.isSet {
                 registrar.withMutation(of: self, keyPath: \.content) {
                     storedContent = .loaded(page)
                     loadedParameters = dirty.isSet ? nil : next
@@ -202,7 +204,7 @@ package final class RoomListModel: Observable {
                 }
                 hasPage = true
                 preparedPage = nil
-            } else if filter != .people, let cached {
+            } else if mayUsePrevious, let cached {
                 registrar.withMutation(of: self, keyPath: \.content) {
                     storedContent = .loaded(cached)
                     loadedParameters = nil
