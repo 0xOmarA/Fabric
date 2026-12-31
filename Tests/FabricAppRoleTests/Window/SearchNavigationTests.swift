@@ -160,6 +160,42 @@ struct SearchNavigationTests {
         #expect(forwardAgain.3 == open.rooms[1])
     }
 
+    @Test(arguments: [false, true])
+    func escapeFromAnotherRoomsPreviewPreservesTheChoiceToStartFresh(startFresh: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        try await open.showRoomWithRows(open.rooms[0])
+        let writer = try #require(controller.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("Staff are meeting by the ", replacementRange: writer.textView.selectedRange())
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(open.rooms[0])
+        let before = try #require(controller.pane.composer)
+        await open.scene.settle { before.draftRestored }
+        if startFresh { before.prepareForReply() }
+        try #require(before.textView.string == (startFresh ? "" : "Staff are meeting by the "))
+        try #require(window.makeFirstResponder(before.textView))
+        let field = controller.searchField
+        try #require(window.makeFirstResponder(field.field))
+        SearchWindowTests.type("message", into: field)
+        await open.scene.settled { field.driver.confirm() }
+        let search = try #require(controller.search)
+        await open.scene.settle { search.page.cards.count == 4 }
+        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
+        await open.scene.settled { search.page.choose(other.result.record.event) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && search.presenter.chosen }
+        try #require(open.session.shownRoom == open.rooms[1])
+        field.escape()
+        window.sendEvent(try ComposerFocusRealWindowTests.key("a", window, code: 0))
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(controller.pane.composer?.textView.string == (startFresh ? "a" : "Staff are meeting by the a"))
+        if startFresh { #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("Staff are meeting")) }
+        await open.close()
+    }
+
     /// B-70: Escape on the results page closes them and shows the conversation search started from, and keeps them:
     /// Forward shows them again as they were, the query, the kind and the chosen result. Fails if Escape throws the search
     /// away (develop df0911286f: Forward was disabled after Escape and the query, cards and filters were gone).
@@ -168,7 +204,9 @@ struct SearchNavigationTests {
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
-        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        try await open.showRoomWithRows(open.rooms[0])
+        let original = controller.timeline.displayed.map(\.id)
+        try #require(!original.isEmpty)
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { search.page.cards.count == 6 }
@@ -176,8 +214,13 @@ struct SearchNavigationTests {
         let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
         await open.scene.settled { search.page.choose(card.result.record.event) }
 
-        await open.scene.settled { controller.searchField.escape() }
-        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && !controller.timeline.displayed.isEmpty }
+        try #require(open.session.shownRoom == open.rooms[1])
+        controller.searchField.escape()
+        window.layoutIfNeeded()
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(controller.timeline.displayed.map(\.id) == original)
+        await open.commandsSettled()
         let escaped = (search.isOpen, controller.toolbar.navigation.forward)
         await open.scene.settled { controller.perform(.forward) }
         let forward = (search.isOpen, search.page.model.text.text, search.page.model.kind, search.page.chosen)

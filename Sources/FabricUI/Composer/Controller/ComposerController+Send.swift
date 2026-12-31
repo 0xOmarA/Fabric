@@ -349,6 +349,12 @@ extension ComposerController {
         return true
     }
 
+    /// An untouched, separate reply is intentionally empty. Its earlier message
+    /// still owns the stored draft until the writer changes something.
+    package var keepsDraftAside: Bool {
+        (separateReplyOnRestore || earlierMessage != nil) && textView.string.isEmpty && attachments.isEmpty && pollDraft == nil
+    }
+
     /// Activity and search keep the keyboard while showing a conversation.
     /// Offer a fresh reply before the first click or keystroke inside it.
     package func prepareForReply() {

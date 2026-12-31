@@ -107,8 +107,16 @@ struct SearchOrigin {
     let place: ReadingPlace?
     /// A preview can scroll the original transcript without replacing its composer or subscriptions.
     weak var original: TimelineModel?
+    /// Previewing another result can replace the editor without changing its saved note.
+    var keepsDraftAside = false
     /// Whether a result was opened since, so the conversation shown is no longer the one above.
     var navigated = false
+
+    /// A return to the original room within search can change the choice again.
+    mutating func rememberDraftChoice(in composer: ComposerController?) {
+        guard let room, thread == .main, let composer, composer.draftKey == TimelineKey(account: account, room: room, thread: thread) else { return }
+        keepsDraftAside = composer.keepsDraftAside
+    }
 }
 
 /// Results kept while they are closed, which Back or Forward shows again as they were (3.6.3, 3.6.5): Return on a result
@@ -680,6 +688,7 @@ extension MainWindowController {
         search.page.showUnreadableDateDraft(false)
         search.recommit = nil
         publisher.showsSearchPreview = false
+        search.origin?.rememberDraftChoice(in: pane.composer)
         let origin = search.origin
         search.origin = nil
         search.coveredThreads = nil
@@ -705,7 +714,8 @@ extension MainWindowController {
             let anchor = place?.pinned == false ? place?.event.map(TimelineAnchor.around) : nil
             // Removing a preview uncovers an existing visit. Inserting a new
             // room visit here would put it between the page and its Back step.
-            session.show(room, anchor: anchor ?? .liveEnd, thread: origin.thread, resuming: place, recordingVisit: false)
+            session.show(room, anchor: anchor ?? .liveEnd, thread: origin.thread, interactive: true, resuming: place, recordingVisit: false)
+            if origin.keepsDraftAside { pane.composer?.prepareForReply() }
         } else if session.shownRoom != nil {
             session.showNoRoom()
         }
@@ -1009,6 +1019,7 @@ extension MainWindowController {
         _ search: WindowSearch, way: HistoryDirection, committed: Destination?, account: AccountKey, chosenShown: Bool? = nil
     ) -> (HistoryEntry?) -> ParkedSearch {
         let query = search.page.model.text.text
+        search.origin?.rememberDraftChoice(in: pane.composer)
         let origin = search.origin
         let focus = search.returnFocus
         let shown = chosenShown ?? search.presenter.chosen
@@ -1126,6 +1137,7 @@ extension MainWindowController {
 
     private func presentSearchResult(_ destination: Destination, marks: [String]?, prepared: PreparedTimelineOpening?) {
         guard let search else { return }
+        search.origin?.rememberDraftChoice(in: pane.composer)
         search.origin?.navigated = true
         search.previewing = true
         // A preview until Return or a double click opens it for real: no read receipt, read marker or typing notice.
@@ -1150,6 +1162,12 @@ extension MainWindowController {
         refreshNavigation()
     }
 
+    /// The same result should open the same editor whether previewed first or opened directly.
+    private func startsSearchReply(in room: RoomId, session: AccountSession) -> Bool {
+        if let origin = search?.origin, origin.room == room { return origin.keepsDraftAside }
+        return session.startsMessage(in: room, from: nil)
+    }
+
     /// A reply preview occupies the conversation pane while the results are open.
     private func showPreview(_ destination: Destination, prepared: PreparedTimelineOpening?) {
         guard case .event(let account, let room, let event, let thread) = destination else {
@@ -1160,7 +1178,7 @@ extension MainWindowController {
         show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event), interactive: true, prepared: prepared)
         // The preview can become the editor with no further room change.
         // Compare with the conversation under search, not the last preview.
-        if thread == .main, let session, session.surface.key == account, session.startsMessage(in: room, from: search?.origin?.room),
+        if thread == .main, let session, session.surface.key == account, startsSearchReply(in: room, session: session),
            pane.composer?.draftKey == TimelineKey(account: account, room: room, thread: .main) {
             pane.composer?.prepareForReply()
         }
@@ -1218,7 +1236,8 @@ extension MainWindowController {
         let ticket = navigationTicket
         let draft = TimelineKey(account: account, room: room, thread: thread)
         let editor = thread == .main ? timeline : threadCard.timeline
-        let answering = thread == .main && session.startsMessage(in: room, from: search.origin?.room)
+        search.origin?.rememberDraftChoice(in: pane.composer)
+        let answering = thread == .main && startsSearchReply(in: room, session: session)
         let pending = ReturningComposer(navigation: ticket, draft: draft, reply: pane.composer?.textView, edit: editor.returningEdit(for: draft),
                                         intent: answering ? .answer : .resume)
         shell.makeFirstResponder(search.page.document)
