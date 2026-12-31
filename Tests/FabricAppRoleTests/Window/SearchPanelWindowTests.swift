@@ -324,13 +324,13 @@ struct SearchPanelWindowTests {
         editor.insertText("Room 0", replacementRange: editor.selectedRange())
         if matchReady { await field.driver.settled() }
         field.driver.confirm()
-        let answer = "Meet us at the front desk."
-        if matchReady {
-            for character in answer {
+        let answer = "Meet at noon\nBy the front desk."
+        for character in answer {
+            if character == "\n" {
+                shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, modifiers: .shift, code: 36))
+            } else {
                 shell.sendEvent(try ComposerFocusRealWindowTests.key(String(character), shell, code: 0))
             }
-        } else {
-            editor.insertText(answer, replacementRange: editor.selectedRange())
         }
         await field.driver.settled()
         await open.commandsSettled()
@@ -338,7 +338,7 @@ struct SearchPanelWindowTests {
         #expect(arriving.textView.string == answer)
         shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { _ in true }
-        #expect(sent?.content["body"] == "Meet us at the front desk.")
+        #expect(sent?.content["body"] == "Meet at noon\nBy the front desk.")
         try await open.showRoomWithRows(open.rooms[1])
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settle { open.window.pane.composer?.draftRestored == true }

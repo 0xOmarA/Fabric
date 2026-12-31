@@ -201,6 +201,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         if !driver.choosingForDraft, field.placeholderString != basePlaceholder { field.placeholderString = basePlaceholder }
     }
 
+    /// A message has the keyboard immediately after Return in the switcher.
+    package var writingAfterJump: Bool {
+        guard let length = field.editor.submittedLength, window?.firstResponder === field.editor,
+              !field.editor.hasMarkedText() else { return false }
+        return field.editor.selectedRange().location >= length
+    }
+
+    package func insertJumpLine() {
+        guard writingAfterJump else { return }
+        // Search normalizes line breaks to spaces. Keep them in the message
+        // that will be handed to the destination's composer.
+        field.usesSingleLineMode = false
+        field.editor.insertText("\n", replacementRange: field.editor.selectedRange())
+        field.usesSingleLineMode = true
+    }
+
     /// A new search started in the results list. Let the native field editor
     /// replace the previous query, including its filter tokens, in one edit.
     package func replaceQuery(startingWith event: NSEvent? = nil) {

@@ -5,11 +5,15 @@ extension MainWindowController {
     /// Installs the editor and upload handlers for the same commands the menu and Settings use.
     func registerComposerShortcuts(in window: ShellWindow) {
         for command in ComposerShortcuts.editingCommands {
+            let jumpLine = { [weak self] in
+                command.id == ComposerShortcuts.newLine.id && self?.searchField.writingAfterJump == true
+            }
             window.shortcuts.register(command, isInScope: { [weak window] in
-                window?.firstResponder is ComposerTextView
+                window?.firstResponder is ComposerTextView || jumpLine()
             }, isEnabled: { [weak window] in
-                (window?.firstResponder as? ComposerTextView)?.canPerformComposerShortcut(command) == true
-            }, perform: { [weak window] in
+                (window?.firstResponder as? ComposerTextView)?.canPerformComposerShortcut(command) == true || jumpLine()
+            }, perform: { [weak self, weak window] in
+                if jumpLine() { self?.searchField.insertJumpLine(); return }
                 (window?.firstResponder as? ComposerTextView)?.performComposerShortcut(command)
             })
         }

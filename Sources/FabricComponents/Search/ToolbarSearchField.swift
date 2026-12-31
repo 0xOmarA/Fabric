@@ -303,7 +303,6 @@ open class ToolbarSearchField: NSSearchField {
         self.identifier = identifier
         applyColours()
         editor.markedTextChanged = { [weak self] in self?.refreshTokens() }
-        editor.tokenLayout.charactersEdited = { [weak self] in self?.editorTextEdited() }
     }
 
     /// Fields are built in code only.
@@ -464,20 +463,6 @@ open class ToolbarSearchField: NSSearchField {
         SearchFieldViewport(frame: frame, radius: Self.radius)
     }
 
-    /// The editor's text changed by any path: it draws the tokens of the text it now holds, and while it edits the field
-    /// those are the field's tokens. A value set while the field is edited reaches the editor without a text change the
-    /// field hears of (AppKit ends and restarts the editing around it), and was drawn without its tokens.
-    private func editorTextEdited() {
-        let text = editor.tokenStorage.string
-        let found = SearchFieldToken.fitting(tokenizer(text), length: (text as NSString).length)
-        styleEditor(found)
-        editor.tokenLayout.badges = queryBadges(text)
-        if currentEditor() === editor {
-            tokens = found
-            needsDisplay = true
-        }
-    }
-
     /// The text the tokens are of: the editor's while the field is edited, else the field's value.
     package var currentText: String {
         (currentEditor() as? NSTextView)?.string ?? stringValue
@@ -529,6 +514,8 @@ open class ToolbarSearchField: NSSearchField {
     /// Asks `tokenizer` about the text now and draws its answer, in the editor while one edits the field.
     package func refreshTokens() {
         let text = currentText
+        // A pending room lookup keeps displaying only its submitted name.
+        if let submitted = editor.submittedLength, text.utf16.count > submitted { return }
         tokens = SearchFieldToken.fitting(tokenizer(text), length: (text as NSString).length)
         if currentEditor() === editor {
             styleEditor(tokens)

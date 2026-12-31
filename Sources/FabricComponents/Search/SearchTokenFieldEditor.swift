@@ -110,27 +110,6 @@ nonisolated package final class SearchTokenLayoutManager: NSLayoutManager {
     var length = 0
     /// The symbols and avatar pictures in the displayed query, keyed by their character slot.
     package var badges: [Int: NSImage] = [:]
-    /// Called after the layout took an edit of its text's characters, by any path: typing, an undo, or the field's value
-    /// set while it is edited, which AppKit hands the editor without a text change the field hears of. The field draws
-    /// the tokens of the text the editor now holds (`BandSearchField.editorTextEdited`).
-    var charactersEdited: @MainActor @Sendable () -> Void = {}
-
-    /// Takes an edit of the text, then reports a change of its characters: the temporary attributes of the edited range
-    /// are AppKit's to drop here, so the tokens are drawn again after it, not before.
-    override package func processEditing(
-        for textStorage: NSTextStorage, edited editMask: NSTextStorageEditActions, range newCharRange: NSRange, changeInLength delta: Int,
-        invalidatedRange invalidatedCharRange: NSRange
-    ) {
-        super.processEditing(for: textStorage, edited: editMask, range: newCharRange, changeInLength: delta, invalidatedRange: invalidatedCharRange)
-        guard editMask.contains(.editedCharacters) else {
-            return
-        }
-        let edited = charactersEdited
-        MainActor.assumeIsolated {
-            edited()
-        }
-    }
-
     /// The token fills, then the backgrounds AppKit draws (the selection among them, so a selected token shows as
     /// selected).
     override package func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
@@ -291,6 +270,16 @@ package final class SearchTokenFieldEditor: NSTextView {
             guard oldValue != submittedLength else { return }
             insertionPointColor = submittedLength == nil ? .textInsertionPointColor : .clear
             needsDisplay = true
+        }
+    }
+
+    /// AppKit follows the caret onto the next line, even while the switcher
+    /// only draws the submitted name. Keep that name in view until the jump.
+    override package func scrollRangeToVisible(_ range: NSRange) {
+        if let submittedLength, range.location > submittedLength, tokenStorage.length > submittedLength, !hasMarkedText() {
+            super.scrollRangeToVisible(NSRange(location: submittedLength, length: 0))
+        } else {
+            super.scrollRangeToVisible(range)
         }
     }
 
