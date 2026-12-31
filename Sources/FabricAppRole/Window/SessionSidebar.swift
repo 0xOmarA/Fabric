@@ -8,6 +8,8 @@ package final class SessionSidebarController: ProgrammaticViewController {
     package let list: RoomListViewController
     /// The view shown in the list's place (the Mentions list, DESIGN.md 3.5.6), or nil while the room list shows.
     package private(set) var replacement: NSViewController?
+    /// A detail can replace the tinted list without changing the rail selection.
+    var surfaceChanged: () -> Void = {}
     private let unreadDivider = NSBox()
     /// The window's notices at the list pane's foot [C36] (`WindowHealth`'s footer), which AppKit places as the pane's
     /// bottom accessory: at times over the pane's content, at times with the content stacked above it.
@@ -101,6 +103,7 @@ package final class SessionSidebarController: ProgrammaticViewController {
             addChild(controller)
         }
         host?.show(controller?.view)
+        surfaceChanged()
         // All unreads covers the sidebar's own edge with the same dark field
         // as the conversation. Keep the two streams of messages distinct.
         unreadDivider.removeFromSuperview()

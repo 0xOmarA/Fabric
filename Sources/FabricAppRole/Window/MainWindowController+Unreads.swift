@@ -51,7 +51,6 @@ extension MainWindowController {
         guard let session else {
             return
         }
-        defer { windowHealth.refreshSidebarPalette() }
         if let unreadsList {
             if let window, session.sidebar.replacement === unreadsList {
                 focus.register(unreadsList.keyboardTarget, as: .roomList, in: window)

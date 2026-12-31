@@ -1150,6 +1150,7 @@ package final class MainWindowController: NSWindowController {
         linkPreviewSource.use(session.linkPreviews, for: session.surface.key)
         peoplePhotos.use(session.avatars)
         followRecentEmoji(of: session)
+        session.sidebar.surfaceChanged = { [weak self] in self?.windowHealth.refreshSidebarPalette() }
         sidebar.show(session.sidebar)
         railPeek.close()
         session.list.spaceMenu = { [weak self] space in

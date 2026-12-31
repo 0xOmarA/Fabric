@@ -391,6 +391,24 @@ struct ActivityMentionsTests {
         #expect(saved == ["Print schedule"])
     }
 
+    @Test func theNoticeFollowsActivityWhenItMovesToTheSidebar() async throws {
+        let (open, table, _) = try await inboxWithTwoMentions(fromHome: true)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        window.appearance = NSAppearance(named: .aqua)
+        window.layoutIfNeeded()
+        let row = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        try #require(row.accessibilityPerformPress())
+        await open.scene.settle { controller.activitySourceShown && !controller.split.listItem.isCollapsed }
+        try #require(open.session.sidebar.replacement === controller.activityInbox)
+        #expect(controller.windowHealth.footer.palette == .mentions)
+        await open.scene.settled { controller.chooseRailTab(.home) }
+        await open.scene.settle { open.session.sidebar.replacement == nil }
+        #expect(open.session.sidebar.replacement == nil && controller.windowHealth.footer.palette == .listPane)
+        await open.close()
+    }
+
     @Test(arguments: [508, 707, 921])
     func returningHomeAfterNarrowingAnActivityDetailKeepsTheWindow(width: Int) async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
