@@ -672,6 +672,14 @@ package final class MainWindowController: NSWindowController {
                 intent = .resume
             }
             self?.session?.finishOpeningForTyping()
+            // Without a conversation there is no one to address. Type to
+            // narrow the focused list, using its ordinary native field editor.
+            if let self, let window = self.window, let session = self.session, session.shownRoom == nil,
+               window.firstResponder === session.list.table, !session.list.findField.isHiddenOrHasHiddenAncestor,
+               window.makeFirstResponder(session.list.findField), let editor = session.list.findField.currentEditor() {
+                editor.keyDown(with: event)
+                return .handled
+            }
             return typingFocus.forwardTyping(event, intent: intent) == .forwarded ? .handled : .notHandled
         }
         registerComposerShortcuts(in: window)

@@ -1141,8 +1141,17 @@ package final class AccountSession {
         list.revealJoinedRoom(room, clearingSearchAndTag: true)
     }
 
-    /// The last conversations selected in the account's two room lists.
-    private var lastDirectRoom: RoomId?
+    /// Closing a DM is an explicit choice to browse. Keep its cursor without
+    /// opening the next person who happens to move to the top of the list.
+    private enum DirectVisit {
+        case reading(RoomId)
+        case browsing(RoomId)
+    }
+    private var directVisit: DirectVisit?
+    private var lastDirectRoom: RoomId? {
+        if case .reading(let room) = directVisit { return room }
+        return nil
+    }
     private var lastHomeRoom: RoomId?
     /// A Home tab change can restore its previously open conversation after the room list arrives.
     private var restoresHomeRoom = false
@@ -1243,7 +1252,13 @@ package final class AccountSession {
             let pending = shell?.returningComposer.flatMap { $0.awaitingDirectList ? $0 : nil }
             if pending != nil { shell?.returningComposer = nil }
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
-            // Slack's DMs page opens the last DM read there, else the most recent one.
+            if case .browsing(let cursor) = directVisit {
+                browseDirectMessages(at: cursor)
+                if let shell, shell.firstResponder === list.table {
+                    pending?.resumeDirectFind(in: shell, account: surface.key, field: list.findField)
+                }
+                return
+            }
             let remembered = lastDirectRoom.flatMap { room in list.displayed.first { $0.id == room } }
             if let room = (remembered ?? list.displayed.first)?.id {
                 let input = pending?.hasInput == true ? pending : nil
@@ -1251,6 +1266,15 @@ package final class AccountSession {
             } else if shownRoom != nil {
                 showNoRoom()
             }
+        }
+    }
+
+    func browseDirectMessages(at room: RoomId) {
+        directVisit = .browsing(room)
+        showNoRoom()
+        list.select(nil)
+        if !list.table.isHiddenOrHasHiddenAncestor, services.focus.focus(.roomList) == .focused {
+            list.placeCursor(on: room)
         }
     }
 
@@ -1281,7 +1305,7 @@ package final class AccountSession {
             case .directMessages:
                 // A search preview can already occupy the transcript. The selected
                 // DM is still the conversation to return to when DMs reopens.
-                lastDirectRoom = targetOpening?.room ?? list.selectedRoom ?? room
+                directVisit = .reading(targetOpening?.room ?? list.selectedRoom ?? room)
             case .mentions: break
             }
         }
@@ -1490,6 +1514,7 @@ package final class AccountSession {
                   self.drawsInWindow, self.listView.tab != tab else { return }
             // The two rail lists have different widths. Prepare the matching conversation too, so the outgoing
             // transcript doesn't rewrap at the destination's width for one frame. Only DMs defaults to its first row.
+            if tab == .directMessages, case .browsing = self.directVisit { return }
             let remembered = tab == .directMessages ? self.lastDirectRoom : self.lastHomeRoom
             let target = page.items.first { $0.id == remembered } ?? (tab == .directMessages ? page.items.first : nil)
             guard let target, target.standing == .member, target.id != self.shownRoom, self.preparingRailRoom == nil,

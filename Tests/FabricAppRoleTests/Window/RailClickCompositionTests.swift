@@ -121,7 +121,8 @@ struct RailClickCompositionTests {
         await open.close()
     }
 
-    @Test func closingADirectMessageReturnsToItsRowWithoutOpeningAnother() async throws {
+    @Test(arguments: [false, true])
+    func closingADirectMessageReturnsToItsRowWithoutOpeningAnother(revisit: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
         }
@@ -138,6 +139,18 @@ struct RailClickCompositionTests {
         let cursor = list.room(atRow: list.table.selectedRow)
         let focused = window.firstResponder === list.table
         #expect(open.session.shownRoom == nil && focused && cursor == open.rooms[0])
+        if revisit {
+            await open.scene.settled { controller.chooseRailTab(.home) }
+            await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+            let home = try #require(controller.pane.composer?.textView)
+            try #require(window.makeFirstResponder(home))
+            let question = SceneMessage.text("$newquestion", in: open.rooms[0], body: "Which poster?", at: 1_700_000_400_000)
+            try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [question])
+            controller.chooseRailTab(.directMessages)
+        }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("r", window, code: 15))
+        await open.scene.settle { list.scope == .directMessages && list.findField.stringValue == "r" }
+        #expect(open.session.shownRoom == nil && window.firstResponder === list.findField.currentEditor())
         await open.close()
     }
 

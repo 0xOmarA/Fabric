@@ -964,11 +964,10 @@ extension MainWindowController {
     func closeBesideCard() {
         guard let search, search.isOpen else {
             if !activitySourceShown, showsDirectMessagesPage, let session, let room = session.shownRoom {
-                session.showNoRoom()
-                session.list.select(nil)
-                if !split.listItem.isCollapsed, focus.focus(.roomList) == .focused {
-                    session.list.placeCursor(on: room)
-                }
+                // The closed editor no longer owns keystrokes, even if
+                // its draft is still being restored.
+                supersedePendingNavigation()
+                session.browseDirectMessages(at: room)
                 followBesideClose()
                 return
             }

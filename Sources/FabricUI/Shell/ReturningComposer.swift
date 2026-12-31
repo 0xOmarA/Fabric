@@ -239,7 +239,20 @@ package final class ReturningComposer {
         guard draft == key, let files, files.model.room == key.room, !files.view.isHiddenOrHasHiddenAncestor,
             !window.isUnderSheet, !window.isComposing else { return }
         if files.searchField.currentEditor() == nil, !files.resumeEditing(in: window) { return }
-        guard let editor = files.searchField.currentEditor() else { return }
+        resumeQuery(in: window, field: files.searchField)
+    }
+
+    /// An explicitly closed DM returns to the list. Include the letters
+    /// typed while that list was still being read from local storage.
+    package func resumeDirectFind(in window: ShellWindow, account: AccountKey, field: NSSearchField) {
+        guard awaitingDirectList, pendingDirectAccount == account, hasTextInput,
+            !window.isUnderSheet, !window.isComposing, !field.isHiddenOrHasHiddenAncestor,
+            window.makeFirstResponder(field) else { return }
+        resumeQuery(in: window, field: field)
+    }
+
+    private func resumeQuery(in window: ShellWindow, field: NSTextField) {
+        guard let editor = field.currentEditor() else { return }
         for key in keys {
             guard window.firstResponder === editor else { break }
             if case .typing(let event) = key { editor.keyDown(with: event) }
