@@ -154,6 +154,48 @@ struct RailClickCompositionTests {
         await open.close()
     }
 
+    /// Home and DMs each retain a visit. A paused sentence stays under the
+    /// caret, but a note above an empty reply must never join the next message.
+    @Test(arguments: [RailTab.home, .directMessages], [true, false])
+    func railReturnsToWhatWasInTheField(tab: RailTab, writing: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let (home, direct) = (open.rooms[0], open.rooms[1])
+        let (controller, room) = (open.window, tab == .home ? home : direct)
+        let window = try #require(controller.window)
+        let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+        if !writing {
+            let keeper = try #require(controller.draftKeeper)
+            try await keeper.save(RichDocument(blocks: [.paragraph([.text("For earlier")])]), for: key)
+        }
+        try await open.showRoomWithRows(home)
+        if tab == .directMessages { controller.chooseRailTab(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == room && controller.pane.composer?.draftRestored == true }
+        let writer = try #require(controller.pane.composer)
+        if writing {
+            writer.textView.insertText("ct", replacementRange: writer.textView.selectedRange())
+            writer.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        } else {
+            writer.prepareForReply()
+            try #require(writer.keepsDraftAside)
+        }
+        controller.chooseRailTab(tab == .home ? .directMessages : .home)
+        await open.scene.settle {
+            open.session.shownRoom == (tab == .home ? direct : home) && controller.pane.composer?.draftRestored == true
+        }
+        let other = try #require(controller.pane.composer?.textView)
+        try #require(window.makeFirstResponder(other))
+        controller.chooseRailTab(tab)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("a", window, code: 0))
+        await open.commandsSettled()
+        let returned = try #require(controller.pane.composer)
+        #expect(returned.draftKey == key && returned.textView.string == (writing ? "cat" : "a"))
+        if !writing { #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("For earlier")) }
+        #expect(other.string.isEmpty)
+        await open.close()
+    }
+
     @Test(arguments: [true, false])
     func returningToDMsBeforeTheListRefreshesKeepsTypingOutOfHome(visited: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in

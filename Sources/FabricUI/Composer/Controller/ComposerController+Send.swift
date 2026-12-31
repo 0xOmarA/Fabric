@@ -349,6 +349,13 @@ extension ComposerController {
         return true
     }
 
+    /// Only an actual draft in the field can resume automatically on a return.
+    /// A disappearing send or a note held above the field has no text to continue.
+    package var hasActiveDraft: Bool {
+        draftRestored && !draftSendCheckPending && heldSend == nil && sendsInFlight == 0 &&
+            (!textView.string.isEmpty || !attachments.isEmpty || pollDraft != nil)
+    }
+
     /// An untouched, separate reply is intentionally empty. Its earlier message
     /// still owns the stored draft until the writer changes something.
     package var keepsDraftAside: Bool {

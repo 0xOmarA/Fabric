@@ -1100,7 +1100,7 @@ package final class AccountSession {
         if listView.tab != .home {
             if fromNotification { chooseScope(.all) }
             else if listView.tab == .mentions {
-                lastHomeRoom = room
+                homeVisit = RailConversation(room: room, resumesDraft: false)
                 acceptedActivityRoomToReveal = room
             }
         } else if case .space = listModel.filter, !list.space.contains(room) {
@@ -1141,18 +1141,31 @@ package final class AccountSession {
         list.revealJoinedRoom(room, clearingSearchAndTag: true)
     }
 
+    /// Remember the writing surface as well as the selected row. A saved note above
+    /// an empty field must stay there, while a half-written sentence should continue.
+    private struct RailConversation {
+        let room: RoomId
+        let resumesDraft: Bool
+    }
+
+    private func leavingConversation(_ room: RoomId) -> RailConversation {
+        let writer = services.pane.composer
+        let key = TimelineKey(account: surface.key, room: room, thread: .main)
+        return RailConversation(room: room, resumesDraft: writer?.draftKey == key && writer?.hasActiveDraft == true)
+    }
+
     /// Closing a DM is an explicit choice to browse. Keep its cursor without
     /// opening the next person who happens to move to the top of the list.
     private enum DirectVisit {
-        case reading(RoomId)
+        case reading(RailConversation)
         case browsing(RoomId)
     }
     private var directVisit: DirectVisit?
-    private var lastDirectRoom: RoomId? {
-        if case .reading(let room) = directVisit { return room }
+    private var directConversation: RailConversation? {
+        if case .reading(let visit) = directVisit { return visit }
         return nil
     }
-    private var lastHomeRoom: RoomId?
+    private var homeVisit: RailConversation?
     /// A Home tab change can restore its previously open conversation after the room list arrives.
     private var restoresHomeRoom = false
     /// A channel joined in Activity waits until Home actually shows its sidebar before scrolling to its row.
@@ -1198,17 +1211,18 @@ package final class AccountSession {
         return scopeChanged
     }
 
-    private var rememberedHome: RoomId? {
-        guard restoresHomeRoom || shownRoom == nil, let room = lastHomeRoom, shownRoom != room,
-            list.displayed.contains(where: { $0.id == room }) else { return nil }
-        return room
+    private var rememberedHome: RailConversation? {
+        guard restoresHomeRoom || shownRoom == nil, let homeVisit, shownRoom != homeVisit.room,
+            list.displayed.contains(where: { $0.id == homeVisit.room }) else { return nil }
+        return homeVisit
     }
 
     /// Keep the old list and its conversation together until Home can replace both.
     func returnHomeIfNeeded(in items: [RoomListItem]) -> Bool {
         if targetOpening?.revealsHome == true { return true }
         guard scopeChanged, restoresHomeRoom, listView.tab == .home, !showsPreview, !listView.showsUnreads,
-              let room = lastHomeRoom, room != shownRoom, items.contains(where: { $0.id == room }) else { return false }
+              let homeVisit, homeVisit.room != shownRoom, items.contains(where: { $0.id == homeVisit.room }) else { return false }
+        let room = homeVisit.room
         if list.scope == .directMessages {
             let key = TimelineKey(account: surface.key, room: room, thread: .main)
             guard items.contains(where: { $0.id == room && $0.standing == .member }),
@@ -1216,7 +1230,8 @@ package final class AccountSession {
         }
         scopeChanged = false
         restoresHomeRoom = false
-        openWithLocalPage(room, origin: list.scope == .directMessages ? reopenOrigin : .pointer, revealsHome: true)
+        openWithLocalPage(room, origin: list.scope == .directMessages ? reopenOrigin : .pointer,
+                          resuming: homeVisit.resumesDraft, revealsHome: true)
         return targetOpening != nil || list.scope != .directMessages
     }
 
@@ -1240,8 +1255,8 @@ package final class AccountSession {
             }
         } else if listView.tab == .home {
             defer { restoresHomeRoom = false }
-            if let room = rememberedHome {
-                openWithLocalPage(room, origin: reopenOrigin, resuming: true)
+            if let visit = rememberedHome {
+                openWithLocalPage(visit.room, origin: reopenOrigin, resuming: visit.resumesDraft)
             }
             if let room = acceptedActivityRoomToReveal, room == shownRoom {
                 acceptedActivityRoomToReveal = nil
@@ -1259,10 +1274,13 @@ package final class AccountSession {
                 }
                 return
             }
-            let remembered = lastDirectRoom.flatMap { room in list.displayed.first { $0.id == room } }
-            if let room = (remembered ?? list.displayed.first)?.id {
+            let remembered = directConversation.flatMap { visit in
+                list.displayed.contains(where: { $0.id == visit.room }) ? visit : nil
+            }
+            if let room = remembered?.room ?? list.displayed.first?.id {
                 let input = pending?.hasInput == true ? pending : nil
-                openWithLocalPage(room, origin: input == nil ? reopenOrigin : .keyboard, continuing: input)
+                openWithLocalPage(room, origin: input == nil ? reopenOrigin : .keyboard,
+                                  resuming: remembered?.resumesDraft == true, continuing: input)
             } else if shownRoom != nil {
                 showNoRoom()
             }
@@ -1301,11 +1319,11 @@ package final class AccountSession {
         restoresHomeRoom = restoringConversation && tab == .home && before.tab != .home
         if tab != before.tab, let room = roomToRestore {
             switch before.tab {
-            case .home: lastHomeRoom = room
+            case .home: homeVisit = leavingConversation(room)
             case .directMessages:
                 // A search preview can already occupy the transcript. The selected
                 // DM is still the conversation to return to when DMs reopens.
-                directVisit = .reading(targetOpening?.room ?? list.selectedRoom ?? room)
+                directVisit = .reading(leavingConversation(targetOpening?.room ?? list.selectedRoom ?? room))
             case .mentions: break
             }
         }
@@ -1330,13 +1348,13 @@ package final class AccountSession {
            let owner = shell.windowController as? MainWindowController, owner.session === self,
            !shell.isUnderSheet, !shell.isComposing, shell.returningComposer == nil,
            !list.displayed.contains(where: { $0.id == shownRoom && $0.directness == .direct }) {
-            let key = lastDirectRoom.map { TimelineKey(account: surface.key, room: $0, thread: .main) }
+            let key = directConversation.map { TimelineKey(account: surface.key, room: $0.room, thread: .main) }
             shell.returningComposer = ReturningComposer(
                 navigation: owner.navigationTicket, draft: key, reply: services.pane.composer?.textView,
                 intent: .directList(surface.key))
             // The same arrival can invalidate both the list and its transcript.
             // Fetch the remembered conversation alongside the new order.
-            if let room = lastDirectRoom {
+            if let room = directConversation?.room {
                 prepareConversations([room], after: .zero, at: listAnchor(for: room))
             }
         }
@@ -1515,7 +1533,7 @@ package final class AccountSession {
             // The two rail lists have different widths. Prepare the matching conversation too, so the outgoing
             // transcript doesn't rewrap at the destination's width for one frame. Only DMs defaults to its first row.
             if tab == .directMessages, case .browsing = self.directVisit { return }
-            let remembered = tab == .directMessages ? self.lastDirectRoom : self.lastHomeRoom
+            let remembered = tab == .directMessages ? self.directConversation?.room : self.homeVisit?.room
             let target = page.items.first { $0.id == remembered } ?? (tab == .directMessages ? page.items.first : nil)
             guard let target, target.standing == .member, target.id != self.shownRoom, self.preparingRailRoom == nil,
                   !self.preparedOpenings.contains(where: { $0.key.room == target.id && $0.isCurrent }) else { return }
@@ -1536,7 +1554,7 @@ package final class AccountSession {
     package func prepareNearbyConversations() {
         guard openingPreparation == nil else { return }
         prepareRailList(listView.tab == .directMessages ? .home : .directMessages)
-        if listView.tab == .mentions, let room = lastHomeRoom {
+        if listView.tab == .mentions, let room = homeVisit?.room {
             prepareConversations([room], after: .zero)
             return
         }
@@ -1700,7 +1718,7 @@ package final class AccountSession {
         // A selection initiates navigation exactly once, at the press. Finishing
         // a local read must not dismiss a switcher someone has opened since.
         if !revealsHome { personNavigated(room) }
-        let answering = !resuming && !revealsHome && startsMessage(in: room, from: shownRoom)
+        let answering = !resuming && startsMessage(in: room, from: shownRoom)
         let anchor = listAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let continuing = pending.flatMap {
