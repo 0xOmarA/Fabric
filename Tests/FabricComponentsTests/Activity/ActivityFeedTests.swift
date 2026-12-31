@@ -477,6 +477,30 @@ struct ActivityFeedTests {
         #expect(accepted && opened == after.id)
     }
 
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func aNewVisitStartsAtTheTopUnlessThereIsASelectionInProgress(_ density: ActivityFeedDensity) throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 840, height: 490)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let rows = (0..<25).map { ActivityFeedRow(id: String($0), sender: "Kai", context: "Mention", preview: "Notes", time: "09:20") }
+        var state = ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: rows, density: density)
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        feed.focusRow("19")
+        state.rows.insert(.init(id: "dm", sender: "Sarah", context: "Direct message", preview: "Ready?", time: "09:21", unread: 1), at: 0)
+        feed.show(state)
+        let place = table.visibleRect.minY
+        #expect(place > 0 && table.selectedRow == 20)
+        state.checkedCount = 1
+        feed.show(state)
+        feed.focusOnEntry()
+        #expect(table.visibleRect.minY == place && table.selectedRow == 20)
+        state.checkedCount = 0
+        feed.show(state)
+        feed.focusOnEntry()
+        #expect(table.visibleRect.minY == 0 && table.selectedRow == -1)
+    }
+
     @Test func aLiveArrivalKeepsTheExistingRowsTrackingArea() throws {
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 840, height: 520)

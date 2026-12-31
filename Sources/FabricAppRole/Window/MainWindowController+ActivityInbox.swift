@@ -28,7 +28,7 @@ extension MainWindowController {
         guard let session, session.ui.isLive, lockedSlots.state == .active else { return }
         if showsActivityFeedOnly, roomBrowser == nil, search?.isOpen != true {
             if mentions { activityInbox?.chooseMentions() }
-            activityInbox?.focusRows()
+            activityInbox?.enterFeed()
             return
         }
         let returningFromDetail = activitySourceShown
@@ -42,7 +42,7 @@ extension MainWindowController {
         session.chooseView(.mentions)
         if mentions { activityInbox?.chooseMentions() }
         if returningFromDetail { activityInbox?.focusRows() }
-        else { activityInbox?.activityFeed.focusOnEntry() }
+        else { activityInbox?.enterFeed() }
     }
 
     /// Capture the outgoing thread while its card is still attached. The

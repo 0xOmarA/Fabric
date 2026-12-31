@@ -333,6 +333,13 @@ final class ActivityInboxController: ProgrammaticViewController {
         render()
     }
 
+    /// A direct visit starts a new pass through the feed. History and a
+    /// return from a conversation keep the notification the person opened.
+    func enterFeed() {
+        if checked.isEmpty { activationAnchor = nil }
+        feed.focusOnEntry()
+    }
+
     func focusRows() {
         FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
         if let activationAnchor { feed.focusRow(activationAnchor) }
@@ -679,7 +686,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         case .selectTab(let tab):
             // The outgoing view's rows stay until the new view's are read, as Slack's tabs never blank the list.
             if tab != selected { select(tab, keepingPage: true) }
-            else if !search.isEmpty, checked.isEmpty { feed.focusOnEntry() }
+            else if checked.isEmpty { enterFeed() }
         case .addView: showViewChoices()
         case .settings: showSettingsMenu()
         case .showAllActivity:

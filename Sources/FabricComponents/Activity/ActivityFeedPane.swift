@@ -517,13 +517,14 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         view.isDescendant(of: self) || view.isDescendant(of: headerBand)
     }
 
-    /// A fresh visit keeps the chosen view and its filters. A one-off search
-    /// must not hide new notifications or arm actions on a stale selection.
+    /// Start where the first Down arrow will land, in the chosen view and sort
+    /// order. Keep a selection in progress exactly where the person left it.
     package func focusOnEntry() {
         if state.checkedCount == 0 {
             clearActionHover()
             table.deselectAll(nil)
             if searching { endSearch() }
+            scroll.contentView.scroll(to: .zero)
         }
         hostingWindow?.makeFirstResponder(table)
     }
