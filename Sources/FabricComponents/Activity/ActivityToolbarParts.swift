@@ -156,7 +156,11 @@ final class ActivityDensityToggle: FlippedProgrammaticView {
     let dense: IconButtonView
     /// Whether the dense half is chosen.
     var isDense = false {
-        didSet { if isDense != oldValue { needsDisplay = true } }
+        didSet {
+            guard isDense != oldValue else { return }
+            updateChoice()
+            needsDisplay = true
+        }
     }
     private var style = ActivityFeedStyle.system
 
@@ -169,7 +173,21 @@ final class ActivityDensityToggle: FlippedProgrammaticView {
         addSubview(detailed)
         addSubview(dense)
         setAccessibilityElement(true)
-        setAccessibilityRole(.group)
+        setAccessibilityRole(.radioGroup)
+        for button in [detailed, dense] {
+            button.setAccessibilityRole(.radioButton)
+            button.cell?.setAccessibilityRole(.radioButton)
+        }
+        updateChoice()
+    }
+
+    private func updateChoice() {
+        for button in [detailed, dense] {
+            button.isOn = (button === dense) == isDense
+            let chosen = NSNumber(value: button.isOn)
+            button.setAccessibilityValue(chosen)
+            button.cell?.setAccessibilityValue(chosen)
+        }
     }
 
     func show(style: ActivityFeedStyle, label: String) {

@@ -392,6 +392,25 @@ struct ActivityFeedTests {
         #expect(!first.hovered)
     }
 
+    @Test func theActivityControlsExposeTheCurrentChoices() throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 980, height: 630)
+        let picker = try #require(feed.subviews.flatMap(\.subviews).compactMap { $0 as? ActivityDensityToggle }.first)
+        let unread = try #require(feed.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "activity-unreads" })
+        #expect(picker.accessibilityRole() == .radioGroup)
+        #expect(unread.cell?.accessibilityRole() == .checkBox)
+        for selected in [false, true, false] {
+            feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [],
+                                        density: selected ? .dense : .detailed, unreadOnly: selected))
+            #expect((unread.cell?.accessibilityValue() as? NSNumber)?.boolValue == selected)
+            for button in [picker.detailed, picker.dense] {
+                #expect(button.cell?.accessibilityRole() == .radioButton)
+                #expect((button.cell?.accessibilityValue() as? NSNumber)?.boolValue == button.isOn)
+            }
+            #expect(picker.dense.isOn == selected && picker.detailed.isOn != selected)
+        }
+    }
+
     @Test func arrowsRevealAnOversizedSavedViewAndMoveBackOutOfIt() throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 520), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }

@@ -788,7 +788,7 @@ def activity_saved_view_badge(t):
 
     t.wait("a new tab with the exact baseline count", lambda: count(2) and includes(app, [first, second]), 20)
     capture(app, "activity-saved-mentions")
-    app.press("role=AXButton;exact=Dense")
+    app.press("role=AXRadioButton;exact=Dense")
     t.wait("the saved view switches to single-line rows", lambda: all(r["frame"][3] <= 51 for r in feed_rows(app)), 12)
     app.press("role=AXButton;exact=Search activity")
     search = t.wait("the saved view's temporary search", lambda: local_search_field(app), 15)
@@ -923,10 +923,10 @@ def activity_invitation_history(t):
     original = t.wait("one unread invitation", lambda: invitation() and kit.name_of(activity_tile(app)) ==
                       "Activity, 1 unread notification" and invitation(), 20)
     capture(app, "activity-pending-invitation")
-    app.press("role=AXButton;exact=Dense")
+    app.press("role=AXRadioButton;exact=Dense")
     t.wait("the same invitation in Dense", invitation, 10)
     capture(app, "activity-pending-invitation-dense")
-    app.press("role=AXButton;exact=Detailed")
+    app.press("role=AXRadioButton;exact=Detailed")
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/kick", {"user_id": alice.user_id})
     t.wait("the withdrawn invite and its badge to disappear", lambda: not feed_rows(app) and kit.name_of(activity_tile(app)) == "Activity", 20)
     bob.invite(room, alice.user_id)
@@ -1443,7 +1443,7 @@ def activity_card_text_click(t):
     app.press(f"path={rail['path']}")
 
     for density, room in rooms.items():
-        app.press(f"role=AXButton;exact={density}")
+        app.press(f"role=AXRadioButton;exact={density}")
         body = f"Please review the {density.lower()} notification"
         send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
         row = t.wait(f"the {density} notification", lambda: next(
@@ -1584,7 +1584,7 @@ def retry_activity_operations(t):
     app.wait_for("select exactly these three", 12, role="AXCheckBox", exact="Select 3")
     capture(app, "activity-three-mentions")
     press_tab(t, app, "Mentions")
-    app.press("role=AXButton;exact=Unread only")
+    app.press("role=AXCheckBox;exact=Unread only")
     app.press("role=AXButton;exact=Search activity")
     field = t.wait("the visible Activity query", lambda: local_search_field(app), 12)
     selector = f"path={field['path']}"
@@ -1727,7 +1727,7 @@ def activity_calendar_and_cleared_search(t):
         for n in app.tree(30)), 15)
     t.wait("the older January notification leads", lambda: feed_rows(app) and "First January" in kit.name_of(feed_rows(app)[0]), 15)
     for density in ["Dense", "Detailed"]:
-        app.press(f"role=AXButton;exact={density}")
+        app.press(f"role=AXRadioButton;exact={density}")
         capture(app, f"activity-january-{density.lower()}")
     row_action(t, app, "First January", "Clear")
     t.wait("only the current January remains", lambda: len(feed_rows(app)) == 1, 15)
@@ -2101,7 +2101,7 @@ def replied_and_unread(t):
                      (", Read" in kit.name_of(n) if read else "unread" in kit.name_of(n).lower())), None)
     def both(read):
         for density in ("Detailed", "Dense"):
-            app.press("role=AXButton;exact=" + density)
+            app.press("role=AXRadioButton;exact=" + density)
             node = t.wait("the same row exposes reply and read state", lambda: state(read), 15)
             t.note(kit.name_of(node))
             capture(app, "activity-replied-" + ("read-" if read else "unread-") + density.lower())

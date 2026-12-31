@@ -198,6 +198,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         unread.glyph = ActivityFeedGlyphs.unreads()
         unread.words = labels.unreads
         unread.name(labels.unreadOnly)
+        unread.setAccessibilityRole(.checkBox)
+        unread.cell?.setAccessibilityRole(.checkBox)
         unread.setAccessibilityIdentifier("activity-unreads")
         filters.glyph = ActivityFeedGlyphs.filters()
         filters.caret = ActivityFeedGlyphs.caret()
@@ -437,6 +439,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         select.isEnabled = !state.rows.isEmpty
         select.state = state.checkedCount == 0 ? .off : state.pageCheck
         unread.isOn = state.unreadOnly
+        unread.setAccessibilityValue(NSNumber(value: state.unreadOnly))
+        unread.cell?.setAccessibilityValue(NSNumber(value: state.unreadOnly))
         unread.isEnabled = !state.cleared
         filters.isOn = state.activeFilterCount > 0
         filters.words = filterWords
@@ -450,8 +454,6 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         }
         scope.stringValue = state.scope ?? ""
         density.isDense = state.density == .dense
-        density.detailed.isOn = false
-        density.dense.isOn = false
         if !state.query.isEmpty { searching = true }
         if state.query != query.stringValue { query.stringValue = state.query }
         bulk.show(state, style: style, labels: labels) { [weak self] in self?.onAction($0) }
@@ -468,7 +470,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         for button in iconButtons {
             button.colours = style.icon
         }
-        let toggle = IconButtonColours(ink: style.rowMeta, hoverInk: style.unreadText)
+        let toggle = IconButtonColours(ink: style.rowMeta, hoverInk: style.unreadText, pressed: style.icon.hover,
+                                       selected: style.icon.hover, selectedInk: style.unreadText)
         density.detailed.colours = toggle
         density.dense.colours = toggle
         for button in [markHovered, clearHovered, moreHovered] {
