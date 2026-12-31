@@ -43,7 +43,14 @@ extension MainWindowController {
             owner.openSearch("", showing: .people)
         }
         register(NavigationShortcuts.status, enabled: \.offersShortcutStatus) { $0.openStatusSettings(nil) }
-        register(NavigationShortcuts.closeRightCard, enabled: { $0.split.isRightCardShown }) { $0.closeRightCard() }
+        // A thread or inspector sits farther right than the conversation
+        // beside Activity, DMs or search. Close one visible pane per press.
+        register(NavigationShortcuts.closeRightCard, enabled: {
+            $0.split.isRightCardShown || (!$0.coversConversation && !$0.header.closeControl.isHiddenOrHasHiddenAncestor)
+        }) { owner in
+            if owner.split.isRightCardShown { owner.closeRightCard() }
+            else { owner.closeBesideCard() }
+        }
         register(NavigationShortcuts.details, enabled: { $0.canPerform(.roomInfo) }) { $0.perform(.roomInfo) }
         register(NavigationShortcuts.allUnreads) { $0.openAllUnreads() }
         register(NavigationShortcuts.nextSection, enabled: { !$0.regionTargets().isEmpty }) { _ = $0.cycleRegions(.forward) }

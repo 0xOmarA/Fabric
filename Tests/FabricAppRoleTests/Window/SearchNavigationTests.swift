@@ -592,7 +592,8 @@ struct SearchNavigationTests {
     /// The card beside the results carries the 28 pt close circle after its header's actions capsule (3.6.5): the
     /// circle shows while a conversation is beside the results, the header's capsules making room for it; it closes
     /// that card and the results card widens to the content area; choosing a result shows the card and its circle again.
-    @Test func besideCardsCloseCircleWidensTheResults() async throws {
+    @Test(arguments: [false, true])
+    func besideCardsCloseCircleWidensTheResults(shortcut: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         let controller = open.window
         let window = try #require(controller.window)
@@ -612,7 +613,12 @@ struct SearchNavigationTests {
             search.presenter.host.view.frame.width
         )
 
-        circle.performClick(nil)
+        if shortcut {
+            let close = try #require(ConversationMenuTests.key(".", .command, in: window))
+            #expect(window.performKeyEquivalent(with: close))
+        } else {
+            circle.performClick(nil)
+        }
         window.layoutIfNeeded()
         let closed = (
             search.presenter.arrangement, controller.split.conversationItem.isCollapsed, circle.isHidden,

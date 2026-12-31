@@ -1240,6 +1240,12 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         return true
     }
 
+    /// Closing a DM leaves the keyboard at that person without reopening the conversation.
+    package func placeCursor(on room: RoomId) {
+        guard let index = row(of: room) else { return }
+        table.movingKeyboardCursor { moveCursor(to: index) }
+    }
+
     private func moveCursor(to target: Int) {
         switch rows[target] {
         case .header, .add, .link:

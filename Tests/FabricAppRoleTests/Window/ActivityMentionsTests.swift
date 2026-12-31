@@ -81,7 +81,11 @@ struct ActivityMentionsTests {
         feed.onAction(.mark(next, unread: false))
         await open.scene.settled {}
         #expect(table.numberOfRows == 2 && table.selectedRow == 1)
-        #expect(controller.returnFromActivityDetail())
+        let window = try #require(controller.window)
+        let close = try #require(ConversationMenuTests.key(".", .command, in: window))
+        #expect(window.performKeyEquivalent(with: close))
+        let returnedToFeed = controller.showsActivityFeedOnly
+        #expect(returnedToFeed)
         await open.scene.settle { table.numberOfRows == 0 }
         #expect(inbox.opened == nil)
         await open.close()

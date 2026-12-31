@@ -141,7 +141,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         heading.isHidden = header != nil
         hoverBar.isHidden = true
         addSubview(hoverBar)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .inVisibleRect, .activeInKeyWindow], owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
         iconButtons.forEach(installIconButton)
         updateStyle(style)
     }
@@ -762,6 +762,13 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     }
 
     package override func mouseExited(with event: NSEvent) {
+        // The next move may go straight into the adjoining conversation.
+        // Leave the selection in place, but let go of its action buttons.
+        if !bounds.contains(convert(event.locationInWindow, from: nil)) {
+            if pointingAtActions { onLeaveActions() }
+            clearActionHover()
+            return
+        }
         guard let hoverBarTracking, event.trackingArea === hoverBarTracking else { return super.mouseExited(with: event) }
         onLeaveActions()
         updateHover(at: event.locationInWindow)

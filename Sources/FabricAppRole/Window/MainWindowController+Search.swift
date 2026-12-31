@@ -960,9 +960,12 @@ extension MainWindowController {
     /// Returns to the feed that opened this conversation, or closes the DMs page's conversation.
     func closeBesideCard() {
         guard let search, search.isOpen else {
-            if !activitySourceShown, showsDirectMessagesPage {
-                session?.showNoRoom()
-                session?.list.select(nil)
+            if !activitySourceShown, showsDirectMessagesPage, let session, let room = session.shownRoom {
+                session.showNoRoom()
+                session.list.select(nil)
+                if !split.listItem.isCollapsed, focus.focus(.roomList) == .focused {
+                    session.list.placeCursor(on: room)
+                }
                 followBesideClose()
                 return
             }

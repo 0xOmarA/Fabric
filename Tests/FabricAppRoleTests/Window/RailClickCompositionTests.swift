@@ -121,6 +121,26 @@ struct RailClickCompositionTests {
         await open.close()
     }
 
+    @Test func closingADirectMessageReturnsToItsRowWithoutOpeningAnother() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let window = try #require(controller.window)
+        try await open.showRoomWithRows(open.rooms[1])
+        await open.scene.settled { controller.chooseRailTab(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] && open.session.list.scope == .directMessages }
+        let editor = try #require(controller.pane.composer?.textView)
+        try #require(window.makeFirstResponder(editor))
+        let close = try #require(ConversationMenuTests.key(".", .command, in: window))
+        #expect(window.performKeyEquivalent(with: close))
+        let list = open.session.list
+        let cursor = list.room(atRow: list.table.selectedRow)
+        let focused = window.firstResponder === list.table
+        #expect(open.session.shownRoom == nil && focused && cursor == open.rooms[0])
+        await open.close()
+    }
+
     @Test(arguments: [true, false])
     func returningToDMsBeforeTheListRefreshesKeepsTypingOutOfHome(visited: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
