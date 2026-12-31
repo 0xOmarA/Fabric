@@ -240,7 +240,7 @@ struct ActivityFeedTests {
         #expect(status.frame.width >= status.attributedStringValue.size().width)
         #expect(!text.contains { $0.stringValue == row.context })
         #expect(cell.accessibilityLabel()?.contains("Direct message") == true)
-        cell.showHover(true)
+        cell.showHover(.actions)
         #expect(!status.isHidden && status.frame.maxX < width - cell.denseActionInset - cell.actionWidth)
     }
 
@@ -614,6 +614,10 @@ struct ActivityFeedTests {
         first.onHover(point)
         mark.performClick(nil)
         feed.mouseMoved(with: move)
+        feed.pauseReadingHover()
+        #expect(bar.isHidden)
+        feed.mouseMoved(with: move)
+        #expect(!bar.isHidden)
         mark.performClick(nil)
         try key(49, " ", .shift)
         try key(8, "c")
@@ -645,7 +649,7 @@ struct ActivityFeedTests {
         let fields = row.subviews.compactMap { $0 as? NSTextField }
         let address = try #require(fields.first { $0.stringValue == "@maya:localhost" })
         let frame = address.frame
-        row.showHover(true)
+        row.showHover(.actions)
         #expect(!address.isHidden && address.frame == frame && row.bounds.contains(frame))
         #expect(row.accessibilityLabel()?.contains("Maya Chen, @maya:localhost") == true)
         let regular = ActivityFeedRow(id: "message", sender: "Jun", context: "Design", preview: "Ready", time: "10:00")
@@ -676,7 +680,11 @@ struct ActivityFeedTests {
             #expect(status.frame.width >= status.attributedStringValue.size().width)
         }
 
-        row.showHover(true)
+        for hover in [ActivityNotificationRowView.Hover.passing, .checkbox] {
+            row.showHover(hover)
+            #expect(!timestamp.isHidden && !count.isHidden)
+        }
+        row.showHover(.actions)
         row.layoutSubtreeIfNeeded()
 
         #expect(context.frame == frame && context.isHidden == (width == 400))
@@ -686,7 +694,7 @@ struct ActivityFeedTests {
         if !context.isHidden {
             #expect(frame.maxX < row.bounds.width - row.denseActionInset - row.actionWidth)
         }
-        row.showHover(false)
+        row.showHover(.none)
         #expect(!timestamp.isHidden && !count.isHidden)
     }
 
@@ -837,7 +845,7 @@ struct ActivityFeedTests {
             let entry = ActivityFeedRow(id: "lamp", sender: "Nora", context: "Gallery", preview: "All set?", time: "11:25", unread: count)
             row.show(entry, density: .dense, style: .system, cleared: false, selecting: false, focused: false) { _ in }
             row.layoutSubtreeIfNeeded()
-            row.showHover(true)
+            row.showHover(.actions)
             positions.insert(row.denseActionInset)
         }
         #expect(positions.count == 1)
@@ -857,11 +865,11 @@ struct ActivityFeedTests {
         let badge = try #require(fields.first { $0.stringValue == "2" })
         let source = try #require(fields.first { $0.stringValue == "Mention" })
         let original = [source.frame, badge.frame]
-        row.showHover(true)
+        row.showHover(.actions)
         row.layoutSubtreeIfNeeded()
         #expect(!badge.isHidden)
         #expect([source.frame, badge.frame] == original)
-        row.showHover(false)
+        row.showHover(.none)
         #expect(badge.frame.maxX < row.bounds.maxX - row.actionWidth)
     }
 
@@ -905,7 +913,7 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
-    @Test func wheelMovementSkipsIntermediateHoversAndRestoresOnlyTheFinalTarget() async throws {
+    @Test func crossingRowsAndScrollingShowActionsOnlyAtTheIntendedTarget() async throws {
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 800, height: 480)
         let table = try #require(feed.keyboardTarget as? NSTableView)
@@ -920,19 +928,29 @@ struct ActivityFeedTests {
         let first = try #require(table.view(atColumn: 0, row: firstIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
         let secondIndex = try checkedRow(1, of: table.numberOfRows, "activity notifications")
         let second = try #require(table.view(atColumn: 0, row: secondIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
-        let start = first.convert(CGPoint(x: 208, y: first.bounds.midY), to: nil)
+        let start = first.convert(CGPoint(x: 718, y: first.bounds.midY), to: nil)
         let end = second.convert(CGPoint(x: 208, y: second.bounds.midY), to: nil)
         var actions: [ActivityFeedAction] = []
         feed.onAction = { actions.append($0) }
         let rest = AsyncStream<Void>.makeStream()
         var events = rest.stream.makeAsyncIterator()
-        feed.pointerAfterScrolling = {
+        feed.pointerAfterRest = {
             if Task.isCancelled { return nil }
             rest.continuation.yield()
             rest.continuation.finish()
             return end
         }
 
+        first.onHover(first.convert(CGPoint(x: 208, y: first.bounds.midY), to: nil))
+        #expect(bar.isHidden)
+        second.onHover(end)
+        #expect(bar.isHidden)
+        first.onHover(first.convert(CGPoint(x: 31, y: first.bounds.midY), to: nil))
+        #expect(bar.isHidden)
+        first.onHover(first.convert(CGPoint(x: 208, y: first.bounds.midY), to: nil))
+        #expect(!bar.isHidden)
+        second.onHover(end)
+        #expect(bar.isHidden)
         first.onHover(start)
         #expect(!bar.isHidden)
         feed.personScrolled()

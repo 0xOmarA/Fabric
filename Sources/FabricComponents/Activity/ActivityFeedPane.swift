@@ -66,8 +66,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         bounds.divided(atDistance: Self.headerHeight, from: .minYEdge).remainder.intersection(visibleRect)
     }
     /// The host supplies the same rest interval and window-local pointer as the transcript.
-    package var pointerAfterScrolling: (@MainActor () async throws -> CGPoint?)?
-    private var scrollRest: Task<Void, Never>?
+    package var pointerAfterRest: (@MainActor () async throws -> CGPoint?)?
+    private var resting: Task<Void, Never>?
     private let table = ActivityFeedTable()
     private let emptyEmoji = NSTextField(labelWithString: "")
     private let emptyHeading = NSTextField(labelWithString: "")
@@ -81,8 +81,9 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     private let moreHovered = IconButtonView(image: nil, label: "", shape: .messageAction, colours: ActivityFeedStyle.system.icon)
     private lazy var hoverBar = RowActionsBar(buttons: [markHovered, clearHovered, moreHovered], fill: style.surface, ring: style.actionRing)
     private var hoverBarTracking: NSTrackingArea?
-    /// The row whose buttons show. A stationary pointer shouldn't compete with arrow navigation.
+    /// The row under the pointer or keyboard. Its controls needn't appear in transit.
     private var hoveredRow: String?
+    private var hover = ActivityNotificationRowView.Hover.none
     /// Keeps actions with the keyboard selection until the pointer actually moves.
     private var keyboardActions = false
     /// Whether the current button offers Mark read, used to update the glyph when its meaning changes.
@@ -307,7 +308,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         let selection = sameView ? retainedSelection(in: state) : nil
         self.state = state
         if keyboardActions { hoveredRow = selection }
-        if let hoveredRow, index(of: hoveredRow) == nil { self.hoveredRow = nil }
+        if let hoveredRow, index(of: hoveredRow) == nil { clearActionHover() }
         updateTabs()
         updateToolbar()
         NSAnimationContext.runAnimationGroup { context in
@@ -639,7 +640,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         guard let row = row(at: index) else { return }
         cell.show(row, density: state.density, style: style, cleared: state.cleared, selecting: state.checkedCount > 0,
                   focused: table.selectedRow == index && table.hasFocus,
-                  hovered: row.id == hoveredRow, reservesActions: reservesActions, measuredWords: rowWords[row.id]) { [weak self] action in
+                  hover: row.id == hoveredRow ? hover : .none, reservesActions: reservesActions, measuredWords: rowWords[row.id]) { [weak self] action in
             guard let self else { return }
             // Arrows and Shift-Space continue from the row just checked. Do not
             // open it or scroll a partially visible notification out of place.
@@ -656,35 +657,48 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     /// Moves the toolbar to the selected notification even with a stationary pointer over another row.
     private func showKeyboardActions() {
         guard table.hasFocus, let id = row(at: table.selectedRow)?.id else { return }
-        scrollRest?.cancel()
-        scrollRest = nil
+        resting?.cancel()
+        resting = nil
         keyboardActions = true
         hoveredRow = id
+        hover = .actions
         refreshHover()
     }
 
-    /// Returns control of the toolbar to the pointer at its current location.
+    /// A move can reach a button in the same row or return after a menu
+    /// covered the list. Neither necessarily produces another enter event.
     package override func mouseMoved(with event: NSEvent) {
-        guard keyboardActions else { return }
+        guard keyboardActions || hover != .actions else { return }
         keyboardActions = false
         updateHover(at: event.locationInWindow)
     }
 
     /// A move can reach the toolbar and its row in either tracking order.
-    private func updateHover(at windowPoint: CGPoint) {
-        guard !keyboardActions, scrollRest == nil else { return }
+    private func updateHover(at windowPoint: CGPoint, settled: Bool = false) {
+        guard !keyboardActions, resting == nil || hoveredRow != nil else { return }
         let point = convert(windowPoint, from: nil)
         if !hoverBar.isHidden, hoverBar.box.contains(hoverBar.convert(point, from: self)) { return }
         let index = table.row(at: table.convert(windowPoint, from: nil))
-        let next = scroll.frame.contains(point) ? row(at: index)?.id : nil
-        guard next != hoveredRow else { return }
+        guard scroll.frame.contains(point), let next = row(at: index)?.id,
+            let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ActivityNotificationRowView
+        else { clearActionHover(); return }
+        if next == hoveredRow, hover == .actions { return }
+        var intent = cell.approach(at: cell.convert(windowPoint, from: nil))
+        // An exposed checkbox stays visible on the way to the other buttons.
+        let choosing = next == hoveredRow && hover == .checkbox
+        if intent == .passing && (settled || choosing || pointerAfterRest == nil || state.checkedCount > 0) { intent = .actions }
+        guard next != hoveredRow || intent != hover else { return }
+        resting?.cancel()
+        resting = nil
         hoveredRow = next
+        hover = intent
+        if intent == .passing { awaitPointerRest() }
         refreshHover()
     }
 
     private func refreshHover() {
         forVisibleRows { cell, index in
-            cell.showHover(hoveredRow != nil && row(at: index)?.id == hoveredRow)
+            cell.showHover(row(at: index)?.id == hoveredRow ? hover : .none)
         }
         updateHoverBar()
     }
@@ -692,7 +706,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     /// Keep each action inside the message it affects, including when a
     /// neighbouring row is selected or the list is only partly scrolled.
     private func updateHoverBar() {
-        guard let id = hoveredRow, state.checkedCount == 0, let index = index(of: id), let item = row(at: index),
+        guard hover == .actions, let id = hoveredRow, state.checkedCount == 0, let index = index(of: id), let item = row(at: index),
             let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ActivityNotificationRowView, !scroll.isHidden
         else {
             hideHoverBar()
@@ -751,10 +765,11 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
 
     package func clearActionHover() {
         keyboardActions = false
-        scrollRest?.cancel()
-        scrollRest = nil
+        resting?.cancel()
+        resting = nil
         guard hoveredRow != nil else { return }
         hoveredRow = nil
+        hover = .none
         refreshHover()
     }
 
@@ -886,14 +901,21 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
 
     /// Keep the buttons off the moving rows. A page load or keyboard scroll doesn't start a wheel gesture.
     func personScrolled() {
-        guard let pointerAfterScrolling, table.bounds.height > scroll.contentView.bounds.height else { return }
+        guard pointerAfterRest != nil, table.bounds.height > scroll.contentView.bounds.height else { return }
         if pointingAtActions { onLeaveActions() }
         clearActionHover()
-        scrollRest = ComponentTask.start { [weak self] in
-            let point = try? await pointerAfterScrolling()
+        awaitPointerRest()
+    }
+
+    /// A wheel gesture skips all rows. Crossing rows with the pointer preserves immediate
+    /// feedback. In both cases consult the live position after the same pause.
+    private func awaitPointerRest() {
+        guard let pointerAfterRest else { return }
+        resting = ComponentTask.start { [weak self] in
+            let point = try? await pointerAfterRest()
             guard !Task.isCancelled, let self else { return }
-            scrollRest = nil
-            if let point { updateHover(at: point) }
+            resting = nil
+            if let point { updateHover(at: point, settled: true) } else { clearActionHover() }
         }
     }
 

@@ -20,7 +20,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private var density: ActivityFeedDensity = .detailed
     private var isCleared = false
     private var isSelecting = false
-    private var hovered = false
+    enum Hover { case none, passing, checkbox, actions }
+    private var hover = Hover.none
     private var reservesActions = false
     private var keyboardFocused = false
     private var onAction: ((ActivityFeedAction) -> Void)?
@@ -157,7 +158,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     /// Clears stale data whenever the table assigns the view to a different occurrence.
     func show(
         _ row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, cleared: Bool,
-        selecting: Bool, focused: Bool, hovered: Bool = false, reservesActions: Bool = false,
+        selecting: Bool, focused: Bool, hover: Hover = .none, reservesActions: Bool = false,
         measuredWords: ActivityRowWords? = nil, onAction: @escaping (ActivityFeedAction) -> Void
     ) {
         if self.row?.id != row.id || self.row?.pills != row.pills || self.row?.sender != row.sender {
@@ -175,7 +176,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         self.row = row
         self.density = density
         self.style = style
-        self.hovered = hovered
+        self.hover = hover
         self.reservesActions = reservesActions
         isCleared = cleared
         isSelecting = selecting
@@ -191,13 +192,23 @@ package final class ActivityNotificationRowView: NSTableCellView {
     func showKeyboardFocus(_ on: Bool) {
         guard on != keyboardFocused else { return }
         keyboardFocused = on
+        updateSelectionControl()
         needsDisplay = true
     }
 
-    /// Shows or drops the hover fill; the feed decides which row has it.
-    package func showHover(_ on: Bool) {
-        guard on != hovered else { return }
-        hovered = on
+    /// On the way across the list only the row tint should follow the pointer.
+    /// Someone heading straight for either control can use it immediately.
+    func approach(at point: CGPoint) -> Hover {
+        let leading = userInterfaceLayoutDirection == .rightToLeft ? bounds.maxX - point.x : point.x
+        if leading < 16 + Self.selectionShift { return .checkbox }
+        let inset = density == .dense || usesWideLines ? denseActionInset : 16
+        return leading >= bounds.width - inset - actionWidth - 8 ? .actions : .passing
+    }
+
+    func showHover(_ next: Hover) {
+        guard next != hover else { return }
+        hover = next
+        updateSelectionControl()
         if density == .dense || usesWideLines { showDenseActions() }
         needsDisplay = true
     }
@@ -269,7 +280,15 @@ package final class ActivityNotificationRowView: NSTableCellView {
         setAccessibilityIdentifier("activity-row-\(row.id)")
     }
 
+    /// Detailed is for reading. Show the individual choice on approach
+    /// and the entire column once someone starts selecting. Never move the
+    /// portraits or remove a control from the keyboard or accessibility tree.
+    private func updateSelectionControl() {
+        checkbox.showsOutline = density == .dense || isSelecting || hover == .checkbox || hover == .actions || keyboardFocused
+    }
+
     private func applyActions(_ row: ActivityFeedRow) {
+        updateSelectionControl()
         checkbox.state = row.checked ? .on : .off
         checkbox.style = style
         let selectionAction = row.checked ? "Deselect notification" : "Select notification"
@@ -491,7 +510,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     /// Swaps the timestamp for actions while preserving the width of the preview.
     private func showDenseActions() {
-        let showing = hovered && !isSelecting && row?.checked != true
+        let showing = hover == .actions && !isSelecting && row?.checked != true
         timestamp.isHidden = showing
         unreadCount.isHidden = (row?.unread ?? 0) <= 1 || (showing && sharesCountSpace)
     }
@@ -613,7 +632,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         super.draw(dirtyRect)
         guard let row else { return }
         let content = contentFrame
-        let fill: NSColor? = row.checked ? style.bulkSelection : row.opened ? style.selection : hovered ? style.hover : nil
+        let fill: NSColor? = row.checked ? style.bulkSelection : row.opened ? style.selection : hover != .none ? style.hover : nil
         if let fill {
             fill.setFill()
             content.fill(using: .sourceOver)
@@ -1039,11 +1058,25 @@ private final class NotificationCheckbox: NSButton {
         didSet { needsDisplay = true }
     }
 
+    var showsOutline = true {
+        didSet { if showsOutline != oldValue { needsDisplay = true } }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.becomeFirstResponder()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.resignFirstResponder()
+    }
+
     override var acceptsFirstResponder: Bool { isEnabled && !isHidden }
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        // Keep the column quiet while reading. Only the mark changes at the press.
+        guard showsOutline || isHighlighted || state != .off || (unsafe window?.firstResponder === self) else { return }
         var ink = style
         if !isHighlighted { ink.checkboxFill = .clear }
         ActivitySelectSplit.drawCheckbox(state, in: bounds.insetBy(dx: 6, dy: 6), style: ink)

@@ -106,7 +106,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         }
         feed.onLeaveActions = { [weak self] in self?.releaseArrivals() }
         let clock = OpenedClock.continuous(of: timeSource)
-        feed.pointerAfterScrolling = { [weak self] in
+        feed.pointerAfterRest = { [weak self] in
             try await clock.sleep(for: TimelineViewController.scrollerRest)
             guard let self, presented, rowMenu == nil, popover == nil, let window = FormKit.window(of: feed),
                 window.isVisible, let content = window.contentView else { return nil }
