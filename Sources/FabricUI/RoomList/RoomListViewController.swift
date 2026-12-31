@@ -541,6 +541,9 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// A wheel, trackpad or scrollbar gesture takes precedence over a pending jump.
     private func personScrolled() {
+        // Scrolling past a name should not replace its date or unread badge
+        // with actions. A pointer move can target the new row immediately.
+        if hover.current != nil { hover.pauseUntilPointerMoves() }
         followingUnreads = nil
         pendingJoinedReveal = nil
         revealedRow = nil

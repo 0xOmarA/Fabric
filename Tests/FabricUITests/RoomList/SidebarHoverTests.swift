@@ -79,7 +79,7 @@ struct SidebarHoverTests {
         }
     }
 
-    /// Down the list over rows and a header, then five scrolls of 37 pt under the still pointer, then a scroll back and
+    /// Down the list over rows and a header, then five programmatic scrolls of 37 pt under the still pointer, then a scroll back and
     /// the pointer leaving: after every step at most one row shows the hover, and it is the one under the pointer.
     @Test func oneRowLitAndItIsTheOneUnderThePointerAfterMovesAndScrolls() async throws {
         let (window, store) = try await Self.scene()
@@ -152,6 +152,30 @@ struct SidebarHoverTests {
         #expect(onCapsule.isEmpty, "\(onCapsule)")
         #expect(underScrim.isEmpty, "\(underScrim)")
         #expect(afterModal == besideCapsule, "\(afterModal)")
+    }
+
+    @Test func wheelScrollingWaitsForPointerMotionBeforeOfferingAnotherRowsActions() async throws {
+        let (window, store) = try await Self.scene()
+        let list = window.list
+        let scroll = try #require(list.table.enclosingScrollView as? ListScrollView)
+        let clip = scroll.contentView
+        let pointer = Pointer(list)
+        let point = clip.convert(CGPoint(x: 60, y: clip.bounds.midY), to: nil)
+        pointer.move(to: point)
+        let original = try #require(list.hover.current)
+        scroll.onWheel?()
+        clip.scroll(to: CGPoint(x: 0, y: 143))
+        scroll.reflectScrolledClipView(clip)
+        window.window.layoutIfNeeded()
+        pointer.move(to: point)
+        #expect(Self.lit(list).isEmpty && list.hover.current == nil)
+        let next = CGPoint(x: point.x + 1, y: point.y)
+        pointer.move(to: next)
+        let hovered = try #require(list.hover.current)
+        #expect(hovered != original && Self.lit(list) == Self.under(next, in: list))
+        #expect(window.opened.isEmpty)
+        window.close()
+        await store.release()
     }
 
     /// The pointer rests on a row and the list reloads under it (the density changes, so every row's height does): only
