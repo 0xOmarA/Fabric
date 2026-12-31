@@ -19,6 +19,29 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UnreadsViewCompositionTests {
+    @Test func escapingBeforeTheFirstUnreadArrivesRestoresTheSidebarAndWriter() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2, unreadIn: [1, 2])
+        try await open.showRoomWithRows(open.rooms[0])
+        let host = try #require(open.window.window)
+        let field = try #require(open.window.pane.composer?.textView)
+        let list = open.session.list
+        try #require(host.makeFirstResponder(field))
+        host.layoutIfNeeded()
+        let point = list.table.convert(CGPoint(x: list.table.bounds.midX, y: list.table.bounds.minY + 15), to: nil)
+        open.window.openAllUnreads()
+        let incoming = try #require(open.window.unreadsList)
+        #expect(host.firstResponder === incoming.table)
+        #expect(list.view.isAccessibilityHidden())
+        #expect(host.contentView?.hitTest(point)?.isDescendant(of: list.table) != true)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\u{1b}", host, code: 53))
+        #expect(host.firstResponder === field)
+        #expect(!list.view.isHidden && !list.view.isAccessibilityHidden())
+        await open.commandsSettled()
+        #expect(!list.view.isHidden && !list.view.isAccessibilityHidden())
+        #expect(open.window.unreadsList == nil && open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
     @Test func resizingUnreadsKeepsTheSameMessageAndRestoresItsLines() async throws {
         let short = SceneMessage.text("$coffee", in: Self.room, body: "Coffee?", at: 1_700_000_400_000)
         let long = SceneMessage.text("$tide", in: Self.room,

@@ -105,6 +105,12 @@ package final class CatchUpView: FlippedProgrammaticView {
         else if let button = sender as? ConversationButton, buttons.contains(button), !button.isHidden { open(button.room) }
     }
 
+    /// The old card can cover the incoming list until its first rows are ready.
+    override package func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.cardBackground).setFill()
+        dirtyRect.fill()
+    }
+
     package override func layout() {
         super.layout()
         let width = min(430, max(0, bounds.width - 48))

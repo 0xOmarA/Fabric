@@ -60,6 +60,15 @@ package final class ListContentHost: ProgrammaticView {
         needsLayout = true
     }
 
+    /// Keep the table in the key loop while swapping the entire visual surface,
+    /// including the field under the foot notices, in a single frame.
+    package func displayReplacement(_ visible: Bool) {
+        guard let replacement else { return }
+        content.isHidden = visible
+        replacement.alphaValue = visible ? 1 : 0
+        footBand?.alphaValue = replacement.alphaValue
+    }
+
     /// The part of the bounds above the foot notices.
     private var aboveFoot: CGRect {
         let inset = min(max(footInset, 0), bounds.height)

@@ -180,7 +180,7 @@ package final class WindowHealth {
     private var sidebarPalette: HealthLinePalette {
         guard let window, let session = window.session else { return .listPane }
         if case .restricted(.locked, _) = session.health.restriction { return .listPane }
-        guard session.sidebar.replacement == nil else { return .mentions }
+        if session.sidebar.replacement != nil && session.list.view.isHidden { return .mentions }
         let palette = session.list.sidebarPalette
         let native = window.window?.effectiveAppearance ?? footer.effectiveAppearance
         return palette.painting(in: palette.appearance(native)) == .workspace ? .listPane : .mentions

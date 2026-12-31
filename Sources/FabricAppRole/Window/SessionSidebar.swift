@@ -89,12 +89,13 @@ package final class SessionSidebarController: ProgrammaticViewController {
 
     /// Shows `controller` in the room list's place, or the room list again with nil. The room list keeps its scope,
     /// filter, selection and scroll position underneath.
-    package func showReplacement(_ controller: NSViewController?) {
+    package func showReplacement(_ controller: NSViewController?, waitingForRows: Bool = false) {
         guard controller !== replacement else {
             return
         }
         let host = view as? ListContentHost
         if let shown = replacement {
+            (shown as? UnreadsListViewController)?.revealIfWaiting()
             host?.show(nil)
             shown.removeFromParent()
         }
@@ -103,13 +104,19 @@ package final class SessionSidebarController: ProgrammaticViewController {
             addChild(controller)
         }
         host?.show(controller?.view)
-        surfaceChanged()
         // All unreads covers the sidebar's own edge with the same dark field
         // as the conversation. Keep the two streams of messages distinct.
         unreadDivider.removeFromSuperview()
         if controller is UnreadsListViewController {
             host?.addSubview(unreadDivider)
         }
+        displayReplacement(!waitingForRows)
+    }
+
+    func displayReplacement(_ visible: Bool) {
+        (view as? ListContentHost)?.displayReplacement(visible)
+        unreadDivider.isHidden = !visible
+        surfaceChanged()
     }
 }
 

@@ -49,6 +49,14 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     /// The lines the table shows.
     package private(set) var entries: [Entry] = []
     var changed: () -> Void = {}
+    /// Keep the incoming table mounted for immediate keys while the previous
+    /// surface is still visible. The first useful frame ends the handoff.
+    var reveal: (() -> Void)?
+    func revealIfWaiting() {
+        let finish = reveal
+        reveal = nil
+        finish?()
+    }
     var showRooms: () -> Void = {}
     /// Only the editor the reader actually left can resume on dismissal.
     weak var interruptedEditor: ComposerTextView?
@@ -180,6 +188,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         showFailure(failed)
         apply(output?.groups ?? [], collapsed: collapsed, loaded: output != nil && output?.nextLimit == nil)
         if !entries.isEmpty || failed || (output != nil && output?.nextLimit == nil) {
+            revealIfWaiting()
             table.openingSelection.finish(in: table)
         }
         loadMoreIfNeeded()

@@ -2927,8 +2927,12 @@ package final class AccountSession {
             return
         }
         services.pane.showStatus(AppCopy.noRoomSelected)
-        // Account and draft navigation reset conversation tabs before this replacement takes its slot.
-        tasks.onNextTurn { [weak self] in self?.updateFirstConversationCard() }
+        if listView.tab == .directMessages, case .browsing = directVisit {
+            updateFirstConversationCard()
+        } else {
+            // Account and draft navigation reset tabs before the replacement takes its slot.
+            tasks.onNextTurn { [weak self] in self?.updateFirstConversationCard() }
+        }
     }
 
     /// Selects `room`'s row in the list (once it shows it), without opening it again.

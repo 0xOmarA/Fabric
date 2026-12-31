@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
@@ -86,15 +87,45 @@ extension MainWindowController {
         }
         if session.shownRoom == nil, pane.tabContent == nil || UnreadsWaitingCard.isShown(in: pane) || FirstConversationCard.isShown(in: pane) {
             session.sidebar.showReplacement(nil)
+            let previous = pane.tabContent?.view as? CatchUpView
             pane.showTabContent(list)
+            if let previous {
+                // This card belongs to the reading pane and is no longer mounted.
+                list.view.addSubview(previous)
+                previous.autoresizingMask = [.width, .height]
+                previous.frame = list.view.bounds
+                keepUntilReady(previous, for: list) { previous.removeFromSuperview() }
+            }
             return
         }
         if let window, let responder = window.firstResponder as? NSView, responder === session.list.table || responder.isDescendant(of: session.list.table) {
             window.makeFirstResponder(nil)
         }
-        session.sidebar.showReplacement(list)
+        let previous = session.sidebar.replacement == nil ? session.list.view : nil
+        session.sidebar.showReplacement(list, waitingForRows: previous != nil)
+        if let previous {
+            keepUntilReady(previous, for: list) { [weak sidebar = session.sidebar] in
+                sidebar?.displayReplacement(true)
+            }
+        }
         if let window {
             focus.register(list.keyboardTarget, as: .roomList, in: window)
+        }
+    }
+
+    /// Do not expose a blank column during the local read. The outgoing view
+    /// is inert, including for accessibility, until the rows or loading state appear.
+    private func keepUntilReady(_ previous: NSView, for list: UnreadsListViewController, finish: @escaping () -> Void) {
+        let cover = ConversationTransitionCover(frame: previous.bounds, backing: nil)
+        cover.cover(previous, in: nil)
+        list.reveal = {
+            cover.lift()
+            finish()
+        }
+        let clock = OpenedClock.continuous(of: parts.time)
+        tasks.spawn { [weak list] in
+            guard (try? await clock.sleep(for: MotionToken.loadingDelay.duration)) != nil else { return }
+            list?.revealIfWaiting()
         }
     }
 
