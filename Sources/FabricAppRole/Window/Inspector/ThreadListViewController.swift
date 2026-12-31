@@ -197,9 +197,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
     }
     /// The skeleton cards, shown while the first read takes longer than 150 ms (C38: nothing for 150 ms, then skeletons).
     package private(set) var skeleton: SkeletonView?
-    /// Whether the skeleton shows in the first frame of the first read with no wait: a page opened in the card's place,
-    /// which Slack never shows blank.
-    package var skeletonAtOnce = false
     /// What the table did (tests and diagnostics).
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
@@ -288,7 +285,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
 
     /// Restores the visible row before reopening a reply, provided focus is still on the list.
     func restorePage() {
-        guard let place = returningTo, !rows.isEmpty, scrollView.contentSize.height > 0, layoutWidth != nil else { return }
+        guard let place = returningTo, FormKit.window(of: view) != nil, !rows.isEmpty, scrollView.contentSize.height > 0, layoutWidth != nil else { return }
         if model?.room != nil, view.isHiddenOrHasHiddenAncestor { return }
         returningTo = nil
         place.anchor?.restore(table: table, scroll: scrollView) { key in rows.firstIndex { $0.id == key } }
@@ -496,13 +493,13 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         scrollView.frame = frame
         emptyState?.frame = view.bounds
         layoutReadFailure()
-        if skeletonAtOnce, loading, skeleton == nil, view.bounds.width > 0 {
-            showSkeleton()
-        }
         if let width = layoutWidth, width != heightsWidth {
+            let firstWidth = heightsWidth == nil
             measureAll(at: width)
+            // A local read can finish before the list gets a width. Give the visible
+            // rows the same first draw as on reload, leaving later resizes asynchronous.
+            if firstWidth { prepareTextInView() }
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
-            // Rows that came before the tab had a width were drawn without their words: lay them out at this width.
             reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
             prepareText()
         } else if heightChanged {
@@ -535,11 +532,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         framed = false
         framedLoading = false
         showLoading(false)
-        if skeletonAtOnce {
-            // The skeleton stands from the mount's frame until the first frame applies the read.
-            framedLoading = true
-            showLoading(true)
-        }
         showEmptyState(false)
         showReadFailure(nil)
         newReplies = []
@@ -710,12 +702,17 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             finishRestoringReply()
         }
         restorePage()
-        if !framedLoading { table.openingSelection.finish(in: table) }
+        finishOpening()
         if let root = replyingIn, let timeline = liveReply?.model, !timeline.echoesAwaitingDraw.isEmpty {
             revealSentReply(in: root, pending: timeline.echoesAwaitingDraw)
             timeline.echoesDrawn(rows.compactMap { $0.id.root == root ? $0.item : nil })
         }
         followReadingContext(refresh: rowsChanged)
+    }
+
+    /// The account page can receive arrows before its first frame is attached to the window.
+    func finishOpening() {
+        if framed, !framedLoading, FormKit.window(of: table) != nil { table.openingSelection.finish(in: table) }
     }
 
     /// Installs the feedback for the current read before the room replaces its transcript.
@@ -1020,13 +1017,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         skeleton?.removeFromSuperview()
         skeleton = nil
         guard now else {
-            return
-        }
-        if skeletonAtOnce {
-            // A view with no width yet shows it at its first layout.
-            if view.bounds.width > 0 {
-                showSkeleton()
-            }
             return
         }
         let clock = clock

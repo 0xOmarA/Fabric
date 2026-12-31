@@ -26,7 +26,7 @@ extension MainWindowController {
 
     private func selectActivity(mentions: Bool) {
         guard let session, session.ui.isLive, lockedSlots.state == .active else { return }
-        if showsActivityFeedOnly, search?.isOpen != true {
+        if showsActivityFeedOnly, roomBrowser == nil, search?.isOpen != true {
             if mentions { activityInbox?.chooseMentions() }
             activityInbox?.focusRows()
             return

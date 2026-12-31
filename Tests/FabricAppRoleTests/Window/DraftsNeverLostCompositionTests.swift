@@ -636,6 +636,41 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func theFirstFrameOfAPersonalPageHasItsListAndProtectsTheOutgoingDraft(inThreads: Bool) async throws {
+        let open = try await ThreadsPageCompositionTests.launch()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let editor = try #require(controller.pane.composer)
+        await open.scene.settle { editor.draftRestored }
+        try #require(window.makeFirstResponder(editor.textView))
+        editor.textView.insertText("Leave this unfinished", replacementRange: editor.textView.selectedRange())
+        let card = controller.conversationCard.view
+        if inThreads { controller.presentThreadsPage() }
+        else { controller.presentDraftsPage() }
+        let target = try #require(controller.threadsPage?.view ?? controller.draftsPage?.view)
+        #expect(!target.isDescendant(of: card) && !controller.pane.view.isHidden)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", window, modifiers: .function, code: 125))
+        await open.scene.settle { target.isDescendant(of: card) }
+        let table: NSTableView? = inThreads ? controller.threadsPage?.threads.table : controller.draftsPage?.drafts.table
+        #expect((table?.numberOfRows ?? 0) > 0)
+        #expect((table?.selectedRow ?? -1) >= 0 && window.firstResponder === table)
+        if inThreads, let table, table.selectedRow >= 0 {
+            window.layoutIfNeeded()
+            let first = try #require(table.rowView(atRow: table.selectedRow, makeIfNecessary: true) as? TimelineRowView)
+            #expect(first.textView.text != nil)
+        }
+        #expect(!card.isAccessibilityHidden())
+        controller.perform(.back)
+        await open.commandsSettled()
+        #expect(editor.textView.string == "Leave this unfinished")
+        #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+        await open.close()
+    }
+
     @Test func returningToAnInvalidatedSentPageWaitsForRowsAndYieldsToNewNavigation() async throws {
         let room = try RoomId("!room0:fabric.test")
         let message = SceneMessage.ownText("$latest:fabric.test", in: room, body: "latest", at: 1_700_000_120_000)
@@ -652,8 +687,8 @@ struct DraftsNeverLostCompositionTests {
         first.retry()
 
         controller.perform(.back)
-        let keptRoom = controller.draftsPage == nil && controller.session?.shownRoom == open.rooms[1]
-        await open.scene.settle { controller.draftsPage != nil }
+        let keptRoom = !controller.pane.view.isHidden && controller.session?.shownRoom == open.rooms[1]
+        await open.scene.settle { controller.draftsPage?.view.isDescendant(of: controller.conversationCard.view) == true }
         let ready = controller.draftsPage?.sent.loaded == true
         await open.scene.settle { controller.draftsPage?.sent.loaded == true }
         _ = await open.scene.rest()

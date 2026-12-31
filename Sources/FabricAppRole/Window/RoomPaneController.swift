@@ -451,15 +451,16 @@ package final class RoomPaneController: ProgrammaticViewController {
     }
 
     /// Hides or reveals the existing pane without resetting its timeline, draft or selected tab.
-    func setConversationCover(_ covered: Bool) {
-        guard conversationCovered != covered else { return }
+    func setConversationCover(_ covered: Bool, keepingVisible: Bool = false) {
+        let hidden = covered && !keepingVisible
+        guard conversationCovered != covered || view.isHidden != hidden else { return }
         // Hiding the first responder makes AppKit advance through the key loop. That can open
         // toolbar search (and build all its suggestions) just before the page takes focus.
         if covered, let window = hostWindow, let focused = window.firstResponder as? NSView, focused.isDescendant(of: view) {
             window.makeFirstResponder(nil)
         }
         conversationCovered = covered
-        view.isHidden = covered
+        view.isHidden = hidden
         updateTimelineAttention()
     }
 

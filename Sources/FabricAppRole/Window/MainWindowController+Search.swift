@@ -311,7 +311,7 @@ extension MainWindowController {
                 directoryPage?.moveIntoResults(moves)
             case .drafts, .sent:
                 presentDraftsPage(selecting: page == .sent ? .sent : .drafts)
-                if let target = returningSent ?? draftsPage {
+                if let target = draftsPage {
                     let table = target.tab == .sent ? target.sent.table : target.drafts.table
                     table.openingSelection.move(moves, in: table)
                 }

@@ -37,7 +37,7 @@ nonisolated package struct DraftsPagePlace: Hashable, Sendable {
 /// let page = DraftsPageController(sources: sources, actions: actions)
 /// page.show(.drafts)
 /// ```
-package final class DraftsPageController: ProgrammaticViewController {
+package final class DraftsPageController: ProgrammaticViewController, TabContentWait {
     /// The page's tabs, in Slack's order.
     package enum Tab: String, CaseIterable {
         /// The unsent drafts.
@@ -140,8 +140,8 @@ package final class DraftsPageController: ProgrammaticViewController {
     }
     package let drafts = DraftsPageList(kind: .drafts)
     package let sent = DraftsPageList(kind: .sent)
-    /// A single handoff to the window when restoring an invalidated page.
-    var sentReady: (() -> Void)?
+    package var mayShowSomething: (() -> Void)?
+    package var showsNothingYet: Bool { !(tab == .drafts ? drafts : sent).loaded }
     package private(set) var tab = Tab.drafts
 
     /// Captures the displayed list, including how far Sent has loaded.
@@ -439,9 +439,6 @@ package final class DraftsPageController: ProgrammaticViewController {
         case .loaded(let output), .failedKeeping(let output, _): sent.show(sentRows(output), failed: false, more: output.more == .available)
         }
         updateShown()
-        let ready = sentReady
-        sentReady = nil
-        ready?()
     }
 
     /// The sent messages under their days' names, each day one card.
@@ -621,6 +618,7 @@ package final class DraftsPageController: ProgrammaticViewController {
 
     /// Shows the selected tab's list, or its empty state when it lists nothing, and Edit's buttons, bar and checkboxes.
     private func updateShown() {
+        defer { mayShowSomething?() }
         guard isViewLoaded else { return }
         let showsDrafts = tab == .drafts
         // Move the keyboard before hiding its table. AppKit otherwise puts it in global search.

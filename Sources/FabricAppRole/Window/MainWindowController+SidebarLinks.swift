@@ -47,7 +47,6 @@ extension MainWindowController {
         }
         configureThreadRows(in: threads, session: session)
         threads.openLink = { [weak self] target, timeline in self?.pane.open(target, in: timeline) }
-        threads.skeletonAtOnce = true
         threads.copyLink = { [weak self, weak threads] root in
             guard let self, let room = threads?.room(of: root) else { return }
             pane.copyLink(to: root, in: room)
@@ -113,13 +112,10 @@ extension MainWindowController {
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
         let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account)
         let sent: SentMessagesModel
-        let preparesSent: Bool
         if let previous = session.heldSent, previous.requestedRows == (place?.sentRows ?? PageRows(clamping: SentMessagesModel.pageRows)) {
             previous.reopen()
             sent = previous
-            preparesSent = true
         } else {
-            preparesSent = tab == .sent
             sent = SentMessagesModel(
                 own: own, reader: surface.readers, feed: surface.feed,
                 scheduler: scheduler, formatter: formatter, restoringRows: place?.sentRows)
@@ -151,20 +147,6 @@ extension MainWindowController {
         let page = DraftsPageController(sources: sources, actions: actions)
         if let place { page.restore(place) }
         else if tab == .sent { page.restore(DraftsPagePlace(showingSent: true)) }
-        // A direct jump to Sent can be the very first read. Keep the current
-        // conversation visible until the local list can take its place.
-        if preparesSent, page.tab == .sent, case .loading = sent.content {
-            let ticket = startNavigation(keepingRoomBrowser: true)
-            returningSent = page
-            page.sentReady = { [weak self, weak session, weak page] in
-                guard let self, let session, let page, returningSent === page else { return }
-                returningSent = nil
-                guard isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active, isSignedIn(account) else { return }
-                mountRoomBrowser(.drafts(page), in: session)
-            }
-            _ = page.view
-            return
-        }
         mountRoomBrowser(.drafts(page), in: session)
     }
 

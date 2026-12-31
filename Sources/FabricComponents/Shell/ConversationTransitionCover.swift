@@ -16,11 +16,11 @@ open class ConversationTransitionCover: NSImageView {
     private var wasHiddenFromAccessibility = false
 
     /// The card's backing covers any transparency in the outgoing picture.
-    private let backing: NSColor
+    private let backing: NSColor?
 
-    /// A picture of the preceding conversation, with no semantic content of its own.
-    package init(frame: CGRect, backing: NSColor = .windowBackgroundColor) {
-        self.backing = backing.withAlphaComponent(1)
+    /// With no backing the outgoing view stays visible in place, without a bitmap copy.
+    package init(frame: CGRect, backing: NSColor? = .windowBackgroundColor) {
+        self.backing = backing?.withAlphaComponent(1)
         super.init(frame: frame)
         imageScaling = .scaleAxesIndependently
         autoresizingMask = [.width, .height]
@@ -31,11 +31,11 @@ open class ConversationTransitionCover: NSImageView {
     /// Covers are assembled from a conversation's last frame.
     public required init?(coder: NSCoder) { nil }
 
-    /// The picture and its backing cover the entire incoming conversation.
-    override public var isOpaque: Bool { true }
+    override public var isOpaque: Bool { backing != nil }
 
     /// The outgoing picture's transparent pixels must not show the new title underneath.
     override public func draw(_ dirtyRect: NSRect) {
+        guard let backing else { return }
         backing.setFill()
         dirtyRect.fill()
         super.draw(dirtyRect)

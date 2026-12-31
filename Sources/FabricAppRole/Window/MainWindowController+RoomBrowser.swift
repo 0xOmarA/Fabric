@@ -125,10 +125,11 @@ struct RoomBrowserPresence {
     let previousSection: SidebarSectionID?
     /// Whether closing a preview reopens the directory.
     let returnToDirectory: Bool
-    /// The only browser controller mounted in the card.
+    /// The page that owns the next interaction, including while its first list is being read.
     let page: Page
     /// Only the mounted space follows live changes. The account keeps its model for the next visit.
     var spaceUpdates: ModelTasks?
+    var waiting: ConversationTransitionCover?
 
     /// The types of page the conversation card can show while browsing rooms.
     enum Page {
@@ -331,6 +332,7 @@ extension MainWindowController {
     /// Replaces the conversation card’s overlay while leaving the sidebar interactive.
     func mountRoomBrowser(_ page: RoomBrowserPresence.Page, in session: AccountSession, directoryPlace: DirectoryPagePlace? = nil) {
         guard self.session === session, session.drawsInWindow else { return }
+        endListWait()
         let before = roomBrowser
         let sectionBefore = before?.previousSection ?? session.list.selectedSection
         let focusBefore = before?.previousFocus ?? (window?.firstResponder as? NSView).map(WeakView.init)
@@ -354,11 +356,27 @@ extension MainWindowController {
             session: session, previousFocus: focusBefore, previousSection: sectionBefore, returnToDirectory: returnToDirectory, page: page)
         session.list.select(nil)
         session.list.currentLink = roomBrowser?.link
+        // The destination owns history and input immediately. Keep the entire outgoing
+        // surface together until the list can replace it, including a full-width Activity feed.
+        switch page {
+        case .threads(let page):
+            recordPage(.threads(page.threads.pagePlace))
+            page.view.frame = conversationCard.view.bounds
+            showPersonalList(page.threads, selection: page.threads.table.openingSelection)
+            return
+        case .drafts(let page):
+            recordPage(.drafts(page.pagePlace))
+            _ = page.view
+            showPersonalList(page, selection: (page.tab == .sent ? page.sent : page.drafts).table.openingSelection)
+            return
+        default: break
+        }
         pane.setConversationCover(true)
         conversationCard.overlayReach = .inPlaceOfHeader(0)
         switch page {
         case .directory(let page):
             recordPage(.directories(page.pagePlace))
+            showPageSidebar()
             page.followMembership(in: session.surface.feed)
             conversationCard.slots.fill(.overlay, with: page)
             if let directoryPlace {
@@ -392,17 +410,63 @@ extension MainWindowController {
             }
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
-        case .threads(let page):
-            recordPage(.threads(page.threads.pagePlace))
-            conversationCard.slots.fill(.overlay, with: page)
-            page.focus()
-        case .drafts(let page):
-            recordPage(.drafts(page.pagePlace))
-            conversationCard.slots.fill(.overlay, with: page)
-            page.focus()
+        case .threads, .drafts: break
         }
         if before?.page.isDestination == true || page.isDestination { refreshShell() }
         else { refreshWindowTitle() }
+    }
+
+    private func showPersonalList(_ list: any TabContentWait, selection: OpeningSelection) {
+        guard list.showsNothingYet else { revealList(); return }
+        let card = conversationCard.view
+        let cover = ConversationTransitionCover(frame: card.bounds, backing: nil)
+        roomBrowser?.waiting = cover
+        cover.cover(card, in: window)
+        (window as? ShellWindow)?.conversationCover = cover
+        (window as? ShellWindow)?.openingList = selection
+        pane.setConversationCover(true, keepingVisible: !pane.view.isHidden)
+        list.mayShowSomething = { [weak self, weak list, weak cover] in
+            guard let self, let list, let cover, roomBrowser?.waiting === cover, !list.showsNothingYet else { return }
+            revealList()
+        }
+        // Threads has its own delayed loading cards. Bound the draft read too.
+        guard draftsPage != nil else { return }
+        let clock = OpenedClock.continuous(of: parts.time)
+        tasks.spawn { [weak self, weak cover] in
+            guard (try? await clock.sleep(for: MotionToken.loadingDelay.duration)) != nil,
+                let self, let cover, roomBrowser?.waiting === cover else { return }
+            revealList()
+        }
+    }
+
+    /// Hold the outgoing view in place through a fast local read. It cannot receive
+    /// clicks, Return or accessibility actions intended for the incoming page.
+    private func endListWait() {
+        guard let cover = roomBrowser?.waiting else { return }
+        roomBrowser?.waiting = nil
+        threadsPage?.threads.mayShowSomething = nil
+        draftsPage?.mayShowSomething = nil
+        (window as? ShellWindow)?.openingList = nil
+        (window as? ShellWindow)?.conversationCover = nil
+        if window?.firstResponder === cover { window?.makeFirstResponder(nil) }
+        cover.lift()
+    }
+
+    private func revealList() {
+        let takesFocus = roomBrowser?.waiting == nil || window?.firstResponder === roomBrowser?.waiting
+            || (window as? ShellWindow)?.openingList != nil
+        pane.setConversationCover(true)
+        conversationCard.overlayReach = .inPlaceOfHeader(0)
+        showPageSidebar()
+        endListWait()
+        if let threadsPage {
+            conversationCard.slots.fill(.overlay, with: threadsPage)
+            if takesFocus { threadsPage.focus() }
+        } else if let draftsPage {
+            conversationCard.slots.fill(.overlay, with: draftsPage)
+            if takesFocus { draftsPage.focus() }
+        }
+        refreshShell()
     }
 
     /// Records a new page visit once and preserves the place the reader is leaving.
@@ -411,8 +475,12 @@ extension MainWindowController {
             history.keepPlace(readingPlaces())
             history.visit(HistoryEntry(account: current.account, room: current.room, target: .page(page)))
         }
-        // The switcher can reach these pages from any rail tab. Change
-        // the sidebar after remembering the DM or Activity visit for Back.
+        refreshNavigation()
+    }
+
+    /// Leaving Activity uncovers the last conversation. It can only happen in
+    /// the same turn that the new page takes over the card.
+    private func showPageSidebar() {
         guard let session else { return }
         if session.listView.tab == .mentions {
             leaveActivityForConversation(in: session)
@@ -471,6 +539,7 @@ extension MainWindowController {
     /// Unmounts the browser and reveals the conversation without reopening it.
     func closeRoomBrowser(restoringFocus: Bool = false) {
         guard let browser = roomBrowser else { return }
+        endListWait()
         keepPagePlace()
         directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()

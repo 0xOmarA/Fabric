@@ -75,6 +75,7 @@ package final class ThreadsPageController: ProgrammaticViewController {
     package func focus() {
         _ = view
         FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+        threads.finishOpening()
     }
 }
 

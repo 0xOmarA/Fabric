@@ -231,10 +231,6 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var newMessage: NewMessagePresence?
     /// The room directory or preview mounted in the conversation card.
     var roomBrowser: RoomBrowserPresence?
-    /// A return to Sent that needs a new local result before replacing the conversation.
-    var returningSent: DraftsPageController? {
-        didSet { (window as? ShellWindow)?.openingList = returningSent?.sent.table.openingSelection }
-    }
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
     /// The quit question's model while it asks.
@@ -1682,7 +1678,6 @@ package final class MainWindowController: NSWindowController {
     func supersedePendingNavigation() {
         session?.cancelOpening()
         dismissMessagePickers()
-        returningSent = nil
         (window as? ShellWindow)?.returningComposer = nil
         navigationTicket += 1
     }

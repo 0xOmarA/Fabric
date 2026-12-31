@@ -84,6 +84,27 @@ struct ActivityMentionsTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func openingDraftsFromActivityNeverUncoversTheConversationBehindIt(reverse: Bool) async throws {
+        let (open, table, _) = try await inboxWithTwoMentions(fromHome: true)
+        let controller = open.window
+        controller.presentDraftsPage()
+        let page = try #require(controller.draftsPage)
+        #expect(!table.isHiddenOrHasHiddenAncestor)
+        if reverse { controller.perform(.activityInbox) }
+        await open.commandsSettled()
+        if reverse {
+            #expect(controller.draftsPage == nil)
+        } else {
+            #expect(page.drafts.rows.count == 1 && page.view.isDescendant(of: controller.conversationCard.view))
+            controller.perform(.back)
+            await open.commandsSettled()
+        }
+        #expect(!table.isHiddenOrHasHiddenAncestor && table.numberOfRows == 2)
+        #expect(!controller.conversationCard.view.isAccessibilityHidden())
+        await open.close()
+    }
+
     @Test func typingAsActivityOpensCannotClearOrSelectNotifications() async throws {
         let (open, table, _) = try await inboxWithTwoMentions()
         let window = try #require(open.window.window as? ShellWindow)
