@@ -422,7 +422,7 @@ struct MessageMenuCardTests {
 
     /// Pick the leading part of the actual row, clear of the menu and its action bar, or leave the window.
     static func event(in window: NSWindow, over row: TimelineRowView? = nil) throws -> NSEvent {
-        let location = row.map { $0.convert(CGPoint(x: 30, y: $0.bounds.midY), to: nil) } ?? CGPoint(x: -20, y: -20)
+        let location = row.map { $0.convert(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: nil) } ?? CGPoint(x: -20, y: -20)
         return try #require(
             NSEvent.mouseEvent(
                 with: .mouseMoved, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,

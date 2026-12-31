@@ -73,9 +73,11 @@ package final class ProfileCardController: ProgrammaticViewController {
     package static let photoSide = ProfilePopoverMetrics.photoSide
 
     package let content: ProfileCardContent
-    /// Whether it is Slack's hover card over a message's picture: no user ID, and Set a status and Upload Photo on the
-    /// user's own, Message on anyone else's.
+    /// The preview over a sender offers Message, or status and photo controls for the current user.
     package let isHover: Bool
+    private var inline: Bool {
+        isHover && !content.isYou && content.status?.isEmpty != false && content.localTime == nil
+    }
     /// What its buttons ask.
     private let command: @MainActor (ProfileCardCommand) -> Void
     /// The buttons, Message first where it shows.
@@ -114,8 +116,8 @@ package final class ProfileCardController: ProgrammaticViewController {
             button.action = #selector(pressed(_:))
         }
         self.buttons = buttons
-        let card = ProfileCardView(content: content, buttons: buttons, showsUserID: !isHover)
-        card.frame = CGRect(x: 0, y: 0, width: Self.width, height: card.height)
+        let card = ProfileCardView(content: content, buttons: buttons, inline: inline, showsUserID: !isHover || !content.isYou)
+        card.frame = CGRect(x: 0, y: 0, width: card.cardWidth, height: card.height)
         view = card
         preferredContentSize = card.frame.size
         card.setAccessibilityLabel(Self.spoken(content))
@@ -137,7 +139,7 @@ package final class ProfileCardController: ProgrammaticViewController {
 
     /// The photo's top under the card's top: under the role banner where there is one.
     package var photoTop: CGFloat {
-        (content.role == nil ? 0 : ProfilePopoverMetrics.bannerHeight) + ProfilePopoverMetrics.padding
+        (content.role == nil ? 0 : ProfilePopoverMetrics.bannerHeight) + (inline ? ProfilePopoverMetrics.previewInset : ProfilePopoverMetrics.padding)
     }
 
     /// The photo shown: the person's once it arrived, else the default avatar.
@@ -242,13 +244,13 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         DetailsType.row
     }
 
-    /// A body of `content` with `buttons`, the user ID under the name unless `showsUserID` is false.
-    init(content: ProfileCardContent, buttons: [ProfileCardButton], showsUserID: Bool = true) {
+    /// The preview identifies the sender even when two people share a display name.
+    init(content: ProfileCardContent, buttons: [ProfileCardButton], inline: Bool, showsUserID: Bool) {
         self.content = content
-        let inline = !showsUserID && buttons.count <= 1 && content.status?.isEmpty != false && content.localTime == nil
         let photo = AvatarView(side: inline ? ProfilePopoverMetrics.previewSide : ProfileCardController.photoSide, surface: .card)
         let name = detailsLabel("", font: Self.nameFont, selectable: true)
-        let userID = detailsLabel(showsUserID ? content.userID : "", font: Self.userIDFont, selectable: true)
+        let address = showsUserID && content.name != content.userID ? content.userID : ""
+        let userID = detailsLabel(address, font: Self.userIDFont, selectable: true)
         let status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
         let localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont, selectable: true) }
         let statusEmoji = detailsLabel("\u{1F4AC}", font: FabricFont.emoji(size: ProfilePopoverType.statusEmoji))
@@ -266,7 +268,9 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
             localTime.map { ProfilePopover.Detail(label: $0, glyph: clock) },
         ].compactMap { $0 }
         super.init(portrait: photo, name: name, user: userID, banner: role, details: details, actions: buttons, inline: inline)
+        name.attributedStringValue = nameString(in: DesignAppearance(effectiveAppearance))
         userID.lineBreakMode = .byTruncatingMiddle
+        if content.name == content.userID { name.lineBreakMode = .byTruncatingMiddle }
         name.delegate = self
         userID.delegate = self
         status?.delegate = self

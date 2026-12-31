@@ -146,8 +146,14 @@ struct HoverThroughOverlaysTests {
         let timeline = scene.window.timeline
         #expect(replies.hovered && root.hovering && timeline.hoverBar.isHidden)
         #expect(timeline.actionUnderPointer(at: destination) == scene.upper.id)
+        for sender in [root.senderNameTarget, root.senderPictureTarget] {
+            let point = sender.convert(CGPoint(x: sender.bounds.midX, y: sender.bounds.midY), to: nil)
+            pointer.move(to: point)
+            #expect(!sender.isHidden && root.hovering && timeline.hoverBar.isHidden)
+            #expect(scene.window.window.contentView?.hitTest(point) === sender)
+        }
         let frame = scene.upperRowFrame()
-        pointer.move(to: CGPoint(x: frame.minX + 64, y: frame.maxY - 6))
+        pointer.move(to: CGPoint(x: frame.midX, y: frame.maxY - 28))
         let backOnMessage = scene.state()
         await scene.close()
 

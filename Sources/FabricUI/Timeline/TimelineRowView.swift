@@ -203,7 +203,11 @@ package final class TimelineRowView: TranscriptRowChrome {
                     TimelineHoverPreview.shared.leave(view)
                     return
                 }
-                TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: view.bounds, alignLeading: true, at: point)
+                // Both routes line up with the portrait. A centred preview covers
+                // the neighbouring sidebar or the preceding conversation.
+                let picture = senderPictureTarget
+                let anchor = picture.isHidden ? view.bounds : view.bounds.union(view.convert(picture.bounds, from: picture))
+                TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: anchor, alignLeading: true, at: point)
             }
         }
         avatar.isHidden = true

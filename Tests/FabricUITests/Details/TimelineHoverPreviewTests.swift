@@ -157,7 +157,7 @@ struct TimelineHoverPreviewTests {
     }
 
     /// The user's own card offers Set a status and Upload Photo and names no user ID; anyone else's offers Message alone.
-    @Test func theButtonsFollowWhoseCardItIs() {
+    @Test func theButtonsFollowWhoseCardItIs() throws {
         let own = ProfileCardContent(
             name: "Omar", userID: "@omar:fabric.test", avatar: .person("@omar:fabric.test"), isVerified: false, presence: .online, status: nil,
             localTime: nil, offersMessage: false, isYou: true, role: "Admin")
@@ -173,8 +173,10 @@ struct TimelineHoverPreviewTests {
         #expect(ownCard.photoTop > otherCard.photoTop, "the role strip did not push the photo down")
         otherCard.view.layoutSubtreeIfNeeded()
         let action = otherCard.buttons[0]
+        let address = try #require(otherCard.view.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == other.userID })
+        #expect(!address.isHidden && address.isSelectable)
+        #expect(address.frame.maxX < action.frame.minX)
         #expect(otherCard.view.bounds.contains(action.frame))
-        #expect(action.frame.midY > otherCard.view.bounds.midY)
-        #expect(action.frame.width > otherCard.view.bounds.width / 2)
+        #expect(action.frame.width >= action.intrinsicContentSize.width)
     }
 }

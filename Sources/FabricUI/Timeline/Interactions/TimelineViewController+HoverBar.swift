@@ -340,12 +340,15 @@ extension TimelineViewController {
         return pointerPlace(on: row, id: id, at: point)
     }
 
-    /// Keep the message as the scroll anchor, but let a reaction or a
-    /// thread link give its own feedback where the reader is looking.
+    /// Keep the message as the scroll anchor. A sender, reaction or thread link
+    /// gives its own feedback where the reader is looking.
     private func pointerPlace(on row: TimelineRowView, id: TimelineRowID, at point: CGPoint) -> PointerPlace {
         let replies = row.repliesBar
         if !replies.isHidden, replies.style == .bar, replies.bounds.contains(replies.convert(point, from: nil)) { return .inline(id) }
         if row.pills.hasPill(atWindowPoint: point, includingAdd: true) { return .inline(id) }
+        for target in [row.senderPictureTarget, row.senderNameTarget] where !target.isHidden {
+            if target.bounds.contains(target.convert(point, from: nil)) { return .inline(id) }
+        }
         return .row(id)
     }
 
