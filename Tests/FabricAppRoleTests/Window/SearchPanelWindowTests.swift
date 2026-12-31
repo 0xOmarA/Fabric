@@ -1119,10 +1119,10 @@ struct SearchPanelWindowTests {
         #expect(afterSecond == ("", false))
     }
 
-    /// ↓ in the field after Return showed the results, with no suggestions open, hands the keyboard to the results and
-    /// chooses the first one, as ↓ chooses the first suggestion (B-126). Fails if ↓ only moves the field's caret, so the
-    /// keyboard never reaches the results without a Tab nothing marks.
-    @Test func downAfterTheResultsShowChoosesTheFirstResult() async throws {
+    /// A second Return enters the results for a preview, just like Down.
+    /// It neither resubmits the query nor commits the conversation.
+    @Test(arguments: [false, true])
+    func downOrReturnAfterSubmissionPreviewsTheFirstResult(again: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         await Self.focus(open, field)
         await Self.type("message", open, field)
@@ -1132,7 +1132,9 @@ struct SearchPanelWindowTests {
         await open.scene.settle { search.isOpen && !page.cards.isEmpty && field.driver.panel.isHidden }
         let first = try #require(page.cards.first?.result.record.event)
 
-        let taken = await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
+        let selector = again ? #selector(NSResponder.insertNewline(_:)) : #selector(NSResponder.moveDown(_:))
+        let taken = await Self.key(selector, open, field)
+        #expect(search.isOpen)
         let keyboard = open.window.window?.firstResponder
         let chosen = page.chosen
         await open.close()

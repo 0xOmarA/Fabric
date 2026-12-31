@@ -237,6 +237,8 @@ package final class SearchPanelDriver {
 
     /// The submitted query behind a temporary conversation switcher, including its active filters.
     package var resultsQuery: () -> String? = { nil }
+    /// Takes the keyboard into the results for a preview. No match is opened by this step.
+    package var enterResults: () -> Bool = { false }
     /// The selection the driver chose by itself for the current text, which an answer arriving later may still move to
     /// a matching conversation; nil once the keyboard moved it.
     private var automaticSelection: SearchPanelSelection?
@@ -750,6 +752,7 @@ package final class SearchPanelDriver {
     /// Clears the displayed data and reads belonging to the departing account.
     func forgetAccount() {
         resultsQuery = { nil }
+        enterResults = { false }
         unreadableDateDraftChanged = { _ in }
         inputs = SearchPanelInputs()
         searchAbilities = []
@@ -827,9 +830,7 @@ package final class SearchPanelDriver {
     package func command(_ selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            guard !panel.isHidden else {
-                return false
-            }
+            guard !panel.isHidden else { return enterResults() }
             move(by: 1)
             return true
         case #selector(NSResponder.moveUp(_:)):
@@ -920,7 +921,11 @@ package final class SearchPanelDriver {
             if case .row(let index) = panel.selection { act(onRow: index) }
             return
         }
-        if queryInField().text != reading.text {
+        // Return submits once. A second Return on the same query has the
+        // same meaning as Down, including while the first matches are arriving.
+        let text = queryInField().text
+        if panel.isHidden, !field.editor.hasMarkedText(), text == resultsQuery(), enterResults() { return }
+        if text != reading.text {
             // An Accessibility client (VoiceOver, a test runner) set the value without a text change reaching the field:
             // it is read now, as typing would have read it, so the confirm acts on the text the field holds.
             textChanged()

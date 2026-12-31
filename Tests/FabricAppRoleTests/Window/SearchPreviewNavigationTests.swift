@@ -77,7 +77,7 @@ struct SearchPreviewNavigationTests {
 
         search.search(for: "message 1")
         let previous = search.page.cards.count
-        let moved = field.onDownToResults()
+        let moved = field.driver.command(#selector(NSResponder.moveDown(_:)))
         search.page.step(1)
         if commit { search.page.commitChosen() }
         let premature = search.page.chosen
@@ -103,7 +103,7 @@ struct SearchPreviewNavigationTests {
         let field = open.window.searchField
 
         search.search(for: "message 1")
-        let moved = field.onDownToResults()
+        let moved = field.driver.command(#selector(NSResponder.moveDown(_:)))
         field.onEscape()
         await search.page.model.settled()
         await search.page.settled()

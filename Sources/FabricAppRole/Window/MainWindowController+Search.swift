@@ -289,7 +289,7 @@ extension MainWindowController {
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
         }
-        field.onDownToResults = { [weak self] in
+        field.driver.enterResults = { [weak self] in
             guard let self, let search = self.search, search.isOpen, search.page.canEnterResults,
                 self.window?.makeFirstResponder(search.page.document) == true
             else { return false }

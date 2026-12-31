@@ -64,9 +64,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onSubmit: (String) -> Void = { _ in }
     /// The field's text was edited, including when it already had the keyboard.
     package var onTextEdit: () -> Void = {}
-    /// ↓ with no suggestions open: the shown results take the keyboard and choose their first result (B-126); false
-    /// when no results are shown, and the field's editor moves the caret as usual.
-    package var onDownToResults: () -> Bool = { false }
     /// A conversation suggestion was chosen.
     package var onOpenConversation: (SearchConversation, _ following: String, _ resumeDraft: Bool) -> Void = { _, _, _ in }
     package var onOpenPage: (SearchPanelPage, [NSEvent.SpecialKey]) -> Void = { _, _ in }
@@ -282,7 +279,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         directConversationExists = nil
         onSubmit = { _ in }
         onTextEdit = {}
-        onDownToResults = { false }
         onOpenConversation = { _, _, _ in }
         onOpenPage = { _, _ in }
         onOpenAddress = { _ in }
@@ -403,10 +399,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             }
             return true
         }
-        if driver.command(commandSelector) {
-            return true
-        }
-        return commandSelector == #selector(NSResponder.moveDown(_:)) && driver.panel.isHidden && onDownToResults()
+        return driver.command(commandSelector)
     }
 
     /// The field's action: an Accessibility confirm acts as Return does (a query typed is submitted, or the row the
