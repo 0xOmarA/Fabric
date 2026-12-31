@@ -343,7 +343,7 @@ struct ComposerSurfaceTests {
         #expect(optionalRows(resting).isEmpty)
     }
 
-    @Test func selectingAPhraseOffersLocalToolsWithoutChangingTheSavedChoice() async {
+    @Test func correctingWordsKeepsTheToolbarAsChosen() async {
         let fixture = ComposerControllerFixture()
         let window = ComposerSurfaceBehaviourTests.window()
         defer { window.close() }
@@ -354,25 +354,18 @@ struct ComposerSurfaceTests {
         #expect(window.makeFirstResponder(view))
         fixture.type("Meet on the terrace.")
         view.setSelectedRange(NSRange(location: 5, length: 14))
-        await fixture.time.advance(by: .milliseconds(100))
+        await fixture.time.advance(by: .seconds(1))
         Self.lay(surface)
         #expect(surface.formattingRow.isHidden)
-        await fixture.time.advance(by: .milliseconds(60))
-        Self.lay(surface)
-        #expect(!surface.formattingRow.isHidden)
+        surface.formattingButton.performClick(nil)
         view.toggleComposerItalic(nil)
         Self.lay(surface)
-        #expect(!surface.formattingRow.isHidden)
+        #expect(!surface.formattingRow.isHidden && surface.formattingRow.active.contains(.italic))
         #expect(view.selectedRange() == NSRange(location: 5, length: 14))
-        surface.formattingButton.performClick(nil)
-        Self.lay(surface)
-        #expect(surface.formattingRow.isHidden)
-        view.setSelectedRange(NSRange(location: 0, length: 0))
-        view.setSelectedRange(NSRange(location: 0, length: 4))
-        await fixture.time.advance(by: .milliseconds(160))
+        view.selectAll(nil)
         Self.lay(surface)
         #expect(!surface.formattingRow.isHidden)
-        view.selectAll(nil)
+        surface.formattingButton.performClick(nil)
         Self.lay(surface)
         #expect(surface.formattingRow.isHidden)
     }

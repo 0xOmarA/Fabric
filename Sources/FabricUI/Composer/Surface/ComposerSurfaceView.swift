@@ -49,14 +49,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var usesLargeText: Bool { fieldTypography.pointSize >= 28 }
     /// Keep the tools with the field being edited, without changing the draft's height.
     package var formattingShown: Bool {
-        resting == nil && (formatting.shown || selectionTools == .offered) && !usesLargeText
+        resting == nil && formatting.shown && !usesLargeText
             && !showsReplyPrompt && formatting.editor(in: composer?.window) == nil
     }
-    /// Selecting part of a draft can offer tools here without changing other
-    /// composers or the person's saved choice. Aa can put them away again.
-    private enum SelectionTools { case none, offered, dismissed }
-    private var selectionTools = SelectionTools.none
-    private var selectionReveal: ModelTask?
     /// The placeholder as drawn, cut to its width.
     package private(set) var placeholder = ComposerPlaceholder(lead: "", glyph: nil, name: nil, suffix: nil)
     /// Whether the window is key, which Send's tint and the caret follow. Binding reads the window's state: a window on
@@ -478,7 +473,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
             draftRetry.cancelPress()
-            endSelectionOffer()
             resumedDraft = false
             installedPoll?.lastAnswer = nil
             self.composer?.clip?.cancelClip()
@@ -1056,42 +1050,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// edge, darker while the field has the focus.
     private func refreshFormatting() {
         refreshFieldFocus()
-        guard let composer else { return }
-        let view = composer.textView
+        guard formattingShown, let view = composer?.textView else { return }
         // Applying a style replaces the selection and restores it as one edit.
         // Leave the row live until the editor reports the finished selection.
         guard case .textSystem = view.editSource else { return }
-        let before = formattingShown
-        let selected = view.selectedRange()
-        if selected.length == 0 || selected.length == view.storage?.length || view.hasMarkedText() || formatting.shown {
-            endSelectionOffer()
-        } else if textFocused, !compactFormatting, !usesLargeText, selectionTools == .none, selectionReveal == nil {
-            // A rapid select-and-replace should not flash the whole toolbar.
-            let clock = OpenedClock.continuous(of: composer.time)
-            let deadline = clock.now.advanced(by: .milliseconds(150))
-            selectionReveal = composer.tasks.spawnCancellable(tracked: composer.time.activity, "composer.selection") { [weak self] in
-                do { try await clock.sleep(until: deadline) } catch { return }
-                guard !Task.isCancelled, let self else { return }
-                self.selectionReveal = nil
-                guard self.textFocused, self.selectionTools == .none, !self.formatting.shown else { return }
-                self.selectionTools = .offered
-                self.refreshFormatting()
-                self.refreshFormattingButton()
-                self.needsLayout = true
-            }
-        }
-        if before != formattingShown {
-            refreshFormattingButton()
-            needsLayout = true
-        }
-        guard formattingShown else { return }
         formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused, paragraph: view.paragraphStyleCoveringSelection())
-    }
-
-    private func endSelectionOffer() {
-        selectionReveal?.cancel()
-        selectionReveal = nil
-        selectionTools = .none
     }
 
     /// The same action and hint apply before and after a thread takes the keyboard.
@@ -1858,11 +1821,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         guard usesLargeText || compactFormatting else {
-            let expand = !formattingShown
-            if !expand, let view = composer?.textView, view.selectedRange().length > 0 {
-                selectionTools = .dismissed
-            }
-            setFormattingShown(expand)
+            setFormattingShown(!formattingShown)
             layoutSubtreeIfNeeded()
             if formattingShown, FormKit.window(of: self) != nil, !ComposerToolMotion.reduced {
                 let reveal = CABasicAnimation(keyPath: "opacity")
