@@ -1101,7 +1101,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         if reason == .direct, group.isOneToOne, preview.reaction == nil, case .message(_, _, nil) = preview.target {
             row.isDirectMessage = true
             // The selected tab already names the source. Keep it in the spoken row.
-            if selected == "direct", density == .detailed { row.reason = nil }
+            if selected == "direct" { row.reason = nil }
         }
         return row
     }

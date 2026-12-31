@@ -124,7 +124,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let top = row.heading == nil ? 0 : headingHeight(density)
         let wide = needsWideLines(width, scale: style.scale)
         guard density == .detailed || wide else {
-            let stacked = stacksSender(width: width, scale: style.scale) ? ceil(45 * style.scale) + 5 : 0
+            let stacked = stacksSender(width: width, scale: style.scale) ? ceil(45 * style.scale) + 11 : 0
             return top + max(denseHeight(style.scale), stacked)
         }
         let preview: CGFloat
@@ -235,6 +235,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let personal = Self.personalHeader(row, density, style.scale)
         context.stringValue = if personal {
             row.threadSubject ?? ""
+        } else if density == .dense, row.isDirectMessage {
+            // The DM glyph in All or the DMs tab itself already names the source.
+            ""
         } else if density == .detailed, let subject = row.threadSubject {
             row.context + "  ·  " + subject
         } else { row.context }
@@ -477,11 +480,14 @@ package final class ActivityNotificationRowView: NSTableCellView {
         RowActionsBarMetrics.box(buttons: showsMark ? 3 : 2, inRow: bounds).width
     }
 
-    /// In a narrow split the controls take the time and count's place together. At wider
-    /// sizes the count stays beside the buttons.
-    private var sharesCountSpace: Bool { bounds.width < 560 }
+    /// With the name above the preview, the unread count fits beside the name.
+    /// Keep the trailing controls aligned even between single and grouped messages.
+    private var stackedSender: Bool {
+        density == .dense && !usesWideLines && Self.stacksSender(width: bounds.width, scale: style.scale)
+    }
+    private var sharesCountSpace: Bool { !stackedSender && bounds.width < 560 }
     private var countColumn: CGFloat { sharesCountSpace ? badgeSpace : Self.groupedCountSpace }
-    var denseActionInset: CGFloat { 20 + (sharesCountSpace ? 0 : Self.groupedCountSpace) }
+    var denseActionInset: CGFloat { 20 + (stackedSender || sharesCountSpace ? 0 : Self.groupedCountSpace) }
 
     /// Swaps the timestamp for actions while preserving the width of the preview.
     private func showDenseActions() {
@@ -490,15 +496,14 @@ package final class ActivityNotificationRowView: NSTableCellView {
         unreadCount.isHidden = (row?.unread ?? 0) <= 1 || (showing && sharesCountSpace)
     }
 
-    /// A split pane has room for the sender and source above the preview within
-    /// the same 50 pt row. Enlarged type gets the extra height it needs.
+    /// A split pane puts the sender and source above the preview.
     private static func stacksSender(width: CGFloat, scale: CGFloat) -> Bool {
         width < 880 * scale
     }
 
     private func layoutDense(_ content: CGRect) {
         let middle = content.midY - 0.5
-        let stacked = Self.stacksSender(width: bounds.width, scale: style.scale)
+        let stacked = stackedSender
         let side: CGFloat = stacked ? 28 : 20
         place(avatar, CGRect(x: 16 + Self.selectionShift, y: middle - side / 2, width: side, height: side))
         avatar.layer?.cornerRadius = max(4, side * 2 / 9)
@@ -508,18 +513,18 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let width = bounds.width - Self.selectionShift
         let timeWidth = min(width * 0.22, ceil(timestamp.attributedStringValue.size().width))
         unreadCount.isHidden = (row?.unread ?? 0) <= 1
-        layoutCount(centerY: middle)
-        let timeX = bounds.width - 20 - countColumn - timeWidth
+        let firstLine = middle - (stacked ? line / 2 : 0)
+        let secondLine = middle + (stacked ? line / 2 : 0)
+        let timeX = bounds.width - 20 - (stacked ? 0 : countColumn) - timeWidth
+        if !stacked { layoutCount(centerY: middle) }
         showDenseActions()
-        place(timestamp, x: timeX, lineTop: middle - small / 2, line: small, width: timeWidth)
+        place(timestamp, x: timeX, lineTop: firstLine - small / 2, line: small, width: timeWidth)
         let senderX = avatar.frame.width + 24 + Self.selectionShift
         // Hover only exchanges controls for metadata. Never reflow the preview or hide a
         // channel name as the person moves down the list.
         let actionX = bounds.width - denseActionInset - actionWidth
         let trailing = min(timeX, actionX) - 12
         let column = row?.senderID == nil ? min(144, floor(width * 0.22)) : min(266 * style.scale, floor(width * 0.38))
-        let firstLine = middle - (stacked ? line / 2 : 0)
-        let secondLine = middle + (stacked ? line / 2 : 0)
         let previewStart = stacked ? senderX : senderX + column + 8
         reason.isHidden = reason.image == nil
         let reasonWidth: CGFloat = reason.isHidden ? 0 : 24
@@ -529,11 +534,11 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let showsContext = !context.stringValue.isEmpty && half >= 8 * (context.font?.pointSize ?? 13)
         context.isHidden = !showsContext
         let contextWidth = min(ceil(context.attributedStringValue.size().width), half)
-        let wanted = ceil(stateLabel.attributedStringValue.size().width)
-        let roomForBoth = showsContext && contextWidth + wanted + Self.statusGap <= half
-        let showsStatus = !stateLabel.stringValue.isEmpty && (context.stringValue.isEmpty || roomForBoth)
+        let statusWidth = ceil(stateLabel.attributedStringValue.size().width)
+        let required = context.stringValue.isEmpty ? statusWidth : contextWidth + statusWidth + Self.statusGap
+        // A partial reply status can give the wrong impression about which message was answered.
+        let showsStatus = !stateLabel.stringValue.isEmpty && required <= half && (context.stringValue.isEmpty || showsContext)
         stateLabel.isHidden = !showsStatus
-        let statusWidth = roomForBoth ? wanted : min(wanted, half)
         let contextEnd = showsStatus ? trailing - statusWidth - Self.statusGap : trailing
         let contextX = contextEnd - contextWidth
         place(context, x: contextX, lineTop: firstLine - small / 2, line: small, width: contextWidth)
@@ -544,7 +549,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let reasonX = besideSource ? contextX - reasonWidth : previewStart
         place(reason, CGRect(x: reasonX, y: (besideSource ? firstLine : secondLine) - 10, width: 20, height: 20))
         let textEnd = showsContext ? (besideSource ? reasonX : contextX) - 16 : contextEnd
-        _ = layoutSender(x: senderX, top: firstLine - line / 2, width: stacked ? max(0, textEnd - senderX) : column)
+        let nameEnd = layoutSender(x: senderX, top: firstLine - line / 2, width: stacked ? max(0, textEnd - senderX - badgeSpace) : column)
+        if stacked { layoutCount(centerY: firstLine, after: nameEnd) }
         let x = previewStart + (besideSource ? 0 : reasonWidth)
         wordsFrame = CGRect(x: x, y: secondLine - line / 2, width: max(1, (stacked ? trailing : textEnd) - x), height: line)
     }

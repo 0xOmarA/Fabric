@@ -120,7 +120,11 @@ struct ActivityFeedTests {
             }
             if count > 1 {
                 let badge = try #require(labels.first { $0.stringValue == (count > 99 ? "99+" : String(count)) })
-                #expect(time.frame.maxX < badge.frame.minX)
+                if density == .dense {
+                    #expect(app.frame.maxX < badge.frame.minX && badge.frame.maxX < time.frame.minX)
+                } else {
+                    #expect(time.frame.maxX < badge.frame.minX)
+                }
                 #expect(badge.frame.maxX <= view.bounds.width)
             } else {
                 #expect(view.badgeSpace == 0)
@@ -220,6 +224,24 @@ struct ActivityFeedTests {
         #expect(initial == answered && question.frame == position && !question.isHidden)
         #expect(cell.accessibilityLabel()?.contains("Direct message") == true)
         #expect(cell.accessibilityLabel()?.contains("You wrote last") == true)
+    }
+
+    @Test(arguments: [CGFloat(620), 1_200])
+    func denseDMsShowTheReplyStatusWithoutRepeatingTheTabName(_ width: CGFloat) throws {
+        var row = ActivityFeedRow(id: "iris", sender: "Iris", context: "Direct message", preview: "Is the cinema open?",
+                                  time: "09:30", status: "You wrote last")
+        row.isDirectMessage = true
+        let cell = ActivityNotificationRowView()
+        cell.frame.size = CGSize(width: width, height: 50)
+        cell.show(row, density: .dense, style: .system, cleared: false, selecting: false, focused: false) { _ in }
+        cell.layoutSubtreeIfNeeded()
+        let text = cell.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }
+        let status = try #require(text.first { $0.stringValue == row.status })
+        #expect(status.frame.width >= status.attributedStringValue.size().width)
+        #expect(!text.contains { $0.stringValue == row.context })
+        #expect(cell.accessibilityLabel()?.contains("Direct message") == true)
+        cell.showHover(true)
+        #expect(!status.isHidden && status.frame.maxX < width - cell.denseActionInset - cell.actionWidth)
     }
 
     @Test func recycledRowsReplaceTheirTextStateAndActions() {
@@ -615,7 +637,9 @@ struct ActivityFeedTests {
         row.layoutSubtreeIfNeeded()
 
         #expect(context.frame == frame && context.isHidden == (width == 400))
-        #expect(timestamp.isHidden && count.isHidden == (width == 400))
+        #expect(timestamp.isHidden && !count.isHidden)
+        let actions = row.bounds.width - row.denseActionInset - row.actionWidth
+        #expect(count.frame.maxX < actions || count.frame.minX >= actions + row.actionWidth)
         if !context.isHidden {
             #expect(frame.maxX < row.bounds.width - row.denseActionInset - row.actionWidth)
         }
