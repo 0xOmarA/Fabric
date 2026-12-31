@@ -1310,9 +1310,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         labeledSendButton.isHidden = !usesLargeText
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
-            // The poll editor hides + and the tools; Send stays (C44).
+            // A poll is also a draft. Keep the way back to other unfinished messages.
             installedFormatting?.isHidden = true
-            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, draftsButton, toolRule].forEach { $0.isHidden = true }
+            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule].forEach { $0.isHidden = true }
+            draftsButton.isHidden = composer?.earlierMessage == nil || plusButton.frame.isEmpty
+            if !draftsButton.isHidden { draftsButton.frame = plusButton.frame }
         }
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
@@ -1899,19 +1901,64 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         guard draftsButton.isEnabled else { return }
         if let replyToResume, let resumeReply {
             resumeReply(replyToResume)
-        } else if let composer, composer.canSetDraftAside {
-            let menu = NSMenu()
-            let separate = menu.addItem(withTitle: L10n.composerSetDraftAside(), action: #selector(setAside(_:)), keyEquivalent: "")
-            separate.target = self
-            separate.representedObject = composer
-            separate.image = draftsButton.image
-            let page = menu.addItem(withTitle: L10n.draftsPageTitle(), action: #selector(openDraftsPage(_:)), keyEquivalent: "")
-            page.target = self
-            page.image = SlackGlyph.draftsLink.image(label: L10n.draftsPageTitle())
+        } else if let menu = draftMenu() {
             _ = MenuCard.show(menu, from: draftsButton, placement: .aboveLeading(0), least: 204)
         } else {
             openDrafts?()
         }
+    }
+
+    private struct DraftChoice {
+        let owner: ComposerController
+        let messages: EarlierMessage
+    }
+
+    /// Keep a choice local to the conversation. Merely looking at a draft here never
+    /// changes the active message, sends anything, or gives another draft its files.
+    func draftMenu() -> NSMenu? {
+        guard let composer, composer.canChangeDraft else { return nil }
+        let menu = NSMenu()
+        if let messages = composer.earlierMessage {
+            let choice = DraftChoice(owner: composer, messages: messages)
+            let writing = !composer.textView.string.isEmpty || !composer.attachments.isEmpty || composer.pollForDraft != nil
+            for index in (writing ? -1 : 0)..<messages.count {
+                let excerpt: UserText
+                let poll: Bool
+                if index < 0 {
+                    excerpt = ComposerReplyPreview.excerpt(composer.textView.document, files: composer.selectedFiles?.names ?? [])
+                    poll = composer.pollForDraft != nil
+                } else {
+                    guard let draft = messages.entry(at: index) else { continue }
+                    excerpt = ComposerReplyPreview.excerpt(draft.document, files: draft.position?.fileNames ?? [])
+                    poll = draft.position?.poll != nil
+                }
+                let title = poll ? L10n.previewPoll(question: excerpt) : excerpt.revealForDisplay()
+                let item = menu.addItem(withTitle: title.isEmpty ? L10n.draftsPageEditDraft() : title, action: #selector(chooseDraft(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = choice
+                item.tag = index
+                item.identifier = MenuCard.option
+                item.state = index < 0 ? .on : .off
+            }
+            menu.addItem(.separator())
+        } else if composer.canSetDraftAside {
+            let separate = menu.addItem(withTitle: L10n.composerSetDraftAside(), action: #selector(setAside(_:)), keyEquivalent: "")
+            separate.target = self
+            separate.representedObject = composer
+            separate.image = draftsButton.image
+        } else {
+            return nil
+        }
+        let page = menu.addItem(withTitle: L10n.draftsPageTitle(), action: #selector(openDraftsPage(_:)), keyEquivalent: "")
+        page.target = self
+        page.image = SlackGlyph.draftsLink.image(label: L10n.draftsPageTitle())
+        return menu
+    }
+
+    @objc private func chooseDraft(_ item: NSMenuItem) {
+        guard let composer, let choice = item.representedObject as? DraftChoice, choice.owner === composer else { return }
+        if item.tag < 0 { composer.window?.makeFirstResponder(composer.textView) }
+        else { composer.chooseDraft(item.tag, from: choice.messages) }
     }
 
     @objc private func setAside(_ sender: AnyObject) {

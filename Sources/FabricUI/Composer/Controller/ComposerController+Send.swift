@@ -221,7 +221,7 @@ extension ComposerController {
             if !changedByPerson, attachmentsRevision == 0, attachments.isEmpty,
                let earlier = previousWriter.earlierMessage, let keeper = drafts as? DraftKeeper,
                let files = keeper.files(for: earlier, in: draftKey), keeper.files(for: draftKey) === files {
-                resumeEarlierFiles(earlier, names: files.names)
+                resumeFiles(files, names: files.names)
             }
         }
         let saved: PositionedDraftRead
@@ -388,11 +388,46 @@ extension ComposerController {
         earlierMessage == nil && canSeparateMessage
     }
 
-    private var canSeparateMessage: Bool {
+    var canChangeDraft: Bool {
         draftKey?.thread == .main && model.mode == model.restingMode && draftRestored && !draftSendCheckPending &&
             !textView.hasMarkedText() && !startingPoll && !holdsSave && !needsDraftReview &&
-            notice == nil && sendsInFlight == 0 && heldSend == nil &&
-            (!textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil)
+            notice == nil && sendsInFlight == 0 && heldSend == nil
+    }
+
+    private var canSeparateMessage: Bool {
+        canChangeDraft && (!textView.string.isEmpty || !attachments.isEmpty || pollForDraft != nil)
+    }
+
+    /// Switch drafts in place. Never insert the old text into this message or carry its
+    /// attachments, poll answers or undo history across the switch.
+    func chooseDraft(_ index: Int, from shown: EarlierMessage) {
+        guard canChangeDraft, let draftKey, earlierMessage == shown, let picked = shown.entry(at: index) else { return }
+        let keeper = drafts as? DraftKeeper
+        var rest = shown.removing(index)
+        if canSeparateMessage {
+            guard attachments.isEmpty || selectedFiles != nil && keeper?.files(for: draftKey) === selectedFiles else { return }
+            let position = draftPosition?.keeping(rest)
+            guard let waiting = EarlierMessage(textView.document, position: position) else {
+                setNotice(.draftTooLongToSetAside)
+                return
+            }
+            rest = waiting
+        }
+        let files = keeper?.chooseFiles(at: index, from: shown, settingAside: selectedFiles, in: rest, for: draftKey)
+        _ = takeAttachments()
+        earlierMessage = rest
+        recentTextSend = nil
+        pollDraft = picked.position?.poll
+        pendingAnswer = picked.position?.answer
+        textView.setDocument(picked.document, position: picked.position)
+        resumeFiles(files, names: picked.position?.fileNames ?? [])
+        textView.undoManager?.removeAllActions()
+        stateChanged()
+        if let window, window.makeFirstResponder(textView) {
+            _ = resumePollAnswer(in: window)
+        }
+        draftChanged = true
+        keepDraftNow()
     }
 
     @discardableResult
@@ -418,21 +453,14 @@ extension ComposerController {
     }
 
     func joinEarlierMessage() {
-        guard let earlierMessage, let previous = earlierMessage.read(), !textView.hasMarkedText(), pollDraft == nil,
+        guard let earlierMessage, !textView.hasMarkedText(), pollDraft == nil,
               sendsInFlight == 0, heldSend == nil else { return }
         if earlierHasExtras {
             guard textView.string.isEmpty, attachments.isEmpty else { return }
-            self.earlierMessage = previous.position?.earlier
-            pollDraft = previous.position?.poll
-            pendingAnswer = previous.position?.answer
-            textView.setDocument(previous.document, position: previous.position)
-            resumeEarlierFiles(earlierMessage, names: previous.position?.fileNames ?? [])
-            textView.undoManager?.removeAllActions()
-            scheduleDraftSave()
-            stateChanged()
-            window?.makeFirstResponder(textView)
+            chooseDraft(0, from: earlierMessage)
             return
         }
+        guard let previous = earlierMessage.read() else { return }
         textView.asUndoGroup {
             if textView.string.isEmpty {
                 textView.setDocument(previous.document, position: previous.position)

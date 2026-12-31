@@ -295,6 +295,101 @@ struct DraftSentTests {
         #expect(!editor.needsDraftReview && view.string.isEmpty && editor.attachments.isEmpty)
     }
 
+    @Test func thePencilChoosesOneMessageAndSendsOnlyThatOne() async throws {
+        let keeper = DraftKeeper(store: try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey()))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        surface.frame = CGRect(x: 0, y: 0, width: 830, height: 200)
+        surface.bind(writer)
+        await writer.restoreDraft()
+        let view = writer.textView
+        view.insertText("Where should we meet?", replacementRange: view.selectedRange())
+        view.setSelectedRange(NSRange(location: 6, length: 6))
+        try #require(writer.setDraftAside())
+        view.insertText("Make the second show", replacementRange: view.selectedRange())
+        let menu = try #require(surface.draftMenu())
+        let row = try #require(menu.items.firstIndex { $0.title == "Where should we meet?" })
+        menu.performActionForItem(at: row)
+        #expect(view.string == "Where should we meet?" && view.selectedRange() == NSRange(location: 6, length: 6))
+        #expect(view.undoManager?.canUndo != true)
+        menu.performActionForItem(at: row)
+        #expect(view.string == "Where should we meet?")
+        writer.send()
+        await writer.sendsSettled()
+        #expect(sender.sent.map { $0.content["body"] } == ["Where should we meet?"])
+        let next = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await next.restoreDraft()
+        #expect(next.textView.string == "Make the second show" && next.earlierMessage == nil)
+    }
+
+    @Test func choosingAmongThreeDraftsKeepsTwoFilesWithTheSameNameSeparate() async throws {
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let keeper = DraftKeeper(store: try await DraftStore.open(url, sealing: key))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        await writer.restoreDraft()
+        let first = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "day/Tickets.pdf"))
+        let last = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "night/Tickets.pdf"))
+        let view = writer.textView
+        view.insertText("Morning", replacementRange: view.selectedRange())
+        writer.attach([first])
+        try #require(writer.setDraftAside())
+        view.insertText("What time?", replacementRange: view.selectedRange())
+        writer.beginSeparateMessage()
+        view.insertText("Evening", replacementRange: view.selectedRange())
+        writer.attach([last])
+        writer.chooseDraft(0, from: try #require(writer.earlierMessage))
+        #expect(view.string == "What time?" && writer.attachments.isEmpty)
+        writer.chooseDraft(1, from: try #require(writer.earlierMessage))
+        #expect(view.string == "Morning" && writer.attachments == [first])
+        writer.chooseDraft(1, from: try #require(writer.earlierMessage))
+        #expect(view.string == "Evening" && writer.attachments == [last])
+        await writer.saveDraft()
+        let store = try await DraftStore.open(url, sealing: key)
+        let next = Self.composer(drafts: DraftKeeper(store: store), sender: sender, sent: NoSentTransactions())
+        await next.restoreDraft()
+        #expect(next.textView.string == "Evening" && next.attachments == [.missing("Tickets.pdf")])
+        next.chooseDraft(0, from: try #require(next.earlierMessage))
+        #expect(next.textView.string == "Morning" && next.attachments == [.missing("Tickets.pdf")])
+        next.send()
+        #expect(sender.sent.isEmpty)
+    }
+
+    @Test func aPollAndAQuestionCanBeEditedIndependently() async throws {
+        let keeper = DraftKeeper(store: try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey()))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        let window = ShellWindow(size: CGSize(width: 830, height: 360))
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = surface
+        writer.window = window
+        surface.bind(writer)
+        await writer.restoreDraft()
+        writer.beginPoll()
+        writer.setPollChoice(0, "Today")
+        writer.setPollChoice(1, "Tomorrow")
+        ComposerSurfaceTests.lay(surface)
+        let field = surface.pollRow.fields[1]
+        try #require(window.makeFirstResponder(field))
+        let selection = NSRange(location: 2, length: 4)
+        (field.currentEditor() as? NSTextView)?.setSelectedRange(selection)
+        let poll = try #require(writer.pollForDraft)
+        try #require(writer.setDraftAside())
+        window.makeFirstResponder(writer.textView)
+        writer.textView.insertText("Are you in?", replacementRange: writer.textView.selectedRange())
+        writer.chooseDraft(0, from: try #require(writer.earlierMessage))
+        ComposerSurfaceTests.lay(surface)
+        #expect(writer.pollForDraft == poll && writer.textView.string.isEmpty && !surface.draftsButton.isHidden)
+        #expect(field.currentEditor() === window.firstResponder && (field.currentEditor() as? NSTextView)?.selectedRange() == selection)
+        writer.chooseDraft(0, from: try #require(writer.earlierMessage))
+        #expect(writer.pollDraft == nil && writer.textView.string == "Are you in?")
+        #expect(writer.earlierMessage?.read()?.position?.poll == poll && sender.sent.isEmpty)
+    }
+
     @Test func laterNotesCannotTakeAnEarlierFilesAccess() async throws {
         let url = try Self.file()
         let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "Tickets.pdf"))

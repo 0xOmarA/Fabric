@@ -184,13 +184,24 @@ nonisolated struct EarlierMessage: Equatable, Sendable {
         entries.suffix(earlier.count).elementsEqual(earlier.entries)
     }
 
-    func read() -> (document: RichDocument, position: DraftEditingPosition?)? {
-        guard let encoded = entries.first?.revealForDisplay(), let bytes = Data(base64Encoded: encoded),
+    /// Read just the chosen message, without decoding any other draft into its editor.
+    func entry(at index: Int) -> (document: RichDocument, position: DraftEditingPosition?)? {
+        guard entries.indices.contains(index), let bytes = Data(base64Encoded: entries[index].revealForDisplay()),
               let text = String(data: bytes, encoding: .utf8) else { return nil }
         let (body, position) = DraftEditingPosition.unpack(text)
         guard position?.earlier == nil else { return nil }
-        let rest = count > 1 ? EarlierMessage(entries: Array(entries.dropFirst())).appending(to: position) : position
-        return (RichContent.draft(html: body), rest)
+        return (RichContent.draft(html: body), position)
+    }
+
+    func removing(_ index: Int) -> Self? {
+        var rest = entries
+        rest.remove(at: index)
+        return rest.isEmpty ? nil : Self(entries: rest)
+    }
+
+    func read() -> (document: RichDocument, position: DraftEditingPosition?)? {
+        guard let first = entry(at: 0) else { return nil }
+        return (first.document, removing(0)?.appending(to: first.position) ?? first.position)
     }
 
     func appending(to position: DraftEditingPosition?) -> DraftEditingPosition {

@@ -459,9 +459,8 @@ package final class ComposerController: NSObject {
 
     /// A resumed note recovers only its own selections. On a fresh launch,
     /// names are reminders and must be picked again as for any other draft.
-    func resumeEarlierFiles(_ earlier: EarlierMessage, names: [String]) {
-        guard let draftKey, !names.isEmpty else { return }
-        let files = (drafts as? DraftKeeper)?.files(for: earlier, in: draftKey)
+    func resumeFiles(_ files: DraftFiles?, names: [String]) {
+        guard !names.isEmpty else { return }
         attachments = files?.names == names ? files?.items ?? [] : names.map(ComposerAttachment.missing)
         host?.composerAttachmentsChanged(self)
     }

@@ -42,7 +42,8 @@ package final class DraftKeeper: DraftStoring {
     private var selections: [TimelineKey: DraftFiles] = [:]
     /// File access never goes to disk. Keep a separate selection only while
     /// its note is set aside in this exact account and conversation.
-    private var earlierFiles: [TimelineKey: (message: EarlierMessage, files: DraftFiles)] = [:]
+    private typealias HeldFiles = (message: EarlierMessage, files: DraftFiles)
+    private var earlierFiles: [TimelineKey: [HeldFiles]] = [:]
     /// Pending removals that a concurrent draft listing must take into account.
     private var removalsInFlight = 0
     /// The retry loops, made with the first hand-over's activity.
@@ -125,23 +126,44 @@ package final class DraftKeeper: DraftStoring {
     /// Keep one selection with its exact draft. New text can go above it,
     /// but never replace its access with a different selection.
     func keepEarlierFiles(_ message: EarlierMessage, for key: TimelineKey) -> Bool {
-        if let kept = earlierFiles[key], message.count > kept.message.count, message.includes(kept.message) {
+        if earlierFiles[key]?.contains(where: { message.count > $0.message.count && message.includes($0.message) }) == true {
             return selections[key] == nil
         }
-        if let files = selections[key] { earlierFiles[key] = (message, files) }
+        if let files = selections[key] { earlierFiles[key] = [(message, files)] }
         else { earlierFiles[key] = nil }
         return true
     }
 
     func files(for message: EarlierMessage, in key: TimelineKey) -> DraftFiles? {
-        guard let kept = earlierFiles[key], kept.message == message else { return nil }
-        return kept.files
+        earlierFiles[key]?.first(where: { $0.message == message })?.files
+    }
+
+    /// Move only the chosen draft's live file access to the editor. The others stay with the
+    /// same entries even when captions or file names are identical. No paths are persisted.
+    func chooseFiles(at index: Int, from earlier: EarlierMessage, settingAside current: DraftFiles?,
+                     in remaining: EarlierMessage?, for key: TimelineKey) -> DraftFiles? {
+        var selected: DraftFiles?
+        var pending: [HeldFiles] = []
+        for kept in earlierFiles[key] ?? [] where earlier.includes(kept.message) {
+            let start = earlier.count - kept.message.count
+            if index == start {
+                selected = kept.files
+            } else if index > start, let shortened = kept.message.removing(index - start) {
+                pending.append((shortened, kept.files))
+            } else {
+                pending.append(kept)
+            }
+        }
+        if let current, let remaining { pending.append((remaining, current)) }
+        earlierFiles[key] = pending.isEmpty ? nil : pending
+        selections[key] = nil
+        return selected
     }
 
     /// End the earlier selection's ownership before a new message can
     /// be sent or handed off, including in the same event as Set Aside.
     func writingSeparately(from message: EarlierMessage, in key: TimelineKey) {
-        guard let selected = selections[key], let kept = earlierFiles[key], selected === kept.files, kept.message == message else { return }
+        guard let selected = selections[key], selected === files(for: message, in: key) else { return }
         selections[key] = nil
     }
 
@@ -357,11 +379,12 @@ package final class DraftKeeper: DraftStoring {
         generation &+= 1
         listedDrafts[key] = nil
         if let kept = earlierFiles[key] {
-            if position?.earlier?.includes(kept.message) == true {
-                if selections[key] === kept.files { selections[key] = nil }
-            } else if selections[key] !== kept.files {
-                earlierFiles[key] = nil
+            let pending = kept.filter { item in
+                guard position?.earlier?.includes(item.message) == true else { return selections[key] === item.files }
+                if selections[key] === item.files { selections[key] = nil }
+                return true
             }
+            earlierFiles[key] = pending.isEmpty ? nil : pending
         }
         held[key] = HeldDraft(document: document, position: position, generation: generation, savedAt: now())
         changed()
