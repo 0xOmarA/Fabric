@@ -283,7 +283,10 @@ struct InlineEditorTests {
         other.makeFirstResponder(second.controller.textView)
         #expect(boxes.map(\.formattingShown) == [false, false, true])
         main.makeFirstResponder(room.controller.textView)
-        #expect(boxes.map(\.formattingShown) == [true, true, true])
+        #expect(boxes.map(\.formattingShown) == [true, false, true])
+        main.makeFirstResponder(reply.controller.textView)
+        #expect(boxes.map(\.formattingShown) == [false, true, true])
+        #expect(choice.shown)
     }
 
     /// With the focus in the editor its bar's glyphs are Slack's dark focused grey and its edge darkens to the message

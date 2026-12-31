@@ -460,9 +460,6 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
                 self?.replyHeightChanged(root)
             }
         }
-        replySurface.formatting.observe(self) { [weak self] in
-            self?.restingBoxesChanged()
-        }
         services.people?.onPhoto = { [weak self] _ in
             self?.photosArrived()
         }

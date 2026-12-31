@@ -49,8 +49,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var usesLargeText: Bool { fieldTypography.pointSize >= 28 }
     /// Keep the tools with the field being edited, without changing the draft's height.
     package var formattingShown: Bool {
-        resting == nil && formatting.shown && !usesLargeText
-            && !showsReplyPrompt && formatting.editor(in: composer?.window) == nil
+        guard resting == nil, formatting.shown, !usesLargeText, !showsReplyPrompt else { return false }
+        guard let writer = formatting.visibleWriter(in: composer?.window) else { return true }
+        return writer === composer
     }
     /// The placeholder as drawn, cut to its width.
     package private(set) var placeholder = ComposerPlaceholder(lead: "", glyph: nil, name: nil, suffix: nil)
@@ -372,7 +373,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         buildContent()
         buildStrip()
         formatting.observe(self) { [weak self] in
-            self?.refresh()
+            if self?.resting == nil { self?.refresh() }
         }
     }
 
@@ -1813,15 +1814,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Aa shows or hides the formatting row.
     @objc private func toggleFormatting(_ sender: Any?) {
-        if let composer, formatting.editor(in: composer.window) != nil {
-            composer.window?.makeFirstResponder(composer.textView)
-            if !usesLargeText && !compactFormatting {
-                setFormattingShown(true)
-                return
-            }
+        // Taking the keyboard can itself move the tools. Act on the button
+        // the person pressed, before either box changes its presentation.
+        let expand = !formattingShown
+        if let composer, let window = composer.window, formatting.lastWriter(in: window) !== composer {
+            guard window.makeFirstResponder(composer.textView) else { return }
         }
         guard usesLargeText || compactFormatting else {
-            setFormattingShown(!formattingShown)
+            setFormattingShown(expand)
             layoutSubtreeIfNeeded()
             if formattingShown, FormKit.window(of: self) != nil, !ComposerToolMotion.reduced {
                 let reveal = CABasicAnimation(keyPath: "opacity")
@@ -2108,7 +2108,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textFocused = composer?.window?.firstResponder === view
         view.focusChanged = { [weak view, weak self] focused in
             if focused { self?.installedPoll?.lastAnswer = nil }
-            if focused { self?.formatting.showTools(for: nil, in: self?.composer?.window) }
+            if focused, let composer = self?.composer { self?.formatting.setWriter(composer, in: composer.window) }
             // Hiding the glass resigns the field without anyone leaving it; the row is hidden with it and keeps the
             // focus it showed until the field really loses or gains the focus.
             self?.textFocused = focused || view?.isHiddenOrHasHiddenAncestor == true

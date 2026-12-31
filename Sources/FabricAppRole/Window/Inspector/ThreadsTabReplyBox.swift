@@ -153,8 +153,8 @@ extension ThreadListViewController {
         replied(root, newest)
     }
 
-    /// The formatting bar was shown or hidden: every card's box takes its new height, the first row in view held at its
-    /// place, so the box being typed in does not move when a card above it changes.
+    /// A change to draft previews or the available space can change reply heights.
+    /// Preserve the reading position when a box above the live reply changes size.
     func restingBoxesChanged() {
         guard let width = layoutWidth else {
             return

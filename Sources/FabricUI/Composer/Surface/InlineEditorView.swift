@@ -61,9 +61,9 @@ package final class InlineEditorView: ComposerFlippedView {
     /// Whether the track showed at the last measure.
     private var trackShown = false
     private var compactFormatting = false
-    var ownsTools: Bool { formatting.editor(in: composer.window) === composer }
+    var wasWriting: Bool { formatting.lastWriter(in: composer.window) === composer }
     private var showsFormats: Bool {
-        formatting.shown && (composer.window == nil || ownsTools)
+        formatting.shown && (composer.window == nil || wasWriting)
     }
 
     package private(set) lazy var formattingRow = ComposerFormattingRow(
@@ -163,7 +163,7 @@ package final class InlineEditorView: ComposerFlippedView {
         addSubview(edge)
         feedback.install(in: self)
         view.focusChanged = { [weak self] focused in
-            if focused, let composer = self?.composer { self?.formatting.showTools(for: composer, in: composer.window) }
+            if focused, let composer = self?.composer { self?.formatting.setWriter(composer, in: composer.window) }
             self?.textFocused = focused
             self?.refresh()
         }

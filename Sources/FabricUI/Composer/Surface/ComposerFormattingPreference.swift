@@ -1,8 +1,8 @@
 internal import AppKit
 
-/// Whether the message boxes show Slack's formatting bar (Aa), one choice for every composer of a window's app
-/// (DESIGN.md 3.11.7): Aa in the conversation's box shows or hides the bar in the thread's box and in an edit too. Slack
-/// shows its bar until the person hides it, so it starts shown. The boxes' emoji picker keeps its default skin tone here
+/// Aa stores one formatting preference. Each window shows the tools beside the
+/// message being written, including an inline edit or a thread reply.
+/// The boxes' emoji picker keeps its default skin tone here
 /// too (C50), one choice for every box, none until the person picks one, and so do its spelling choices
 /// (`ComposerSpellingPreference`). The app builds one from its stored preferences
 /// and keeps every change there (`keep`, `keepSkinTone`), so the choices come back after a relaunch; a test builds one
@@ -24,27 +24,39 @@ package final class ComposerFormattingPreference {
             notify()
         }
     }
-    /// An edit borrows the tools of the drafts in its window. Keep the owner
-    /// while opening a menu or a sheet, and never persist this focus change.
-    private let edits = NSMapTable<NSWindow, ComposerController>.weakToWeakObjects()
+    /// Remember where typing belonged even when the sidebar has taken focus
+    /// and the departing conversation is no longer attached to its window.
+    private let writers = NSMapTable<NSWindow, ComposerController>.weakToWeakObjects()
 
-    func editor(in window: NSWindow?) -> ComposerController? {
-        window.flatMap { edits.object(forKey: $0) }
+    func lastWriter(in window: NSWindow?) -> ComposerController? {
+        window.flatMap { writers.object(forKey: $0) }
     }
 
-    func showTools(for editor: ComposerController?, in window: NSWindow?) {
-        guard let window, edits.object(forKey: window) !== editor else { return }
+    /// An editor that left the window shouldn't hide the next writer's tools.
+    func visibleWriter(in window: NSWindow?) -> ComposerController? {
+        guard let window, let writer = lastWriter(in: window),
+              FormKit.window(of: writer.textView) === window, !writer.textView.isHiddenOrHasHiddenAncestor else { return nil }
+        return writer
+    }
+
+    func setWriter(_ editor: ComposerController?, in window: NSWindow?) {
+        guard let window, writers.object(forKey: window) !== editor else { return }
         if let editor {
-            edits.setObject(editor, forKey: window)
+            writers.setObject(editor, forKey: window)
         } else {
-            edits.removeObject(forKey: window)
+            writers.removeObject(forKey: window)
         }
-        notify()
+        if shown { notify(in: window) }
     }
 
-    private func notify() {
+    private func notify(in window: NSWindow? = nil) {
         observers = observers.filter { $0.target != nil }
-        observers.forEach { $0.changed() }
+        for observer in observers {
+            if let window {
+                guard let view = observer.target as? NSView, FormKit.window(of: view) === window else { continue }
+            }
+            observer.changed()
+        }
     }
     /// The emoji picker's default skin tone.
     package var skinTone: EmojiSkinTone {
