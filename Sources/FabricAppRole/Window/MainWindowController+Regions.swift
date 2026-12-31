@@ -90,6 +90,15 @@ extension MainWindowController {
         }
     }
 
+    /// A detour can interrupt a draft or an edit of a sent message. Only the exact,
+    /// still mounted field can take the next key, even when two editors share a room.
+    func canResumeWriting(in field: ComposerTextView) -> Bool {
+        guard lockedSlots.state == .active, let content = window?.contentView, field.isDescendant(of: content),
+              !field.isHiddenOrHasHiddenAncestor, field.isEditable else { return false }
+        return field === pane.composer?.textView || field === pane.inlineEditor?.composer.textView
+            || field === threadCard.composer?.textView || field === threadCard.inlineEditor?.composer.textView
+    }
+
     /// The region holding keyboard focus now, if any.
     package var focusedRegion: FocusRegion? {
         // A field editor is a subview of the field it edits, so the toolbar's search field reads as no region.

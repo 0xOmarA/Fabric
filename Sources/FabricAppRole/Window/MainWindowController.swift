@@ -369,7 +369,7 @@ package final class MainWindowController: NSWindowController {
     /// A thread waiting for its root before it replaces the right card.
     var threadCardOpening: ThreadCardOpening?
     /// The editor that had focus when the thread opened. Never follows the room across editor replacements.
-    weak var interruptedRoomEditor: ComposerController?
+    weak var interruptedRoomEditor: ComposerTextView?
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.

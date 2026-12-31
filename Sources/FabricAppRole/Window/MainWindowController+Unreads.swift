@@ -42,9 +42,7 @@ extension MainWindowController {
     /// Typing from the list and dismissing it return to the same writer.
     /// A different conversation or a closed thread cannot take its place.
     func resumeFromUnreads(_ editor: ComposerTextView) -> Bool {
-        guard let window, let content = window.contentView, editor.isDescendant(of: content),
-              !editor.isHiddenOrHasHiddenAncestor,
-              editor === pane.composer?.textView || editor === threadCard.composer?.textView else { return false }
+        guard let window, canResumeWriting(in: editor) else { return false }
         return window.makeFirstResponder(editor)
     }
 

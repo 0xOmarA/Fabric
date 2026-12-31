@@ -110,6 +110,49 @@ struct EditLifetimeCompositionTests {
         #expect(kinds == before)
     }
 
+    /// A message being corrected can be the very one with its thread open.
+    /// Closing the panel or glancing at Unreads must not create an unrelated draft.
+    @Test(arguments: [true, false])
+    func closeThreadWhileCorrectingTheOriginalMessage(threadFirst: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "atnine sharp")])
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        SearchWindowTests.resize(shell, to: NSSize(width: 1320, height: 840))
+        try await open.showRoomWithRows(open.rooms[0])
+        let draft = try #require(controller.pane.composer)
+        await open.scene.settle { draft.draftRestored }
+        if threadFirst {
+            controller.openThread(Self.own, in: open.timelineKey)
+            await open.scene.settle { controller.threadCard.composer?.draftRestored == true }
+        }
+        let row = try #require(controller.timeline.displayed.first { $0.id == .item(.event(Self.own)) })
+        controller.pane.perform(.edit, on: row, in: open.timelineKey)
+        let field = try #require(controller.pane.inlineEditor?.composer.textView)
+        field.setSelectedRange(NSRange(location: 2, length: 0))
+        try #require(shell.firstResponder === field)
+        if !threadFirst {
+            controller.openThread(Self.own, in: open.timelineKey)
+            await open.scene.settle { controller.threadCard.composer?.draftRestored == true }
+            try #require(shell.firstResponder === controller.threadCard.composer?.textView)
+        }
+        controller.closeThread()
+        #expect(shell.firstResponder === field)
+        let space = try ComposerFocusRealWindowTests.key(" ", shell, code: 49)
+        if threadFirst { shell.sendEvent(space) }
+        let all = try #require(ConversationMenuTests.key("a", [.command, .shift], in: shell))
+        try #require(shell.performKeyEquivalent(with: all))
+        let list = try #require(controller.unreadsList)
+        try #require(shell.firstResponder === list.keyboardTarget)
+        if threadFirst { shell.sendEvent(try ComposerFocusRealWindowTests.key("\u{1b}", shell, code: 53)) }
+        else { shell.sendEvent(space) } // The first correction comes directly from the list.
+        #expect(shell.firstResponder === field && field.string == "at nine sharp")
+        field.setSelectedRange(NSRange(location: 3, length: 4))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("1", shell, code: 18))
+        #expect(shell.firstResponder === field && field.string == "at 1 sharp")
+        #expect(draft.textView.string.isEmpty)
+        await open.close()
+    }
+
     /// The selection in a parked edit and the unrelated draft below it both survive the detour.
     /// Keys queued by Back belong to the field the person was using, even when both fields have text.
     @Test(arguments: [true, false])

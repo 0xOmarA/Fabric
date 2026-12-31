@@ -139,7 +139,8 @@ package final class ReturningComposer {
     /// A warm transcript can be ready before the first read of its saved text and selection.
     @discardableResult
     package static func waitForDraft(in composer: ComposerController?, answering: Bool = false) -> NSTextView? {
-        guard let composer, !composer.changedByPerson, let draft = composer.draftKey,
+        // An inline edit already has the message. It shares the room key but never loads the room draft.
+        guard let composer, !composer.isEditing, !composer.changedByPerson, let draft = composer.draftKey,
             let window = composer.window as? ShellWindow, window.returningComposer == nil, window.firstResponder === composer.textView
         else { return nil }
         if composer.draftRestored {

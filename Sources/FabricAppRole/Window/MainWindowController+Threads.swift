@@ -447,7 +447,10 @@ extension MainWindowController {
         }
         cancelThreadOpening()
         if place == nil, let current = threadCard.content, current.room == timeline.room, current.root == root, split.isRightCardShown {
-            if jump?.focusComposer != false { threadCard.focusComposer() }
+            if jump?.focusComposer != false {
+                rememberRoomWriter()
+                threadCard.focusComposer()
+            }
             if let navigation { resumeHistoryTyping(navigation, in: threadCard.composer) }
             applyThreadJump(jump, root: root)
             return
@@ -635,13 +638,19 @@ extension MainWindowController {
         }
     }
 
+    /// Opening another thread from this one keeps the original return point.
+    private func rememberRoomWriter() {
+        if let field = window?.firstResponder as? ComposerTextView,
+           field === pane.composer?.textView || field === pane.inlineEditor?.composer.textView {
+            interruptedRoomEditor = field
+        }
+    }
+
     /// Swaps the header, rows and composer in one turn, at the root or at the place history saved.
     private func showThread(_ opening: ThreadCardOpening, rootItem: TimelineItem, session: AccountSession) {
         opening.model.contentApplied = {}
         threadCardOpening = nil
-        if let editor = pane.composer, window?.firstResponder === editor.textView {
-            interruptedRoomEditor = editor
-        }
+        rememberRoomWriter()
         saveThreadDraft()
         yieldProfilePanel()
         let timeline = opening.conversation
@@ -779,8 +788,9 @@ extension MainWindowController {
         guard case .thread = inspector.content else {
             return
         }
-        let editor: ComposerController? = switch focusedRegion {
-        case .composer: pane.composer
+        let editor: ComposerTextView? = switch focusedRegion {
+        case .composer: pane.composer?.textView
+        case .conversation: window?.firstResponder as? ComposerTextView
         // Escape from the reply editor moves to reading. Closing from
         // there returns to the room's messages, just as F6 can.
         case .rightCard: window?.firstResponder === threadCard.timeline.table ? nil : interruptedRoomEditor
@@ -800,8 +810,8 @@ extension MainWindowController {
             focus.unregister(.rightCard)
             return
         }
-        if let editor, editor === pane.composer, !editor.textView.isHiddenOrHasHiddenAncestor {
-            releaseRightCardFocus(otherwise: editor.textView)
+        if let editor, canResumeWriting(in: editor) {
+            releaseRightCardFocus(otherwise: editor)
         } else {
             releaseRightCardFocus(otherwise: timeline.table)
         }
