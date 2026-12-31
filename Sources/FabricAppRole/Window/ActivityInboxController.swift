@@ -1088,7 +1088,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         }
         let glyph = isInvitation ? ActivityReasons.invitation : reason
         if glyphs[glyph] == nil { glyphs[glyph] = ActivityFeedCopy.glyph(glyph, label: context) }
-        return ActivityFeedRow(
+        var row = ActivityFeedRow(
             id: group.id, sender: sender, senderID: isInvitation ? preview.actor?.rawValue : nil,
             invitationRoom: isInvitation && available ? room : nil, context: context, preview: text, pills: pills,
             time: timeText(time, now: now),
@@ -1098,6 +1098,12 @@ final class ActivityInboxController: ProgrammaticViewController {
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
             threadSubject: inSubject == nil ? subject ?? earlier : nil, reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
             allowsMarkUnread: preview.reaction == nil, searchMatch: inReply ?? inSubject)
+        if reason == .direct, group.isOneToOne, preview.reaction == nil, case .message(_, _, nil) = preview.target {
+            row.isDirectMessage = true
+            // The selected tab already names the source. Keep it in the spoken row.
+            if selected == "direct", density == .detailed { row.reason = nil }
+        }
+        return row
     }
 
     private func matchingTerm(in line: String) -> NSRange? {

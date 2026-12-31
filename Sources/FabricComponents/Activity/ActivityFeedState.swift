@@ -66,6 +66,8 @@ package struct ActivityFeedRow {
     package var invitationRoom: String?
     package var hasSenderLink: Bool
     package var context: String
+    /// A one-to-one message has no separate room name to read.
+    package var isDirectMessage = false
     /// The opening line of a discussion, distinct from the reply itself.
     package var threadSubject: String?
     package var preview: String

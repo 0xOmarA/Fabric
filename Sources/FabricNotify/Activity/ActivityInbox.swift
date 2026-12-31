@@ -56,7 +56,7 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     /// The current room summary, independent of the notification sources enabled in this view.
     package let isDirect: Bool
     package let isOneToOne: Bool
-    /// Recent messages in the same unread DM, oldest first. The newest
+    /// Recent messages in the same DM, oldest first. The newest
     /// preview still owns its target, timestamp, mentions and reply state.
     package let precedingText: [UserText]
     /// The newest visible message is the one described by the preview.
@@ -393,14 +393,14 @@ package struct ActivityInbox: Sendable {
         } else {
             directMessage = nil
         }
-        if directMessage != nil, newest.unread, members.count > 1, case .text = preview.message,
+        if directMessage != nil, members.count > 1, case .text = preview.message,
             case .message(let room, let latest, _) = preview.target {
             // “Thanks!” should not replace the question it followed. Stay
             // inside this query's visible members and use the same checked
             // content as the latest message, including edits and redactions.
             let adjacent = try TranscriptRules.before(latest, in: snapshot)
             for (prior, id) in zip(members.dropFirst(), adjacent) {
-                guard prior.unread, prior.room == newest.room, prior.actor == newest.actor,
+                guard prior.room == newest.room, prior.actor == newest.actor,
                       prior.reasons.contains(.direct), prior.reaction == nil,
                       let source = try target(for: prior, in: snapshot), case .message(room, id, nil) = source,
                       case .text(let text) = try message(source, member: prior, plainMessage: nil, builder: builder, in: snapshot).message,

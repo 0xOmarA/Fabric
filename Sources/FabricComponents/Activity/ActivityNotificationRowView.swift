@@ -91,7 +91,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     /// the same columns when moving between one notification and a group.
     private static let groupedCountSpace: CGFloat = 44
     private static let statusGap: CGFloat = 16
-    /// The first entry's actions are inside the row. Leave room even before hover so the preview never rewraps.
+    /// Reserve space in every detailed row so its preview never rewraps on hover.
     private static let actionsInset = RowActionsBarMetrics.box(buttons: 3, inRow: .zero).width + 16 + 8
 
     package static func height(for density: ActivityFeedDensity, scale: CGFloat) -> CGFloat {
@@ -109,6 +109,12 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private static func handleHeight(_ row: ActivityFeedRow?, scale: CGFloat) -> CGFloat {
         guard let id = row?.senderID, row?.sender != id else { return 0 }
         return ceil(16.25 * scale)
+    }
+
+    /// At regular text sizes a personal message can keep its source and status
+    /// beside the sender. Leave the separate line for larger text and full IDs.
+    private static func personalHeader(_ row: ActivityFeedRow, _ density: ActivityFeedDensity, _ scale: CGFloat) -> Bool {
+        density == .detailed && row.isDirectMessage && row.senderID == nil && scale <= 1.2
     }
 
     /// Measures the words at the same width and font as they draw.
@@ -131,6 +137,10 @@ package final class ActivityNotificationRowView: NSTableCellView {
             let end = reservesActions && !wide ? actionsInset : 20
             let textWidth = max(1, width - detailedTextX - end - reasonWidth - (selecting || row.checked ? selectionShift : 0))
             preview = words.height(width: textWidth)
+        }
+        if personalHeader(row, density, style.scale) {
+            let previous = row.threadSubject == nil ? 0 : 22.5 * style.scale
+            return top + nameBand(style.scale) + previous + preview + 13
         }
         let hasDetail = (density == .detailed && !row.context.isEmpty) || row.status?.isEmpty == false
         let handle = wide ? handleHeight(row, scale: style.scale) : 0
@@ -223,17 +233,25 @@ package final class ActivityNotificationRowView: NSTableCellView {
         timestamp.toolTip = row.absoluteTime
         timestamp.font = style.controlFont(min(20, 13 * style.scale))
         timestamp.textColor = style.rowMeta
-        context.stringValue = if density == .detailed, let subject = row.threadSubject {
+        let personal = Self.personalHeader(row, density, style.scale)
+        context.stringValue = if personal {
+            row.threadSubject ?? ""
+        } else if density == .detailed, let subject = row.threadSubject {
             row.context + "  ·  " + subject
         } else { row.context }
         if context.toolTip != row.threadSubject { context.toolTip = row.threadSubject }
         subject.stringValue = density == .dense ? row.threadSubject.map { "·   " + $0 } ?? "" : ""
         subject.font = style.font(13)
         subject.textColor = style.rowMeta
-        context.font = style.font(13, emphasized: density == .dense && unread)
-        context.textColor = style.rowMeta
-        stateLabel.stringValue = row.status ?? ""
-        stateLabel.font = context.font
+        let meta = style.font(13, emphasized: density == .dense && unread)
+        context.font = personal ? style.font(15) : meta
+        context.textColor = personal ? ink : style.rowMeta
+        if personal, row.reason == nil {
+            stateLabel.stringValue = row.status.map { "·  " + $0 } ?? ""
+        } else {
+            stateLabel.stringValue = row.status ?? (personal ? row.context : "")
+        }
+        stateLabel.font = meta
         stateLabel.textColor = style.rowMeta
         heading.stringValue = row.heading ?? ""
         heading.font = style.controlFont(13, emphasized: true)
@@ -397,7 +415,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         if !wide { timestamp.isHidden = false }
         let timeWidth = ceil(timestamp.attributedStringValue.size().width)
         let middle = top + 13.75 + 11.25 * style.scale
-        let headerEnd = end - (wide ? countColumn : badgeSpace)
+        let personal = row.map { Self.personalHeader($0, density, style.scale) } == true
+        let originSpace: CGFloat = personal && reason.image != nil ? 28 : 0
+        let headerEnd = end - (wide ? countColumn : badgeSpace) - originSpace
         let actionRoom = sharesCountSpace ? actionWidth - badgeSpace : actionWidth
         let reserved = wide ? max(timeWidth, actionRoom) + 8 : min(80, timeWidth + 8)
         let timeX = layoutSender(x: x, top: top + 13.75, width: max(0, headerEnd - x - reserved))
@@ -410,13 +430,27 @@ package final class ActivityNotificationRowView: NSTableCellView {
             place(senderID, x: x, lineTop: top + Self.nameBand(style.scale), line: handle, width: max(0, end - x))
         }
         let hasContext = density == .detailed && !context.stringValue.isEmpty
-        let reasonBesidePreview = reason.image != nil && !hasContext && row?.preview.isEmpty == false
+        let reasonBesidePreview = !personal && reason.image != nil && !hasContext && row?.preview.isEmpty == false
         let previewX = x + (reasonBesidePreview ? Self.previewReasonWidth : 0)
         let textWidth = max(1, end - previewX)
         let wordsHeight = words?.height(width: textWidth) ?? 22.5 * style.scale
         let afterName = top + Self.nameBand(style.scale) + handle
-        let previewY = afterName + (hasContext ? Self.detailBand(style.scale) : 0)
+        let detail = personal ? 22.5 * style.scale : Self.detailBand(style.scale)
+        let previewY = afterName + (hasContext ? detail : 0)
         wordsFrame = CGRect(x: previewX, y: previewY, width: textWidth, height: wordsHeight)
+        place(checkbox, CGRect(x: 12, y: wordsFrame.minY + 11.25 * style.scale - 8, width: 16, height: 16))
+        context.isHidden = !hasContext
+        if personal {
+            let source = clockX + clockWidth + badgeSpace + 8
+            reason.isHidden = originSpace == 0
+            place(reason, CGRect(x: source, y: middle - 8, width: 16, height: 16))
+            let labelX = source + (originSpace > 0 ? 20 : 0)
+            let width = ceil(stateLabel.attributedStringValue.size().width)
+            stateLabel.isHidden = width == 0 || labelX + width > end
+            place(stateLabel, x: labelX, lineTop: middle - 8.125 * style.scale, line: 16.25 * style.scale, width: width)
+            place(context, x: previewX, lineTop: afterName, line: detail, width: textWidth)
+            return
+        }
         let detailY = hasContext ? afterName : wordsFrame.maxY + 8
         let reasonBesideContext = reason.image != nil && hasContext
         let reasonY = reasonBesidePreview ? wordsFrame.minY + (22.5 * style.scale - 16) / 2 : detailY + 8.125 * style.scale - 8
@@ -429,11 +463,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         place(context, x: contextX, lineTop: detailY, line: 16.25 * style.scale, width: contextWidth)
         let stateX = hasContext ? contextX + contextWidth + Self.statusGap : previewX
         place(stateLabel, x: stateX, lineTop: detailY, line: 16.25 * style.scale, width: max(0, end - stateX))
-        context.isHidden = !hasContext
         // A clipped “Replied to an earlier message” would make the latest
         // question look answered. Keep the full status in the spoken row.
         stateLabel.isHidden = stateLabel.stringValue.isEmpty || (hasContext && stateLabel.attributedStringValue.size().width > end - stateX)
-        place(checkbox, CGRect(x: 12, y: wordsFrame.minY + 11.25 * style.scale - 8, width: 16, height: 16))
     }
 
     var showsMark: Bool {
@@ -584,7 +616,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let shift = isSelecting || row.checked ? Self.selectionShift : 0
         style.border.setFill()
         CGRect(x: shift, y: bounds.maxY - 1, width: bounds.width - shift, height: 1).fill(using: .sourceOver)
-        if !context.isHidden && !stateLabel.isHidden {
+        if !context.isHidden && !stateLabel.isHidden && !Self.personalHeader(row, density, style.scale) {
             let x = (min(context.frame.maxX, stateLabel.frame.maxX) + max(context.frame.minX, stateLabel.frame.minX)) / 2
             style.rowMeta.setFill()
             NSBezierPath(ovalIn: CGRect(x: x - 1, y: context.frame.midY - 1, width: 2, height: 2)).fill()

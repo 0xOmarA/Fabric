@@ -567,7 +567,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         guard width > 0 else { return [] }
         let selecting = state.checkedCount > 0
         let detailed = state.density == .detailed
-        var heights = state.rows.enumerated().map { index, row -> CGFloat in
+        var heights = state.rows.map { row -> CGFloat in
             var words = rowWords[row.id]
             if detailed, words == nil {
                 let layout = ActivityRowWords(row, style: style, density: .detailed)
@@ -575,7 +575,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
                 words = layout
             }
             return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: width, selecting: selecting,
-                                                      reservesActions: reservesActions(at: index), words: words)
+                                                      reservesActions: reservesActions, words: words)
         }
         if state.hasHistoryFooter {
             heights.append(ActivityHistoryFooter.height(message: state.notices, hasAction: state.olderMentionsAction != nil, width: width, style: style))
@@ -625,15 +625,13 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         updateHoverBar()
     }
 
-    private func reservesActions(at index: Int) -> Bool {
-        index == 0 && state.density == .detailed && state.checkedCount == 0
-    }
+    private var reservesActions: Bool { state.density == .detailed && state.checkedCount == 0 }
 
     private func configure(_ cell: ActivityNotificationRowView, index: Int) {
         guard let row = row(at: index) else { return }
         cell.show(row, density: state.density, style: style, cleared: state.cleared, selecting: state.checkedCount > 0,
                   focused: table.selectedRow == index && table.hasFocus,
-                  hovered: row.id == hoveredRow, reservesActions: reservesActions(at: index), measuredWords: rowWords[row.id]) { [weak self] in self?.onAction($0) }
+                  hovered: row.id == hoveredRow, reservesActions: reservesActions, measuredWords: rowWords[row.id]) { [weak self] in self?.onAction($0) }
     }
 
     // MARK: Hover
@@ -655,8 +653,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         updateHover(at: event.locationInWindow)
     }
 
-    /// The detailed toolbar straddles two rows. Resolve the destination of the move once, regardless
-    /// of which row's exit, entry or toolbar tracking event arrives first.
+    /// A move can reach the toolbar and its row in either tracking order.
     private func updateHover(at windowPoint: CGPoint) {
         guard !keyboardActions, scrollRest == nil else { return }
         let point = convert(windowPoint, from: nil)
@@ -675,7 +672,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         updateHoverBar()
     }
 
-    /// Places the hovered row's buttons over its top trailing corner, as Slack's, and names them for the row.
+    /// Keep each action inside the message it affects, including when a
+    /// neighbouring row is selected or the list is only partly scrolled.
     private func updateHoverBar() {
         guard let id = hoveredRow, state.checkedCount == 0, let index = index(of: id), let item = row(at: index),
             let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ActivityNotificationRowView, !scroll.isHidden
@@ -686,23 +684,18 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         let content = convert(cell.contentFrame, from: cell)
         let width = cell.actionWidth
         let height = 2 * RowActionsBarMetrics.padding + RowActionsBarMetrics.button
-        // Slack brings the first entry's controls inside the row, clear of the filters.
-        // Later rows can straddle the previous entry. Dense actions replace the timestamp.
-        let top: CGFloat
+        let available = content.intersection(scroll.frame)
+        guard available.height >= height else { hideHoverBar(); return }
+        let ideal: CGFloat
         if cell.usesWideLines {
-            top = content.minY + 13.75 + 11.25 * style.scale - height / 2
-        } else if state.density == .detailed {
-            top = content.minY + (index == 0 ? 16 : -26)
+            ideal = content.minY + 13.75 + 11.25 * style.scale - height / 2
         } else {
-            top = content.minY + (content.height - 1 - height) / 2
+            ideal = content.minY + (content.height - 1 - height) / 2
         }
+        let top = min(max(ideal, available.minY), available.maxY - height)
         let inset = state.density == .dense || cell.usesWideLines ? cell.denseActionInset : 16
         let leading = userInterfaceLayoutDirection == .rightToLeft ? inset : bounds.width - inset - width
         let box = CGRect(x: leading, y: top, width: width, height: height)
-        guard box.maxY > scroll.frame.minY, box.minY < scroll.frame.maxY else {
-            hideHoverBar()
-            return
-        }
         let unread = item.unread > 0
         if unread != markShowsRead {
             markHovered.installHoverGlyph(unread ? .markSelectedRead : .markAsUnread)

@@ -38,6 +38,10 @@ struct ActivityInboxTests {
         thanks.originTimestamp += 2
         try await owner.sync(Self.release, [request, location, thanks], origin: LedgerOrigins.live())
         let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityAttentionHandler.apply(.init(.read, ids: Set(before.groups.flatMap(\.members))), in: &txn)
+        }
+        let read = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         try await owner.redact(Self.release, location.id)
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         await owner.release()
@@ -46,6 +50,7 @@ struct ActivityInboxTests {
         #expect(group.open == .message(Self.release, request.id, thread: nil))
         #expect(group.preview.message == .text(UserText("Thanks!")))
         #expect(group.precedingText == [UserText("Can you bring the projector?"), UserText("By the stairs.")])
+        #expect(read.groups.first?.unread == 0 && read.groups.first?.precedingText == group.precedingText)
         #expect(after.groups.first?.preview.message == .text(UserText("Thanks!")))
         #expect(!after.groups.flatMap(\.precedingText).contains(UserText("By the stairs.")))
     }

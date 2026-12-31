@@ -161,6 +161,29 @@ struct ActivityFeedTests {
         #expect(row.accessibilityLabel()?.contains("2 unread, 3 notifications") == true)
     }
 
+    @Test func theQuestionAndFollowUpKeepTheirPlaceWhenTheDMIsRead() throws {
+        var message = ActivityFeedRow(id: "dm", sender: "Tess Wu", context: "Direct message", preview: "The stage looks small.",
+                                      time: "10:25", unread: 2, total: 2, threadSubject: "Are we moving the piano?")
+        message.isDirectMessage = true
+        let cell = ActivityNotificationRowView()
+        func show() -> CGFloat {
+            let height = ActivityNotificationRowView.height(for: message, density: .detailed, style: .system, width: 460)
+            cell.frame = CGRect(x: 0, y: 0, width: 460, height: height)
+            cell.show(message, density: .detailed, style: .system, cleared: false, selecting: false, focused: false) { _ in }
+            cell.layoutSubtreeIfNeeded()
+            return height
+        }
+        let initial = show()
+        let question = try #require(cell.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == message.threadSubject })
+        let position = question.frame
+        message.unread = 0
+        message.status = "You wrote last"
+        let answered = show()
+        #expect(initial == answered && question.frame == position && !question.isHidden)
+        #expect(cell.accessibilityLabel()?.contains("Direct message") == true)
+        #expect(cell.accessibilityLabel()?.contains("You wrote last") == true)
+    }
+
     @Test func recycledRowsReplaceTheirTextStateAndActions() {
         let row = ActivityNotificationRowView()
         let old = ActivityFeedRow(id: "old", sender: "First account", context: "Mention", preview: "Old text", time: "09:03", unread: 1)
@@ -436,12 +459,11 @@ struct ActivityFeedTests {
         second.onHover(second.convert(CGPoint(x: 220, y: second.bounds.midY), to: nil))
         try #require(!bar.isHidden)
         let point = mark.convert(CGPoint(x: mark.bounds.midX, y: 8), to: nil)
-        if density == .detailed {
-            // The top of the mark button overlaps the previous notification.
-            #expect(table.row(at: table.convert(point, from: nil)) == 0)
-            first.onHover(point)
-            second.onHover(point)
-        }
+        let box = second.convert(bar.box, from: bar)
+        #expect(second.contentFrame.contains(box))
+        #expect(table.row(at: table.convert(point, from: nil)) == 1)
+        first.onHover(point)
+        second.onHover(point)
         #expect(!bar.isHidden)
         mark.performClick(nil)
         first.onHover(first.convert(CGPoint(x: 220, y: first.bounds.midY), to: nil))
@@ -716,7 +738,7 @@ struct ActivityFeedTests {
         #expect(positions.count == 1)
     }
 
-    @Test func firstRowLeavesSpaceForActionsWithoutReflowingOnHover() throws {
+    @Test func detailedRowsLeaveSpaceForActionsWithoutReflowingOnHover() throws {
         let style = ActivityFeedStyle.system
         let item = ActivityFeedRow(id: "new", sender: "Ava", context: "Mention", preview: "Can you review the new layout this afternoon?", time: "09:30", unread: 2)
         let height = ActivityNotificationRowView.height(for: item, density: .detailed, style: style, width: 460, reservesActions: true)
@@ -757,7 +779,6 @@ struct ActivityFeedTests {
         feed.layoutSubtreeIfNeeded()
         let content = feed.convert(cell.contentFrame, from: cell)
         let controls = feed.convert(bar.box, from: bar)
-        #expect(controls.minY == content.minY + 16)
         #expect(content.contains(controls))
         let hit = mark.frame
         mark.setHovered(true, animated: false)
