@@ -322,10 +322,18 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
         if empty, let responder = window?.firstResponder as? NSView, responder === table || responder.isDescendant(of: table) {
             window?.makeFirstResponder(pane)
         }
-        emptyState = empty
-            ? SidebarActivityState.empty(
-                title: L10n.unreadsEmptyTitle(), body: L10n.unreadsEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance))
-            : nil
+        if empty {
+            let back = ContentLinkButton(title: backTitle, font: FabricFont.font(.listEmptyBody))
+            back.target = self
+            back.action = #selector(leaveUnreads(_:))
+            emptyState = SidebarActivityState.empty(
+                title: L10n.unreadsEmptyTitle(), body: L10n.unreadsEmptyLine(), back: back, appearance: DesignAppearance(view.effectiveAppearance))
+        } else {
+            if let emptyState, let focus = window?.firstResponder as? NSView, focus.isDescendant(of: emptyState) {
+                window?.makeFirstResponder(pane)
+            }
+            emptyState = nil
+        }
         pane.show(emptyState)
         if !empty, failure == nil, window?.firstResponder === pane {
             window?.makeFirstResponder(table)

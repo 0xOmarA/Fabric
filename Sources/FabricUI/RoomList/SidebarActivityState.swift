@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 package import FabricComponents
 
 /// The sidebar's unread messages and empty state.
@@ -24,12 +24,11 @@ package enum SidebarActivityState {
     }
 
     /// A completed unread queue.
-    package static func empty(title: String, body: String, appearance: DesignAppearance) -> ContentStateView {
+    package static func empty(title: String, body: String, back: NSButton, appearance: DesignAppearance) -> ContentStateView {
         let image = FabricSymbol.image(SymbolUse(.checkmarkCircleFill, FabricMetric.listEmptySymbol)) ?? NSImage()
         let mark = NSImageView(image: image)
         mark.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         let heading = stateLabel(title, role: .listEmptyTitle, colour: .fixed(.nameText), appearance: appearance, lines: 1)
-        let detail = stateLabel(ContentStateView.keepingLastWordsTogether(body), role: .listEmptyBody, colour: .fixed(.metaText), appearance: appearance)
-        return ContentStateView(placement: .sidebar, spokenText: title + ", " + body, illustration: mark, heading: heading, details: [detail])
+        return ContentStateView(placement: .sidebar, spokenText: title + ", " + body, illustration: mark, heading: heading, actions: [back])
     }
 }

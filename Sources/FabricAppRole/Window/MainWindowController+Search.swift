@@ -503,7 +503,14 @@ extension MainWindowController {
             leaveActivityForConversation(in: session)
             // A picked unread message can move the list beside its room.
             // Change widths only when that room is ready to appear.
-            if event != nil, page == nil { session.revealResultOutsideDMs(room, keepingUnreads: true) }
+            if event != nil, page == nil {
+                session.revealResultOutsideDMs(room, keepingUnreads: true)
+            } else if session.listView.showsUnreads {
+                // A destination picked outside the queue belongs to the normal
+                // sidebar. Keep Unreads only when following one of its rows.
+                session.listView.showsUnreads = false
+                followListScope()
+            }
             let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
             let record = event.map { NavigationRecord.event(key.account, room, $0) } ?? .room(key.account, room)
             if case .draftCard = choice { page?.rememberEditor(for: key) }

@@ -16,6 +16,7 @@ package final class MentionsListPane: ProgrammaticView {
     package let back = ActionButtonView()
     /// The native viewport that retains the active table's scroll position.
     package let scrollView = NSScrollView()
+    private let table: MentionsTable
     /// The same neutral background as the other activity cards.
     private let field: ActivityCardField
     /// The field's colour, which the sidebar continues under its foot notices.
@@ -29,6 +30,7 @@ package final class MentionsListPane: ProgrammaticView {
 
     /// A list with the current appearance's ink and its native table.
     package init(heading: String, font: NSFont, ink: NSColor, fill: NSColor, table: MentionsTable) {
+        self.table = table
         self.heading = NSTextField(labelWithString: heading)
         field = ActivityCardField(fill: fill)
         surfaceFill = fill
@@ -53,6 +55,11 @@ package final class MentionsListPane: ProgrammaticView {
 
     /// The pane itself holds the keyboard while the empty state covers its table.
     package override var acceptsFirstResponder: Bool { true }
+
+    /// Escape still leaves the list when its last message has gone.
+    package override func keyDown(with event: NSEvent) {
+        if !table.cancelIfRequested(event) { super.keyDown(with: event) }
+    }
 
     /// Changes the list's visible state while keeping the table's state alive.
     package func show(_ replacement: NSView?) {
@@ -171,13 +178,16 @@ package final class MentionsTable: NSTableView {
     /// The activity pane creates the table from code.
     package required init?(coder: NSCoder) { nil }
 
+    fileprivate func cancelIfRequested(_ event: NSEvent) -> Bool {
+        guard let onCancel, event.keyCode == 53,
+              event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else { return false }
+        onCancel()
+        return true
+    }
+
     /// Only plain horizontal arrows belong to a disclosure. Leave modified navigation to AppKit.
     package override func keyDown(with event: NSEvent) {
-        if openingSelection.take(event) { return }
-        if let onCancel, event.keyCode == 53, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
-            onCancel()
-            return
-        }
+        if openingSelection.take(event) || cancelIfRequested(event) { return }
         if let onDisclosure, selectedRow >= 0, event.keyCode == 123 || event.keyCode == 124,
             event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
             onDisclosure(event.keyCode == 124)

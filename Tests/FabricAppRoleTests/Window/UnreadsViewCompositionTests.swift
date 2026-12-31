@@ -42,6 +42,27 @@ struct UnreadsViewCompositionTests {
         await open.close()
     }
 
+    @Test func theEmptyQueueCanBeDismissedOrLeftForAnotherConversation() async throws {
+        let open = try await OpenWindow.launch(rooms: 2)
+        await open.openRoom(open.rooms[0])
+        await open.scene.settle { open.window.pane.composer?.draftRestored == true }
+        let host = try #require(open.window.window)
+        let field = try #require(open.window.pane.composer?.textView)
+        try #require(host.makeFirstResponder(field))
+        open.window.openAllUnreads()
+        await open.scene.settle { open.window.unreadsList?.showsEmptyState == true }
+        let list = try #require(open.window.unreadsList)
+        #expect(host.firstResponder === list.keyboardTarget)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\u{1b}", host, code: 53))
+        #expect(open.window.unreadsList == nil && host.firstResponder === field)
+        open.window.openAllUnreads()
+        open.window.openPickedRoom(open.rooms[1], mark: .privateRoom, in: open.session)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        #expect(open.window.unreadsList == nil && !open.session.listView.showsUnreads)
+        #expect(!open.session.list.view.isHidden)
+        await open.close()
+    }
+
     @Test func resizingUnreadsKeepsTheSameMessageAndRestoresItsLines() async throws {
         let short = SceneMessage.text("$coffee", in: Self.room, body: "Coffee?", at: 1_700_000_400_000)
         let long = SceneMessage.text("$tide", in: Self.room,
