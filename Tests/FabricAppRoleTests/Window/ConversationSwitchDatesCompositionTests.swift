@@ -50,6 +50,26 @@ struct ConversationSwitchDatesCompositionTests {
         }
     }
 
+    @Test func theDayStaysClearOfTheWritingAndOfNewArrivals() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 45)
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        try await open.showRoomWithRows(open.rooms[0])
+        window.layoutIfNeeded()
+        let header = open.window.header
+        let day = open.window.timeline.stickyDate
+        let button = try #require(day.menuButton)
+        let before = button.convert(button.bounds, to: header)
+        #expect(header.bounds.contains(before))
+        #expect(!header.tabs.contains { !$0.isHidden && $0.frame.intersects(before) })
+        header.offerLatest(onEarlierPage: false, newMessages: 1)
+        window.layoutIfNeeded()
+        #expect(day.menuButton === button && button.convert(button.bounds, to: header) == before)
+        let middle = CGPoint(x: before.midX, y: before.midY)
+        #expect(window.contentView?.hitTest(header.convert(middle, to: nil)) === button)
+        await open.close()
+    }
+
     /// The selected room, its visible rows and the date markers currently drawn.
     static func frame(_ open: OpenWindow) -> Frame {
         let window = open.window

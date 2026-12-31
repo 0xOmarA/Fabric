@@ -429,7 +429,12 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// An embedded thread has no tab row and uses its own capsule.
     package var offerLatest: ((_ earlierPage: Bool, _ newMessages: Int) -> Void)?
     /// The main transcript can also use that row for unread messages and mentions above.
-    package weak var earlierHeader: ConversationHeaderView?
+    package weak var earlierHeader: ConversationHeaderView? {
+        didSet {
+            oldValue?.daySpaceChanged = {}
+            earlierHeader?.daySpaceChanged = { [weak self] in self?.placeStickyDate() }
+        }
+    }
     package var willJumpToLatest: (TimelineKey) -> Void = { _ in }
     /// Records a local quote jump before scrolling changes the reading position.
     package var willFollowOriginal: (EventId, TimelineKey) -> Void = { _, _ in }
@@ -694,6 +699,9 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             replyJumpScroll = nil
             model?.keepOpeningPosition()
             loopAlarm.personActed()
+        } else if scrollerHide == nil, !pointerOnScroller, !stickyDate.isHidden, stickyDate.isDescendant(of: view) {
+            // The last wheel tick can precede finger lift by a full pause.
+            hideScrollerAfterRest()
         }
         placeReadMarkerLabel()
         placeStickyDate()
@@ -2255,25 +2263,19 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         // The day is the one whose row lies under the stuck place, so a divider sticks the moment its pill reaches it.
         let probe = NSRect(x: visible.minX, y: visible.minY + stickyDate.metrics.stickyProbe, width: visible.width, height: 1)
         let first = table.rows(in: probe).location
-        var placed: (separator: Int, top: CGFloat)?
+        var placed: (separator: Int, top: CGFloat?)?
         if displayed.indices.contains(first), let index = dayRows.lastIndex(where: { $0 <= first }) {
             let separator = dayRows[index]
             let next = index + 1 < dayRows.count ? dayRows[index + 1] : nil
-            if let top = stickyDate.metrics.stickyTop(
+            let top = stickyDate.metrics.stickyTop(
                 separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, viewportTop: visible.minY)
-            {
-                placed = (separator, top)
-            }
+            placed = (separator, top)
         }
-        let height = stickyDate.metrics.dividerHeight + 8
-        let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
-        let frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
-        if stickyDate.frame != frame { stickyDate.frame = frame }
         let stuck = placed.map { displayed[$0.separator].id }
         if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, visibleJumpPills.isEmpty,
             unreadBar.isHidden
         {
-            showStickyDate(stickyLayout(of: separator, top: placed.top))
+            placeDay(of: separator, top: placed.top)
         } else {
             stickyDate.show(.hidden)
         }
@@ -2340,6 +2342,41 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let layout = stickyDate.measure(label: label, top: top)
         measuredDay = (separator, today, locale, width, layout)
         return layout
+    }
+
+    /// Keep the date menu above the writing whenever the conversation has room.
+    /// Threads and narrower panes keep the same control inside the transcript.
+    private func placeDay(of separator: DaySeparatorItem, top: CGFloat?) {
+        let size = stickyLayout(of: separator, top: DatePillMetrics.stickyInset).frame.size
+        if let header = earlierHeader, header.daySpace.width >= size.width, !header.isHiddenOrHasHiddenAncestor {
+            let slot = header.daySpace
+            let x = header.userInterfaceLayoutDirection == .rightToLeft ? slot.maxX - size.width : slot.minX
+            let top = DatePillMetrics.stickyInset
+            let frame = CGRect(x: x, y: slot.midY - size.height / 2 - top, width: size.width, height: size.height + top)
+            if !stickyDate.isDescendant(of: header) {
+                header.addSubview(stickyDate)
+                stickyDate.menuPresenter = { menu, _, anchor, closed in
+                    let placement: MenuCard.Placement = anchor.userInterfaceLayoutDirection == .rightToLeft ? .belowTrailing : .belowLeading
+                    if MenuCard.show(menu, from: anchor, placement: placement, onClose: { _ in closed() }) == nil { closed() }
+                }
+            }
+            if stickyDate.frame != frame { stickyDate.frame = frame }
+            stickyDate.showFloating(stickyLayout(of: separator, top: top), material: .content, fadeSeconds: 0)
+            return
+        }
+        guard let top else {
+            stickyDate.show(.hidden)
+            return
+        }
+        let height = stickyDate.metrics.dividerHeight + 8
+        let y = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
+        let frame = NSRect(x: scrollView.frame.minX, y: y, width: scrollView.frame.width, height: height)
+        if !stickyDate.isDescendant(of: view) {
+            view.addSubview(stickyDate, positioned: .above, relativeTo: keyboardArrivalRing)
+            stickyDate.menuPresenter = nil
+        }
+        if stickyDate.frame != frame { stickyDate.frame = frame }
+        showStickyDate(stickyLayout(of: separator, top: top))
     }
 
     /// Keep the day visible through a gesture. At rest, leave the message readable and clickable.

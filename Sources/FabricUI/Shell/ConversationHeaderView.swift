@@ -515,6 +515,9 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
     private var latestCount: Int?
     private var offersLatest: Bool { latestCount != nil }
     package var onLatest: () -> Void = {}
+    /// Only leftover space. The date must never displace a tab or compress a jump.
+    private(set) var daySpace = CGRect.zero
+    var daySpaceChanged: () -> Void = {}
     package var threadJump: ThreadReplyJump? {
         didSet {
             oldValue?.removeFromSuperview()
@@ -1454,6 +1457,17 @@ package final class ConversationHeaderView: FlippedProgrammaticView {
             trailing -= size
             button.frame = CGRect(x: trailing, y: labelCentre - 15, width: size, height: 30)
             trailing -= 4
+        }
+        // Leave the jump reservation and one button's width for its count
+        // even before the first new message arrives.
+        let start = x - gap + Self.tabPitchGap
+        let dayEnd = min(trailing, end - Self.buttonSide)
+        let space = markedTab == .messages && content.tabs == .all
+            ? CGRect(x: start, y: labelCentre - 15, width: max(0, dayEnd - start), height: 30) : .zero
+        let available = LayoutMirror(self)(space)
+        if available != daySpace {
+            daySpace = available
+            daySpaceChanged()
         }
     }
 
