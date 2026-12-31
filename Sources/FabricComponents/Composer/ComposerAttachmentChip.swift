@@ -70,7 +70,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         didSet { if oldValue != distinguishingName { needsLayout = true } }
     }
     /// The file name.
-    package let name = NSTextField(labelWithString: "")
+    package let name: NSTextField
     /// The ordinary file detail, restored after the warning clears.
     private var fileDetail: String
     /// The ordinary detail color.
@@ -103,9 +103,14 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         self.visual = visual
         self.video = video
         fileName = name
-        let labelWidth = (name as NSString).size(withAttributes: [.font: style.fonts.title]).width.rounded(.up)
-        desiredWidth = visual ? ComposerAttachmentMetrics.height : labelWidth + ComposerAttachmentMetrics.tileLeading
-            + ComposerAttachmentMetrics.tileSide + ComposerAttachmentMetrics.labelGap + ComposerAttachmentMetrics.labelTrailing + 3
+        // Ask the control that will draw the title. Measuring the string alone
+        // can truncate the middle of a filename even with room to spare.
+        let title = NSTextField(labelWithString: visual ? "" : name)
+        title.font = style.fonts.title
+        title.lineBreakMode = .byTruncatingMiddle
+        self.name = title
+        desiredWidth = visual ? ComposerAttachmentMetrics.height : ceil(title.fittingSize.width) + ComposerAttachmentMetrics.tileLeading
+            + ComposerAttachmentMetrics.tileSide + ComposerAttachmentMetrics.labelGap + ComposerAttachmentMetrics.labelTrailing
         self.remove = remove
         fileDetail = detail
         detailInk = style.ink.detail
@@ -157,10 +162,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
             picture.contentTintColor = style.ink.inverse
             picture.imageScaling = .scaleNone
             addSubview(picture)
-            self.name.stringValue = name
-            self.name.font = style.fonts.title
             self.name.textColor = style.ink.title
-            self.name.lineBreakMode = .byTruncatingMiddle
             self.detail.stringValue = detail
             self.detail.font = style.fonts.detail
             self.detail.textColor = style.ink.detail

@@ -36,6 +36,18 @@ struct ComposerChipsAndPillTests {
         #expect(FabricColor.resolved(.fileTilePDF, in: .light).hex == 0xE01E5A && FabricColor.resolved(.fileTileGeneric, in: .light).hex == 0x4A99CC)
     }
 
+    @Test func similarFilenamesKeepTheirMiddleWordsWhenBothFit() {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let names = ["Reception — revised schedule.txt", "Reception — preview schedule.txt"]
+        fixture.controller.attach(names.map { .file(URL(fileURLWithPath: "/Schedules/" + $0)) })
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.chips.map { $0.name.stringValue } == names)
+        for chip in surface.chips {
+            #expect(chip.name.frame.width >= chip.name.fittingSize.width)
+        }
+    }
+
     /// A known ceiling refuses the same draft through Send and Return while the chip explains the refusal; the chip names
     /// the server's limit in the server's own units (ledger V2N-10: a 24 MiB limit read "25.2 MB").
     @Test func oversizedAttachmentDisablesSendAndKeepsTheDraft() throws {
