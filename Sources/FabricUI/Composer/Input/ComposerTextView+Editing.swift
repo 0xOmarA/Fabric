@@ -102,6 +102,32 @@ extension ComposerTextView {
         loadEmoteImages()
     }
 
+    /// Insert only the earlier note. The current text, formatting, selection and
+    /// any unfinished markup stay exactly where the person was editing them.
+    func prependDraft(_ document: RichDocument, position: DraftEditingPosition?) -> Bool {
+        let earlier = ComposerDocumentWriter(typography: typography).write(document, typedAddresses: position?.typedAddresses ?? [])
+        guard earlier.length > 0, let storage else { return false }
+        let prefix = NSMutableAttributedString(attributedString: earlier)
+        let last = ComposerRuns.paragraph(of: earlier, at: earlier.length - 1)
+        // A space between two words already joins them. Preserve deliberate
+        // line breaks, and always give lists, quotes and code their own lines.
+        let continuous = last == nil && paragraph(at: 0) == nil && (earlier.string.hasSuffix(" ") || string.hasPrefix(" "))
+        let breaks = max(position?.trailing ?? 0, continuous || string.hasPrefix("\n") ? 0 : 1)
+        if breaks > 0 { prefix.append(typography.text(String(repeating: "\n", count: breaks), in: last)) }
+        if let leading = position?.leading, leading > 0 {
+            prefix.insert(typography.text(String(repeating: "\n", count: leading)), at: 0)
+        }
+        let before = selectedRange()
+        let after = NSRange(location: before.location + prefix.length, length: before.length)
+        let size = storage.length + prefix.length
+        replace(NSRange(location: 0, length: 0), with: prefix, restoring: before, redoing: after)
+        guard storage.length == size else { return false }
+        pendingDraftPosition = nil
+        setSelectedRange(after)
+        loadEmoteImages()
+        return true
+    }
+
     /// Inserts the custom emote of `image` over `range` (an autocomplete query) as one undoable edit
     /// the controller hears of (DESIGN.md C57, C58): an attachment whose alt text is the image's body, else its
     /// shortcode, and whose title is the shortcode.

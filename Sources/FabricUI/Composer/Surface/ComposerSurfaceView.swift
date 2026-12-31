@@ -842,14 +842,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if previousContent != noticeRow.content {
             draftRetry.cancelPress()
-            draftRetry.activatesFocusedReturn = noticeRow.content == .resumeDraft
+            draftRetry.activatesFocusedReturn = noticeRow.content != .notice
             draftRetry.setAccessibilityHelp(noticeRow.content == .resumeDraft ? L10n.composerResumeHelp() : nil)
         }
         return refusal == nil && missing == nil && composer?.needsDraftReview != true
     }
 
     /// Only the empty editor's visible Resume action can accept Tab. Never
-    /// use it for Insert above, reattaching a file or confirming a warning.
+    /// use it for combining messages, reattaching a file or confirming a warning.
     func resumeDraftFromKeyboard() {
         guard noticeRow.content == .resumeDraft, !draftRetry.isHiddenOrHasHiddenAncestor,
               let composer, composer.textView.string.isEmpty, composer.attachments.isEmpty else { return }
@@ -861,8 +861,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if chips.contains(where: { $0.attachment.needsFile }) {
             chooseAttachments()
         } else if offeringEarlierMessage {
+            let resuming = noticeRow.content == .resumeDraft
             composer?.joinEarlierMessage()
-            resumedDraft = composer?.earlierMessage == nil
+            resumedDraft = resuming && composer?.earlierMessage == nil
         } else if composer?.notice == nil, composer?.needsDraftReview == true {
             composer?.approveDraft()
         } else {

@@ -420,9 +420,8 @@ extension ComposerController {
     func joinEarlierMessage() {
         guard let earlierMessage, let previous = earlierMessage.read(), !textView.hasMarkedText(), pollDraft == nil,
               sendsInFlight == 0, heldSend == nil else { return }
-        let fresh = textView.document
         if earlierHasExtras {
-            guard fresh.blocks.isEmpty, attachments.isEmpty else { return }
+            guard textView.string.isEmpty, attachments.isEmpty else { return }
             self.earlierMessage = previous.position?.earlier
             pollDraft = previous.position?.poll
             pendingAnswer = previous.position?.answer
@@ -435,8 +434,11 @@ extension ComposerController {
             return
         }
         textView.asUndoGroup {
-            textView.setDocument(RichDocument(blocks: previous.document.blocks + fresh.blocks),
-                                 position: fresh.blocks.isEmpty ? previous.position : nil)
+            if textView.string.isEmpty {
+                textView.setDocument(previous.document, position: previous.position)
+            } else if !textView.prependDraft(previous.document, position: previous.position) {
+                return
+            }
             // Refresh Send and the draft menu with the text we just restored.
             setEarlierMessage(nil)
         }

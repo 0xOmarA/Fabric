@@ -3443,7 +3443,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .composerKeepTogether: return .literal("Keep together")
         case .composerSetDraftAside: return .literal("Set draft aside")
         case .composerDraftTooLongToSetAside: return .literal("This draft is too long to set aside. Your message is still here.")
-        case .composerJoinEarlierDraft: return .literal("Insert above")
+        case .composerJoinEarlierDraft: return .literal("Combine drafts")
         case .composerDraftNotSaved: return .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
         case .composerDraftReading: return .literal("Reading your saved draft…")
         case .composerDraftReadUnavailable: return .literal("Fabric couldn't read your saved draft on this Mac.")

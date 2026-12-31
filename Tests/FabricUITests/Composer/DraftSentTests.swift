@@ -73,6 +73,26 @@ struct DraftSentTests {
         #expect(writer.earlierMessage?.read()?.document == old)
     }
 
+    @Test func combiningAnInterruptedSentenceKeepsTheCurrentSelectionAndUndoesInOneStep() async throws {
+        let store = try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey())
+        let writer = Self.composer(drafts: store, sender: GatedSender(failing: nil, gate: Self.openGate()), sent: NoSentTransactions())
+        await writer.restoreDraft()
+        let editor = writer.textView
+        let opening = "At noon we’ll "
+        editor.insertText(opening, replacementRange: editor.selectedRange())
+        writer.beginSeparateMessage()
+        editor.insertText("need two people.", replacementRange: editor.selectedRange())
+        let selection = NSRange(location: 5, length: 3)
+        editor.setSelectedRange(selection)
+        writer.joinEarlierMessage()
+        let highlighted = NSRange(location: opening.utf16.count + selection.location, length: 3)
+        #expect(editor.string == "At noon we’ll need two people." && editor.selectedRange() == highlighted)
+        editor.undoManager?.undo()
+        #expect(editor.string == "need two people." && editor.selectedRange() == selection && writer.earlierMessage != nil)
+        editor.undoManager?.redo()
+        #expect(editor.string == "At noon we’ll need two people." && editor.selectedRange() == highlighted)
+    }
+
     @Test(arguments: [false, true])
     func anInterruptedQuickSendRecoversOnlyTheUnsentText(twoNotes: Bool) async throws {
         let url = try Self.file()

@@ -211,9 +211,13 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
             close.frame = placed(CGRect(x: bounds.width - inset - Metrics.closeSide, y: y, width: Metrics.closeSide, height: Metrics.closeSide))
         }
         if let review, !review.isHidden {
-            if content == .resumeDraft {
+            if content != .notice {
                 review.alignment = userInterfaceLayoutDirection == .rightToLeft ? .left : .right
-                review.frame = CGRect(x: inset, y: 0, width: max(0, bounds.width - 2 * inset), height: inner)
+                // Both actions get the height of the band, but only resuming
+                // into an empty box also accepts a click on the excerpt.
+                let available = max(0, bounds.width - 2 * inset)
+                let reach = content == .resumeDraft ? available : min(available, review.intrinsicContentSize.width + Metrics.linkGap)
+                review.frame = placed(CGRect(x: bounds.width - inset - reach, y: 0, width: reach, height: inner))
                 if let keycap {
                     let space = keycapSpace(in: bounds.width)
                     keycap.isHidden = space == 0

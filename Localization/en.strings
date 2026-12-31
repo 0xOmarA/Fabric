@@ -3224,8 +3224,8 @@
 /* The original message stays in the editor if there isn't room for another. */
 "composerDraftTooLongToSetAside" = "This draft is too long to set aside. Your message is still here.";
 
-/* Place the earlier message above the new one for editing, without sending either. */
-"composerJoinEarlierDraft" = "Insert above";
+/* Combine the earlier message with the new one for editing, without sending either. */
+"composerJoinEarlierDraft" = "Combine drafts";
 
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";

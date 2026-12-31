@@ -172,7 +172,8 @@ struct ComposerFocusRealWindowTests {
         #expect(Self.allFocused(results), "\(results)")
     }
 
-    @Test func theDraftAboveTheCaretIsOneKeyboardStopAway() async throws {
+    @Test(arguments: [false, true])
+    func theDraftAboveTheCaretIsOneKeyboardStopAway(continuing: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
         }
@@ -189,14 +190,19 @@ struct ComposerFocusRealWindowTests {
         window.layoutIfNeeded()
         let text = try #require(open.window.pane.composer?.textView)
         let surface = open.window.pane.composerSurface
+        if continuing {
+            text.insertText("At six.", replacementRange: text.selectedRange())
+            window.layoutIfNeeded()
+        }
         let preview = surface.noticeRow.sentence
         let point = preview.convert(CGPoint(x: 24, y: preview.bounds.midY), to: nil)
-        #expect(window.contentView?.hitTest(point) === surface.draftRetry)
+        #expect((window.contentView?.hitTest(point) === surface.draftRetry) == !continuing)
         window.sendEvent(try #require(WindowFocusOrderTests.tab(backward: true, in: window)))
-        #expect(window.firstResponder === surface.draftRetry)
+        try #require(window.firstResponder === surface.draftRetry)
         window.sendEvent(try Self.key("\r", window, code: 36))
-        #expect(window.firstResponder === text && text.string == "The last train.")
-        #expect(text.selectedRange() == NSRange(location: 4, length: 4))
+        #expect(window.firstResponder === text)
+        #expect(text.string == (continuing ? "The last train.\nAt six." : "The last train."))
+        if !continuing { #expect(text.selectedRange() == NSRange(location: 4, length: 4)) }
         await open.close()
     }
 
