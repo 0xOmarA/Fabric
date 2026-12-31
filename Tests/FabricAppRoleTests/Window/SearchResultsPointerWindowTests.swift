@@ -13,6 +13,39 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchResultsPointerWindowTests {
+    @Test func cancellingForwardContinuesAtTheSameResult() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let search = try #require(open.window.search)
+        let page = search.page
+        search.search(for: "message")
+        await open.scene.settle { page.cards.count == 4 }
+        let card = page.cards[1]
+        let next = page.cards[2].result.record.event
+        let share = try #require(card.accessibilityCustomActions()?.first { $0.name == L10n.messageMenuForward() })
+        let recipient = ForwardRecipient(room: open.rooms[1], name: "Travel", face: .room(.open))
+        page.forwarded = { [weak window] result in
+            guard let window else { return }
+            let subject = ForwardSubject(preview: MessagePreview(sender: "Ava", senderID: "", time: "", text: "Directions"),
+                                         room: result.record.room, avatars: nil)
+            ForwardMessageModal.show([recipient], subject: subject, in: window) { answer in
+                #expect(answer == .cancelled)
+            }
+        }
+        window.makeFirstResponder(nil)
+        try #require(share.handler?() == true)
+        let modal = try #require(ForwardMessageModal.showing(in: window))
+        let picker = modal.card
+        let editor = try #require(window.firstResponder as? NSTextView)
+        _ = picker.control(picker.search, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        #expect(!modal.isShown && window.firstResponder === page.document)
+        #expect(page.chosen == card.result.record.event && open.session.shownRoom == open.rooms[0])
+        page.step(1)
+        #expect(page.chosen == next)
+        await open.close()
+    }
+
     @Test func copyLinkFromSearchNeedsNoHoverAndKeepsTheConversation() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])

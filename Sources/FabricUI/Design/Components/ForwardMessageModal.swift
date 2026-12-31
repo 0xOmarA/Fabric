@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
+internal import FabricRichText
 internal import FabricStrings
 package import FabricSync
 package import FabricTextLayout
@@ -22,7 +23,7 @@ nonisolated package enum ForwardModalAnswer: Sendable, Equatable {
 /// The search field starts with focus and the available conversations. ↑ and ↓ move the highlight and
 /// Return or a click chooses it, which shows it as a chip in the field. Backspace in the empty field removes the chip.
 /// Forward waits for a conversation; Return in the field or the comment box forwards once there is one (Shift-Return
-/// starts a new line in the comment). Escape closes the results, then the modal; ✕ and a click on the scrim cancel.
+/// starts a new line in the comment). Escape cancels an empty form or clears a destination search first.
 ///
 /// ```swift
 /// ForwardMessageModal.show(recipients, subject: subject, in: window) { answer in … }
@@ -292,7 +293,8 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         forwardButton.action = #selector(forward(_:))
         copyLinkButton.target = self
         copyLinkButton.action = #selector(copyLink(_:))
-        copyLinkButton.isHidden = subject.copyLink == nil
+        copyLinkButton.isHidden = !recipients.isEmpty && subject.copyLink == nil
+        copyLinkButton.isEnabled = subject.copyLink != nil
         closeButton.target = self
         closeButton.action = #selector(cancel(_:))
         linkControls()
@@ -341,7 +343,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
             let matches = ForwardRecipientSearch.matching(search.stringValue, in: choices)
             if matches.count == 1 { choose(matches[0]) }
             else if search.currentEditor() != nil { openList() }
-        } else if search.currentEditor() != nil { openList() }
+        } else if !list.isHidden && search.currentEditor() != nil { openList() }
         chooseWhenReady = false
         needsLayout = true
         onHeightChange()
@@ -358,6 +360,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
             preview.isHidden = true
         }
         copyLinkButton.isHidden = updated?.copyLink == nil
+        copyLinkButton.isEnabled = updated?.copyLink != nil
         linkControls()
         updateAction()
     }
@@ -443,8 +446,8 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: preview.frame.maxY + ForwardModalLayout.documentInset)
         // Keep both the focus ring and the source visible while choosing.
         // The comment and the suggestions share the space between them.
-        let end = comment == nil ? footerTop - 4 : min(footerTop - 4, documentTop + previewTop - 3)
-        list.frame = list.frame(under: face, endingBy: end)
+        let end = comment == nil ? footerTop - 4 : min(footerTop - 4, documentTop + previewTop - ForwardRecipientList.editorGap + tighten)
+        list.frame = list.frame(under: face, endingBy: end, replacingComment: comment != nil)
     }
 
     /// Draws the card and its heading.
@@ -458,7 +461,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     /// The card takes its own clicks, so a click on it never reaches the scrim.
     package override func mouseDown(with event: NSEvent) { closeList() }
 
-    /// The modal's own keys, before the responder: Escape closes the results, then the modal; Return presses a button
+    /// The modal's own keys, before the responder: Escape backs out; Return presses a button
     /// that has the keyboard. Every other key goes to the part with the keyboard.
     package func key(_ event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command) {
@@ -466,6 +469,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         }
         switch event.keyCode {
         case 53:
+            if (search.currentEditor() as? NSTextView)?.hasMarkedText() == true { return false }
             if let composer = comment?.composer, composer.popupVisibility == .visible || composer.emojiPicker != nil || composer.textView.hasMarkedText() {
                 return false
             }
@@ -482,9 +486,10 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
         }
     }
 
-    /// Escape: closes the results, or the modal when none show.
+    /// The initial suggestions appear automatically. They shouldn't add an
+    /// extra Escape to an untouched form or depend on when the lookup ends.
     func escape() {
-        if !list.isHidden {
+        if !list.isHidden && (chosen != nil || !search.stringValue.isEmpty || comment?.composer.textView.string.isEmpty == false) {
             search.stringValue = ""
             updateAction()
             closeList()
@@ -495,11 +500,13 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
 
     /// Reopening the picker starts on the chosen conversation. A new query starts at its first match.
     fileprivate func openList() {
+        // Reserve the picker from the first frame. The comment can still
+        // take Tab immediately, including while destinations are loading.
+        list.isHidden = false
         guard !recipients.isEmpty else { return }
         let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
         let selection = search.stringValue.isEmpty ? chosen?.room : nil
         list.show(found, keeping: selection)
-        list.isHidden = false
         updateAction()
         scroll.contentView.scroll(to: .zero)
         needsLayout = true
@@ -535,7 +542,7 @@ package final class ForwardMessageCardView: FlippedProgrammaticView, NSTextField
     }
 
     /// The search field's keys: ↑ and ↓ move the highlight, Return chooses it (or forwards with no results open),
-    /// Escape closes the results then the modal, Backspace in the empty field removes the chip.
+    /// Escape backs out, Backspace in the empty field removes the chip.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
@@ -806,8 +813,8 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     private static let top: CGFloat = 12.5
     /// The space under the last visible row.
     private static let bottom: CGFloat = 12
-    /// Clearance below the recipient field's focus ring.
-    private static let fieldGap: CGFloat = 6
+    /// Equal margins above and below the picker before the comment takes its place.
+    fileprivate static let editorGap: CGFloat = 12
 
     /// An empty panel, with people's pictures read from `avatars`.
     init(avatars: (any RoomAvatarImages)?) {
@@ -822,6 +829,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         scroll.scrollerStyle = .overlay
         scroll.documentView = rowColumn
         addSubview(scroll)
+        empty.isHidden = true
         addSubview(empty)
         scroll.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
@@ -896,18 +904,13 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         }
     }
 
-    /// The panel's frame for a field whose face is `face`, in the same coordinates.
-    func frame(under face: NSRect, endingBy limit: CGFloat) -> NSRect {
-        let overhang = RecipientSuggestionsSurface.overhang
-        let top = face.maxY + Self.fieldGap
-        return NSRect(x: face.minX - overhang, y: top, width: face.width + 2 * overhang, height: panelHeight(available: limit - top))
-    }
-
-    /// Fit up to seven whole rows, including after a resize. Neither edge should bisect a name.
-    func panelHeight(available: CGFloat) -> CGFloat {
-        let space = Self.top + Self.bottom
-        let visible = min(7, max(1, CGFloat(shown.count)), max(1, floor((available - space) / Self.rowHeight)))
-        return max(0, min(available, visible * Self.rowHeight + space))
+    /// The picker occupies the editor's place until a destination is chosen.
+    /// Don't expose a strip of the editor or its tools behind a shrinking list.
+    func frame(under face: NSRect, endingBy limit: CGFloat, replacingComment: Bool) -> NSRect {
+        let top = face.maxY + (replacingComment ? Self.editorGap : 6)
+        let available = max(0, limit - top)
+        let height = replacingComment ? available : min(available, Self.top + Self.bottom + Self.rowHeight * CGFloat(min(7, max(1, shown.count))))
+        return NSRect(x: face.minX, y: top, width: face.width, height: height)
     }
 
     /// Lays the rows out.
@@ -916,7 +919,9 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         let textHeight = empty.intrinsicContentSize.height
         let emptyWidth = max(bounds.width - 32, 0)
         empty.frame = NSRect(x: 16, y: ((bounds.height - textHeight) / 2).rounded(), width: max(0, emptyWidth), height: textHeight)
-        scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top - Self.bottom, 0))
+        let room = max(0, bounds.height - Self.top - Self.bottom)
+        let height = min(room, max(1, floor(room / Self.rowHeight)) * Self.rowHeight)
+        scroll.frame = NSRect(x: 0, y: floor((bounds.height - height) / 2), width: bounds.width, height: height)
         rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(shown.count) * Self.rowHeight)
         displayRows()
     }
@@ -1494,7 +1499,14 @@ package final class ForwardPreviewBody: FlippedProgrammaticView, TimelineRowHand
     private func configure(width: CGFloat) {
         guard let layoutWidth = try? LayoutWidth(points: Double(width)) else { return }
         let layout = rows.textLayout
-        let prepared = layout.preparedText(of: item, in: rows.timeline, width: layoutWidth)
+        var prepared = layout.preparedText(of: item, in: rows.timeline, width: layoutWidth)
+        // A short note should arrive with its sender. Keep large and rich
+        // documents on the background typesetter.
+        if prepared == nil, let line = layout.textRow(for: item, width: layoutWidth),
+            line.document.blocks.count == 1, case .paragraph(let words) = line.document.blocks[0],
+            words.count == 1, case .text(let text) = words[0], text.revealForDisplay().utf8.count <= 1024 {
+            prepared = layout.prepareTextNow(line, in: rows.timeline)
+        }
         let text = prepared?.size.height ?? layout.textHeight(of: item, in: rows.timeline, width: layoutWidth) ?? 0
         if configuredWidth != width || prepared != nil {
             let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: layout.mentionNames, locale: rows.locale)

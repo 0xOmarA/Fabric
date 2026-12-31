@@ -316,7 +316,7 @@ final class WindowMediaViewerSource: MediaViewerSource {
             menu.addItem(NSMenuItem(title: L10n.actionsMenuForward()) { [weak self] in
                 guard let window = self?.currentWindow(for: item), reach.current != .unreachable else { return }
                 window.closeViewer()
-                window.forwardEvent(item.id, in: origin, showing: item.media)
+                window.forwardEvent(item.id, in: origin, showing: TimelineItem(id: .item(.event(item.id)), content: .media(item.media)))
             })
         }
         if let services = window.shareMenuItem(for: item.media, account: account) {

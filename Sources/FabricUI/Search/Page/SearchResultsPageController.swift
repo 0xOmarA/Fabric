@@ -906,7 +906,12 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                           FormKit.window(of: card) != nil, !card.isHiddenOrHasHiddenAncestor else { return false }
                     switch action {
                     case .showBeside: self.chooseFromCard(card.result.record.event)
-                    case .forward: self.forwarded(card.result)
+                    case .forward:
+                        // The search field can resign before the dialog opens. Return
+                        // to this result without first opening its conversation.
+                        FormKit.window(of: self.document)?.makeFirstResponder(self.document)
+                        self.select(card.result.record.event)
+                        self.forwarded(card.result)
                     case .goToMessage: self.committed(card.result)
                     case .copyLink: self.copiedLink(card.result)
                     }

@@ -75,8 +75,9 @@ extension MainWindowController {
             let root = result.record.event
             self?.commitSearchResult(.event(account, result.record.room, root, .thread(root: root)))
         }
-        page.forwarded = { [weak self] result in
-            self?.forwardEvent(result.record.event, in: TimelineKey(account: account, room: result.record.room, thread: .main))
+        page.forwarded = { [weak self, weak page] result in
+            let event = result.record.event
+            self?.forwardEvent(event, in: TimelineKey(account: account, room: result.record.room, thread: .main), showing: page?.model.item(of: event))
         }
         page.savedFile = { [weak self] media, result in
             self?.saveMedia(media, in: TimelineKey(account: account, room: result.record.room, thread: .main))

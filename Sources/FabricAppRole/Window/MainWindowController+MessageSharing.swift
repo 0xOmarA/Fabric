@@ -42,7 +42,7 @@ extension MainWindowController {
     /// A forward that sends no copy is reported in the source composer's notice row or in the originating account's
     /// sidebar if that card has closed (DESIGN 3.0, C-119). A copy the send queue later refuses shows as Not Delivered
     /// in its destination [S12]. The rows offer Forward… only while a conversation qualifies (`ForwardReachModel`).
-    func forwardEvent(_ event: EventId, in timeline: TimelineKey, showing file: MediaItem? = nil) {
+    func forwardEvent(_ event: EventId, in timeline: TimelineKey, showing item: TimelineItem? = nil) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
@@ -54,8 +54,8 @@ extension MainWindowController {
         // The displayed message can fill the card immediately. The store
         // still decides which copy, if any, may be forwarded.
         let visible: TimelineItem?
-        if let file, file.id == event {
-            visible = TimelineItem(id: .item(.event(event)), content: .media(file))
+        if let item, item.id == .item(.event(event)) {
+            visible = item
         } else if let list = timelineController(showing: timeline), !list.view.isHiddenOrHasHiddenAncestor {
             visible = TimelineItem.row(.item(.event(event)), in: list.displayed)
         } else {

@@ -220,8 +220,11 @@ struct AccountSheetEndingTests {
         #expect(modal.card.chosen == nil)
         let editor = NSTextView()
         let card = modal.card
+        card.search.stringValue = "Notes"
+        card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        #expect(card.list.shown.map(\.room) == [choices[1].room])
         _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-        #expect(modal.isShown && card.list.isHidden)
+        #expect(modal.isShown && card.list.isHidden && card.search.stringValue.isEmpty)
         _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
         _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
         #expect(card.chosen?.room == choices.first?.room && card.list.isHidden)
