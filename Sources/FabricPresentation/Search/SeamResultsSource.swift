@@ -362,7 +362,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                 event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent,
                 matches: matches, roomAddress: room.address, thread: record.thread))
         case .messages, .conversations, .people:
-            let context = room.context(inThread: threadRoot != nil)
+            let context = room.context(inThread: threadRoot != nil, sender: sender)
             return .message(
                 SearchMessageResult(
                     record: record, matches: matches, senderName: sender.name, context: context,

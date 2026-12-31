@@ -374,6 +374,21 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test func leavingAnEditForTheResultsRestoresTheirQuery() async throws {
+        let (open, field) = try await Self.launch(messages: 2)
+        let search = try #require(open.window.search)
+        await Self.focus(open, field)
+        await Self.typeWithoutRefocusing("message", open, field)
+        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        await open.scene.settle { search.isOpen && !search.page.cards.isEmpty }
+        await Self.typeWithoutRefocusing("stationery", open, field)
+        open.window.window?.makeFirstResponder(search.page.document)
+        await open.scene.settled {}
+        #expect(search.isOpen && search.page.model.text.text == "message")
+        #expect(field.driver.panel.isHidden && field.field.stringValue == "message")
+        await open.close()
+    }
+
     /// Starting another jump on the results page must never append to the submitted query. Cancelling
     /// the jump leaves those results and their query intact, while choosing a room closes them.
     @Test func switcherWorksOverSearchResultsAndCanGiveTheQueryBack() async throws {
@@ -976,9 +991,8 @@ struct SearchPanelWindowTests {
             ])
     }
 
-    /// The keyboard: ↓ moves, Tab completes a modifier begun, Return runs the search, the first Escape closes the panel and
-    /// keeps the text, the second clears the field and closes the results. Fails if Tab leaves `fr`, Return does not
-    /// search, or one Escape clears the text.
+    /// Return submits the search. Escape cancels an edit over its results,
+    /// and a second Escape leaves the results.
     @Test func keyboardCompletesRunsAndEscapes() async throws {
         let (open, field) = try await Self.launch(messages: 1)
         await Self.focus(open, field)
@@ -1002,7 +1016,7 @@ struct SearchPanelWindowTests {
         #expect(tab)
         #expect(afterTab == "message from:")
         #expect(searched == "let me")
-        #expect(afterFirst == ("message", true, true))
+        #expect(afterFirst == ("let me", true, true))
         #expect(afterSecond == ("", false))
     }
 

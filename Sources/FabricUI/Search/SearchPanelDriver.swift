@@ -301,7 +301,7 @@ package final class SearchPanelDriver {
         }
     }
 
-    /// The field lost focus: the panel closes and the text stays.
+    /// On a results page the idle toolbar names the search displayed below it.
     package func unfocused() {
         dismissSuggestions()
     }
@@ -311,11 +311,12 @@ package final class SearchPanelDriver {
     func dismissSuggestions() {
         let restore = interrupted
         if restore != nil { keepInterruptedMessage() }
+        let submitted = panel.isHidden || field.editor.hasMarkedText() ? nil : resultsQuery()
         hide()
-        if let restore {
+        if let query = restore?.query ?? submitted, restore != nil || queryInField().text != query {
             field.editor.breakUndoCoalescing()
             field.editor.editingHistory?.removeAllActions()
-            showQuery(restore.query)
+            showQuery(query)
         }
     }
 
@@ -946,7 +947,7 @@ package final class SearchPanelDriver {
         return true
     }
 
-    /// Escape closes regular suggestions but keeps the text. A temporary jump returns the keyboard
+    /// Escape cancels a replacement query but keeps a standalone search. A temporary jump returns the keyboard
     /// and restores the query underneath it. False means the panel was already closed.
     package func escape() -> Bool {
         guard !panel.isHidden else {

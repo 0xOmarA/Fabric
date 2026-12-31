@@ -1,9 +1,22 @@
 import FabricCore
-import FabricPresentation
+@testable import FabricPresentation
 import Testing
 
 @MainActor
 struct SearchDescriptionTests {
+    @Test func aDMNamesTheOtherParticipantOnceEvenWhenTheSenderHasTheSameName() throws {
+        let peer = try UserId("@tess:example.org")
+        let other = try UserId("@tessa:example.org")
+        let room = SearchConversation(
+            room: try RoomId("!station:example.org"), name: "Tess", mark: .person(peer),
+            line: .members(2), membership: .joined, encrypted: true)
+        let sender = SearchSender(user: peer, name: "Tess")
+        #expect(room.context(inThread: false, sender: sender) == .direct(person: nil))
+        #expect(room.context(inThread: false, sender: SearchSender(user: other, name: "Tess")) == .direct(person: "Tess"))
+        #expect(room.context(inThread: false, sender: SearchSender(user: peer, name: "T")) == .direct(person: "Tess"))
+        #expect(room.context(inThread: true, sender: sender) == .thread(roomName: "Tess", mark: .person(peer)))
+    }
+
     /// A conversation the directory offered by its address shows the address that matched (DESIGN 3.6.2): "road" finds
     /// no word of "Q3 Planning" but the local part of `#roadmap:example.org`, so the row shows that address; "plan" finds
     /// the name, so no address shows; "example" begins only the server part, which never names a conversation, so none

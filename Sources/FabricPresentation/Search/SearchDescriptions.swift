@@ -112,8 +112,8 @@ nonisolated package enum SearchCardContext: Sendable, Hashable {
     /// `text.bubble` and "Thread in #design-review", the room written as its mark says: "#name" for a public room, the
     /// padlock and the name for a private one.
     case thread(roomName: String, mark: SearchRoomMark)
-    /// `bubble.left` and the person of a direct conversation.
-    case direct(person: String)
+    /// Name the other person unless this card already names them as the sender.
+    case direct(person: String?)
 }
 
 /// The sender of a message card.

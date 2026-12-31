@@ -82,7 +82,7 @@ open class SearchResultCardView: FlippedProgrammaticView {
         let plate: SearchResultPlateView
         /// The conversation's mark.
         let glyph: NSImageView
-        /// The conversation's name, "Direct Message with …" or "Thread in …".
+        /// The conversation's name, direct message context or thread.
         let context: NSTextField
         /// The badges after it ("On Server", "Left"), shown when they have words.
         let badges: [NSTextField]

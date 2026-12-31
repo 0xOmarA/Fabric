@@ -8067,7 +8067,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             ])
         case .searchDirectMessageWith:
             return L10nTemplate(segments: [
-                .literal("Direct Message with "),
+                .literal("Direct message with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchPageKindCount:

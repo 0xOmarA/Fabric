@@ -56,7 +56,8 @@ nonisolated package enum SearchWords {
         switch context {
         case .room(let name, _): name
         case .thread(let room, let mark): L10n.searchThreadIn(conversation: UserText(conversationName(room, mark: mark)))
-        case .direct(let person): L10n.searchDirectMessageWith(person: UserText(person))
+        case .direct(let person?): L10n.searchDirectMessageWith(person: UserText(person))
+        case .direct(nil): L10n.activityInboxDirect()
         }
     }
 

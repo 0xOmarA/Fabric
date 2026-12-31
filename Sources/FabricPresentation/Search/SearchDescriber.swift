@@ -55,9 +55,12 @@ nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
 
 extension SearchConversation {
     /// A hit in a thread always names its room, including in a direct conversation.
-    nonisolated func context(inThread: Bool) -> SearchCardContext {
+    nonisolated func context(inThread: Bool, sender: SearchSender) -> SearchCardContext {
         if inThread { return .thread(roomName: name, mark: mark) }
-        if case .person = mark { return .direct(person: name) }
+        if case .person(let peer) = mark {
+            let alreadyNamed = sender.user == peer && sender.name == name && hasKnownName
+            return .direct(person: alreadyNamed ? nil : name)
+        }
         return .room(name: name, mark: mark)
     }
 }

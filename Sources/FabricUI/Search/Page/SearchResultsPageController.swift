@@ -355,7 +355,10 @@ package final class SearchResultsPageController: ProgrammaticViewController {
         let position = previous ?? readingPosition
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height, paneWidth: scroll.frame.width)
         if let position, let card = built[position.event] {
-            let y = card.frame.minY - position.offset
+            // At the top keep the title and filters in view while the first
+            // cards wrap beside a preview. A reader farther down keeps the hit.
+            let atTop = scrollOffset.y <= 0 && card.frame.maxY <= scroll.contentSize.height
+            let y = atTop ? 0 : card.frame.minY - position.offset
             if abs(y - scrollOffset.y) > 0.5 { scrollOffset = CGPoint(x: scrollOffset.x, y: y) }
         }
         positionFacet()
@@ -756,7 +759,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             switch item {
             case .message(let result):
                 let name = switch result.context {
-                case .room(let name, _), .thread(let name, _), .direct(let name): name
+                case .room(let name, _), .thread(let name, _), .direct(let name?): name
+                case .direct(nil): result.senderName
                 }
                 rooms[result.record.room] = (name, result.roomAddress)
             case .file(let file): rooms[file.room] = (file.roomName, file.roomAddress)

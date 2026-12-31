@@ -5860,7 +5860,7 @@
 
 /* A search result card's conversation for a direct message, after the sender's name. */
 /* @args person:user */
-"searchDirectMessageWith" = "Direct Message with %1$@";
+"searchDirectMessageWith" = "Direct message with %1$@";
 
 /* Tooltip and VoiceOver name of the action over a hovered search result that shows its message beside the results. */
 "searchResultShowBeside" = "Show beside results";
