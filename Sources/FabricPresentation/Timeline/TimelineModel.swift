@@ -305,9 +305,12 @@ package final class TimelineModel: Observable {
         let rows: TimelineRows = if case .around = anchor { .page } else { .opening }
         let parameters = openingParameters(
             room: key.room, thread: key.thread, anchor: anchor, rows: rows, formatter: context.formatter, visibility: visibility)
+        // An outgoing row marks its own room. Account-wide intent progress can
+        // affect pending sends, but it cannot change another room's stored messages.
         let dirty = speculative || includingPending ? context.feed.latch {
             definition.touches($0.changes, parameters: parameters)
-                || ChangeMatch.touches($0.changes, kinds: [.outgoing], room: key.room)
+                || $0.changes.touches([.outgoing], in: key.room)
+                || (includingPending && $0.changes.scopes(of: .outgoing).contains(.account))
                 || (key.thread == .main && ChangeMatch.touches($0.changes, kinds: [.roomState], room: key.room))
         } : nil
         async let outgoing = includingPending ? try? context.echoes.echoes(in: key.room) : nil

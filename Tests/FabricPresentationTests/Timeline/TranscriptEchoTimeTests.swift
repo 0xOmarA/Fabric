@@ -85,7 +85,8 @@ struct TranscriptEchoTimeTests {
         await store.release()
     }
 
-    @Test func firstDrawHasOnlyCurrentPendingSendsForThisTimeline() async throws {
+    @Test(arguments: [false, true])
+    func firstDrawHasOnlyCurrentPendingSendsForThisTimeline(accountWide: Bool) async throws {
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Echo time", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$mine", in: Self.room, body: "before", at: Self.mine)])
@@ -106,7 +107,7 @@ struct TranscriptEchoTimeTests {
         echoes.set([])
         store.feed.publish(CommitRecord(
             commitSeq: try CommitSeq(910), generation: try OwnershipGeneration(1), origin: .otherProcess,
-            changes: DirtySet([.outgoing: [.room(Self.room)]])))
+            changes: DirtySet([.outgoing: [accountWide ? .account : .room(Self.room)]])))
         #expect(!page.isCurrent)
         let reopened = TimelineModel(context: context, room: Self.room, thread: .main, prepared: page)
         #expect(reopened.echoes.isEmpty)

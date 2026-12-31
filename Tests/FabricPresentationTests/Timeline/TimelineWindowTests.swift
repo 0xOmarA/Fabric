@@ -43,6 +43,29 @@ struct TimelineModelWindowTests {
         #expect(!shown.contains { $0.hasPrefix("$reply") })
     }
 
+    @Test func sendingElsewhereKeepsTheDestinationReadyWithoutReusingChangedRows() async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Mobile", members: [PresentationStore.alice])
+        try await store.sync([TestMessage("$next", in: Self.room, body: "New directions", at: Self.dayTwo)])
+        let context = store.timelineContext(frames: TestFrames())
+        let key = TimelineKey(account: context.account, room: Self.room, thread: .main)
+        let page = try #require(await TimelineModel.prepareOpening(
+            context: context, key: key, at: .liveEnd, visibility: .everything, speculative: true))
+        let other = try RoomId("!field:example.org")
+        let generation = try OwnershipGeneration(1)
+        store.feed.publish(CommitRecord(
+            commitSeq: try CommitSeq(910), generation: generation, origin: .commandImport(.random()),
+            changes: DirtySet([.outgoing: [.account, .room(other)]])))
+        let model = TimelineModel(context: context, room: Self.room, thread: .main, prepared: page)
+        let event = try EventId("$next")
+        #expect(model.rows.contains { $0.id == .item(.event(event)) })
+        store.feed.publish(CommitRecord(
+            commitSeq: try CommitSeq(911), generation: generation, origin: .commandImport(.random()),
+            changes: DirtySet([.outgoing: [.room(Self.room)]])))
+        #expect(!page.isCurrent)
+        await store.release()
+    }
+
     /// The opening and the live view can share a page only across an unchanged snapshot.
     @Test(arguments: [false, true])
     func validatingAnOpeningReadsTheRowsAgainOnlyAfterAWrite(changed: Bool) async throws {
