@@ -32,13 +32,16 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         package let glyph: NSColor
         /// The composer's text ink.
         package let text: NSColor
+        /// A saved excerpt outside the active editor.
+        let excerpt: NSColor
 
         /// The resolved roles used by this band.
-        package init(fill: NSColor, rule: NSColor, glyph: NSColor, text: NSColor) {
+        package init(fill: NSColor, rule: NSColor, glyph: NSColor, text: NSColor, excerpt: NSColor? = nil) {
             self.fill = fill
             self.rule = rule
             self.glyph = glyph
             self.text = text
+            self.excerpt = excerpt ?? text
         }
     }
 
@@ -135,6 +138,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         }
         if self.content != content {
             self.content = content
+            rule.isHidden = content != .notice
+            layer?.cornerRadius = content == .notice ? 0 : 6
             needsDisplay = true
             refreshInk()
         }
@@ -190,7 +195,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     override package func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let palette = look()
-            layer?.backgroundColor = (content == .resumeDraft ? actionFill ?? palette.fill : palette.fill).cgColor
+            let background = content == .resumeDraft ? actionFill ?? .clear : .clear
+            layer?.backgroundColor = (content == .notice ? palette.fill : background).cgColor
             rule.layer?.backgroundColor = palette.rule.cgColor
         }
     }
@@ -256,7 +262,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     private func refreshInk() {
         let palette = look()
         glyph.contentTintColor = content == .notice ? palette.glyph : palette.text
-        sentence.textColor = palette.text
+        sentence.textColor = content == .notice ? palette.text : palette.excerpt
     }
 
     /// Draft actions take the place of the warning mark.

@@ -385,7 +385,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private static func noticeLook(glyph: ColourRole) -> ComposerNoticeBand.Look {
         ComposerNoticeBand.Look(
             fill: FabricColor.color(.composerBand), rule: FabricColor.color(.composerEdge),
-            glyph: FabricColor.color(glyph), text: FabricColor.color(.composerText))
+            glyph: FabricColor.color(glyph), text: FabricColor.color(.composerText), excerpt: FabricColor.color(.metaText))
     }
 
     /// Views are built in code only.
@@ -852,6 +852,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if previousContent != noticeRow.content {
             draftRetry.cancelPress()
+            // Only what Send includes belongs inside the editor outline.
+            // Keep warnings with the field and earlier drafts above it.
+            if noticeRow.content == .notice {
+                glass.contentView?.addSubview(noticeRow, positioned: .below, relativeTo: replyRow)
+            } else if previousContent == .notice {
+                addSubview(noticeRow, positioned: .below, relativeTo: fieldChrome.container)
+            }
             draftRetry.activatesFocusedReturn = noticeRow.content != .notice
             draftRetry.setAccessibilityHelp(noticeRow.content == .resumeDraft ? L10n.composerResumeHelp() : nil)
         }
@@ -1300,8 +1307,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let width = bounds.width
         let measured = measure(width: width)
         let glassWidth = max(width - 2 * sideInset, 0)
-        let glassHeight = measured.glassHeight
+        let fills = fillRows
+        // A resting or reused composer can still have the previous editor's
+        // notice view. Reserve only space included in this measurement.
+        let previewHeight = noticeRow.content == .notice ? 0 : fills.first { Self.sameKind($0, .notice(lines: 1)) }?.height ?? 0
+        let glassHeight = measured.glassHeight - previewHeight
         let glassFrame = CGRect(x: sideInset, y: bounds.height - bottomInset - glassHeight, width: glassWidth, height: glassHeight)
+        if previewHeight > 0 {
+            noticeRow.frame = CGRect(x: sideInset, y: glassFrame.minY - previewHeight, width: glassWidth,
+                                     height: previewHeight - ComposerFieldMetrics.halo)
+        }
         fieldChrome.place(in: glassFrame, focus: fieldFocus)
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
@@ -1331,7 +1346,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             draftsButton.isHidden = composer?.earlierMessage == nil || plusButton.frame.isEmpty
             if !draftsButton.isHidden { draftsButton.frame = plusButton.frame }
         }
-        layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
+        layoutText(measured, glassWidth: glassWidth, fills: fills, previewHeight: previewHeight)
         layoutStrip(width: width)
     }
 
@@ -1412,8 +1427,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// The bands, the text area, the placeholder and the chip band.
-    private func layoutText(_ measured: ComposerMeasure, glassWidth: CGFloat, glassHeight: CGFloat) {
-        let fills = fillRows
+    private func layoutText(_ measured: ComposerMeasure, glassWidth: CGFloat, fills: [ComposerFillRow], previewHeight: CGFloat) {
         let choices = fills.first { Self.sameKind($0, .poll(fields: 0)) }
         let leadingFills = fills.filter { !Self.sameKind($0, .poll(fields: 0)) }
         var y: CGFloat = 0
@@ -1426,6 +1440,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 continue
             }
             view.isHidden = false
+            if view === noticeRow, previewHeight > 0 { continue }
             let inset = row == .pollQuestion ? ComposerLayout.textInset : 0
             let top: CGFloat = row == .pollQuestion ? 6 : 0
             view.frame = CGRect(x: inset, y: y + top, width: max(0, glassWidth - 2 * inset), height: present.height - top)
@@ -1433,7 +1448,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         let track = measured.tracked ? ComposerTextTrack.width : 0
         var textFrame = CGRect(
-            x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: max(ComposerLayout.textWidth(glassWidth: glassWidth) - track, 0),
+            x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills) - previewHeight,
+            width: max(ComposerLayout.textWidth(glassWidth: glassWidth) - track, 0),
             height: measured.textHeight)
         if showsReplyPrompt {
             let margin = min(textFrame.width, (draftsButton.isHidden ? 4 : 5) * (ComposerLayout.cell + ComposerLayout.cellGap))

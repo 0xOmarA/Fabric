@@ -192,10 +192,13 @@ struct ComposerFocusRealWindowTests {
         let surface = open.window.pane.composerSurface
         let preview = surface.noticeRow.sentence
         let resting = preview.convert(preview.bounds, to: nil)
+        let messageBox = surface.glass.convert(surface.glass.bounds, to: nil)
+        #expect(resting.minY >= messageBox.maxY)
         if continuing {
             text.insertText("At six.", replacementRange: text.selectedRange())
             window.layoutIfNeeded()
             #expect(preview.convert(preview.bounds, to: nil) == resting)
+            #expect(surface.glass.convert(surface.glass.bounds, to: nil) == messageBox)
         }
         #expect(surface.draftRetry.frame.minX < preview.frame.minX)
         let point = preview.convert(CGPoint(x: 24, y: preview.bounds.midY), to: nil)
