@@ -382,16 +382,14 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     private func startOfExchange(_ room: RoomId, with person: UserId, endingAt event: EventId, locale: Locale, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> [UserText]
     {
-        let interval = TranscriptRules.runInterval.components.seconds * 1_000
-        let previous = try snapshot.query(ConversationsSQL.preceding, FabricStore.Parameters(event.rawValue, interval))
-        guard previous.first?.event != nil else { return [] }
+        let previous = try TranscriptRules.before(event, in: snapshot)
+        guard !previous.isEmpty else { return [] }
         var rooms = MessageRooms(own: own)
         guard let info = try rooms.room(room, in: snapshot) else { return [] }
         let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: info.notices,
                                          formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
         var earlier: [UserText] = []
-        for position in previous {
-            guard let id = position.event else { break }
+        for id in previous {
             let source = try info.events.referenced(id, in: snapshot)
             guard case .shown(.message(let item)) = classifier.referenced(source), item.header.sender == person,
                   item.style == .text, item.header.edit != .editNotDecrypted else { break }

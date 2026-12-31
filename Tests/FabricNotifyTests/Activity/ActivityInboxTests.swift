@@ -18,15 +18,19 @@ struct ActivityInboxTests {
     private static let ben = try! UserId("@ben:example.org")
     private static let ava = try! UserId("@ava:example.org")
 
-    @Test func aShortFollowUpKeepsTheUnreadRequestButNeverAWithdrawnLine() async throws {
-        let owner = try await LedgerFixture.make(projectsActivity: true)
-        let inbox = self.inbox(owner)
+    private func setUpDirectChat(_ owner: LedgerFixture) async throws {
         try await owner.createRoom(Self.release, members: [Self.ben])
         let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(
             #"{"type":"m.direct","content":{"@ben:example.org":["!release:example.org"]}}"#.utf8)).root)
         try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: .random(), in: &txn)
         }
+    }
+
+    @Test func aShortFollowUpKeepsTheUnreadRequestButNeverAWithdrawnLine() async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await setUpDirectChat(owner)
         let request = TestEvent.text("$projector", from: Self.ben, "Can you bring the projector?")
         var location = TestEvent.text("$stairs", from: Self.ben, "By the stairs.")
         var thanks = TestEvent.text("$thanks", from: Self.ben, "Thanks!")
@@ -44,6 +48,29 @@ struct ActivityInboxTests {
         #expect(group.precedingText == [UserText("Can you bring the projector?"), UserText("By the stairs.")])
         #expect(after.groups.first?.preview.message == .text(UserText("Thanks!")))
         #expect(!after.groups.flatMap(\.precedingText).contains(UserText("By the stairs.")))
+    }
+
+    @Test(arguments: [false, true])
+    func aNewExchangeDoesNotBorrowAnOlderQuestion(interrupted: Bool) async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await setUpDirectChat(owner)
+        let badges = TestEvent.text("$passes", from: Self.ben, "Did the badges arrive?")
+        var answer = TestEvent.text("$here", from: LedgerFixture.me, "Yes")
+        var piano = TestEvent.text("$piano", from: Self.ben, "Can we move the piano?")
+        var detail = TestEvent.text("$concert", from: Self.ben, "For the concert.")
+        answer.originTimestamp += 1
+        piano.originTimestamp += interrupted ? 2 : 301_000
+        detail.originTimestamp = piano.originTimestamp + 1
+        let arrivals = interrupted ? [badges, answer, piano, detail] : [badges, piano, detail]
+        try await owner.sync(Self.release, arrivals, origin: LedgerOrigins.live())
+        let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        await owner.release()
+        let group = try #require(page.groups.first)
+        #expect(group.unread == 3)
+        #expect(group.open == .message(Self.release, badges.id, thread: nil))
+        #expect(group.preview.message == .text(UserText("For the concert.")))
+        #expect(group.precedingText == [UserText("Can we move the piano?")])
     }
 
     @Test func reasonSetsAndBadgeCountOccurrences() {

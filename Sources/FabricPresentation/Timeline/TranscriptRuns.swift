@@ -3,12 +3,6 @@ internal import FabricE2EE
 internal import FabricStore
 internal import FabricSync
 
-/// The transcript's grouping rules (DESIGN C40, D46).
-nonisolated package enum TranscriptRules {
-    /// A run groups one sender's messages sent less than this apart.
-    package static let runInterval: Duration = .seconds(300)
-}
-
 /// Where a row sits in its sender's run (DESIGN C40): the first row of a run shows the avatar and the name row with
 /// the time; a continuation shows its body only.
 nonisolated package enum RunPosition: Sendable, Hashable {

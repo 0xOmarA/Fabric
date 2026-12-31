@@ -318,3 +318,49 @@ package enum LatestItemRecord: Sendable, Hashable {
     /// An outgoing item, shown with its phase from `OutgoingRepository`.
     case outgoing(TransactionId)
 }
+
+/// The same short stretch of conversation should read alike in DMs and in Activity.
+/// Return identities only. Each surface still decides which messages it can show.
+nonisolated package enum TranscriptRules {
+    /// A transcript run groups messages from the same person less than this far apart.
+    package static let runInterval: Duration = .seconds(300)
+
+    package static func before(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [EventId] {
+        let slots = try snapshot.query(preceding, Parameters(event.rawValue, runInterval.components.seconds * 1_000))
+        var events: [EventId] = []
+        for slot in slots {
+            guard let id = slot.event else { break }
+            events.append(id)
+        }
+        return events
+    }
+
+    /// Two slots immediately before the preview, newest first, regardless of receipts.
+    /// Keep a gap, another speaker or a different thread as a stop, never skip past one.
+    private static let preceding: some StoreQuery<Parameters<String, Int64>, DirectPredecessor> = SyncModule.query(
+        """
+        SELECT CASE WHEN p.room_nid = e.room_nid AND p.sender_nid = e.sender_nid
+                     AND p.type IN ('m.room.message', 'm.room.encrypted') AND p.redaction = 1
+                     AND e.origin_ts - p.origin_ts BETWEEN 0 AND ?2 - 1
+                     AND NOT EXISTS (SELECT 1 FROM event_thread WHERE event_nid = p.event_nid AND thread <> 1)
+                    THEN r.event_id END
+        FROM event_ref AS newest
+        JOIN event AS e ON e.event_nid = newest.event_nid
+        JOIN timeline_item AS last ON last.event_nid = e.event_nid
+        JOIN timeline_item AS prior ON prior.sequence_id = last.sequence_id AND prior.order_key < last.order_key
+        LEFT JOIN event AS p ON p.event_nid = prior.event_nid
+        LEFT JOIN event_ref AS r ON r.event_nid = p.event_nid
+        WHERE newest.event_id = ?1
+          AND NOT EXISTS (SELECT 1 FROM event_thread WHERE event_nid = e.event_nid AND thread <> 1)
+        ORDER BY prior.order_key DESC LIMIT 2
+        """
+    )
+}
+
+nonisolated private struct DirectPredecessor: SQLRowDecodable {
+    let event: EventId?
+
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.optionalText(0).flatMap { try? EventId($0) }
+    }
+}

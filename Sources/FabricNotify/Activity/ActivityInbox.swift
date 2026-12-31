@@ -387,14 +387,15 @@ package struct ActivityInbox: Sendable {
         }
         var preceding: [UserText] = []
         if isOneToOne, newest.unread, newest.actor != nil, preview.reasons.contains(.direct), preview.reaction == nil,
-           case .message(let room, _, nil) = preview.target, case .text = preview.message {
+           case .message(let room, let latest, nil) = preview.target, case .text = preview.message, members.count > 1 {
             // “Thanks!” should not replace the question it followed. Stay
             // inside this query's visible members and use the same checked
             // content as the latest message, including edits and redactions.
-            for prior in members.dropFirst().prefix(2) {
+            let adjacent = try TranscriptRules.before(latest, in: snapshot)
+            for (prior, id) in zip(members.dropFirst(), adjacent) {
                 guard prior.unread, prior.room == newest.room, prior.actor == newest.actor,
                       prior.reasons.contains(.direct), prior.reaction == nil,
-                      let source = try target(for: prior, in: snapshot), case .message(room, _, nil) = source,
+                      let source = try target(for: prior, in: snapshot), case .message(room, id, nil) = source,
                       case .text(let text) = try message(source, member: prior, plainMessage: nil, builder: builder, in: snapshot).message,
                       text != UserText("") else { break }
                 preceding.append(text)

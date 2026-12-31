@@ -96,27 +96,6 @@ nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement {
 
 /// The joined rooms and direct conversations shown in the list.
 nonisolated enum ConversationsSQL {
-    /// Two slots immediately before the preview, newest first, regardless of receipts.
-    /// Keep a gap, another speaker or a different thread as a stop, never skip past one.
-    static let preceding: some StoreQuery<Parameters<String, Int64>, DirectPredecessor> = SyncModule.query(
-        """
-        SELECT CASE WHEN p.room_nid = e.room_nid AND p.sender_nid = e.sender_nid
-                     AND p.type IN ('m.room.message', 'm.room.encrypted') AND p.redaction = 1
-                     AND e.origin_ts - p.origin_ts BETWEEN 0 AND ?2 - 1
-                     AND NOT EXISTS (SELECT 1 FROM event_thread WHERE event_nid = p.event_nid AND thread <> 1)
-                    THEN r.event_id END
-        FROM event_ref AS newest
-        JOIN event AS e ON e.event_nid = newest.event_nid
-        JOIN timeline_item AS last ON last.event_nid = e.event_nid
-        JOIN timeline_item AS prior ON prior.sequence_id = last.sequence_id AND prior.order_key < last.order_key
-        LEFT JOIN event AS p ON p.event_nid = prior.event_nid
-        LEFT JOIN event_ref AS r ON r.event_nid = p.event_nid
-        WHERE newest.event_id = ?1
-          AND NOT EXISTS (SELECT 1 FROM event_thread WHERE event_nid = e.event_nid AND thread <> 1)
-        ORDER BY prior.order_key DESC LIMIT 2
-        """
-    )
-
     /// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
     /// The joined room.
     /// Room ID and optional space ID.
@@ -167,14 +146,6 @@ nonisolated enum ConversationsSQL {
         LIMIT ?1 OFFSET ?4
         """
     )
-}
-
-nonisolated struct DirectPredecessor: SQLRowDecodable {
-    let event: EventId?
-
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        event = try row.optionalText(0).flatMap { try? EventId($0) }
-    }
 }
 
 /// A DMs page row paired with the timestamps the query ordered it by.
