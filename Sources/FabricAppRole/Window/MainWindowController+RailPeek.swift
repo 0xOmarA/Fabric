@@ -35,7 +35,34 @@ extension MainWindowController {
         if let list = railPeek.popover?.content as? UnreadsListViewController {
             railPeek.popover?.panel?.makeFirstResponder(list.keyboardTarget)
         }
+        if let panel = railPeek.popover?.panel, let owner = window as? ShellWindow {
+            enableNavigation(in: panel, from: owner)
+        }
         return railPeek.isBrowsing
+    }
+
+    /// Starting a new task should not require dismissing the list first.
+    /// Leave editing and conversation commands with the control that has focus.
+    private func enableNavigation(in panel: CardPopoverPanel, from owner: ShellWindow) {
+        for command in [
+            NavigationShortcuts.switcher, SearchCallFileShortcuts.search, NavigationShortcuts.people, WindowShortcuts.newMessage,
+            WindowShortcuts.messagesScope, WindowShortcuts.peopleFilter, WindowShortcuts.activityInbox, WindowShortcuts.threads,
+            NavigationShortcuts.allUnreads,
+        ] {
+            let id = command.id
+            panel.shortcuts.register(command, isEnabled: { [weak owner] in
+                guard let owner, !owner.isUnderSheet, !owner.isComposing else { return false }
+                return owner.shortcuts.canPerform(id)
+            }, repetition: .singlePress) { [weak self, weak panel, weak owner] in
+                guard let self, let panel, let owner, railPeek.popover?.panel === panel else { return }
+                if id == NavigationShortcuts.allUnreads.id, railPeek.target == .unreads {
+                    if let list = railPeek.popover?.content as? UnreadsListViewController { panel.makeFirstResponder(list.keyboardTarget) }
+                    return
+                }
+                railPeek.close()
+                owner.shortcuts.perform(id)
+            }
+        }
     }
 
     /// The pointer came onto `tab`'s item (`inside`) or left it.

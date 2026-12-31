@@ -126,6 +126,26 @@ struct UnreadsViewCompositionTests {
         await open.close()
     }
 
+    @Test func theSwitcherTakesTheNextLetterStraightFromTheUnreadList() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let host = try #require(window.window)
+        let editor = try #require(window.pane.composer?.textView)
+        await open.scene.settled { window.perform(.activityInbox) }
+        window.openAllUnreads()
+        let panel = try #require(window.railPeek.popover?.panel)
+        let reopen = try #require(ConversationMenuTests.key("a", [.command, .shift], in: panel))
+        #expect(panel.performKeyEquivalent(with: reopen))
+        #expect(window.railPeek.popover?.panel === panel)
+        let jump = try #require(ConversationMenuTests.key("k", .command, in: panel))
+        #expect(panel.performKeyEquivalent(with: jump))
+        host.sendEvent(try #require(ConversationMenuTests.key("r", [], in: host)))
+        #expect(!window.railPeek.isShown && window.searchField.field.stringValue == "r")
+        #expect(editor.string.isEmpty && window.showsActivityFeedOnly)
+        await open.close()
+    }
+
     @Test func narrowUnreadsLetsTheReaderChooseWithoutMovingTheirWindow() async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 2, unreadIn: [1, 2])
         let window = open.window

@@ -234,7 +234,13 @@ package final class CardPopover {
 
 /// The borderless panel a `CardPopover` shows in: clear outside the card, key so the card takes Return, Escape and typing,
 /// never main, and Escape closes it.
-package final class CardPopoverPanel: NSPanel {
+package final class CardPopoverPanel: NSPanel, ShortcutWindowDispatching {
+    package lazy var shortcuts = ShortcutDispatcher()
+
+    override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        takesRegisteredShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
     /// Escape.
     var cancelled: () -> Void = {}
     /// Whether it may become key; a hover card never does.
