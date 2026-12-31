@@ -2,8 +2,9 @@ internal import FabricCore
 internal import FabricStore
 internal import FabricSync
 
-/// Visible reasons, requested reasons, disposition, unread, rooms, signed sender mask, and optional VIP actor IDs.
-typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, Int, String?, Int64, String?>
+/// Visible reasons, requested reasons, disposition, Unreads (nil for all, otherwise IDs still being read),
+/// rooms, signed sender mask, and optional VIP actor IDs.
+typealias ActivityFilterBindings = Parameters<Int64, Int64, Int, String?, String?, Int64, String?>
 
 /// The activity feed, its filters, and its badges.
 enum ActivityPageSQL {
@@ -17,7 +18,7 @@ enum ActivityPageSQL {
             row_number() OVER (PARTITION BY group_key ORDER BY origin_ts DESC, occurrence_id DESC) AS newest
           FROM activity_visible
           WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-            AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+            AND cleared = ?3 AND (?4 IS NULL OR unread = 1 OR occurrence_id IN (SELECT value FROM json_each(?4)))
             AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
             AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
             AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
@@ -42,7 +43,7 @@ enum ActivityPageSQL {
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome
         FROM activity_visible
         WHERE group_key = ?8 AND (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND cleared = ?3 AND (?4 IS NULL OR unread = 1 OR occurrence_id IN (SELECT value FROM json_each(?4)))
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
           AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
           AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
@@ -68,7 +69,7 @@ enum ActivityPageSQL {
                   AND redaction = 1 AND length(raw) <= 4096)
         FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND cleared = ?3 AND (?4 IS NULL OR unread = 1 OR occurrence_id IN (SELECT value FROM json_each(?4)))
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
           AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
           AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
@@ -84,7 +85,7 @@ enum ActivityPageSQL {
         """
         SELECT count(DISTINCT group_key) FROM activity_visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND cleared = ?3 AND (?4 IS NULL OR unread = 1 OR occurrence_id IN (SELECT value FROM json_each(?4)))
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
           AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
           AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
@@ -96,7 +97,7 @@ enum ActivityPageSQL {
         """
         SELECT occurrence_id, group_key, unread FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND cleared = ?3 AND (?4 IS NULL OR unread = 1 OR occurrence_id IN (SELECT value FROM json_each(?4)))
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
           AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
           AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
@@ -127,7 +128,7 @@ enum ActivityPageSQL {
                count(*) FILTER (WHERE (reasons & ?1 & ?9) <> 0 AND (reasons & ?1 & ?8) = 0)
         FROM activity_visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
-          AND cleared = ?3 AND (?4 = 0 OR unread = 1)
+          AND cleared = ?3 AND (?4 IS NULL OR unread = 1)
           AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
           AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
           AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))

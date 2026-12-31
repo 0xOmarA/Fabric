@@ -132,6 +132,9 @@ package struct ActivityQuery: Sendable, Equatable {
     /// Restricts senders to people in the account’s favourite direct conversations.
     package var vipOnly = false
     package var unreadOnly = false
+    /// Occurrences opened during this visit to Unreads. They stay visible
+    /// beside the conversation, subject to the same visibility and filters.
+    package var reading: Set<String> = []
     package var cleared = false
     package var oldestFirst = false
     package var after: ActivityCursor?
@@ -245,7 +248,7 @@ package struct ActivityInbox: Sendable {
     ) throws(StoreFailure) -> [(String, ActivityPreview)] {
         let sources = try ActivityPreferences.sources(in: snapshot)
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
-        let bindings: ActivityFilterBindings = Parameters(visible.rawValue, 0, 1, 0, nil, 0, nil)
+        let bindings: ActivityFilterBindings = Parameters(visible.rawValue, 0, 1, nil, nil, 0, nil)
         let requested = Set(group.members)
         let rows = try snapshot.query(ActivityPageSQL.members, Parameters(bindings, group.id))
         let builder = previewBuilder
@@ -460,8 +463,9 @@ package struct ActivityInbox: Sendable {
         case .people: -appRoles
         case .apps: appRoles
         }
-        return Parameters(visible.rawValue, query.types.rawValue, query.cleared ? 1 : 0, query.unreadOnly && !query.cleared ? 1 : 0,
-                          scope, senderMask, actors)
+        let reading = query.unreadOnly && !query.cleared
+            ? String(decoding: JSONValue.array(query.reading.sorted().map(JSONValue.string)).encoded(), as: UTF8.self) : nil
+        return Parameters(visible.rawValue, query.types.rawValue, query.cleared ? 1 : 0, reading, scope, senderMask, actors)
     }
 
     private func target(

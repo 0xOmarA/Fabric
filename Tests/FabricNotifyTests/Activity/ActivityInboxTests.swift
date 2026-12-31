@@ -44,8 +44,23 @@ struct ActivityInboxTests {
         let read = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         try await owner.redact(Self.release, location.id)
         let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
-        await owner.release()
         let group = try #require(before.groups.first)
+        var visiting = ActivityQuery()
+        visiting.unreadOnly = true
+        visiting.reading = Set(group.members)
+        let unread = visiting
+        let reading = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(unread, in: snapshot) }
+        try await owner.redact(Self.release, thanks.id)
+        let withdrawn = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(unread, in: snapshot) }
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityAttentionHandler.apply(.init(.clear, ids: unread.reading), in: &txn)
+        }
+        let cleared = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(unread, in: snapshot) }
+        await owner.release()
+        #expect(reading.groups.first?.unread == 0 && reading.groups.first?.preview.target == group.preview.target)
+        #expect(reading.groups.first?.precedingText.contains(UserText("By the stairs.")) == false)
+        #expect(!withdrawn.groups.contains { $0.preview.target == group.preview.target })
+        #expect(cleared.groups.isEmpty)
         #expect(group.unread == 3 && group.isOneToOne)
         #expect(group.open == .message(Self.release, request.id, thread: nil))
         #expect(group.preview.message == .text(UserText("Thanks!")))

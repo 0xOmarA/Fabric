@@ -56,6 +56,37 @@ struct ActivityMentionsTests {
         return (open, table, names)
     }
 
+    @Test func readingOneUnreadKeepsItsRowBesideTheAnswerUntilTheDetailCloses() async throws {
+        let (open, table, _) = try await inboxWithTwoMentions()
+        let controller = open.window
+        let inbox = try #require(controller.activityInbox)
+        let feed = inbox.activityFeed
+        for step in [TraversalStep.next, .previous] {
+            let id = try #require(inbox.adjacentActivity(step, unreadOnly: false))
+            feed.onAction(.mark(id, unread: true))
+        }
+        await open.scene.settled {}
+        feed.onAction(.toggleUnreads)
+        await open.scene.settle { inbox.adjacentActivity(.next, unreadOnly: true) != nil }
+        let first = try #require(inbox.adjacentActivity(.next, unreadOnly: true))
+        inbox.stepActivity(.next, unreadOnly: true)
+        await open.scene.settle { controller.activitySourceShown && inbox.opened == first }
+        let next = try #require(inbox.adjacentActivity(.next, unreadOnly: true))
+        feed.onAction(.mark(first, unread: false))
+        await open.scene.settled {}
+        #expect(table.numberOfRows == 2)
+        #expect(inbox.adjacentActivity(.next, unreadOnly: true) == next)
+        inbox.stepActivity(.next, unreadOnly: true)
+        await open.scene.settle { inbox.opened == next }
+        feed.onAction(.mark(next, unread: false))
+        await open.scene.settled {}
+        #expect(table.numberOfRows == 2 && table.selectedRow == 1)
+        #expect(controller.returnFromActivityDetail())
+        await open.scene.settle { table.numberOfRows == 0 }
+        #expect(inbox.opened == nil)
+        await open.close()
+    }
+
     @Test func matchingSendersInDifferentRoomsStillHaveDistinctActivityRows() async throws {
         let (open, table, names) = try await inboxWithTwoMentions()
         let labels = (0..<table.numberOfRows).compactMap { table.view(atColumn: 0, row: $0, makeIfNecessary: true)?.accessibilityLabel() }

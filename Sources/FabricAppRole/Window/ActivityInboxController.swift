@@ -52,6 +52,9 @@ final class ActivityInboxController: ProgrammaticViewController {
     /// Rejects a pending bulk read after selection changes, even when the new predicate looks identical.
     private var selectionRevision = 0
     private(set) var opened: String?
+    /// Keep the rows read in this detail view stable until the person
+    /// leaves the detail. Badges and receipts still update immediately.
+    private var readingBesideFeed: Set<String> = []
     private var failedPageRequest: Bool?
     private var readFailed: Bool { failedPageRequest != nil }
     private var actionFailure: (message: String, retry: () -> Void)?
@@ -280,6 +283,11 @@ final class ActivityInboxController: ProgrammaticViewController {
     /// Removes interaction state and visible media without discarding the locally read feed.
     func hide() {
         presented = false
+        if !readingBesideFeed.isEmpty {
+            readingBesideFeed = []
+            refreshOnPresentation = true
+            renderOnPresentation = true
+        }
         releaseArrivals()
         feed.clearActionHover()
         if let anchor = TimelineHoverPreview.shared.owner, anchor.isDescendant(of: feed) {
@@ -356,11 +364,11 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     /// Finds the adjacent visible activity in the shown query without wrapping at its ends.
     func adjacentActivity(_ step: TraversalStep, unreadOnly: Bool) -> String? {
-        let rows = groups
+        let rows = visibleGroups
         let focused = (keyboardTarget as? NSTableView)?.selectedRow
         let current = focused.flatMap { rows.indices.contains($0) ? $0 : nil }
             ?? opened.flatMap { id in rows.firstIndex { $0.id == id } }
-        let match: (ActivityGroup) -> Bool = { !unreadOnly || $0.unread > 0 }
+        let match: (ActivityGroup) -> Bool = { !unreadOnly || self.displayedUnread($0) > 0 }
         switch step {
         case .next: return rows.dropFirst((current ?? -1) + 1).first(where: match)?.id
         case .previous: return rows.prefix(current ?? rows.count).last(where: match)?.id
@@ -392,6 +400,10 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     func detailClosed() {
         opened = nil
+        if !readingBesideFeed.isEmpty {
+            readingBesideFeed = []
+            refresh()
+        }
         render()
     }
 
@@ -411,7 +423,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         let readsAtStart = pendingReads
         let reader = session.surface.readers
         let inbox = inbox
-        var query = effectiveQuery
+        var query = readingQuery
         if more { query.after = page?.more }
         let request = query
         let keep = more || replacingFilterResults ? 0 : groups.count
@@ -590,6 +602,12 @@ final class ActivityInboxController: ProgrammaticViewController {
         }
     }
 
+    private var readingQuery: ActivityQuery {
+        var current = effectiveQuery
+        current.reading = readingBesideFeed
+        return current
+    }
+
     private var effectiveQuery: ActivityQuery {
         var effective = query
         let base = baseline(of: selected)
@@ -630,6 +648,7 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     /// Invalidates pending selections and reads when the query changes.
     private func changedQuery(keepingMatches: Bool = false, keepingPage: Bool = false) {
+        readingBesideFeed = []
         arrivalHold?.cancel()
         arrivalHold = nil
         dismissRowMenu()
@@ -715,6 +734,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         case .reply(let id): openSource(id, as: .reply)
         case .check(let id, let range):
             guard let group = group(id) else { return }
+            let groups = visibleGroups
             selectionRevision += 1
             selectionExpanded = false
             if range, let previous = activationAnchor, let start = groups.firstIndex(where: { $0.id == previous }),
@@ -765,6 +785,9 @@ final class ActivityInboxController: ProgrammaticViewController {
     private func openSource(_ id: String, as action: ActivitySourceAction) {
         pendingNextUnreadOnly = nil
         guard let group = group(id), group.open != .invitationUnavailable else { return }
+        if query.unreadOnly, action != .home, session?.activityPage === self, case .message = group.preview.target {
+            readingBesideFeed.formUnion(group.members)
+        }
         opened = id
         activationAnchor = id
         render()
@@ -844,7 +867,8 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     /// The 50-group page at the top of the viewport. Selecting another page keeps the existing checked groups.
     private var currentSelectionPage: ArraySlice<ActivityGroup> {
-        groups[feed.selectionPage(groupCount: groups.count)]
+        let rows = visibleGroups
+        return rows[feed.selectionPage(groupCount: rows.count)]
     }
 
     private func clearSelection() {
@@ -859,7 +883,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         guard let session, session.ui.isLive, let commit = page?.commit else { return }
         let reader = session.surface.readers
         let inbox = inbox
-        let query = effectiveQuery
+        let query = readingQuery
         let predicate = ActivityFeedCopy.search(search, locale: .current)
         selectionRevision += 1
         let selection = selectionRevision
@@ -930,10 +954,15 @@ final class ActivityInboxController: ProgrammaticViewController {
         if presented { render() } else { renderOnPresentation = true }
     }
 
+    private var visibleGroups: [ActivityGroup] {
+        guard query.unreadOnly else { return groups }
+        return groups.filter { displayedUnread($0) > 0 || !readingBesideFeed.isDisjoint(with: $0.members) }
+    }
+
     private func render() {
         searchFeedback?.cancel()
         searchFeedback = nil
-        let rows = query.unreadOnly ? groups.filter { displayedUnread($0) > 0 } : groups
+        let rows = visibleGroups
         let count = checked.count
         let currentPage = currentSelectionPage
         let selection: NSControl.StateValue = count == 0 ? .off : (currentPage.allSatisfy { checked[$0.id] != nil } ? .on : .mixed)
