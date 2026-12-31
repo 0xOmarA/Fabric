@@ -1088,6 +1088,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
                         room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points),
                     tile: services.media?.shownTile(for: item), measurement: measurement))
+            rowView.tableKeyboardFocus = table.keyboardFocus
             updateMessageReceipt(on: rowView, at: index)
             if prepared == nil, case .message = item.content {
                 requestRecycledText()
@@ -1716,6 +1717,7 @@ package final class ThreadsTabTable: ThreadCardsTable {
     /// Uses the same palette as the adjoining conversation.
     package init() {
         super.init(palette: { ActivityCard.Palette.threads() })
+        trackMessageFocus()
     }
 
     /// The Threads controller supplies the table's navigation behavior in code.

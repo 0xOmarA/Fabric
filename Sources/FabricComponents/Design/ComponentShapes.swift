@@ -120,13 +120,15 @@ nonisolated open class ComponentFocusHaloLayer: CAShapeLayer {
     }
 
     /// Shows the halo around `rect`, past a solid `ring` of `link` where one is given, or hides it.
-    package func placeHalo(around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool, ring: CGFloat = 0) {
+    package func placeHalo(
+        around rect: CGRect, radius: CGFloat, link: CGColor?, shown: Bool, ring: CGFloat = 0, width: CGFloat = ComponentSlackFocus.halo
+    ) {
         guard shown, let link else {
             isHidden = true
             return
         }
         isHidden = false
-        let reach = ComponentSlackFocus.halo + ring
+        let reach = width + ring
         let outer = rect.insetBy(dx: -reach, dy: -reach)
         frame = outer
         let inner = CGRect(x: reach, y: reach, width: rect.width, height: rect.height)

@@ -8,14 +8,14 @@ package final class MessageRowMark: ProgrammaticView {
         case selection
         /// The three-point stripe for a jump or an open thread.
         case navigation
-        /// The keyboard focus outline: Slack's field ring, a 1 pt edge inside a 4 pt halo that reaches the row's edge.
+        /// A focus outline with room above and below even a single line of text.
         case focus
     }
 
     /// The edge stroke on the focus outline.
     private static let focusWidth = ComponentSlackFocus.edge
     /// The focus outline's inset: its halo fills the band between it and the row's edge.
-    private static let focusInset = ComponentSlackFocus.halo
+    private static let focusInset: CGFloat = 2
     /// The corner of the ring around the whole message list (N28F-5).
     package static let focusRadius: CGFloat = 6
     /// The message focus outline's round corner, as Slack's.
@@ -56,7 +56,7 @@ package final class MessageRowMark: ProgrammaticView {
     package func frame(in row: CGRect, direction: NSUserInterfaceLayoutDirection) -> CGRect {
         let width: CGFloat
         switch role {
-        case .focus: return row.insetBy(dx: Self.focusInset, dy: Self.focusInset)
+        case .focus: return row.insetBy(dx: ComponentSlackFocus.halo, dy: Self.focusInset)
         case .selection: width = Self.selectionWidth
         case .navigation: width = Self.navigationWidth
         }
@@ -84,6 +84,6 @@ package final class MessageRowMark: ProgrammaticView {
     /// Draws the focus outline's halo around its bounds.
     private func placeHalo() {
         guard case .focus = role else { return }
-        halo.placeHalo(around: bounds, radius: Self.ringRadius, link: focusColour, shown: true)
+        halo.placeHalo(around: bounds, radius: Self.ringRadius, link: focusColour, shown: true, width: Self.focusInset)
     }
 }

@@ -2,6 +2,25 @@ public import AppKit
 
 /// The native transcript table and the geometry that keeps its row views on their measured rectangles.
 open class TimelineTableSurface: NSTableView {
+    /// Keep messages in a conversation and the same messages in a thread list
+    /// on the same native focus path, including rows added after focus arrived.
+    package private(set) var hasKeyboardFocus = false
+    package var onResponderChange: () -> Void = {}
+
+    public override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        hasKeyboardFocus = true
+        onResponderChange()
+        return true
+    }
+
+    public override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        hasKeyboardFocus = false
+        onResponderChange()
+        return true
+    }
+
     /// Updates overlay placements after the rows tile.
     package var onTile: () -> Void = {}
     /// Tells the host how many loaded rows needed placement after a table update.

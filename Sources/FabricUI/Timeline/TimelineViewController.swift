@@ -92,7 +92,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             relayOutKeepingThePin()
         }
     }
-    /// The card's one hover bar (DESIGN.md C51), over the hovered or keyboard-selected message.
+    /// The card's one action bar, over the hovered message or the one with an open menu.
     package let hoverBar = TimelineHoverBar()
     /// The sticky date pill over the top of the list (DESIGN C45): the topmost visible day's, once its divider scrolled
     /// above the top.
@@ -2515,6 +2515,9 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
             }
             return
         }
+        // A menu can close under a parked pointer. The next arrow belongs
+        // to the transcript even when no new mouse movement has arrived.
+        pauseReadingHover()
         focus = .keyboard(displayed[row].id)
     }
 }

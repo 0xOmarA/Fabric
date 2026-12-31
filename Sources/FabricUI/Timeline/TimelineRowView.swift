@@ -1225,15 +1225,12 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
     }
 
-    /// Redraws the focus state and the gutter time when selection changes; a keyboard-selected message shows the hover
-    /// bar (C51).
+    /// Keyboard reading moves the outline and the gutter time. Leave the floating
+    /// controls with the pointer or an explicitly opened message menu.
     package override var isSelected: Bool {
         didSet {
             needsDisplay = true
             applyReveal()
-            if isSelected != oldValue, tableKeyboardFocus == .focused {
-                configuration?.handler?.hoverChanged(self, hovering: isSelected)
-            }
         }
     }
 

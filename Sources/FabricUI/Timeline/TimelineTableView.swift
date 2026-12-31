@@ -2,6 +2,23 @@ package import FabricComponents
 package import AppKit
 internal import FabricCore
 
+extension TimelineTableSurface {
+    package var keyboardFocus: RowFocus { hasKeyboardFocus ? .focused : .unfocused }
+
+    /// Reused message rows draw their own selection. Only the table with
+    /// the keyboard should reveal a cursor, including on return from a reply.
+    package func trackMessageFocus(_ changed: @escaping (RowFocus) -> Void = { _ in }) {
+        onResponderChange = { [weak self] in
+            guard let self else { return }
+            let focus = keyboardFocus
+            enumerateAvailableRowViews { view, _ in
+                (view as? TimelineRowView)?.tableKeyboardFocus = focus
+            }
+            changed(focus)
+        }
+    }
+}
+
 /// The timeline's table (ES 1.8.5): view-based, one column, row views that draw everything (each with one cell view that
 /// exists only for Accessibility, `TimelineRowCell`), variable row heights that are always a cache lookup, and no
 /// animation.
@@ -24,8 +41,6 @@ package final class TimelineTableView: TimelineTableSurface {
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
     /// Escape with no message chosen: true when it marked the conversation read (R10), false to let the key go on.
     package var onEscape: () -> Bool = { false }
-    /// Whether the table is the window's first responder, tracked from its own responder calls.
-    package private(set) var keyboardFocus = RowFocus.unfocused
     /// Whether a pointer press is being handled: while it is, the table takes no selection (`TimelineSelection`).
     package private(set) var pointer = PointerPress.idle
     /// Told once when row views keep leaving their rows with no update (`rowViewsKeepLeaving`).
@@ -34,6 +49,7 @@ package final class TimelineTableView: TimelineTableSurface {
     /// Connects native row-placement diagnostics to the app.
     override package init() {
         super.init()
+        trackMessageFocus { [weak self] focus in self?.onKeyboardFocus(focus) }
         onPlacementRepair = { moved in
             Log.ui.notice("the timeline put \(moved, privacy: .public) row views back on their rows")
         }
@@ -164,33 +180,6 @@ package final class TimelineTableView: TimelineTableSurface {
             return super.menu(for: event)
         }
         return message.menu(for: event)
-    }
-
-    /// Records keyboard focus arriving.
-    package override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted {
-            focusChanged(.focused)
-        }
-        return accepted
-    }
-
-    /// Records keyboard focus leaving.
-    package override func resignFirstResponder() -> Bool {
-        let accepted = super.resignFirstResponder()
-        if accepted {
-            focusChanged(.unfocused)
-        }
-        return accepted
-    }
-
-    /// Updates the focus state, redraws the selected row's focus ring and tells the owner.
-    private func focusChanged(_ focus: RowFocus) {
-        keyboardFocus = focus
-        enumerateAvailableRowViews { view, _ in
-            (view as? TimelineRowView)?.tableKeyboardFocus = focus
-        }
-        onKeyboardFocus(focus)
     }
 
     /// Lets a message's text view take a click inside a row.

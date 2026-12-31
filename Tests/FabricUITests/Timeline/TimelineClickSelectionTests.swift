@@ -196,7 +196,7 @@ struct TimelineClickSelectionTests {
         try #require(table.selectedRow == message)
         let row = try #require(table.rowView(atRow: message, makeIfNecessary: false) as? TimelineRowView)
         let look = row.selectionLook
-        let ringFrame = row.bounds.insetBy(dx: 4, dy: 4)
+        let ringFrame = row.bounds.insetBy(dx: 4, dy: 2)
         let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
         let render = try ComponentGallery.bitmap(of: host)
         let bitmap = try PixelGrid(render)

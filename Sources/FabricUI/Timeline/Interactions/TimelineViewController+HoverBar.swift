@@ -34,7 +34,7 @@ extension TimelineViewController {
         container.addSubview(hoverBar)
     }
 
-    /// The row the pointer entered or left, or that became or stopped being keyboard-selected.
+    /// The pointer or an open menu changed the row's hover state.
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {
         if hovering {
             hoverLooks.add(row)
@@ -100,13 +100,12 @@ extension TimelineViewController {
         }
     }
 
-    /// Typing in either composer leaves the transcript free of incidental controls.
-    /// Keep a keyboard selection, open menu or floating button under the pointer.
+    /// Reading by keyboard or typing in either composer clears incidental controls.
+    /// Keep an open menu or floating button under the pointer.
     /// Reactions and replies remain clickable without a hover. Don't hold back
     /// new messages when the user has moved on to writing.
     package func pauseReadingHover() {
-        guard pointerOver != nil, menuItem == nil, reactionPickerItem == nil, !selectionDragging,
-            table.keyboardFocus != .focused || table.selectedRow < 0 else { return }
+        guard pointerOver != nil, menuItem == nil, reactionPickerItem == nil, !selectionDragging else { return }
         if case .inline = pointerOver {
             if let part = ListPointerLight.lit, part.isDescendant(of: view) {
                 part.pointerIsAt(nil, hit: nil)
@@ -403,8 +402,7 @@ extension TimelineViewController {
     }
 
     /// Gives the hover to what the pointer is over: the bar's row or the row under it takes the hover look and the bar,
-    /// and every other row loses its hover look; over nothing, every row loses it, and the bar goes with its row's. A
-    /// keyboard-selected row's bar, which no pointer hover gave, stays. The bar lingers (`hoverBarLinger`) after the
+    /// and every other row loses its hover look. The bar lingers (`hoverBarLinger`) after the
     /// pointer leaves the row and the bar, but not when something that takes the click lies under the pointer (a scrim,
     /// a pill: `lingers` false), since nothing under it is hovered.
     private func applyPointer(_ place: PointerPlace, afterLinger: Bool = false, lingers: Bool = true) {
@@ -647,8 +645,7 @@ extension TimelineViewController {
         let mirror = LayoutMirror(view)
         let x = mirror.x(view.bounds.maxX - inset - width, width: width)
         // Keep every action and the familiar trailing edge, without reflowing a message on hover.
-        let usingInlineAction = pointerOver == .inline(hoveredItem) && menuItem == nil &&
-            !(table.keyboardFocus == .focused && table.selectedRow == index)
+        let usingInlineAction = pointerOver == .inline(hoveredItem) && menuItem == nil
         guard width <= visible.width, !usingInlineAction else {
             dismissBarTooltip()
             hoverBar.isHidden = true
@@ -660,7 +657,7 @@ extension TimelineViewController {
         if hoverBar.frame != frame || hoverBar.cells != wanted.cells { dismissBarTooltip() }
         hoverBar.show(wanted.cells, disabled: wanted.disabled, selected: HoverBarCells.given(wanted.cells, on: item))
         hoverBar.frame = frame
-        let reading = pointerOver == .row(hoveredItem) && menuItem == nil && table.selectedRow != index &&
+        let reading = pointerOver == .row(hoveredItem) && menuItem == nil &&
             environment.options.options.motion != .reduced && pointerReport.map { !nearActions($0.point) } == true
         hoverBar.reveal(fade: reading ? MotionToken.quick.seconds : 0)
         followPointerInBar()

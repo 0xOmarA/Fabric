@@ -217,34 +217,37 @@ struct RowPointerTests {
 
     // MARK: Keyboard selection
 
-    /// A message the arrow keys chose, while the transcript holds keyboard focus, draws Slack's ring alone: a 1 pt
-    /// `messageFocusRing` edge with 8 pt corners, inset 4 pt so its halo fills the band to the row's edge, in either
-    /// writing direction; once focus leaves, nothing. A row view takes the app's direction, and this window's rows were
-    /// made in the test process's, so the selected row is told the direction under test.
+    /// Reading by keyboard reveals one outline, without a moving pointer toolbar.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
-    func aKeyboardSelectionDrawsSlacksRing(direction: LayoutDirection) async throws {
+    func aKeyboardSelectionShowsOnlyTheReadingPosition(direction: LayoutDirection) async throws {
         let scene = try await Self.scene(direction: direction)
         let window = scene.window
         let table = window.timeline.table
         let arrow = try #require(TimelineClickSelectionTests.downArrow(in: window.window))
 
         window.window.makeFirstResponder(table)
+        let hovered = try Self.rowView("$more", in: window)
+        let pointer = PointerPath(window: window.window)
+        pointer.move(to: Self.middle(of: hovered.bounds, in: hovered))
+        #expect(!window.timeline.hoverBar.isHidden)
         table.keyDown(with: arrow)
         let selected = try #require(table.selectedRowIndexes.first.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView })
         selected.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         selected.layoutSubtreeIfNeeded()
         let look = selected.selectionLook
         let bounds = selected.bounds
+        #expect(window.timeline.hoverBar.isHidden)
         var colour: CGColor?
         selected.effectiveAppearance.performAsCurrentDrawingAppearance {
             colour = FabricColor.color(.messageFocusRing).cgColor
         }
         window.window.makeFirstResponder(nil)
         let afterFocusLeft = selected.selectionLook
+        #expect(window.timeline.hoverBar.isHidden)
         await Self.close(scene)
 
         let ring = try #require(look, "no selection look")
-        #expect(ring.ring == bounds.insetBy(dx: 4, dy: 4), "ring \(ring.ring) in \(bounds)")
+        #expect(ring.ring == bounds.insetBy(dx: 4, dy: 2), "ring \(ring.ring) in \(bounds)")
         #expect(ring.ringWidth == 1 && ring.ringRadius == 8)
         #expect(ring.ringColour == colour)
         #expect(afterFocusLeft == nil)

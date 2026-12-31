@@ -34,7 +34,15 @@ struct ThreadsTabKeysCompositionTests {
         let roots = tab.cardRoots
         let unreadBefore = tab.displayed.map(\.unread)
         let sentBefore = Self.seenByOthers(in: open)
-        tab.table.selectRowIndexes(IndexSet(integer: roots[0]), byExtendingSelection: false)
+        let window = try #require(open.window.window)
+        try #require(window.makeFirstResponder(tab.table))
+        tab.table.keyDown(with: try Self.key(125))
+        let chosen = try #require(tab.table.rowView(atRow: roots[0], makeIfNecessary: true) as? TimelineRowView)
+        #expect(chosen.isSelected && chosen.tableKeyboardFocus == .focused)
+        try #require(window.makeFirstResponder(nil))
+        #expect(chosen.tableKeyboardFocus == .unfocused)
+        try #require(window.makeFirstResponder(tab.table))
+        #expect(chosen.isSelected && chosen.tableKeyboardFocus == .focused)
 
         var passed: [Int] = [tab.table.selectedRow]
         for _ in 0..<(tab.rows.count + 2) {
