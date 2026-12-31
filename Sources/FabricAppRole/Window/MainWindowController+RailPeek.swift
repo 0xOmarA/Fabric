@@ -19,10 +19,14 @@ extension MainWindowController {
             (target == .unreads && session.listView.tab == .mentions) ||
             split.splitView.bounds.width < MainSplitViewController.listMinimum + MainSplitViewController.contentMinimum
         else { return false }
-        let feed = target == .unreads && showsActivityFeedOnly ? activityInbox?.activityFeed : nil
+        // In split Activity the notification list is still on screen.
+        // Use its column so neither half a message nor a second selection
+        // appears beside the temporary list.
+        let feed = target == .unreads ? activityInbox?.activityFeed : nil
+        let visibleFeed = feed.flatMap { !$0.isHiddenOrHasHiddenAncestor && !$0.listArea.isEmpty ? $0 : nil }
         let item: NSView? = switch target {
         case .space(let id): session.rail.tiles.first { $0.kind == .space(id) }
-        case .unreads: feed ?? shell.rail.item(of: .home)
+        case .unreads: visibleFeed ?? shell.rail.item(of: .home)
         case .tab(.mentions), .account: nil
         case .tab(let tab): shell.rail.item(of: tab)
         }
@@ -31,7 +35,7 @@ extension MainWindowController {
             railPeek.close()
             return true
         }
-        railPeek.browse(target, item: item, centeredIn: feed?.readingArea)
+        railPeek.browse(target, item: item)
         if let list = railPeek.popover?.content as? UnreadsListViewController {
             railPeek.popover?.panel?.makeFirstResponder(list.keyboardTarget)
         }

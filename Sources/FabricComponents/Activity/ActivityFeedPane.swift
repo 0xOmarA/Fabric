@@ -60,8 +60,11 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         ToolbarSearchField.tinted(ActivityFeedGlyphs.search(), ink)
     }
     private let scroll = ListScrollView()
-    /// The feed's reading area, including when the empty state occupies it.
-    package var readingArea: CGRect { scroll.frame }
+    /// A temporary list replaces the notifications and their filters.
+    /// Keep the Activity tabs and any open conversation in place.
+    package var listArea: CGRect {
+        bounds.divided(atDistance: Self.headerHeight, from: .minYEdge).remainder.intersection(visibleRect)
+    }
     /// The host supplies the same rest interval and window-local pointer as the transcript.
     package var pointerAfterScrolling: (@MainActor () async throws -> CGPoint?)?
     private var scrollRest: Task<Void, Never>?

@@ -71,7 +71,7 @@ package final class CardPopover {
     }
 
     /// A card holding `content` at its preferred size (or its view's fitting size), filled with `fill`.
-    package init(content: NSViewController, fill: ColourRole = .cardBackground, usesWindowShadow: Bool = false) {
+    package init(content: NSViewController, fill: ColourRole = .cardBackground, usesWindowShadow: Bool = false, fillsPane: Bool = false) {
         self.content = content
         self.usesWindowShadow = usesWindowShadow
         let view = content.view
@@ -83,14 +83,14 @@ package final class CardPopover {
         view.frame = CGRect(origin: .zero, size: size)
         let setting = CardPopoverSetting()
         self.setting = setting
-        let padding = usesWindowShadow ? CardPopoverFrame.ring : CardPopoverFrame.margin
+        let padding = fillsPane ? 0 : usesWindowShadow ? CardPopoverFrame.ring : CardPopoverFrame.margin
         frame = CardPopoverFrame(content: view, padding: padding) { appearance in
             let palette = DesignAppearance(appearance, contrast: setting.contrast)
-            let shadow = (usesWindowShadow ? nil : CardShadow.shadows(in: palette).last).map {
+            let shadow = (usesWindowShadow || fillsPane ? nil : CardShadow.shadows(in: palette).last).map {
                 CardPopoverFrame.Shadow(ink: $0.colour.color, radius: $0.blur / 2, offset: CGSize(width: 0, height: -$0.offsetY / 2))
             }
             return CardPopoverFrame.Look(fill: FabricColor.resolved(fill, in: palette).color,
-                                         edge: FabricColor.resolved(.cardPopoverRing, in: palette).color, shadow: shadow)
+                                         edge: fillsPane ? .clear : FabricColor.resolved(.cardPopoverRing, in: palette).color, shadow: shadow)
         }
     }
 
@@ -202,7 +202,8 @@ package final class CardPopover {
         case .body:
             origin = CGPoint(x: anchor.minX - margin, y: anchor.minY - margin)
         }
-        if let visible = window.screen?.visibleFrame {
+        // A list filling a pane tracks its host even across display edges.
+        if margin > 0, let visible = window.screen?.visibleFrame {
             origin.x = min(max(origin.x, visible.minX - margin), visible.maxX - size.width + margin)
             origin.y = min(max(origin.y, visible.minY - margin), visible.maxY - size.height + margin)
         }

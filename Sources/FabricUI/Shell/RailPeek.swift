@@ -73,11 +73,11 @@ package final class RailPeek {
     package var isBrowsing: Bool { popover?.panel?.canBecomeKey == true }
 
     /// Keep the current conversation intact until a row is chosen.
-    package func browse(_ destination: RailPeekTarget, item: NSView, centeredIn area: CGRect? = nil) {
+    package func browse(_ destination: RailPeekTarget, item: NSView) {
         close()
         target = destination
         self.item = item
-        show(destination, browsing: true, centeredIn: area)
+        show(destination, browsing: true)
     }
 
     /// The pointer came onto `tab`'s `item`: its card shows after the delay, and one already shown for it stays.
@@ -135,8 +135,18 @@ package final class RailPeek {
         CGRect(x: accountLeading, y: tile.minY - accountGap - height, width: AccountSwitcherCard.width, height: height)
     }
 
+    /// The temporary list uses Activity’s column and its existing outside
+    /// corners. An account notice below it already owns the lower edge.
+    private func fit(_ popover: CardPopover, over feed: ActivityFeedPane) {
+        let rect = feed.listArea
+        let bottom = feed.convert(rect, to: nil).minY
+        popover.cornerRadius = bottom > 0 && bottom <= FabricMetric.cardGutter + 1 ? FabricMetric.cardRadius : 0
+        popover.frame.card.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        popover.updateBody(rect)
+    }
+
     /// Shows `target`'s card, if its content is given and its window shows.
-    private func show(_ target: RailPeekTarget, browsing: Bool = false, centeredIn area: CGRect? = nil) {
+    private func show(_ target: RailPeekTarget, browsing: Bool = false) {
         guard let item, let window = FormKit.window(of: item), let host = window.contentView, !item.isHiddenOrHasHiddenAncestor,
             let controller = content?(target)
         else { return }
@@ -144,12 +154,10 @@ package final class RailPeek {
         let list = controller as? RoomListViewController
         list?.isPeek = !browsing
         let top = browsing ? host.bounds.height - 48 : (target == .tab(.home) ? itemFrame.maxY : nil)
+        let feed = target == .unreads ? item as? ActivityFeedPane : nil
         let body: CGRect
-        if let area, !area.isEmpty {
-            let frame = item.convert(area, to: nil)
-            let width = min(520, frame.width - 16)
-            let height = min(Self.height, frame.height - 16)
-            body = CGRect(x: round(frame.midX - width / 2), y: round(frame.midY - height / 2), width: width, height: height)
+        if let feed {
+            body = item.convert(feed.listArea, to: nil)
         } else if target == .account {
             body = Self.accountFrame(under: itemFrame, height: controller.preferredContentSize.height)
         } else {
@@ -158,19 +166,27 @@ package final class RailPeek {
         guard body.height > 0, body.width > 0 else { return }
         controller.preferredContentSize = body.size
         controller.view.frame = CGRect(origin: .zero, size: body.size)
-        let popover = CardPopover(content: controller, fill: .menuCardFill)
-        popover.cornerRadius = Self.radius
+        let popover = CardPopover(content: controller, fill: .menuCardFill, fillsPane: feed != nil)
+        if let feed { fit(popover, over: feed) }
+        else { popover.cornerRadius = Self.radius }
         self.popover = popover
         popover.onClose = { [weak self, weak popover] in
             guard let self, let popover, self.popover === popover else { return }
             self.reset()
         }
-        popover.togglesFromAnchor = browsing && area == nil
+        popover.togglesFromAnchor = browsing && feed == nil
         popover.show(relativeTo: item.convert(body, from: nil), of: item, placement: .body, takesKeyboard: browsing)
         if browsing {
             if let list { popover.panel?.makeFirstResponder(list.table) }
             resize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
-                [weak self] in self?.close()
+                [weak self, weak window, weak feed] in
+                guard let self, let popover = self.popover else { return }
+                window?.layoutIfNeeded()
+                guard let feed, !feed.isHiddenOrHasHiddenAncestor, !feed.listArea.isEmpty else {
+                    self.close()
+                    return
+                }
+                self.fit(popover, over: feed)
             }
             return
         }
