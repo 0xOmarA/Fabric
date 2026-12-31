@@ -215,6 +215,13 @@ package final class RoomListModel: Observable {
         return hasPage
     }
 
+    /// A history step can switch to the wide list and its conversation in
+    /// one turn when the prepared order is still current.
+    package var directMessagesPrepared: Bool {
+        guard let (parameters, _, dirty) = preparedPage, parameters.filter == .people, !dirty.isSet else { return false }
+        return parameters == destination(.people).0
+    }
+
     /// Prepares another rail view at its last loaded depth without disturbing the displayed list.
     @discardableResult
     package func prepareFilter(_ filter: RoomListFilter) async -> RoomListOutput? {

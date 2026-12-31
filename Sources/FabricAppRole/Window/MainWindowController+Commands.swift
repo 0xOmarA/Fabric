@@ -360,6 +360,7 @@ extension MainWindowController: MenuCommandHandling {
         // An unchanged room and its live thread can return together before
         // the next shortcut. Older thread positions still need their own read.
         if let session, session.surface.key == entry.account, isSignedIn(entry.account),
+            entry.sidebar != .people || session.listView.tab == .directMessages || session.listModel.directMessagesPrepared,
             let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around),
             session.readyForJump(to: key, at: anchor),
             entry.threadPlace.map({ $0.reading.pinned && session.readyForJump(to: $0.reading.timeline) }) != false {
@@ -405,6 +406,11 @@ extension MainWindowController: MenuCommandHandling {
             page.mentionHandles = await handles
         } else {
             page.parent = await session.prepareHistoryReturn(to: entry.room, at: anchor)
+        }
+        // DMs can't reuse a stale order. Keep the outgoing conversation at
+        // its original width until the new list can move the divider.
+        if entry.sidebar == .people, session.listView.tab != .directMessages, isCurrentNavigation(ticket) {
+            await session.listModel.prepareFilter(.people)
         }
         return page
     }

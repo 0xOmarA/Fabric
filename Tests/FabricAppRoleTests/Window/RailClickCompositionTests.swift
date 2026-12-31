@@ -291,7 +291,8 @@ struct RailClickCompositionTests {
         let stops = window.history.entries.count
         for _ in 0..<2 {
             window.perform(.back)
-            await open.scene.settle { session.shownRoom == direct && session.list.scope == .directMessages }
+            // The DM must already have the wider sidebar on its first draw.
+            await open.scene.settle { session.shownRoom == direct }
             #expect(session.shownRoom == direct && session.list.selectedRoom == direct)
             #expect(session.list.scope == .directMessages && session.listView.tab == .directMessages)
             window.perform(.forward)
@@ -299,10 +300,10 @@ struct RailClickCompositionTests {
             #expect(session.shownRoom == channel && session.list.selectedRoom == channel)
             #expect(session.list.scope == .account && session.listView.tab == .home)
         }
-        await open.scene.settled {
-            window.perform(.back)
-            window.perform(.forward)
-        }
+        window.perform(.back)
+        window.perform(.forward)
+        await open.commandsSettled()
+        #expect(session.list.scope == .account && session.list.selectedRoom == channel)
         #expect(window.history.current?.room == channel && session.shownRoom == channel)
         #expect(session.listView.tab == .home)
         #expect(window.history.entries.count == stops)
