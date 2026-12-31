@@ -1117,34 +1117,42 @@ extension MainWindowController {
             presentSearchResult(destination, marks: marks, prepared: page)
             return
         }
-        if publisher.showsSearchPreview, search.isOpen, search.presenter.arrangement == .beside,
-            lockedSlots.state == .active, isSignedIn(account), thread == .main,
-            header.selectedTab == .messages, !paneCurtainShows, session.previewLoaded(event, in: room)
-        {
-            search.previewPreparation = nil
-            supersedePendingNavigation()
-            // The first match can already be in the transcript alongside a room query.
-            // Keep that transcript and remember to return to the original reading place.
-            if !search.presenter.chosen {
-                search.origin?.navigated = true
-                search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
-                refreshNavigation()
-            }
-            statistics.navigations += 1
-            parts.recording.record(.navigated(.event(account, room, event)))
-            timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
-            return
-        }
         // Show the press while preparing a preview. Return can use the same task
         // slot to open an already visible thread without dimming its selection.
         search.page.openingPreview = event
         search.previewPreparation = tasks.spawnCancellable { [weak self, weak search, weak session] in
+            guard !Task.isCancelled else { return }
+            // A distant hit can already have a row and height in this room,
+            // while the words around it have never been drawn at preview width.
+            if thread == .main, session?.shownRoom == room, search?.presenter.arrangement == .beside {
+                await self?.timeline.prepareLanding(at: event)
+                guard !Task.isCancelled, let self, self.search === search, self.session === session else { return }
+                if self.previewInPlace(event, in: room, marks: marks) { return }
+            }
             let prepared = await session?.prepareOpening(of: room, at: .around(event), thread: thread, showsHeader: true)
             guard !Task.isCancelled, let self, let search, self.search === search, search.isOpen,
                   self.session === session, self.lockedSlots.state == .active else { return }
             search.previewPreparation = nil
             self.presentSearchResult(destination, marks: marks, prepared: prepared)
         }
+    }
+
+    /// Recheck the visible transcript after typesetting. A tab, the width or the page of rows may have changed.
+    private func previewInPlace(_ event: EventId, in room: RoomId, marks: [String]?) -> Bool {
+        guard let search, let session, publisher.showsSearchPreview, search.isOpen, search.presenter.arrangement == .beside,
+              lockedSlots.state == .active, isSignedIn(session.surface.key), header.selectedTab == .messages,
+              !paneCurtainShows, session.previewLoaded(event, in: room) else { return false }
+        search.previewPreparation = nil
+        supersedePendingNavigation()
+        if !search.presenter.chosen {
+            search.origin?.navigated = true
+            search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
+            refreshNavigation()
+        }
+        statistics.navigations += 1
+        parts.recording.record(.navigated(.event(session.surface.key, room, event)))
+        timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
+        return true
     }
 
     private func presentSearchResult(_ destination: Destination, marks: [String]?, prepared: PreparedTimelineOpening?) {

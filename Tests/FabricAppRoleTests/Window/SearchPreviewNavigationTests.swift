@@ -169,6 +169,34 @@ struct SearchPreviewNavigationTests {
         await open.close()
     }
 
+    @Test func aDistantMatchAndItsNeighboursAreReadableOnTheFirstScroll() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 60)
+        SearchWindowTests.resize(try #require(open.window.window), to: NSSize(width: 1320, height: 840))
+        try await open.showRoomWithRows(open.rooms[0])
+        let search = try #require(open.window.search)
+        await open.scene.settled { search.search(for: "message 12") }
+        await open.scene.settle { search.page.cards.count == 1 }
+        let event = try #require(search.page.cards.first?.result.record.event)
+        let timeline = open.window.timeline
+        let model = try #require(timeline.model)
+        let target = try #require(timeline.jumpRow(of: event))
+        let clip = timeline.scrollView.contentView
+        try #require(!clip.bounds.intersects(timeline.table.rect(ofRow: target)))
+        var readable: Bool?
+        let observation = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost) {
+            guard readable == nil, let width = timeline.layoutWidth, clip.bounds.intersects(timeline.table.rect(ofRow: target)) else { return }
+            let rows = timeline.table.rows(in: clip.bounds)
+            let items = Array(timeline.displayed[rows.lowerBound..<rows.upperBound])
+            readable = open.window.textLayout.unprepared(items, in: model.key, width: width).isEmpty
+        }
+        await open.scene.settled { search.page.choose(event) }
+        await open.scene.settle { timeline.searchJump?.event == event }
+        observation.cancel()
+        #expect(readable == true)
+        #expect(timeline.model === model)
+        await open.close()
+    }
+
     /// An adjacent hit in an existing preview moves the highlight without another read receipt.
     @Test func nearbyPreviewFollowsTheHighlightWithoutReplacingTheTranscriptOrDraft() async throws {
         let (open, search) = try await Self.searching()
