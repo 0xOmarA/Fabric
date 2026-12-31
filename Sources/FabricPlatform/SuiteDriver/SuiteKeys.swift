@@ -87,7 +87,7 @@ package enum SuiteKeys {
     /// `keys <pid> <query> <token>...`: makes `view` the first responder of `window`, the window it is in, then presses
     /// each token's keys in order; one line per token saying what took it. A window target uses its current first responder. Fails (4) at the first key equivalent nothing
     /// takes, and (64) on a token it cannot read, before any key is pressed.
-    static func press(_ tokens: [String], into view: NSView, in window: NSWindow?) -> SuiteDriverCommands.Answer {
+    static func press(_ tokens: [String], into view: NSView? = nil, in window: NSWindow?) -> SuiteDriverCommands.Answer {
         var presses: [(String, [Key])] = []
         for token in tokens where token != "focus-only" {
             guard let keys = keys(token) else {
@@ -98,10 +98,12 @@ package enum SuiteKeys {
         guard let window else {
             return .failed(4, "keys: the element's view is in no window")
         }
-        let activeEditor = (view as? NSControl)?.currentEditor()
-        let alreadyFocused = window.firstResponder === view || (activeEditor != nil && window.firstResponder === activeEditor)
-        guard alreadyFocused || window.makeFirstResponder(view) else {
-            return .failed(4, "keys: the window would not give the keyboard to the element's view")
+        if let view {
+            let activeEditor = (view as? NSControl)?.currentEditor()
+            let alreadyFocused = window.firstResponder === view || (activeEditor != nil && window.firstResponder === activeEditor)
+            guard alreadyFocused || window.makeFirstResponder(view) else {
+                return .failed(4, "keys: the window would not give the keyboard to the element's view")
+            }
         }
         var lines: [String] = []
         for (token, keys) in presses {

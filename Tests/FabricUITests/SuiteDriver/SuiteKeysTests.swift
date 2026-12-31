@@ -82,7 +82,10 @@ struct SuiteKeysTests {
 
         let answer = SuiteKeys.press(["text:a", "cmd+b"], into: view, in: window)
 
-        #expect(taker.taken == 1 && view.string == "a")
+        window.makeFirstResponder(nil)
+        let betweenRooms = SuiteKeys.press(["cmd+b"], in: window)
+        #expect(betweenRooms.status == 0 && window.firstResponder === window)
+        #expect(taker.taken == 2 && view.string == "a")
         #expect(answer.status == 0 && answer.out.contains("cmd+b: taken by the window's views"), "answered \(answer.out)")
     }
 

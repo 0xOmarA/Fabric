@@ -142,9 +142,12 @@ package enum SuiteDriverCommands {
             if rest[1] == "focus-state" || fromControl {
                 let query = fromControl ? String(rest[0].dropFirst("window-of:".count)) : rest[0]
                 guard let node = find(Query(query), in: application),
-                      let window = (node.element.object as? NSWindow) ?? keyboardTarget(node.element.object, in: application.windows)?.window,
-                      let view = window.firstResponder as? NSView else { return Outcome(answer: noMatch(query, application), then: nil) }
-                if rest[1] != "focus-state" { return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil) }
+                      let window = (node.element.object as? NSWindow) ?? keyboardTarget(node.element.object, in: application.windows)?.window
+                else { return Outcome(answer: noMatch(query, application), then: nil) }
+                // The window itself can be first responder between rooms. Let it
+                // process the next event exactly as it would in a single batch.
+                if rest[1] != "focus-state" { return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), in: window), then: nil) }
+                guard let view = window.firstResponder as? NSView else { return Outcome(answer: noMatch(query, application), then: nil) }
                 return Outcome(answer: .done(json(["type": String(describing: type(of: view)), "id": view.accessibilityIdentifier(),
                                                   "label": view.accessibilityLabel() ?? view.toolTip ?? ""]) + "\n"), then: nil)
             }
@@ -166,8 +169,8 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: noMatch(rest[0], application), then: nil)
             }
             let object = node.element.object
-            if let window = object as? NSWindow, let view = window.firstResponder as? NSView {
-                return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
+            if let window = object as? NSWindow {
+                return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), in: window), then: nil)
             }
             guard let target = keyboardTarget(node.element.object, in: application.windows) else {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
