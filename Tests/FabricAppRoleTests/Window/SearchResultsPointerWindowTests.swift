@@ -3,6 +3,8 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricRichText
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -11,6 +13,26 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchResultsPointerWindowTests {
+    @Test func copyLinkFromSearchNeedsNoHoverAndKeepsTheConversation() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        open.window.pane.pasteboard = board
+        let search = try #require(open.window.search)
+        search.page.hover.pointerSource = { nil }
+        search.search(for: "message")
+        await open.scene.settle { search.page.cards.count == 4 }
+        let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
+        let copy = try #require(card.accessibilityCustomActions()?.first { $0.name == L10n.messageMenuCopyLink() })
+        try #require(copy.handler?() == true)
+        await open.scene.settle { board.string(forType: .string) != nil }
+        let link = MentionTarget.fromLink(board.string(forType: .string) ?? "")
+        #expect(link == .event(.id(open.rooms[1]), card.result.record.event, via: [try ServerName("fabric.test")]))
+        #expect(search.isOpen && search.page.chosen == nil && open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
     @Test func embeddedFileOpensOnReleaseWithoutOpeningTheConversation() async throws {
         let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
         let window = try #require(open.window.window)

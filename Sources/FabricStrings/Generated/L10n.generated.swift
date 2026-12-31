@@ -1423,7 +1423,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchThreadInLead
     case searchResultShowBeside
     case searchResultGoToMessage
-    case searchResultMoreActions
     case searchTryAgain
     case searchPageKindSpoken
     case searchPageKindPeople
@@ -4009,7 +4008,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchThreadInLead: return .literal("Thread in")
         case .searchResultShowBeside: return .literal("Show beside results")
         case .searchResultGoToMessage: return .literal("Go to message")
-        case .searchResultMoreActions: return .literal("More actions")
         case .searchTryAgain: return .literal("Try Again")
         case .searchPageKindSpoken: return .literal("Results")
         case .searchPageKindPeople: return .literal("People")

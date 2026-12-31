@@ -5881,9 +5881,6 @@
 /* Tooltip and VoiceOver name of the action over a hovered search result that opens its message in its conversation. */
 "searchResultGoToMessage" = "Go to message";
 
-/* Tooltip and VoiceOver name of the action over a hovered search result that opens its menu. */
-"searchResultMoreActions" = "More actions";
-
 /* Button that tries a failed search again. */
 "searchTryAgain" = "Try Again";
 

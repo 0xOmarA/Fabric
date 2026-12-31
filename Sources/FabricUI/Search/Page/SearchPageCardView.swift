@@ -38,8 +38,8 @@ package final class SearchPageCardView: SearchResultCardView {
     package var openReplies: () -> Void = {}
     /// The message facts used for speech, available as soon as the store read returns.
     private var descriptionItem: (TimelineItem, TimelineRowContext)?
-    /// Told when an action over the hovered card is pressed, with its button.
-    package var acted: (SearchPageCardAction, NSView) -> Void = { _, _ in }
+    /// Buttons and assistive actions act on the same result.
+    package var acted: (SearchPageCardAction) -> Bool = { _ in false }
     /// The message's files, under its text, as Slack's result draws them.
     package private(set) var fileCards: [SearchPageFileCard] = []
     /// The row with the file cards under it: the card's message while it has files.
@@ -113,13 +113,13 @@ package final class SearchPageCardView: SearchResultCardView {
     /// One of the hover actions: Slack's glyph on a message action, tagged with its case's index.
     private static func actionButton(_ action: SearchPageCardAction) -> IconButton {
         let side = RowActionsBarMetrics.glyphSide
-        let (image, label): (NSImage, String) = switch action {
-        case .showBeside: (IconOutline.openInWindow.image(side: side), L10n.searchResultShowBeside())
-        case .forward: (IconOutline.shareMessage.image(side: side), L10n.searchFileShare())
-        case .goToMessage: (IconOutline.home.image(side: side), L10n.searchResultGoToMessage())
-        case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
+        let icon: IconOutline = switch action {
+        case .showBeside: .openInWindow
+        case .forward: .shareMessage
+        case .goToMessage: .home
+        case .copyLink: .link
         }
-        let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
+        let button = IconButton(image: icon.image(side: side), tint: .messageActionGlyph, label: action.label, shape: .messageAction)
         button.colours = IconButtonColours(
             ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
             hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
@@ -132,7 +132,14 @@ package final class SearchPageCardView: SearchResultCardView {
     @objc private func actionPressed(_ sender: NSButton) {
         let all = SearchPageCardAction.allCases
         guard all.indices.contains(sender.tag) else { return }
-        acted(all[sender.tag], sender)
+        _ = acted(all[sender.tag])
+    }
+
+    /// Press already shows the result beside the list.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        SearchPageCardAction.allCases.filter { $0 != .showBeside }.map { action in
+            NSAccessibilityCustomAction(name: action.label) { [weak self] in self?.acted(action) ?? false }
+        }
     }
 
     /// Keep the leading reactions and their counts, with the account's own first.
@@ -474,7 +481,7 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
     }
 }
 
-/// The actions over a hovered result card, as Slack's result offers them.
+/// The four distinct actions on a message result.
 package enum SearchPageCardAction: CaseIterable {
     /// Shows the message beside the results.
     case showBeside
@@ -482,6 +489,14 @@ package enum SearchPageCardAction: CaseIterable {
     case forward
     /// Opens the message in its conversation.
     case goToMessage
-    /// Opens the card's menu.
-    case more
+    case copyLink
+
+    var label: String {
+        switch self {
+        case .showBeside: L10n.searchResultShowBeside()
+        case .forward: L10n.messageMenuForward()
+        case .goToMessage: L10n.searchResultGoToMessage()
+        case .copyLink: L10n.messageMenuCopyLink()
+        }
+    }
 }

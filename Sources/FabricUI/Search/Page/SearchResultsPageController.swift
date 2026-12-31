@@ -37,7 +37,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package var escaped: () -> Void = {}
     /// Forwards a result's message (its hover action).
     package var forwarded: (SearchMessageResult) -> Void = { _ in }
-    /// Copies a link to a result's message (its hover menu).
+    /// Copies a link to the result's message.
     package var copiedLink: (SearchMessageResult) -> Void = { _ in }
     /// Saves a result's file (its file card's Download).
     package var savedFile: (MediaItem, SearchMessageResult) -> Void = { _, _ in }
@@ -47,8 +47,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package var openedFileMessage: (SearchFileHit) -> Void = { _ in }
     package var openedProfile: (SearchPerson) -> Void = { _ in }
     package var openedSpace: (SearchConversation) -> Void = { _ in }
-    /// The result whose hover menu is open.
-    private var menuResult: SearchMessageResult?
     /// The submitted query and the clauses the resolver could not identify.
     package var unresolvedChanged: (String, [SearchUnresolvedFilter]) -> Void = { _, _ in }
     /// Opens a conversation chosen in the menu of Show Conversations.
@@ -903,9 +901,16 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                     self.select(card.result.record.event)
                     self.openedReplies(card.result)
                 }
-                card.acted = { [weak self, weak card] action, button in
-                    guard let self, let card else { return }
-                    self.act(action, on: card.result, from: button)
+                card.acted = { [weak self, weak card] action in
+                    guard let self, let card, self.built[card.result.record.event] === card,
+                          FormKit.window(of: card) != nil, !card.isHiddenOrHasHiddenAncestor else { return false }
+                    switch action {
+                    case .showBeside: self.chooseFromCard(card.result.record.event)
+                    case .forward: self.forwarded(card.result)
+                    case .goToMessage: self.committed(card.result)
+                    case .copyLink: self.copiedLink(card.result)
+                    }
+                    return true
                 }
                 card.clicked = { [weak self, weak card] clicks in
                     guard let self, let card, self.built[card.result.record.event] === card else { return }
@@ -1371,37 +1376,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     }
 
     // MARK: Choosing
-
-    /// An action over a hovered card: Show beside, Forward, Go to message or its menu.
-    private func act(_ action: SearchPageCardAction, on result: SearchMessageResult, from button: NSView) {
-        switch action {
-        case .showBeside:
-            chooseFromCard(result.record.event)
-        case .forward:
-            forwarded(result)
-        case .goToMessage:
-            committed(result)
-        case .more:
-            menuResult = result
-            let menu = NSMenu()
-            let copy = NSMenuItem(title: L10n.messageMenuCopyLink(), action: #selector(copyLinkChosen), keyEquivalent: "")
-            copy.target = self
-            let forward = NSMenuItem(title: L10n.messageMenuForward(), action: #selector(forwardChosen), keyEquivalent: "")
-            forward.target = self
-            menu.items = [copy, forward]
-            MenuCard.show(menu, from: button)
-        }
-    }
-
-    /// Copy link in a card's menu.
-    @objc private func copyLinkChosen() {
-        if let menuResult { copiedLink(menuResult) }
-    }
-
-    /// Forward message… in a card's menu.
-    @objc private func forwardChosen() {
-        if let menuResult { forwarded(menuResult) }
-    }
 
     /// A click or an accessibility press starts working in the list. Up and Return
     /// belong to that result even while its conversation is being prepared.
