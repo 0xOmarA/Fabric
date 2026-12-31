@@ -2240,18 +2240,16 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         return first.map { layout($0) } ?? next
     }
 
-    /// Asks the model for the next page when the rows end within a screen of the viewport (the table too short to
-    /// scroll included: a filter, collapsed sections or a short scope) or a filter or the find field is on, which needs
-    /// every row. The model allows one outstanding request per page.
+    /// Prepare the compact list for an initial flick after its first paint.
+    /// Once moving, allow several screens for the next local read.
     private func loadMoreIfNeeded() {
-        guard isViewLoaded, case .idle = restoringSelection, let model else {
-            return
-        }
+        guard isViewLoaded, case .idle = restoringSelection, let model else { return }
         let visible = listVisibleRect
-        guard filter.isOn || !findText.isEmpty || table.bounds.height - visible.maxY < visible.height else {
-            return
-        }
-        model.loadMore(fullPage: filter.isOn || !findText.isEmpty)
+        let full = filter.isOn || !findText.isEmpty
+        let compact = rowDensity == .compact
+        let margin = compact ? max(3 * visible.height, environment.listSize.rowPitch * CGFloat(RoomListModel.pageRows)) : visible.height
+        guard full || (visible.height > 0 && table.bounds.height - visible.maxY < margin) else { return }
+        model.loadMore(fullPage: full, compact: compact)
     }
 
     /// Shows standard or compact rows (the app keeps compact; tests ask for standard rows to draw every room's avatar):

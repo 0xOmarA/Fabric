@@ -657,7 +657,7 @@ struct SearchPanelWindowTests {
 
     @Test func jumpingBeyondTheSidebarPageRevealsTheChosenConversation() async throws {
         let room = try RoomId("!later:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 75) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 260) { scene, account in
             try await scene.join([SceneRoom(room: room, name: "Zebra dispatch")], in: account.key)
         }
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }

@@ -59,7 +59,22 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         var unreadDirect: [RoomListRow] = []
         let tags = try UserTagReads.tags(in: snapshot)
         switch parameters.filter {
-        case .all: rows = try snapshot.query(RoomListPageQuery.all, probe)
+        case .all:
+            // Keep the first page, including reachable DMs and their unread
+            // badges. Grow the room section before filling in the later DMs.
+            let initial = PageRows.roomListFirstPage.value
+            if limit <= initial {
+                rows = try snapshot.query(RoomListPageQuery.all, probe)
+            } else {
+                let first = try snapshot.query(RoomListPageQuery.all, Int64(initial))
+                if first.count == initial, let last = first.last {
+                    let count = probe - Int64(initial)
+                    let keys = count + Int64(PageLimit.maximum)
+                    rows = try first + snapshot.query(ConversationsSQL.homeContinuation, FabricStore.Parameters(last.sidebarOrder, keys, count))
+                } else {
+                    rows = first
+                }
+            }
         case .unread: rows = try snapshot.query(RoomListPageQuery.unread, probe)
         case .people:
             let dated = try directMessages(limit: probe, unreadOnly: false, in: snapshot)

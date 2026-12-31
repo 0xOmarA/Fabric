@@ -96,6 +96,36 @@ nonisolated enum RoomListPageQuery: StoreQuery, SyncStatement {
 
 /// The joined rooms and direct conversations shown in the list.
 nonisolated enum ConversationsSQL {
+    /// Keep the ordinary rooms ahead of DMs as the compact sidebar grows.
+    /// Scan at most one extra page of keys, even on a DM-only account.
+    static let homeContinuation: some StoreQuery<Parameters<[UInt8], Int64, Int64>, RoomListRow> = SyncModule.query(
+        """
+        WITH candidates AS (
+            SELECT room_nid, section, sidebar_order
+            FROM room_list_entry
+            WHERE sidebar_order > ?1
+            ORDER BY sidebar_order
+            LIMIT ?2
+        ), batch AS (
+            SELECT c.room_nid, c.sidebar_order,
+                   (c.section = 5 OR (c.section = 3 AND s.directness = 2)) AS direct
+            FROM candidates AS c
+            JOIN room_summary AS s ON s.room_nid = c.room_nid
+            ORDER BY direct, c.sidebar_order
+            LIMIT ?3
+        )
+        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, b.sidebar_order
+        FROM batch AS b
+        JOIN room_list_entry AS e ON e.room_nid = b.room_nid
+        JOIN room_ref AS r ON r.room_nid = b.room_nid
+        JOIN room_summary AS s ON s.room_nid = b.room_nid
+        LEFT JOIN room_unread AS u ON u.room_nid = b.room_nid AND u.thread = 1 AND u.root_nid = -1
+        LEFT JOIN held_room AS h ON h.room_nid = b.room_nid
+        ORDER BY b.direct, b.sidebar_order
+        """
+    )
+
     /// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
     /// The joined room.
     /// Room ID and optional space ID.

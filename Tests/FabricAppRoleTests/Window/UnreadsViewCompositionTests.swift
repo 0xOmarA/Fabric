@@ -291,8 +291,8 @@ struct UnreadsViewCompositionTests {
         await open.close()
     }
 
-    /// Both the sidebar and the unread groups start with a partial page.
-    /// The total is account-wide, and reaching the end opens no conversation.
+    /// The sidebar can have the whole list ready while All unreads still
+    /// needs another page. Reaching the end opens no conversation.
     @Test func theEmptyPaneAndAllUnreadsReachTheSameRooms() async throws {
         let count = 68
         let open = try await OpenWindow.launch(rooms: count, messages: 1)
@@ -301,7 +301,7 @@ struct UnreadsViewCompositionTests {
         let pane = try #require(window.pane.tabContent?.view as? CatchUpView)
         let title = pane.summary.stringValue
         #expect(title == L10n.emptyPaneUnreadMany(count: count))
-        #expect(open.session.list.displayed.count < count)
+        await open.scene.settle { open.session.list.displayed.count == count }
 
         window.router.perform(.showAllUnreads, sender: nil)
         let list = try #require(window.unreadsList)

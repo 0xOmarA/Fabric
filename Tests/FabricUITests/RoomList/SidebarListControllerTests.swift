@@ -952,6 +952,41 @@ struct SidebarListControllerTests {
         #expect(after == before)
     }
 
+    @Test(arguments: [false, true])
+    func scrollingDoesNotSubstituteRoomsForVisibleDMs(peopleFirst: Bool) async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<158).map { ListsRoom(room: Self.id("hall\($0)"), name: "Hall \($0)") }
+        // In the second workspace the first two alphabetical pages can consist entirely of DMs.
+        let prefix = peopleFirst ? "Crew" : "Hall"
+        let direct = (100..<(peopleFirst ? 310 : 171)).map { ListsRoom(room: Self.id("host\($0)"), name: "\(prefix) \($0) host", members: [ListsStore.alice]) }
+        try await store.joinAll(rooms + direct)
+        let ids = direct.map { "\"\($0.room.rawValue)\"" }.joined(separator: ",")
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":[\#(ids)]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        window.window.setContentSize(NSSize(width: 300, height: 870))
+        await window.run { !list.displayed.isEmpty && !window.model.extendingPage && window.scheduler.state == .paused }
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+        let start = list.rows.map(\.id)
+        let height = clip.documentRect.height
+        let last = try #require(rooms.last)
+        let row = try #require(Self.index(of: last.room, in: .rooms, list))
+        let end = try #require(list.rows.firstIndex { $0.id == .add(.rooms) })
+        #expect(row + 1 == end)
+        #expect(start.dropFirst(end + 1).first == .header(.directMessages))
+        let distance = peopleFirst ? 3_060 : 990
+        for y in stride(from: 45, through: distance, by: 45) {
+            clip.scroll(to: CGPoint(x: 0, y: y))
+        }
+        await window.run { !window.model.extendingPage && window.scheduler.state == .paused }
+        #expect(start == list.rows.prefix(start.count).map(\.id))
+        if !peopleFirst { #expect(clip.documentRect.height == height) }
+        #expect(clip.bounds.minY == CGFloat(distance) && window.opened.isEmpty)
+        window.close()
+        await store.release()
+    }
+
     @Test func scrollingIntoAnotherPageKeepsTheVisibleRoomInPlace() async throws {
         let store = try await ListsStore.make()
         let page = RoomListModel.pageRows

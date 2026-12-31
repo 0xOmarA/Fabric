@@ -257,14 +257,16 @@ package final class RoomListModel: Observable {
         query.update(next)
     }
 
-    /// Search, filters and explicit distant destinations can skip intermediate
-    /// 60-row prefixes. Ordinary scrolling keeps its small page.
-    package func loadMore(fullPage: Bool = false) {
+    /// The compact sidebar rereads a longer prefix, not an independent page.
+    /// Grow it geometrically to avoid applying every intervening prefix during
+    /// a long scroll. Search and filters can use a full page at once.
+    package func loadMore(fullPage: Bool = false, compact: Bool = false) {
         var next = query.parameters
         guard loadedParameters == next, case .loaded(let loaded) = storedContent, case .available = loaded.value.more else {
             return
         }
-        next.rowCount += fullPage ? PageLimit.maximum : Self.pageRows
+        let growth = compact ? max(next.rowCount, 2 * Self.pageRows) : Self.pageRows
+        next.rowCount += fullPage ? PageLimit.maximum : min(growth, PageLimit.maximum)
         query.update(next)
     }
 
