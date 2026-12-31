@@ -24,7 +24,7 @@ struct CallRoomFactsCompositionTests {
         let calls = open.session.calls
         let room = open.rooms[0]
         open.session.open(room, origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(room, .user(AppScene.alice)) && open.window.conversation != .none }
+        await open.scene.settle { open.window.shownFacts?.room == room && open.window.canPerform(.startVideoCall) }
         open.window.perform(.startVideoCall)
         await open.scene.settle { calls.coordinator.window(for: room) != nil }
         open.session.open(open.rooms[1], origin: .keyboard)

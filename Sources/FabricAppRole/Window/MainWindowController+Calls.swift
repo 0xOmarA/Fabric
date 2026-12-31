@@ -109,9 +109,9 @@ extension MainWindowController {
         }
         switch command {
         case .startVoiceCall, .startVideoCall, .shareMyScreen:
-            // A peer that could not be read leaves the command offered: the press reads the members again and says why
-            // when that fails too, rather than a disabled button with no word.
-            guard menuRules.isEnabled(command), let room = session.shownRoom, case .known(room, let peer) = session.callPeer, peer != .notOneToOne else {
+            // The room's menu already requires a known peer and permission to invite.
+            // AccountCalls checks both again when placing the call.
+            guard let room = session.shownRoom, shownFacts?.room == room, menuRules.isEnabled(command) else {
                 return false
             }
             return session.calls.offersCalls && session.calls.live[room] == nil && !session.calls.hasActiveCall
@@ -167,10 +167,7 @@ extension MainWindowController {
         handleCall(action, call: ringing.call, in: ringing.room, of: ringing.session)
     }
 
-    /// The call button as the header and the profile panel draw it: the call rule's item, and while the rule offers a
-    /// call, enabled only once the press's own facts are in too (`canPerformCall`: who the call would go to, read after the
-    /// conversation opens, and the account's calls), drawn disabled until then. A click right after a conversation opens
-    /// therefore meets a button that shows it cannot place a call yet, never one that drops the press.
+    /// The header and profile use the same live availability as the menu, including calls on this account.
     package var drawnCallItem: CallToolbarItem {
         let item = menuRules.callItem
         guard case .menu(.enabled) = item, !canPerformCall(.startVoiceCall) else {
@@ -217,8 +214,6 @@ extension MainWindowController {
             case .notTwoMembers: L10n.callNotOneToOne()
             case .belowSendLevel: L10n.callBelowInviteLevel()
             }
-        } else if case .known(_, .notOneToOne) = session.callPeer {
-            reason = L10n.callNotOneToOne()
         } else {
             reason = L10n.callPeerUnreadable()
         }

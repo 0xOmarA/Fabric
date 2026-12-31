@@ -137,16 +137,6 @@ package final class AccountSession {
     /// every window, sheet, alert and late presentation of the account shows through it. A session is made once the
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
     package let ui: AccountUIScope
-    /// Who a call in the shown room would go to, once read.
-    package private(set) var callPeer = ShownCallPeer.unknown {
-        didSet {
-            if callPeer != oldValue {
-                callPeerChanged()
-            }
-        }
-    }
-    /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
-    package var callPeerChanged: () -> Void = {}
     /// Called when the person chose a conversation in the list, or a view or space (`chooseFilter(_:)`: a rail tab or
     /// tile, the View menu, Go › Space), so the window counts it as their latest navigation: a destination still waiting
     /// (another account's notification, a link) lands nowhere after it, and open search results give way to it.
@@ -155,9 +145,6 @@ package final class AccountSession {
     /// Shows every unread message, grouped by conversation, opening none (the empty pane's View Unreads, A61); the window
     /// sets it.
     package var showUnreads: () -> Void = {}
-    /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
-    /// an older store (the room before its other member arrived) never replaces a newer answer.
-    private var callPeerReading = 0
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -1933,7 +1920,6 @@ package final class AccountSession {
             if opening != nil { services.pane.view.layoutSubtreeIfNeeded() }
             services.timeline.drawNow(restoring: place)
         }
-        readCallPeer(of: room)
         keepSelection(showsPreview || !recordingVisit ? nil : room, restoring: composer)
     }
 
@@ -2847,37 +2833,6 @@ package final class AccountSession {
         }
     }
 
-    /// Reads who a call in the shown room would go to again, keeping the last answer until the new one lands: the
-    /// window asks at every change of the conversation's facts, as its members may have arrived after the first read
-    /// (which would otherwise keep "not one to one" for as long as the room is shown).
-    package func readCallPeerAgain() {
-        guard let room = shownRoom else {
-            return
-        }
-        readCallPeer(of: room, keeping: true)
-    }
-
-    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown; unless
-    /// `keeping`, it is unknown until the read lands. Reads run side by side (the one of the opening and one at each change
-    /// of the conversation's facts) and may land in any order: only the latest one started is kept.
-    private func readCallPeer(of room: RoomId, keeping: Bool = false) {
-        if !keeping {
-            callPeer = .unknown
-        }
-        callPeerReading += 1
-        let reading = callPeerReading
-        let calls = calls
-        tasks.spawn { [weak self] in
-            let peer = await calls.peer(in: room)
-            await calls.callPeerRead(room)
-            Log.voip.notice("who a call in the shown room would go to was read: \(cases: peer)")
-            guard let self, self.shownRoom == room, self.callPeerReading == reading else {
-                return
-            }
-            self.callPeer = .known(room, peer)
-        }
-    }
-
     /// Quit must include typing behind Return. Only local recording can delay
     /// that handoff. Delivery and network uploads run independently.
     package func keepDrafts() -> [ComposerController] {
@@ -2912,7 +2867,6 @@ package final class AccountSession {
         }
         shown = .none
         standing = nil
-        callPeer = .unknown
         guard drawsInWindow else {
             return
         }
@@ -2980,13 +2934,6 @@ package struct SessionContext {
     package let health: HealthInputs
     /// The banners' fixes.
     package let bannerActions: any BannerActions
-}
-
-/// Who a call in the shown room would go to.
-package enum ShownCallPeer: Equatable {
-    /// Not read yet, or no room is shown.
-    case unknown
-    case known(RoomId, CallPeer)
 }
 
 /// The room a session shows.

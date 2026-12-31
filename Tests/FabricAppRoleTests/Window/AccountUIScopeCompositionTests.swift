@@ -68,7 +68,7 @@ struct AccountUIScopeCompositionTests {
         let secondKey = TimelineKey(account: AppScene.secondAccount, room: others[0], thread: .main)
         await open.scene.settle { window.verificationSheet.model != nil }
         await Self.waitUntilOwned(AppScene.secondAccount, in: open)
-        await open.scene.settle { second.callPeer == .known(others[0], .user(AppScene.alice)) && window.conversation != .none }
+        await open.scene.settle { window.shownFacts?.room == others[0] && window.canPerform(.startVoiceCall) }
         window.perform(.startVoiceCall)
         try await open.scene.waitForIntent("sync.sendRoomEvent", of: AppScene.secondAccount, feed: second.surface.feed)
         await open.scene.settle { second.calls.live[others[0]] != nil && second.calls.coordinator.windowRooms == [others[0]] }

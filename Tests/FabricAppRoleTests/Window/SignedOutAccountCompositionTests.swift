@@ -178,7 +178,7 @@ struct SignedOutAccountCompositionTests {
         }
         await open.scene.settle { directory.state.query != nil && directory.state.activity == .idle }
         try await Self.showSource(in: room, of: open.account.key, open: open)
-        await open.scene.settle { open.session.callPeer == .known(room, .user(AppScene.alice)) && window.conversation != .none }
+        await open.scene.settle { window.shownFacts?.room == room && window.canPerform(.startVoiceCall) }
         window.navigate(to: .user(open.account.key, AppScene.alice))
         await open.scene.settle { window.inspector.content == .profile(AppScene.alice) }
         window.perform(.startVoiceCall)

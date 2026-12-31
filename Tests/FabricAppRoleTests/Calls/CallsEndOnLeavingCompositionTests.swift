@@ -38,7 +38,7 @@ struct CallsEndOnLeavingCompositionTests {
         }
         await open.waitUntilOwned()
         try await open.showRoomWithRows(room)
-        await open.scene.settle { open.session.callPeer == .known(room, .user(AppScene.alice)) && open.window.conversation != .none }
+        await open.scene.settle { open.window.shownFacts?.room == room && open.window.canPerform(.startVoiceCall) }
         open.window.perform(.startVoiceCall)
         await open.scene.settle { calls.live[room].map { CallPhaseName($0.phase) } == .inviting }
         await open.scene.settle(untilAsync: { calls.signals.followed == 0 })

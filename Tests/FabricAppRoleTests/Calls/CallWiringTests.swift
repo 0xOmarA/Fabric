@@ -177,11 +177,9 @@ struct CallWiringTests {
     /// places a voice call to the other user, whose invite is sent on the call's lane and whose window opens.
     @Test func startVoiceCallIsOfferedInAOneToOneRoomAndPlacesTheCall() async throws {
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
-        open.session.open(open.rooms[1], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[1], .notOneToOne) && open.window.conversation != .none }
+        try await open.show(open.rooms[1])
         let offeredInCrowdedRoom = open.window.canPerform(.startVoiceCall)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) && open.window.conversation != .none }
+        try await open.show(open.rooms[0])
         let offered = open.window.canPerform(.startVoiceCall)
 
         open.window.perform(.startVoiceCall)

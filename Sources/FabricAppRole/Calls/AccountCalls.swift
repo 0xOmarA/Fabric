@@ -106,9 +106,6 @@ package final class AccountCalls {
     /// notification's action reads) and before the call is placed, received or answered; nothing in the app. Tests
     /// remove the account here.
     package var roomRead: @MainActor (RoomId) async -> Void = { _ in }
-    /// Runs once the shown room's call peer was read and before the answer lands (`AccountSession.callPeer`); nothing in
-    /// the app. Tests hold the read here, as a busy Mac or a slow store would, and let a later read land first.
-    package var callPeerRead: @MainActor (RoomId) async -> Void = { _ in }
     /// Runs before a room's members are read for a call (`peer(in:)`); nothing in the app. Tests fail the read here, as a
     /// store that cannot be read would.
     package var membersRead: @MainActor (RoomId) throws(StoreFailure) -> Void = { _ in }

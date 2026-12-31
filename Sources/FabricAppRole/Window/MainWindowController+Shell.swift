@@ -285,7 +285,6 @@ extension MainWindowController: MenuBarFacts {
             self.conversation = facts.menu
             self.shownFacts = facts
             self.statistics.conversationReads += 1
-            session.readCallPeerAgain()
             self.refreshShell()
             self.liftPaneCurtainIfReady()
         }
@@ -410,7 +409,7 @@ extension MainWindowController: MenuBarFacts {
     /// it. Every part the facts decide (the star, the bell, the facepile, the details button, the seal and the
     /// "Not encrypted" badge) is left out, so nothing can be pressed that would do nothing; the star's and the bell's
     /// places are held, empty, where the facts will bring them (a joined conversation on an account that may tag rooms
-    /// and set alerts, a room for the star), so the title and Find do not move when they arrive. The call item is the
+    /// and set alerts), so the title and Find do not move when they arrive. The call item is the
     /// rule's as it draws now (`drawnCallItem`). Find stays: it needs only the conversation. The matching list row
     /// supplies the picture's address while the header waits, and delivery redraws the header.
     private func showHeaderWhileReading(_ room: RoomId, in session: AccountSession) {
@@ -429,7 +428,7 @@ extension MainWindowController: MenuBarFacts {
     /// The header for `room` while its facts are read, from its list row `item`: the row's title, kind and person, or no
     /// name at all when the list does not show it (never the room's ID, which would give way to its name a moment later),
     /// no part the facts decide, and the star's and the bell's places held where the
-    /// facts will show them (`headerContent`'s rules: a joined conversation, the star in a room only, each where
+    /// facts will show them (`headerContent`'s rules: a joined conversation, each where
     /// `capabilities` offer it).
     package static func headerWhileReading(
         _ room: RoomId, item: RoomListItem?, locale: Locale, capabilities: AccountCapabilities, call: CallToolbarItem, images: [MxcUri: CGImage],
@@ -446,7 +445,7 @@ extension MainWindowController: MenuBarFacts {
         let invited = item?.section == .invites
         let joined = item.map { !invited && $0.standing == .member } ?? false
         let held = HeaderHeldPlaces(
-            star: joined && item?.directPeer == nil && capabilities.availability(of: .tagRoom) == .offered,
+            star: joined && capabilities.availability(of: .tagRoom) == .offered,
             bell: joined && capabilities.availability(of: .setRoomNotificationLevel) == .offered)
         return ConversationHeaderContent(
             name: name, kind: kind, star: .absent, notEncrypted: false, members: nil, alerts: .absent,

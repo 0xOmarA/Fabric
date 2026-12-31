@@ -141,6 +141,9 @@ struct WindowHeaderTests {
         #expect(first?.notEncrypted == true)
         #expect(first?.held == HeaderHeldPlaces.none)
         #expect(subject == "Room 1")
+        #expect(first?.call == .menu(.enabled))
+        let ready = open.window.canPerform(.startVoiceCall)
+        #expect(ready)
 
         let other = open.rooms[7]
         _ = await open.session.prepareOpening(of: other, at: .liveEnd, speculative: true)
@@ -172,8 +175,13 @@ struct WindowHeaderTests {
     /// draws and every frame while the facts arrive name the new conversation; the kind, the name, Find and More stand in
     /// one place in every frame; while the facts are held only Find and More can be pressed; once they are read the
     /// star, the bell and the title's details button can be.
-    @Test func headerPartsArriveWithoutMovingAnything() async throws {
-        let open = try await OpenWindow.launch(rooms: 8)
+    @Test(arguments: [false, true])
+    func headerPartsArriveWithoutMovingAnything(direct: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 8) { scene, account in
+            if direct {
+                try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room7:fabric.test"]}"#, in: account.key)
+            }
+        }
         try await open.showHeader(of: open.rooms[0])
         let window = open.window
         // Exercise a cold destination outside the nearby rooms already prepared by the sidebar.
@@ -190,6 +198,7 @@ struct WindowHeaderTests {
         open.session.open(room, origin: .keyboard)
         take()
         let whileHeld = frames
+        let showsPerson = if case .person? = window.header.content?.kind { true } else { false }
         await held.release()
         await open.scene.settle {
             take()
@@ -199,6 +208,7 @@ struct WindowHeaderTests {
         await open.close()
 
         let arrived = try #require(frames.last)
+        #expect(showsPerson == direct)
         #expect(whileHeld.allSatisfy { !$0.factsRead })
         #expect(arrived.factsRead)
         #expect(frames.allSatisfy { $0.conversation == room.rawValue && $0.name == "Room 7" })
@@ -514,9 +524,7 @@ struct WindowHeaderTests {
         let window = open.window
         let bar = try open.conversationMenu()
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle {
-            open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) && window.header.content?.call == .menu(.enabled)
-        }
+        await open.scene.settle { window.header.content?.call == .menu(.enabled) }
         let ready = (window.header.content?.call, open.items(of: bar).enabled("Start Voice Call"), window.header.callButton.isEnabled)
 
         window.header.callButton.performClick(nil)

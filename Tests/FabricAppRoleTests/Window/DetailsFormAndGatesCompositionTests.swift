@@ -129,7 +129,8 @@ struct DetailsFormAndGatesCompositionTests {
         let window = open.window
         let session = open.session
         try await open.show(direct)
-        await open.scene.settle { session.callPeer == .known(direct, .user(Self.carol)) && window.menuRules.callItem == .menu(.enabled) }
+        #expect(open.callPlacing == .placeable(peer: Self.carol))
+        await open.scene.settle { window.menuRules.callItem == .menu(.enabled) }
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let panel = try #require(window.details.panel)

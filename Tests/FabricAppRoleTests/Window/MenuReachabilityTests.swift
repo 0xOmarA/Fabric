@@ -487,7 +487,7 @@ enum RichWindow {
         let shown = open.rooms[0]
         await open.scene.settle { open.session.listModel.content.items.contains { $0.id == shown && $0.directness == .direct } }
         try await open.show(open.rooms[1])
-        try await open.showWithCallFacts(shown)
+        try await open.show(shown)
         try await open.showRoomWithRows(shown)
         let window = open.window
         await open.scene.settle { window.menuRules.isEnabled(.toggleAlerts) && window.verifiablePerson != nil && window.favouriteRows.count == 9 }

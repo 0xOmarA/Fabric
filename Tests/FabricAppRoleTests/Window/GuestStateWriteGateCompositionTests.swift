@@ -72,14 +72,13 @@ struct GuestStateWriteGateCompositionTests {
     @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
     func callCommandsFollowTheGuestVersionGate(_ entry: StateWriteGateCase) async throws {
         let open = try await Self.launch(entry)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
-        let peer = open.session.callPeer
+        try await open.show(open.rooms[0])
+        let placing = open.callPlacing
 
         let offered = [open.window.canPerform(.startVoiceCall), open.window.canPerform(.startVideoCall)]
         await open.close()
 
-        #expect(peer == .known(open.rooms[0], .user(AppScene.alice)))
+        #expect(placing == .placeable(peer: AppScene.alice))
         #expect(offered == [entry.offered, entry.offered])
     }
 

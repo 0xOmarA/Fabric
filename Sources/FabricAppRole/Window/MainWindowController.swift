@@ -1071,12 +1071,6 @@ package final class MainWindowController: NSWindowController {
             let actions = session.actions
             session.ui.spawn { _ in await actions.answerHeldAct(held.intent, .drop) }
         }
-        session.callPeerChanged = { [weak self, weak session] in
-            guard let self, let session, self.session === session else {
-                return
-            }
-            self.refreshShell()
-        }
         session.showUnreads = { [weak self] in
             self?.openAllUnreads()
         }

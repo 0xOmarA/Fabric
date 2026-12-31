@@ -366,10 +366,9 @@ struct GuestWindowCompositionTests {
         let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.1", "v1.2"])
         let open = try await OpenWindow.launch(rooms: 1, access: access.token, serverFacts: facts)
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
-        open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer != .unknown && open.window.conversation != .none }
-        guard open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) else {
-            Issue.record("the room's call would go to \(open.session.callPeer)")
+        try await open.show(open.rooms[0])
+        guard open.callPlacing == .placeable(peer: AppScene.alice) else {
+            Issue.record("Expected a call to Alice")
             await open.close()
             return
         }
