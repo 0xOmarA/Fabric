@@ -429,10 +429,10 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// An embedded thread has no tab row and uses its own capsule.
     package var offerLatest: ((_ earlierPage: Bool, _ newMessages: Int) -> Void)?
     /// The main transcript can also use that row for unread messages and mentions above.
-    package weak var earlierHeader: ConversationHeaderView? {
+    package weak var conversationHeader: ConversationHeaderView? {
         didSet {
             oldValue?.daySpaceChanged = {}
-            earlierHeader?.daySpaceChanged = { [weak self] in self?.placeStickyDate() }
+            conversationHeader?.daySpaceChanged = { [weak self] in self?.placeStickyDate() }
         }
     }
     package var willJumpToLatest: (TimelineKey) -> Void = { _ in }
@@ -1005,7 +1005,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         keyboardLanding = nil
         offerLatest?(false, 0)
         abovePills = .none
-        earlierHeader?.offerEarlier(unread: nil, mentions: 0)
+        conversationHeader?.offerEarlier(unread: nil, mentions: 0)
         originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
@@ -1903,8 +1903,8 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         placeUnreadBar()
         // The bar says what the unread pill would, and scrolls to the same place.
         let unread = unreadBar.isHidden ? pills.unread : nil
-        if let earlierHeader {
-            earlierHeader.offerEarlier(unread: unread, mentions: pills.mentions.count)
+        if let conversationHeader {
+            conversationHeader.offerEarlier(unread: unread, mentions: pills.mentions.count)
         } else {
             show(.unreadAbove, count: unread, animated: animated)
             show(.mentionsAbove, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
@@ -1961,7 +1961,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         // the transcript. Only move it if an unread message will still be
         // above that larger viewport. Otherwise every layout undoes the last.
         var unreadTop = visible.location
-        if reservedUnreadHeight > 0, barSince != nil, earlierHeader != nil {
+        if reservedUnreadHeight > 0, barSince != nil, conversationHeader != nil {
             let expanded = viewport.union(viewport.offsetBy(dx: 0, dy: -reservedUnreadHeight))
             unreadTop = table.rows(in: expanded).location
         }
@@ -2034,7 +2034,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     private var needsUnreadBanner: Bool {
         // The same jump would move from the banner into the tabs after the
         // read receipt. Give it its final home immediately.
-        if abovePills.unread != nil, earlierHeader?.content?.tabs == .all, earlierHeader?.selectedTab == .messages {
+        if abovePills.unread != nil, conversationHeader?.content?.tabs == .all, conversationHeader?.selectedTab == .messages {
             return environment.announcer.screenReaderRunning
         }
         guard shownHoldsNewest, let marker = readMarkerIndex, marker < table.numberOfRows else { return true }
@@ -2348,7 +2348,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// Threads and narrower panes keep the same control inside the transcript.
     private func placeDay(of separator: DaySeparatorItem, top: CGFloat?) {
         let size = stickyLayout(of: separator, top: DatePillMetrics.stickyInset).frame.size
-        if let header = earlierHeader, header.daySpace.width >= size.width, !header.isHiddenOrHasHiddenAncestor {
+        if let header = conversationHeader, header.daySpace.width >= size.width, !header.isHiddenOrHasHiddenAncestor {
             let slot = header.daySpace
             let x = header.userInterfaceLayoutDirection == .rightToLeft ? slot.maxX - size.width : slot.minX
             let top = DatePillMetrics.stickyInset

@@ -189,8 +189,7 @@ package final class ThreadCardController: ProgrammaticViewController {
         composer.textView.scrollTranscriptPage = { [weak timeline] direction in
             timeline?.scrollPage(direction) ?? false
         }
-        composerSurface.bind(composer)
-        composerSurface.show(subject: content.composerSubject)
+        composerSurface.bind(composer, subject: content.composerSubject)
     }
 
     /// Follow edits and removals in the displayed root. The reply preview already

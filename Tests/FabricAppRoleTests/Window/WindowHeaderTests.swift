@@ -124,6 +124,22 @@ struct WindowHeaderTests {
         #expect(after?.tabs == .all)
     }
 
+    @Test func openingFromAnEmptyPaneNamesTheNewEditorBeforeTheFirstDraw() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showHeader(of: open.rooms[0])
+        open.session.showNoRoom()
+        let room = open.rooms[1]
+        let page = await open.session.prepareOpening(of: room, at: .liveEnd, speculative: true)
+        open.session.open(room, origin: .keyboard, prepared: page)
+        let pane = open.window.pane
+        let header = try #require(open.window.header.content)
+        #expect(header.conversation == room.rawValue)
+        #expect(pane.composer?.model.room == room)
+        #expect(pane.composerSurface.subject == ComposerSubject(header: header))
+        #expect(pane.composer?.notEncrypted == header.notEncrypted)
+        await open.close()
+    }
+
     /// The buttons and the editor's subject are complete at the first draw when we already read this room.
     /// Receiving a change before opening it invalidates those facts even without a live watcher for that room.
     @Test func preparedHeaderIsCompleteOnArrivalAndInvalidatedBeforeReuse() async throws {

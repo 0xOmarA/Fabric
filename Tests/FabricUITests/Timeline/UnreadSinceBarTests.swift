@@ -196,7 +196,7 @@ struct UnreadSinceBarTests {
         header.show(ConversationHeaderViewTests.room(Self.room.rawValue))
         timeline.scroll(toY: bottom + 8)
         timeline.jumpTracker = JumpPillTracker()
-        timeline.earlierHeader = header
+        timeline.conversationHeader = header
         timeline.updateAbovePills()
         let stays = !timeline.unreadBar.isHidden
         // Don't drive a failing layout into AppKit's display-cycle limit.
@@ -205,7 +205,7 @@ struct UnreadSinceBarTests {
             window.layout()
             #expect(timeline.unreadBar.isHidden && timeline.unreadAbovePillCount != nil)
         }
-        timeline.earlierHeader = nil
+        timeline.conversationHeader = nil
         window.close()
         await store.release()
         #expect(stays)

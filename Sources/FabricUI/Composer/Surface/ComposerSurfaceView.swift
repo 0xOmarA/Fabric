@@ -472,7 +472,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     // MARK: Binding
 
     /// Shows `composer`: its text view goes into the glass and its changes redraw the surface.
-    package func bind(_ composer: ComposerController?) {
+    package func bind(_ composer: ComposerController?, subject: ComposerSubject? = nil) {
         ShortcutBindings.shared.observe(self) { [weak self] in self?.refresh() }
         // Revisions belong to one editor. Two fresh drafts can both be at zero
         // while carrying different selections.
@@ -503,10 +503,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
+        if let subject { self.subject = subject }
         expandEmptyReply = false
         findOtherDrafts()
         shownDraftCount = nil
-        composer?.notEncrypted = subject.notEncrypted
+        composer?.notEncrypted = self.subject.notEncrypted
         textObservers.forEach { $0.cancel() }
         textObservers = []
         measured = nil

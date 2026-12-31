@@ -221,11 +221,19 @@ package final class RoomPaneController: ProgrammaticViewController {
         return composer
     }
 
-    /// Room header refreshes can name the room's editor while it is covered by the recipient picker.
-    /// A first-message draft already has its own subject.
-    func showRoomSubject(_ subject: ComposerSubject) {
-        guard case .room = content else { return }
-        composerSurface.show(subject: subject)
+    /// The header can arrive before the editor, including while the pane
+    /// still shows All unreads. Bind both from the same conversation.
+    private func subject(for composer: ComposerController) -> ComposerSubject {
+        guard let header = timeline.conversationHeader?.content, header.conversation == composer.model.room?.rawValue else {
+            return ComposerSubject(name: "", glyph: nil, notEncrypted: false)
+        }
+        return ComposerSubject(header: header)
+    }
+
+    /// A first message has its own recipients, independent of the room underneath.
+    func refreshRoomSubject() {
+        guard let composer else { return }
+        composerSurface.show(subject: subject(for: composer))
     }
 
     /// Builds the views: the body, and in it the timeline, the composer area and the status line.
@@ -636,7 +644,7 @@ package final class RoomPaneController: ProgrammaticViewController {
         firstMessageNote.isHidden = true
         switch content {
         case .room(let composer):
-            composerSurface.bind(composer)
+            composerSurface.bind(composer, subject: subject(for: composer))
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
             timeline.view.isHidden = tabCovers
             composerSurface.isHidden = tabCovers
