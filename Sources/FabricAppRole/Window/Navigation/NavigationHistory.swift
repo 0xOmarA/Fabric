@@ -88,6 +88,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             return
         }
         entries[index].place = main
+        entries[index].keepsDraftAside = places.keepsDraftAside
         if let sidebar = places.sidebar {
             entries[index].sidebar = sidebar
             entries[index].sidebarOffset = places.sidebarOffset
@@ -164,6 +165,8 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     }
     /// Where the person was reading when the window moved on, once it did.
     package var place: ReadingPlace?
+    /// This visit left an empty reply with the saved message outside the box.
+    var keepsDraftAside = false
     /// Where the person was reading the thread card open beside it then, if one was.
     var threadPlace: ThreadVisit?
     /// The filter, selection and scroll offset of this particular visit.
@@ -214,17 +217,19 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
     let sidebar: RoomListFilter?
     let sidebarOffset: CGFloat?
     let files: FilesTabPlace?
+    let keepsDraftAside: Bool
 
     /// Places of their parts.
     init(
         main: ReadingPlace?, thread: ThreadVisit? = nil, sidebar: RoomListFilter? = nil, sidebarOffset: CGFloat? = nil,
-        files: FilesTabPlace? = nil
+        files: FilesTabPlace? = nil, keepsDraftAside: Bool = false
     ) {
         self.main = main
         self.thread = thread
         self.sidebar = sidebar
         self.sidebarOffset = sidebarOffset
         self.files = files
+        self.keepsDraftAside = keepsDraftAside
     }
 }
 

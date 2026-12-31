@@ -25,6 +25,40 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
+    /// Back should restore the empty reply the writer left. Only Tab opts back into the saved text.
+    @Test(arguments: [false, true], [false, true])
+    func backToAnEmptyReplyKeepsTheOlderDraftSeparate(wait: Bool, resume: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        let keeper = try #require(controller.draftKeeper)
+        try await keeper.save(Self.document("Meet at "), for: key)
+        let file = ComposerAttachment.file(URL(fileURLWithPath: "/event/schedule.txt"))
+        keeper.keepFiles([file], for: key)
+        try await open.showRoomWithRows(key.room)
+        let before = try #require(controller.pane.composer)
+        await open.scene.settle { before.draftRestored }
+        before.prepareForReply()
+        try #require(before.keepsDraftAside && before.textView.string.isEmpty && before.attachments.isEmpty)
+        try await open.showRoomWithRows(open.rooms[1])
+        try #require(window.makeFirstResponder(controller.pane.composer?.textView))
+
+        controller.perform(.back)
+        if wait {
+            await open.scene.settle { open.session.shownRoom == key.room && controller.pane.composer?.draftRestored == true }
+        }
+        if resume { window.sendEvent(try ComposerFocusRealWindowTests.key("\t", window, code: 48)) }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("9", window, code: 25))
+        await open.commandsSettled()
+        let after = try #require(controller.pane.composer)
+        #expect(after.draftKey == key && window.firstResponder === after.textView)
+        #expect(after.textView.string == (resume ? "Meet at 9" : "9"))
+        #expect(after.attachments == (resume ? [file] : []))
+        #expect((after.earlierMessage != nil) == !resume)
+        await open.close()
+    }
+
     @Test(arguments: [false, true])
     func sidebarPencilContinuesInTheExactEditor(reply: Bool) async throws {
         let open = try await ThreadsPageCompositionTests.launch()

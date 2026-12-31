@@ -352,7 +352,9 @@ extension MainWindowController: MenuCommandHandling {
         if let shell, session?.surface.key == entry.account, resumingInput || shell.firstResponder is ComposerTextView, !shell.isComposing {
             let draft = entry.threadPlace?.replyDraft ?? key
             let destination = draft == key ? timeline : threadCard.timeline
-            shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft))
+            shell.returningComposer = ReturningComposer(
+                navigation: ticket, draft: draft, edit: destination.returningEdit(for: draft),
+                intent: draft == key && entry.keepsDraftAside ? .answer : .resume)
         }
 
         // An unchanged room and its live thread can return together before
@@ -471,7 +473,8 @@ extension MainWindowController: MenuCommandHandling {
         let main = timeline.readingPlace()
         let sidebar = session?.readingSidebar
         let offset = sidebar == nil ? nil : main.flatMap { session?.list.readingOffset(of: $0.timeline.room) }
-        return LeftPlaces(main: main, thread: thread, sidebar: sidebar, sidebarOffset: offset, files: filesTab?.readingPlace())
+        return LeftPlaces(main: main, thread: thread, sidebar: sidebar, sidebarOffset: offset, files: filesTab?.readingPlace(),
+                          keepsDraftAside: pane.composer?.keepsDraftAside == true)
     }
 
     /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's

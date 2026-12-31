@@ -904,6 +904,9 @@ extension MainWindowController {
             if entry.sidebar == nil { entry.sidebar = session.readingSidebar }
         }
         if let step = stepping, step.account == entry.account, step.room == entry.room {
+            // A glance leaves the stored draft untouched. Restore the empty field even
+            // when the keyboard went to the list or a reply in the thread beside it.
+            if step.keepsDraftAside { pane.composer?.prepareForReply() }
             if let offset = step.sidebarOffset, let session, session.surface.key == step.account, session.readingSidebar == step.sidebar {
                 session.list.restoreReadingOffset(offset, of: step.room)
             }

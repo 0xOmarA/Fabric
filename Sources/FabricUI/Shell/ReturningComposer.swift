@@ -309,7 +309,10 @@ package final class ReturningComposer {
             case .jump(_, true), .answer:
                 // Command-B, Select All and @ act on the same empty field
                 // they would reach after arrival. Only Tab opts back in.
-                if case .resumeDraft = keys.first { break }
+                if case .resumeDraft = keys.first {
+                    if composer.keepsDraftAside { composer.joinEarlierMessage() }
+                    break
+                }
                 composer.beginSeparateMessage()
             }
         }
