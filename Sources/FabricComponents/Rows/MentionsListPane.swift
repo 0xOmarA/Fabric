@@ -99,21 +99,47 @@ package final class MentionsListPane: ProgrammaticView {
 /// The pane's neutral field runs on under the sidebar's foot notices.
 extension MentionsListPane: ListSurfacePainting {}
 
-/// Only plain vertical moves can wait for a table's first rows. Resolve them
-/// against the visible list, skipping section headings without activating rows.
+/// Resolve early navigation against the visible list, skipping section headings.
+/// A final Return belongs to that selection, never to the outgoing editor.
 @MainActor
 package final class OpeningSelection {
     private var pending: [NSEvent.SpecialKey]?
+    package var open: () -> Void = {}
+    /// The switcher already has a native text editor. Once it closes,
+    /// leave the remaining keys for the destination editor to interpret.
+    package enum Typing {
+        case text(String)
+        case key(NSEvent)
+    }
+    private var following: [Typing] = []
 
     package init() {}
 
-    package func begin() { pending = [] }
+    package func begin() {
+        pending = []
+        following.removeAll()
+    }
 
-    package func take(_ event: NSEvent) -> Bool {
+    /// Keep the first letters with Return until the table can name their recipient.
+    package func takeTyping(_ event: NSEvent) -> Bool {
+        guard pending?.last == .carriageReturn else { return false }
+        following.append(.key(event))
+        return true
+    }
+
+    /// Only the synchronous open action can take the keys. Moving focus, an
+    /// empty result or another destination discards them with this first frame.
+    package var typingAfterReturn: [Typing] { pending == nil ? following : [] }
+
+    package func take(_ event: NSEvent, opensFirst: Bool = false) -> Bool {
         guard pending != nil, event.type == .keyDown,
-              event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
-              let key = event.specialKey, key == .downArrow || key == .upArrow else { return false }
-        pending?.append(key)
+              event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else { return false }
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if !event.isARepeat, opensFirst || pending?.isEmpty == false { pending?.append(.carriageReturn) }
+            return true
+        }
+        guard let key = event.specialKey, key == .downArrow || key == .upArrow else { return false }
+        if following.isEmpty { pending?.append(key) }
         return true
     }
 
@@ -123,11 +149,13 @@ package final class OpeningSelection {
         move(moves, in: table)
     }
 
-    package func move(_ moves: [NSEvent.SpecialKey], in table: NSTableView) {
+    package func move(_ moves: [NSEvent.SpecialKey], in table: NSTableView, following text: String = "") {
+        if !text.isEmpty, moves.last == .carriageReturn { following.append(.text(text)) }
         if pending != nil {
             pending?.append(contentsOf: moves)
             return
         }
+        defer { following.removeAll() }
         guard !moves.isEmpty, table.numberOfRows > 0, !table.isHiddenOrHasHiddenAncestor,
               let window = AppKitFormWindow.containing(table), window.firstResponder === table else { return }
         // A newly mounted clip can still have zero height. Scrolling it now
@@ -149,6 +177,7 @@ package final class OpeningSelection {
             table.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
             table.scrollRowToVisible(target)
         }
+        if moves.last == .carriageReturn, window.firstResponder === table, window.attachedSheet == nil { open() }
     }
 }
 
@@ -173,6 +202,7 @@ package final class MentionsTable: NSTableView {
         selectionHighlightStyle = .none
         backgroundColor = .clear
         rowHeight = ActivityCardGeometry.mentionHeight
+        openingSelection.open = { [weak self] in _ = self?.openSelection() }
     }
 
     /// The activity pane creates the table from code.
@@ -185,18 +215,22 @@ package final class MentionsTable: NSTableView {
         return true
     }
 
+    private func openSelection() -> Bool {
+        if selectedRow >= 0 { onReturn(selectedRow); return true }
+        guard let onOpenFirst else { return false }
+        onOpenFirst()
+        return true
+    }
+
     /// Only plain horizontal arrows belong to a disclosure. Leave modified navigation to AppKit.
     package override func keyDown(with event: NSEvent) {
-        if openingSelection.take(event) || cancelIfRequested(event) { return }
+        if openingSelection.take(event, opensFirst: onOpenFirst != nil) || cancelIfRequested(event) { return }
         if let onDisclosure, selectedRow >= 0, event.keyCode == 123 || event.keyCode == 124,
             event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
             onDisclosure(event.keyCode == 124)
             return
         }
-        if event.keyCode == 36 || event.keyCode == 76 {
-            if selectedRow >= 0 { onReturn(selectedRow); return }
-            if let onOpenFirst { onOpenFirst(); return }
-        }
+        if event.keyCode == 36 || event.keyCode == 76, openSelection() { return }
         super.keyDown(with: event)
     }
 }

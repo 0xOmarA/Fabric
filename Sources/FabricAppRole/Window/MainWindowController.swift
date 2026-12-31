@@ -648,6 +648,7 @@ package final class MainWindowController: NSWindowController {
             session?.activityPage?.pauseReadingHover()
         }
         window.typing = { [weak self] event in
+            if self?.keyboardList?.takeTyping(event) == true { return .handled }
             guard self?.roomBrowser == nil else { return .notHandled }
             // A conversation preview can reuse the original room's composer.
             // Typing in results should never depend on which room it is.
@@ -1683,6 +1684,14 @@ package final class MainWindowController: NSWindowController {
     /// Whether navigation `ticket` is still the latest, without a word in the log.
     func isCurrentNavigation(_ ticket: Int) -> Bool {
         ticket == navigationTicket
+    }
+
+    /// Before the first rows, the list can hold focus through its transition cover.
+    var keyboardList: OpeningSelection? {
+        guard let shell = window as? ShellWindow else { return nil }
+        if let list = shell.openingList { return list }
+        if let table = shell.firstResponder as? MentionsTable { return table.openingSelection }
+        return (shell.firstResponder as? ThreadsTabTable)?.openingSelection
     }
 
     /// A destination the person chose in another account (a person's profile) supersedes every navigation still

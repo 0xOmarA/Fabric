@@ -26,6 +26,22 @@ struct ThreadsPageCompositionTests {
     /// Alice's thread in Room 0, which only Alice answered.
     nonisolated static let others = try! EventId("$others:fabric.test")
 
+    @Test(arguments: [0, 1])
+    func openingAndTypingInOneBurstWritesOnlyInTheChosenThread(fromRoom: Int) async throws {
+        let open = try await Self.launch()
+        try await open.showRoomWithRows(open.rooms[fromRoom])
+        let host = try #require(open.window.window)
+        open.window.searchField.onOpenPage(.threads, [], "")
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", host, modifiers: .function, code: 125))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("a", host, code: 0))
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[1] && open.window.threadCard.content?.root == Self.mine)
+        #expect(open.window.threadCard.composer?.textView.string == "a")
+        #expect(open.window.pane.composer?.textView.string.isEmpty == true)
+        await open.close()
+    }
+
     @Test func aReplyAtTheTopKeepsItsDestinationAndShowsItsOwnSend() async throws {
         let open = try await Self.launch()
         open.scene.transport.answer(.put, pathPrefix: ThreadsTabReplyCompositionTests.sendPrefix,

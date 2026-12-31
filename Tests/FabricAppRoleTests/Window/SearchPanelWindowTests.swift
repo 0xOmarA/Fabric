@@ -290,8 +290,32 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
-    @Test(arguments: [false, true])
-    func theFirstArrowsAfterReturnBelongToDrafts(choicesReady: Bool) async throws {
+    @Test func aRoomFoundAfterChoosingADraftCannotInheritTheNextWords() async throws {
+        let drafts = try RoomId("!drafts:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.join([SceneRoom(room: drafts, name: "Drafts")], in: account.key)
+        }
+        await open.openRoom(open.rooms[0])
+        let field = open.window.searchField
+        let host = try #require(open.window.window as? ShellWindow)
+        try #require(host.shortcuts.perform("navigation.switcher"))
+        let editor = try #require(host.firstResponder as? NSTextView)
+        editor.insertText("Drafts", replacementRange: editor.selectedRange())
+        let enter = try ComposerFocusRealWindowTests.key("\r", host, code: 36)
+        host.sendEvent(enter)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", host, modifiers: .function, code: 125))
+        host.sendEvent(enter)
+        editor.insertText("Friday", replacementRange: editor.selectedRange())
+        await field.settled()
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(field.field.stringValue == "Friday" && field.driver.panel.selection == .none)
+        #expect(open.window.pane.composer?.textView.string == "")
+        await open.close()
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func theFirstArrowsAfterReturnBelongToDrafts(choicesReady: Bool, resume: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         let window = try #require(open.window.window as? ShellWindow)
         let keeper = try #require(open.window.draftKeeper)
@@ -307,12 +331,31 @@ struct SearchPanelWindowTests {
         window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
         window.sendEvent(down)
         window.sendEvent(down)
+        if resume {
+            window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+            window.sendEvent(try ComposerFocusRealWindowTests.key("?", window, code: 44))
+        }
         await field.driver.settled()
         await open.commandsSettled()
-        let list = open.window.draftsPage?.drafts
         #expect(field.driver.panel.isHidden)
-        #expect(list?.table.selectedRow == 1)
-        #expect(window.firstResponder === list?.table)
+        if resume {
+            let writer = try #require(open.window.pane.composer?.textView)
+            #expect(window.firstResponder === writer && writer.string == "Ready?")
+            // Keeping the same key down through the change of focus is not a Send.
+            let held = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: true, keyCode: 36))
+            window.sendEvent(held)
+            await open.commandsSettled()
+            #expect(writer.string == "Ready?")
+            for room in open.rooms {
+                #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+            }
+        } else {
+            let list = open.window.draftsPage?.drafts
+            #expect(list?.table.selectedRow == 1)
+            #expect(window.firstResponder === list?.table)
+        }
         await open.close()
     }
 

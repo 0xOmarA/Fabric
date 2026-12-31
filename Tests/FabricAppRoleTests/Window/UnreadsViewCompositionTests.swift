@@ -33,12 +33,39 @@ struct UnreadsViewCompositionTests {
         #expect(host.firstResponder === incoming.table)
         #expect(list.view.isAccessibilityHidden())
         #expect(host.contentView?.hitTest(point)?.isDescendant(of: list.table) != true)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", host, modifiers: .function, code: 125))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
         host.sendEvent(try ComposerFocusRealWindowTests.key("\u{1b}", host, code: 53))
         #expect(host.firstResponder === field)
         #expect(!list.view.isHidden && !list.view.isAccessibilityHidden())
         await open.commandsSettled()
         #expect(!list.view.isHidden && !list.view.isAccessibilityHidden())
         #expect(open.window.unreadsList == nil && open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
+    @Test(arguments: [false, true])
+    func returnCanOpenAnUnreadBeforeTheSidebarHasItsRows(moveFirst: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, unreadIn: [1])
+        await open.openRoom(open.rooms[0])
+        let host = try #require(open.window.window)
+        let original = try #require(open.window.pane.composer?.textView)
+        try #require(host.makeFirstResponder(original))
+        original.insertText("Save this", replacementRange: original.selectedRange())
+        open.window.openAllUnreads()
+        if moveFirst { host.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", host, modifiers: .function, code: 125)) }
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("h", host, code: 4))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("i", host, code: 34))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == open.rooms[1])
+        #expect(open.window.pane.composer?.textView.string == "hi")
+        for room in open.rooms {
+            #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
+        }
+        await open.openRoom(open.rooms[0])
+        #expect(open.window.pane.composer?.textView.string == "Save this")
         await open.close()
     }
 

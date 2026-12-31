@@ -177,9 +177,14 @@ extension MainWindowController {
         }
         guard let session, session.surface.key == account, lockedSlots.state == .active else { return }
         guard case .main = thread else {
+            let list = keyboardList
             session.revealResultOutsideDMs(room, keepingUnreads: true)
             leaveActivityForConversation(in: session)
-            showEvent(event, in: room, of: account, thread: thread)
+            let ticket = startNavigation()
+            if let list {
+                beginReply(to: TimelineKey(account: account, room: room, thread: thread), navigation: ticket, typing: list.typingAfterReturn)
+            }
+            showEvent(event, in: room, of: account, thread: thread, navigation: ticket)
             return
         }
         openPickedRoom(room, in: session, at: event)

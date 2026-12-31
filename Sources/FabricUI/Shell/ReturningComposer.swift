@@ -1,5 +1,6 @@
 package import FabricCore
 package import AppKit
+package import FabricComponents
 internal import FabricPresentation
 
 /// Editing keys that can be the first input in a new draft. A lone Return, Delete
@@ -109,7 +110,8 @@ package final class ReturningComposer {
     /// Starts before the destination or its saved draft is ready. A tab with
     /// no selected message has no destination for the old editor's keys.
     package init(
-        navigation: Int? = nil, draft: TimelineKey?, reply: ComposerTextView? = nil, edit: ComposerController? = nil, intent: Intent = .resume
+        navigation: Int? = nil, draft: TimelineKey?, reply: ComposerTextView? = nil, edit: ComposerController? = nil, intent: Intent = .resume,
+        typingAfterReturn: [OpeningSelection.Typing] = []
     ) {
         self.navigation = navigation
         self.draft = draft
@@ -122,6 +124,15 @@ package final class ReturningComposer {
             // Return or Delete belongs to them, just as if they arrived here.
             keys.append(.text(words))
             hasTextInput = edit == nil
+        }
+        // These letters preceded the list's first visible row. They can start
+        // a draft but cannot authorize a send before the recipient is visible.
+        for input in typingAfterReturn {
+            switch input {
+            case .text(let text): keys.append(.text(text))
+            case .key(let event) where TypingForward.isTyping(event): keys.append(.typing(event))
+            case .key: break
+            }
         }
     }
 

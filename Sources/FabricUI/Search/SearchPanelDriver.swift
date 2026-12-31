@@ -249,7 +249,7 @@ package final class SearchPanelDriver {
     package var run: (String) -> Void = { _ in }
     /// A conversation opens with the words and any request to resume made after Return.
     package var openConversation: (SearchConversation, _ following: String, _ resumeDraft: Bool) -> Void = { _, _, _ in }
-    package var openPage: (SearchPanelPage, [NSEvent.SpecialKey]) -> Void = { _, _ in }
+    package var openPage: (SearchPanelPage, [NSEvent.SpecialKey], _ following: String) -> Void = { _, _, _ in }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -569,13 +569,16 @@ package final class SearchPanelDriver {
                 return
             }
             let current = queryInField().text
-            if !moves.isEmpty, current == reading.text, case .page(let page) = selectedShortcutRow {
+            let choseRow = moves.last == .carriageReturn
+            if !moves.isEmpty, !field.editor.hasMarkedText(), current.hasPrefix(reading.text),
+               current == reading.text || choseRow, case .page(let page) = selectedShortcutRow {
+                let words = String(current.dropFirst(reading.text.count))
                 hide()
-                openPage(page, moves)
+                openPage(page, moves, words)
                 return
             }
             if current == reading.text, next == .compose { confirm() }
-            else if !finishTypingAhead(current, resumeDraft: next == .resumeDraft) { textChanged(lookUpPeople: false) }
+            else if !finishTypingAhead(current, resumeDraft: next == .resumeDraft, choseRow: choseRow) { textChanged(lookUpPeople: false) }
         }
     }
 
@@ -598,7 +601,7 @@ package final class SearchPanelDriver {
 
     /// Only a unique local match can receive a draft without another choice.
     /// The handoff itself never sends.
-    private func finishTypingAhead(_ current: String, resumeDraft: Bool) -> Bool {
+    private func finishTypingAhead(_ current: String, resumeDraft: Bool, choseRow: Bool) -> Bool {
         guard current.hasPrefix(reading.text), !field.editor.hasMarkedText(),
             case .conversation(let chosen, _) = selectedShortcutRow, chosen.membership == .joined, chosen.mark != .space
         else { return false }
@@ -609,12 +612,14 @@ package final class SearchPanelDriver {
             return true
         }
         let exact = inputs.conversations.map(\.conversation).filter { $0.name.localizedCaseInsensitiveCompare(reading.trimmed) == .orderedSame }
-        guard automaticSelection == nil || inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else {
+        // A room can outrank a provisional page of the same name. Don't
+        // address the words meant for a list row to that room automatically.
+        guard !choseRow, automaticSelection == nil || inputs.conversations.count == 1 || (exact.count == 1 && exact.first?.room == chosen.room) else {
             let matches = panel.content.rows.filter { row in
                 guard case .conversation(let room, _) = row else { return false }
                 return room.membership == .joined && room.mark != .space
             }
-            chooseDestination(for: text, among: matches, selected: chosen.room, caret: position)
+            chooseDestination(for: text, among: matches, selected: choseRow ? nil : chosen.room, caret: position)
             return true
         }
         hide()
@@ -933,6 +938,12 @@ package final class SearchPanelDriver {
         // Until the local matches arrive, the provisional first row may just say “Search”.
         // Explicit choices and regular message search still act immediately.
         if awaitingJumpMatches {
+            // Return, arrows, Return can all arrive in the switcher. Only the
+            // matching personal list can act on the last key, once it has rows.
+            if confirmJumpOnAnswer == askNumber, !pageMoves.isEmpty, afterJump == .compose,
+               case .page(let page) = selectedShortcutRow, page != .directories {
+                pageMoves.append(.carriageReturn)
+            }
             confirmJumpOnAnswer = askNumber
             return
         }
@@ -1141,7 +1152,7 @@ package final class SearchPanelDriver {
             openConversation(conversation, draft, false)
         case .openPage(let page):
             hide()
-            openPage(page, [])
+            openPage(page, [], "")
         case .openAddress(let alias):
             hide()
             openAddress(alias)

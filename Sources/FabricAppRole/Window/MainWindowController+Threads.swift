@@ -382,6 +382,14 @@ extension MainWindowController {
                    openings: (nil, prepared), mentionHandles: mentionHandles)
     }
 
+    /// Bind typing to the reply, even while the parent room is still opening.
+    func beginReply(to key: TimelineKey, navigation: Int, typing: [OpeningSelection.Typing]) {
+        guard let shell = window as? ShellWindow, !shell.isComposing, !shell.isUnderSheet else { return }
+        shell.makeFirstResponder(nil)
+        shell.returningComposer = ReturningComposer(
+            navigation: navigation, draft: key, edit: threadCard.timeline.returningEdit(for: key), typingAfterReturn: typing)
+    }
+
     /// A cross-room page jump needs both transcripts. Get their local openings in
     /// parallel and hand over any inline draft only when this click is still current.
     func openPageThread(_ root: EventId, at event: EventId?, in conversation: TimelineKey, from page: NSViewController) {
@@ -390,15 +398,15 @@ extension MainWindowController {
         let jump = event.map { ThreadCardJump(event: $0, landing: .select) }
         let moving = session.shownRoom != room
         let sidebar = page === session.list
+        let list = keyboardList
         let ticket = startNavigation(keepingRoomBrowser: moving && !sidebar)
+        if (moving && sidebar) || list != nil {
+            let draft = TimelineKey(account: conversation.account, room: room, thread: .thread(root: root))
+            beginReply(to: draft, navigation: ticket, typing: list?.typingAfterReturn ?? [])
+        }
         guard moving else {
             openThread(root, in: conversation, jump: jump, navigation: ticket)
             return
-        }
-        if sidebar, let shell = window as? ShellWindow, !shell.isComposing, !shell.isUnderSheet {
-            let draft = TimelineKey(account: conversation.account, room: room, thread: .thread(root: root))
-            shell.makeFirstResponder(nil)
-            shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: threadCard.timeline.returningEdit(for: draft))
         }
         let tab = draftsPage?.tab
         tasks.spawn { [weak self, weak session, weak page] in

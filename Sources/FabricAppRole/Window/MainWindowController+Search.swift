@@ -311,14 +311,14 @@ extension MainWindowController {
                 navigate(to: .room(key, .room(conversation.room), via: []))
             }
         }
-        field.onOpenPage = { [weak self] page, moves in
+        field.onOpenPage = { [weak self] page, moves, following in
             guard let self, let current = self.session, current.surface.key == key, current.drawsInWindow else { return }
             closeSearch()
             restoreFocus()
             switch page {
             case .threads:
                 presentThreadsPage()
-                if let table = threadsPage?.threads.table { table.openingSelection.move(moves, in: table) }
+                if let table = threadsPage?.threads.table { table.openingSelection.move(moves, in: table, following: following) }
             case .directories:
                 presentDirectory()
                 directoryPage?.moveIntoResults(moves)
@@ -326,7 +326,7 @@ extension MainWindowController {
                 presentDraftsPage(selecting: page == .sent ? .sent : .drafts)
                 if let target = draftsPage {
                     let table = target.tab == .sent ? target.sent.table : target.drafts.table
-                    table.openingSelection.move(moves, in: table)
+                    table.openingSelection.move(moves, in: table, following: following)
                 }
             }
         }
@@ -482,6 +482,7 @@ extension MainWindowController {
         let answering = !resumeDraft && session.startsMessage(in: room, from: previous, mark: mark)
         let anchor = event.map(TimelineAnchor.around) ?? (page == nil ? .liveEnd : session.openingAnchor(for: room))
         let tab = page?.tab
+        let typing = keyboardList?.typingAfterReturn ?? []
         let ticket = startNavigation(keepingRoomBrowser: page != nil)
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
@@ -489,7 +490,7 @@ extension MainWindowController {
         if case .draftCard = choice { intent = choice }
         else if page == nil { intent = .jump(following: text, answering: answering) }
         else { intent = answering ? .answer : choice }
-        let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: intent)
+        let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: intent, typingAfterReturn: typing)
         shell.returningComposer = input
         let land: (PreparedTimelineOpening?) -> Void = { [weak self, weak session, weak shell, weak input, weak page] opening in
             guard let self, let session, let input, shell?.returningComposer === input,

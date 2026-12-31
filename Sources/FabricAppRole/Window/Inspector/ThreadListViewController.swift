@@ -427,6 +427,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         table.keyMove = { [weak self] move in
             self?.key(move) ?? false
         }
+        table.openingSelection.open = { [weak self] in _ = self?.key(.open) }
         table.typeInSelection = { [weak self] event, window in
             guard let self else { return false }
             let index = table.selectedRow
