@@ -129,7 +129,7 @@ enum UnreadsWaitingCard {
             if let room { session.openFromConversationList(room, origin: .pointer) }
             else { session.showUnreads() }
         }
-        content.show(count: count, items: session.list.displayed, locale: locale, avatars: session.avatars)
+        content.show(count: count, items: session.list.displayed, scope: session.list.scope, locale: locale, avatars: session.avatars)
         guard pane.tabContent?.view !== content else { return }
         let controller = NSViewController()
         controller.view = content

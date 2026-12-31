@@ -23,6 +23,24 @@ struct EmptyPaneUnreadsWindowTests {
     /// The two conversations Alice wrote in, each with one message the account has not read.
     nonisolated static let rooms = ["!waiting-a:fabric.test", "!waiting-b:fabric.test"]
 
+    @Test func arrivingShortcutsLeaveTheAccountActionUnderThePointer() async throws {
+        let open = try await Self.launch()
+        let window = try #require(open.composition.window)
+        let session = try #require(window.session)
+        await open.scene.settle { (window.pane.tabContent?.view as? CatchUpView)?.conversations.count == 2 }
+        let pane = CatchUpView()
+        pane.frame.size = CGSize(width: 750, height: 720)
+        pane.show(count: 1, items: [], scope: .account, locale: .current, avatars: session.avatars)
+        pane.layoutSubtreeIfNeeded()
+        let button = pane.browse.frame
+        pane.show(count: 3, items: session.list.displayed, scope: .account, locale: .current, avatars: session.avatars)
+        pane.layoutSubtreeIfNeeded()
+        #expect(pane.browse.frame == button)
+        #expect(pane.conversations.count == 2)
+        #expect(pane.conversations.allSatisfy { !$0.isHidden && !$0.frame.intersects(button) })
+        await open.quit()
+    }
+
     @Test func aConversationOpensOnlyFromTheCurrentChoice() async throws {
         let open = try await Self.launch()
         let window = try #require(open.composition.window)

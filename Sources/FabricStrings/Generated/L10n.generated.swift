@@ -418,9 +418,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case unreadsEmptyLine
     case unreadsLocalReadFailed
     case unreadsMarkRead
-    case emptyPaneUnreadOne
     case emptyPaneViewUnreads
+    case emptyPaneViewUnreadsLabel
     case emptyPaneCatchUp
+    case emptyPaneUnreadDMs
+    case emptyPaneSuggestions
     case unreadsShowRooms
     case mentionsOlderNotLoaded
     case mentionsOlderLoading
@@ -2357,7 +2359,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxTitle
     case activityInboxAll
     case activityInboxCaughtUp
-    case activityInboxUnreadOne
     case activityInboxBack
     case activityInboxEmptyHint
     case activityInboxNoMatches
@@ -3002,9 +3003,11 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .unreadsEmptyLine: return .literal("Messages you haven't read show up here, grouped by conversation.")
         case .unreadsLocalReadFailed: return .literal("Couldn't read your unread messages.")
         case .unreadsMarkRead: return .literal("Mark as read")
-        case .emptyPaneUnreadOne: return .literal("One conversation has unread messages.")
-        case .emptyPaneViewUnreads: return .literal("View unread messages")
+        case .emptyPaneViewUnreads: return .literal("View all")
+        case .emptyPaneViewUnreadsLabel: return .literal("View all unread messages")
         case .emptyPaneCatchUp: return .literal("Catch up")
+        case .emptyPaneUnreadDMs: return .literal("Unread DMs")
+        case .emptyPaneSuggestions: return .literal("Suggested conversations")
         case .unreadsShowRooms: return .literal("Back to conversations")
         case .mentionsOlderNotLoaded: return .literal("Older mentions on the server aren't loaded yet.")
         case .mentionsOlderLoading: return .literal("Loading older mentions…")
@@ -4941,7 +4944,6 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .activityInboxTitle: return .literal("Activity")
         case .activityInboxAll: return .literal("All")
         case .activityInboxCaughtUp: return .literal("No new notifications")
-        case .activityInboxUnreadOne: return .literal("View 1 unread conversation")
         case .activityInboxBack: return .literal("Back to Activity")
         case .activityInboxEmptyHint: return .literal("New notifications will appear here.")
         case .activityInboxNoMatches: return .literal("No matching activity")
@@ -6212,7 +6214,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
         case .emptyPaneUnreadMany:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" conversations have unread messages."),
+                .literal(" unread conversations in this account"),
             ])
         case .unreadsMarkRoom:
             return L10nTemplate(segments: [
@@ -9366,7 +9368,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                 one:
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" conversation has unread messages."),
+                        .literal(" unread conversation in this account"),
                     ]))
         case .filesTabPhotoCount:
             L10nPluralForms(
@@ -9901,6 +9903,16 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" customized command will return to its default."),
                     ]))
+        case .activityInboxUnreadMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("View "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" unread conversation"),
+                    ]))
         case .activityInboxCount:
             L10nPluralForms(
                 selector: .p1,
@@ -10313,7 +10325,7 @@ extension L10n {
         resolver.render(key: L10nFormat.unreadsGroupAtLeast, arguments: [.integer(count)])
     }
 
-    /// The empty conversation pane while several conversations have unread messages and none is open (A61).
+    /// The account total beside View unread messages, independent of the suggested conversations below.
     package static func emptyPaneUnreadMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.emptyPaneUnreadMany, arguments: [.integer(count)])
     }

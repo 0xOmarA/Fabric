@@ -1557,16 +1557,23 @@
 /* The Unreads view's action that marks one conversation read, in Slack's words. */
 "unreadsMarkRead" = "Mark as read";
 
-/* The empty conversation pane while one conversation has unread messages and none is open: the way to them, opening nothing by itself (A61). */
-"emptyPaneUnreadOne" = "One conversation has unread messages.";
-/* The empty conversation pane while several conversations have unread messages and none is open (A61). */
+/* The account total beside View unread messages, independent of the suggested conversations below. */
 /* @args count:int */
-"emptyPaneUnreadMany" = "%1$d conversations have unread messages.";
+"emptyPaneUnreadMany" = "%1$d unread conversations in this account";
 /* The empty conversation pane's button that shows every unread message, grouped by conversation, without opening one (A61). */
-"emptyPaneViewUnreads" = "View unread messages";
+"emptyPaneViewUnreads" = "View all";
+
+/* Accessible name when the total beside the button isn't in view. */
+"emptyPaneViewUnreadsLabel" = "View all unread messages";
 
 /* Heading when there is work to catch up on but no conversation open. */
 "emptyPaneCatchUp" = "Catch up";
+
+/* Shortcuts to individual unread people or groups in the DMs list. */
+"emptyPaneUnreadDMs" = "Unread DMs";
+
+/* Suggested unread conversations drawn from the current Home list. */
+"emptyPaneSuggestions" = "Suggested conversations";
 
 /* Leave grouped unread messages and show the conversation list. */
 "unreadsShowRooms" = "Back to conversations";
@@ -9355,8 +9362,6 @@
 /* Activity inbox CaughtUp. */
 "activityInboxCaughtUp" = "No new notifications";
 
-/* Open the conversation list from an empty Activity feed. */
-"activityInboxUnreadOne" = "View 1 unread conversation";
 /* Open the list of unread conversations from an empty Activity feed. */
 /* @args count:int */
 "activityInboxUnreadMany" = "View %1$d unread conversations";

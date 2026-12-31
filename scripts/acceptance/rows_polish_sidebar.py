@@ -22,7 +22,7 @@ def first_login(t, count, permission, resource):
     steps.wait_listed(t, app, names[0])
     app.resize(950, 600)
     capture(app, f"first-login-{permission.lower()}-{count}")
-    app.press("role=AXButton;exact=View unread messages")
+    app.press("role=AXButton;exact=View all unread messages")
     capture(app, f"unread-destination-{count}")
     return app
 

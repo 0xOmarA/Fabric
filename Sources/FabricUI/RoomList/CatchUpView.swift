@@ -52,6 +52,7 @@ package final class CatchUpView: FlippedProgrammaticView {
     }
 
     private let heading = NSTextField(labelWithString: L10n.emptyPaneCatchUp())
+    private let suggestions = NSTextField(labelWithString: "")
     package let summary = NSTextField(labelWithString: "")
     package let browse = ContentButton(title: L10n.emptyPaneViewUnreads(), style: .outlined)
     package var conversations: [NSButton] { buttons }
@@ -63,20 +64,26 @@ package final class CatchUpView: FlippedProgrammaticView {
         heading.font = FabricFont.font(.fullPageHeadline)
         heading.textColor = FabricColor.color(.nameText)
         heading.setVoiceOverRole(.headingRole)
-        summary.font = FabricFont.font(.messageBody)
+        summary.font = FabricFont.font(.fullPageBody)
         summary.textColor = FabricColor.color(.metaText)
         summary.lineBreakMode = .byTruncatingTail
         addSubview(heading)
         addSubview(summary)
+        browse.setVoiceOverLabel(L10n.emptyPaneViewUnreadsLabel())
         browse.target = self
         browse.action = #selector(choose(_:))
         browse.activatesFocusedReturn = true
         addSubview(browse)
+        suggestions.font = FabricFont.font(.listSection)
+        suggestions.textColor = FabricColor.color(.metaText)
+        suggestions.setVoiceOverRole(.headingRole)
+        addSubview(suggestions)
     }
 
-    package func show(count: Int, items: [RoomListItem], locale: Locale, avatars: any RoomAvatarImages) {
+    package func show(count: Int, items: [RoomListItem], scope: ListScopeTitle, locale: Locale, avatars: any RoomAvatarImages) {
         let choices = Self.choices(in: items, keeping: buttons.map(\.room), locale: locale)
-        summary.stringValue = count == 1 ? L10n.emptyPaneUnreadOne() : L10n.emptyPaneUnreadMany(count: count)
+        summary.stringValue = L10n.emptyPaneUnreadMany(count: count)
+        suggestions.stringValue = scope == .directMessages ? L10n.emptyPaneUnreadDMs() : L10n.emptyPaneSuggestions()
         let next = choices.map { choice -> ConversationButton in
             if let row = buttons.first(where: { $0.room == choice.room }) {
                 row.show(choice, avatars: avatars)
@@ -85,7 +92,7 @@ package final class CatchUpView: FlippedProgrammaticView {
             let row = ConversationButton(choice, avatars: avatars)
             row.target = self
             row.action = #selector(choose(_:))
-            addSubview(row, positioned: .below, relativeTo: browse)
+            addSubview(row)
             return row
         }
         for button in buttons where !next.contains(button) { button.removeFromSuperview() }
@@ -100,24 +107,30 @@ package final class CatchUpView: FlippedProgrammaticView {
 
     package override func layout() {
         super.layout()
-        let width = min(438, max(0, bounds.width - 48))
+        let width = min(430, max(0, bounds.width - 48))
         let x = floor((bounds.width - width) / 2)
+        let labelWidth = max(0, width - 20)
+        // The account total and its action stay together, above the local shortcuts.
+        // An incoming DM must never put an Open Conversation target under that click.
+        let linkWidth = min(labelWidth, ceil(browse.intrinsicContentSize.width))
+        let stacked = labelWidth < linkWidth + 318
+        let top = max(0, floor((bounds.height - 100) * 0.36))
+        let textWidth = stacked ? labelWidth : labelWidth - linkWidth - 18
+        heading.frame = CGRect(x: x + 10, y: top, width: textWidth, height: 29)
+        summary.frame = CGRect(x: x + 10, y: top + 32, width: textWidth, height: 21)
+        browse.frame = CGRect(x: stacked ? x + 10 : x + width - 10 - linkWidth, y: top + (stacked ? 66 : 13), width: linkWidth, height: 28)
+        LayoutMirror(self).apply(to: [heading, summary, browse])
+
+        let start = top + (stacked ? 120 : 82)
         let step: CGFloat = 46
-        let shown = min(5, max(0, Int((bounds.height - 140) / step)))
-        let height = 118 + CGFloat(shown) * step
-        var top = max(0, floor((bounds.height - height) * 0.44))
-        heading.frame = CGRect(x: x + 10, y: top, width: max(0, width - 20), height: 29)
-        summary.frame = CGRect(x: x + 10, y: top + 35, width: max(0, width - 20), height: 23)
-        top += 73
+        let shown = min(buttons.count, max(0, Int((bounds.height - start - 40) / step)))
+        suggestions.isHidden = shown == 0
+        suggestions.frame = CGRect(x: x + 10, y: start, width: labelWidth, height: 21)
         for (index, button) in buttons.enumerated() {
             button.isHidden = index >= shown
             guard !button.isHidden else { continue }
-            button.frame = CGRect(x: x, y: top, width: width, height: step)
-            top += step
+            button.frame = CGRect(x: x, y: start + 28 + CGFloat(index) * step, width: width, height: step)
         }
-        let linkWidth = min(width, ceil(browse.intrinsicContentSize.width))
-        let leading = userInterfaceLayoutDirection == .rightToLeft ? x + width - 10 - linkWidth : x + 10
-        browse.frame = CGRect(x: leading, y: top + 12, width: linkWidth, height: 28)
     }
 }
 

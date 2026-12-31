@@ -983,7 +983,7 @@ final class ActivityInboxController: ProgrammaticViewController {
             else if let historyNotice { historyNotice }
             else if filtered || unread > 0 { "" }
             else { L10n.activityInboxEmptyHint() }
-        let unreadLink = unread == 1 ? L10n.activityInboxUnreadOne() : L10n.activityInboxUnreadMany(count: unread)
+        let unreadLink = L10n.activityInboxUnreadMany(count: unread)
         let narrowed = filtered || query.unreadOnly
         feed.show(
             ActivityFeedState(
