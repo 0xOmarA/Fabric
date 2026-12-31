@@ -8,20 +8,14 @@ import FabricTestScratchTesting
 import FabricUI
 import Testing
 
-/// Slack's actions bar over a hovered row of its DMs list (C34), as the reference Slack shows it (2026-12-05): More
-/// actions in a box 8 pt under the row's top and 12 pt in from its trailing edge, replacing any time it would cover while the
-/// bar shows; the button opens the row's menu under the bar, and the bar stays while the menu shows.
+/// Actions share the DM's time slot while the pointer or its menu is over the row.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RowActionsTests {
-    /// A row of the list with previews that offers the bar shows it only under the pointer: More actions in Slack's
-    /// box, named for VoiceOver and its tooltip, with the time hidden while it would collide. A click on the button reaches
-    /// the button, which the list lets take it, and the host hears it; one on the box beside it reaches the bar, which
-    /// keeps it from the row. While its menu holds the bar it stays when the pointer leaves, and goes with the menu. A
-    /// compact row never shows it.
-    @Test func hoveredStandardRowShowsSlacksMoreActions() throws {
-        let item = try SidebarListTests.item("Alex Rivera", direct: true, preview: .text(UserText("See you there")))
-        let host = NSView(frame: NSRect(x: 0, y: 0, width: 317, height: StandardRowGeometry.height(previewLines: 1)))
+    @Test(arguments: [false, true])
+    func inlineMoreActionKeepsItsTargetWhileTheMenuIsOpen(hasPreview: Bool) throws {
+        let item = try SidebarListTests.item("Alex Rivera", direct: true, preview: hasPreview ? .text(UserText("See you there")) : .none)
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 317, height: StandardRowGeometry.height(previewLines: hasPreview ? 1 : 0)))
         let row = RoomListRowView(frame: host.bounds)
         host.addSubview(row)
         row.appearance = NSAppearance(named: .darkAqua)
@@ -45,6 +39,7 @@ struct RowActionsTests {
         let parts = row.shownParts.map(\.part)
         let more = try #require(hovered?.buttons.first)
         let button = row.convert(more.bounds, from: more)
+        let preview = row.previewLineFrames.first?.frame
         let hit = host.hitTest(NSPoint(x: button.midX, y: host.bounds.height - button.midY))
         let box = try #require(hovered?.box)
         let onPadding = host.hitTest(NSPoint(x: box.minX + 2, y: host.bounds.height - box.midY))
@@ -60,8 +55,10 @@ struct RowActionsTests {
         compact.layoutSubtreeIfNeeded()
 
         #expect(atRest.actions == nil && atRest.time)
-        #expect(hovered?.box == NSRect(x: 265, y: 8, width: 40, height: 40))
-        #expect(hovered?.buttons.count == 1 && button == NSRect(x: 269, y: 12, width: 32, height: 32), "\(button)")
+        #expect(hovered?.buttons.count == 1 && button.size == NSSize(width: 32, height: 32))
+        #expect(box.contains(button) && button.maxX == row.bounds.maxX - 16)
+        #expect(button.minY >= 0 && button.maxY <= (preview?.minY ?? row.bounds.maxY))
+        #expect(abs(button.midY - restingName.midY) <= 1)
         #expect(more.toolTip == L10n.sidebarRowMoreActions() && more.accessibilityLabel() == L10n.sidebarRowMoreActions())
         #expect(!parts.contains("time") && row.partFrames.name == restingName)
         #expect(hit === more)
@@ -72,8 +69,7 @@ struct RowActionsTests {
         #expect(compact.shownActions == nil)
     }
 
-    /// At a narrow width the bar crosses the first preview line. Keep the row height, the sender and both
-    /// baselines and line breaks fixed while the pointer crosses the row.
+    /// Keep the sender and both preview lines still as the pointer crosses the inbox.
     @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
     func hoveringANarrowDMKeepsTextClearOfTheMenuButton(_ direction: NSUserInterfaceLayoutDirection) throws {
         let item = try SidebarListTests.item("Rory Lin", direct: true, preview: .text(UserText("I can review the budget this afternoon.")))
@@ -102,21 +98,27 @@ struct RowActionsTests {
         #expect(row.shownParts.contains { $0.part == "time" })
     }
 
-    @Test func quickReadKeepsTheBreakAndIgnoresAnObsoleteButton() throws {
+    @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
+    func quickReadKeepsTheCountAndPreviewAndIgnoresAnObsoleteButton(_ direction: NSUserInterfaceLayoutDirection) throws {
         let text = "The first chapter is out. Could you take a look at the closing paragraph and see if it lands?"
-        let item = try SidebarListTests.item("June Lane", direct: true, preview: .text(UserText(text)))
+        let item = try SidebarListTests.item("June Lane", badge: .notify(.exact(3)), direct: true, preview: .text(UserText(text)))
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 486, height: StandardRowGeometry.height(previewLines: 2)))
         row.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "6:14 AM", avatars: RecordingRoomAvatars())
+        row.userInterfaceLayoutDirection = direction
         row.onMore = { _ in }
         var heard: [RowSwipeKind] = []
         row.readAction = RowSwipe(.markRead) { heard.append(.markRead) }
         row.layoutSubtreeIfNeeded()
         let resting = row.previewLineFrames.map(\.text)
+        let frames = row.previewLineFrames.map(\.frame)
+        let count = try #require(row.partFrames.pill)
+        #expect(!count.isEmpty && !count.intersects(row.timeFrame))
 
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
 
         #expect(row.previewLineFrames.map(\.text) == resting && resting.count == 2)
+        #expect(row.previewLineFrames.map(\.frame) == frames && row.partFrames.pill == count)
         let bar = try #require(row.shownActions)
         #expect(bar.buttons.count == 2 && bar.box.width == 72)
         #expect(row.shownParts.allSatisfy { !$0.frame.intersects(bar.box) })

@@ -831,7 +831,7 @@ struct SidebarListTests {
         #expect(rows[0].nameLines == ["Weekend", "Climbing"])
         #expect(lines.map(\.frame.midY) == [68.25, 90.75])
         #expect(lines.allSatisfy { $0.frame.maxX == 260 - 16 + 2 })
-        #expect(abs(pill.midY - 23) <= 1 && pill.maxX == 260 - 16)
+        #expect(abs(pill.midY - rows[0].partFrames.name.midY) <= 1 && pill.maxX == 260 - 16)
         #expect(time.maxX <= pill.minX && abs(time.midY - pill.midY) <= 2)
         #expect(lines.map(\.text).joined(separator: " ") == text)
         #expect(rows[1].previewLineFrames.map(\.text) == ["Sounds good, talk soon"])

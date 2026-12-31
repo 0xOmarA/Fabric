@@ -109,7 +109,7 @@ package final class RowActionsBar: FlippedProgrammaticView {
         var x = box.minX + RowActionsBarMetrics.padding
         for (index, button) in buttons.enumerated() where !button.isHidden {
             let width = index == buttons.count - 1 ? lastWidth ?? side : side
-            button.frame = CGRect(x: x, y: box.minY + RowActionsBarMetrics.padding, width: width, height: side)
+            button.frame = CGRect(x: x, y: box.midY - side / 2, width: width, height: side)
             x += width
         }
     }

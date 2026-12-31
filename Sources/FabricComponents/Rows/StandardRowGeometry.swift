@@ -1,7 +1,7 @@
 package import Foundation
 
 /// The standard row's geometry, Slack's DMs list (audit/dms-history): the 36 pt avatar 16 pt from the leading edge and
-/// the row's top; the name's text at x 60 on a line centred 23 pt from the top, wrapping by word onto further lines,
+/// the row's top; the name's text at x 60, wrapping by word onto further lines,
 /// the time in 13 pt on its first line at the trailing end; the preview in 15 pt on lines of the name's pitch under the
 /// name, at most two, the second ending in an ellipsis, with the hairline under it. With no preview the row is 68 pt
 /// and its name is centred on the avatar.
@@ -12,8 +12,8 @@ nonisolated package enum StandardRowGeometry {
     package static let avatarTop: CGFloat = 16
     /// The text from the leading edge: 8 pt after the avatar.
     package static let textX: CGFloat = leading + avatarSide + 8
-    /// The centre of the name line on a row with a preview.
-    package static let nameCentre: CGFloat = 23
+    /// Centre the name, count and inline controls together, above the first preview.
+    package static let nameCentre: CGFloat = 21
     /// The top of the first preview line under a one-line name.
     package static let previewTop: CGFloat = 34.5
     /// The preview's line pitch.

@@ -209,6 +209,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         let made = actionsBar == nil
         let bar = actionsBar ?? makeActionsBar()
+        let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
+        let row = inkRow(in: appearance)
+        let ink = sidebarPalette.color(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance)
+        let strong = sidebarPalette.color(row == .unselected ? .listTextUnread : Self.selectedTextRole(row), in: appearance)
+        for case let button as IconButton in bar.buttons {
+            button.colours = IconButtonColours(
+                ink: ink, hoverInk: strong, hover: strong.withAlphaComponent(0.10), pressed: strong.withAlphaComponent(0.19))
+        }
         if subviews.last !== bar {
             addSubview(bar, positioned: .above, relativeTo: nil)
         }
@@ -218,14 +226,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
     }
 
-    /// The bar with Slack's More actions: its upright dots on a 32 pt message action, #ABABAD in dark, and Slack's
-    /// primary content on its 4% wash under the pointer and while pressed.
+    /// Keep full-size targets on the name line without another floating card over the conversation.
     private func makeActionsBar() -> RowActionsBar {
         func button(_ image: NSImage, _ label: String, _ selector: Selector) -> IconButton {
             let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
-            button.colours = IconButtonColours(
-                ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
-                hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
             button.identifier = Self.actionsIdentifier
             button.target = self
             button.action = selector
@@ -237,7 +241,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             buttons.append(button(glyph.image(), kind.title, #selector(readClicked(_:))))
         }
         buttons.append(button(RowActionsBar.moreGlyph(), L10n.sidebarRowMoreActions(), #selector(moreClicked(_:))))
-        let bar = RowActionsBar(buttons: buttons, fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
+        let bar = RowActionsBar(buttons: buttons, fill: .clear, ring: .clear)
         bar.identifier = Self.actionsIdentifier
         actionsBar = bar
         return bar
@@ -815,9 +819,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             previewText = RoomListText.preview(item.preview)
             labels.first.isHidden = previewText.isEmpty
             labels.second.isHidden = true
+            let previewInk: ThemeColourRole = drawsDarkPreviewList(in: appearance) && weight != .unread ? .listText : read
             for line in [labels.first, labels.second] {
                 line.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-                line.textColor = sidebarPalette.color(ink == .unselected ? read : Self.selectedTextRole(ink), in: appearance)
+                line.textColor = sidebarPalette.color(ink == .unselected ? previewInk : Self.selectedTextRole(ink), in: appearance)
             }
         } else {
             previewText = ""
@@ -936,9 +941,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
     }
 
-    /// Whether the row draws as Slack's dark list with previews (its DMs list), the standard row in dark mode outside
-    /// Increase Contrast: every name and preview in the primary ink, read or unread; the open conversation marked by a
-    /// faint fill, the theme's hover, that leaves its words and marks as they are; no fill under the pointer.
+    /// On the dark inbox the open conversation keeps its colours. A subtler wash follows the pointer.
     private func drawsDarkPreviewList(in appearance: DesignAppearance) -> Bool {
         density == .standard && !findResult && appearance.isDark && !appearance.isHighContrast
     }
@@ -948,7 +951,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         drawsDarkPreviewList(in: appearance) ? .unselected : markRow
     }
 
-    /// The colour role of a read conversation's name and preview: `listText`, or the primary ink, `listTextUnread`, on
+    /// The colour role of a read conversation's name: `listText`, or the primary ink, `listTextUnread`, on
     /// Slack's dark list with previews.
     private func readRole(in appearance: DesignAppearance) -> ThemeColourRole {
         drawsDarkPreviewList(in: appearance) ? .listTextUnread : .listText
@@ -1022,14 +1025,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         conversationPlate.drawFill(sidebarPalette.color(fill, in: appearance))
     }
 
-    /// The conversation row's hover pill when it has no selection, except on Slack's dark list with previews, which
-    /// draws none.
+    /// The hover wash ties the actions to their row without looking like a second selection.
     package override func drawBackground(in dirtyRect: NSRect) {
+        guard hovered, !showsSelection else { return }
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
-        guard hovered, !showsSelection, !drawsDarkPreviewList(in: appearance) else {
-            return
-        }
-        conversationPlate.drawFill(sidebarPalette.color(.listHover, in: appearance))
+        let hover = sidebarPalette.color(.listHover, in: appearance)
+        conversationPlate.drawFill(drawsDarkPreviewList(in: appearance) ? hover.withAlphaComponent(hover.alphaComponent * 0.45) : hover)
     }
 
     /// No separators between rows.
@@ -1219,11 +1220,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         rowWidth < 219 ? 8 : 0
     }
 
-    /// The standard row, Slack's list with previews (`StandardRowGeometry`): the 36 pt avatar at (16, 16); the name's
-    /// text at x 60 on a line centred at y 23 (on the avatar's centre when there is no preview), with the trailing slot
-    /// (the count last) ending 16 pt from the trailing edge and the 13 pt time before it, centred on the name's line;
-    /// the name wrapping by word onto further lines short of the time, and the preview's lines under it, as many as
-    /// it needs, at most two; the row's height, which the list measured (`StandardRowName`, `PreviewLines`), caps both.
+    /// Standard rows share the name line between the title, status and time or actions. The preview has
+    /// up to two full lines beneath it. The list measures both before it knows the trailing marks.
     private func layoutStandard() {
         guard let labels = previewLabels else { return }
         let time = labels.time, preview = labels.first, previewTail = labels.second
@@ -1335,26 +1333,35 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // Reserve the bar only after measuring the resting row. Hover must never change a row height,
         // a name break or a baseline, including when the menu holds the bar after the pointer leaves.
         let previewY = StandardRowGeometry.previewTop + shift + ((pitch - lineHeight) / 2)
-        var first = NSRect(x: labelX, y: previewY, width: firstWidth, height: lineHeight)
+        let first = NSRect(x: labelX, y: previewY, width: firstWidth, height: lineHeight)
         let previewLineCount = min(2, max(slots - nameLineCount, 1))
-        let box = RowActionsBarMetrics.box(buttons: readAction == nil ? 1 : 2, inRow: bounds)
-        let clear = box.insetBy(dx: -6, dy: 0)
-        // Keep the word break fixed as the pointer crosses the inbox. A single-line preview
-        // can still use the full resting width, since the button can only clip its trailing end.
-        let fitsExchange = !prior.isEmpty && previewLineCount > 1 && PreviewLines.extent(flat, font: previewFont) <= fullWidth - insets
-        if !fitsExchange, onMore != nil, previewLineCount > 1, first.intersects(clear) {
-            first.size.width = max(0, clear.minX - labelX)
+        // The actions replace the time on the name line. Put status marks before that slot
+        // at rest too, so the count stays put and no message has to move or truncate.
+        var box = RowActionsBarMetrics.box(buttons: readAction == nil ? 1 : 2, inRow: bounds)
+        box.size.height = RowActionsBarMetrics.button
+        box.origin.y = nameCentre - box.height / 2
+        if !flat.isEmpty { box.origin.y = min(box.minY, (previewY - box.height).rounded(.down)) }
+        let marks: [NSView?] = [pill, dot, muteMark]
+        let status = marks.compactMap { $0 } + trailingViews
+        if onMore != nil && slotStart < edge {
+            let room = max(edge - box.minX, time.frame.width) + 6
+            let end = max(name.frame.maxX, suffix.isHidden || stacksHandle ? 0 : suffix.frame.maxX)
+            if !dateOnPreview && end + 6 <= slotStart - room {
+                for mark in status where !mark.isHidden { mark.frame.origin.x -= room }
+                time.frame.origin.x += edge - slotStart
+            } else {
+                box.origin.x -= min(edge - slotStart + 8, max(0, box.minX - labelX - 36))
+            }
         }
         if let actionsBar, !actionsBar.isHidden {
+            let clear = box.insetBy(dx: -6, dy: 0)
             if time.frame.intersects(clear) { time.isHidden = true }
-            if first.intersects(clear) { first.size.width = max(0, clear.minX - labelX) }
             for label in [name] + nameTails where label.frame.intersects(clear) {
                 label.frame.size.width = max(0, clear.minX - label.frame.minX)
             }
             // The trailing slots are measured afresh on each pass. Avoid leaving half a pill or glyph
             // beside the button without affecting the name's available width on the next pass.
-            let marks: [NSView?] = [suffix, pill, dot, muteMark]
-            for mark in marks.compactMap({ $0 }) + trailingViews where mark.frame.intersects(clear) {
+            for mark in [suffix] + status where mark.frame.intersects(clear) {
                 mark.frame = .zero
             }
             place(actionsBar, RowActionsBarMetrics.frame(around: box))
@@ -1362,7 +1369,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let lines: (first: String, second: String?)
         // Give the latest message the full width. A long update can still
         // use both lines, even while its conversation's actions are showing.
-        if fitsExchange, let previous = prior.last?.revealForDisplay() {
+        if let previous = prior.last?.revealForDisplay(), previewLineCount > 1, PreviewLines.extent(flat, font: previewFont) <= fullWidth - insets {
             // Never skip the middle of an exchange. It may be a correction.
             let recent = previous + "  ·  " + flat
             if prior.count == 2, PreviewLines.extent(recent, font: previewFont) <= fullWidth - insets {
@@ -1372,7 +1379,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             }
             preview.lineBreakMode = .byTruncatingTail
         } else {
-            lines = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: first.width - insets) : (flat, nil)
+            lines = previewLineCount > 1 ? PreviewLines.preview(flat, font: previewFont, width: first.width - insets) : (flat, nil)
             preview.lineBreakMode = lines.second == nil ? .byTruncatingTail : .byClipping
         }
         preview.stringValue = lines.first
@@ -1731,6 +1738,15 @@ nonisolated package enum PreviewLines {
             rest = line.second
         }
         return lines
+    }
+
+    /// Avoid stranding a short word on the last line. Only move the break if the whole message still fits.
+    static func preview(_ text: String, font: NSFont, width: CGFloat) -> (first: String, second: String?) {
+        let lines = split(text, font: font, firstWidth: width)
+        guard let tail = lines.second, tail.utf16.count < 16, extent(tail, font: font) < width / 4 else { return lines }
+        let shorter = split(text, font: font, firstWidth: width * 3 / 4)
+        guard let rest = shorter.second, extent(rest, font: font) <= width else { return lines }
+        return shorter
     }
 
     /// `text` split at the word break that fits `firstWidth` in `font`: the first line, and the rest when any is left.
