@@ -82,7 +82,7 @@ extension TimelineViewController {
         displacedActionPoint = nil
         let previous = pointerReport?.point
         pointerReport = PointerReport(point: point, crossing: crossing)
-        guard scrollHoverRest == nil else { return }
+        guard !isLiveScrolling else { return }
         if !hoverBar.isHidden, nearActions(point) { hoverBar.finishReveal() }
         defer { resumeAfterAction(at: point) }
         let reach = clickReach(at: point)
@@ -162,45 +162,28 @@ extension TimelineViewController {
         hoverApproach = nil
     }
 
-    /// Don't light up each message passing under a still pointer. Re-hit the final position once, when
-    /// the wheel comes to rest. Keyboard selection, a menu, and a programmatic jump retain their own rules.
+    /// Scrolling is a reading gesture. A tracking area passing under a stationary
+    /// pointer is not a request for actions, even at the end of momentum.
     func pausePointerHoverWhileScrolling() {
         cancelApproach()
         liveActionAnchor = nil
         reactionPickerItem = nil
         guard menuItem == nil, table.rowsHeight > scrollView.contentView.bounds.height else { return }
-        if scrollHoverRest == nil, table.selectedRow < 0 {
+        if pointerReport != nil || displacedActionPoint == nil {
+            displacedActionPoint = pointerReport?.point ?? pointerLocation()
+            pointerReport = nil
+        }
+        if table.selectedRow < 0, pointerOver != .nothing {
             pointerOver = .nothing
             applyPointer(.nothing, lingers: false)
         }
-        scrollHoverRest?.cancel()
-        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
-        let deadline = clock.now.advanced(by: Self.scrollerRest)
-        scrollHoverRest = tasks.spawnCancellable { [weak self] in
-            do {
-                try await clock.sleep(until: deadline)
-            } catch { return }
-            guard let self, !Task.isCancelled else { return }
-            scrollHoverRest = nil
-            placeStickyDate()
-            guard menuItem == nil, !selectionDragging, table.selectedRow < 0, pointerReport != nil,
-                let point = pointerLocation()
-            else { return }
-            pointerReport = PointerReport(point: point, crossing: nil)
-            let place = pointerPlace(at: point, crossing: nil)
-            pointerOver = place
-            applyPointer(place, lingers: false)
-            followLinkUnderPointer()
-        }
     }
 
-    /// A delayed hit test belongs to the conversation that started the gesture.
+    /// A parked pointer belongs to the transcript that received the gesture.
     func resetScrollHover() {
         displacedActionPoint = nil
         liveActionAnchor = nil
         reactionPickerItem = nil
-        scrollHoverRest?.cancel()
-        scrollHoverRest = nil
     }
 
     /// A removal or a change in height can put the next row's identical button under the
@@ -218,7 +201,7 @@ extension TimelineViewController {
     /// the pointer is still over the bar; the shown replies bars follow too. Only while the pointer is over the
     /// transcript.
     func pointerRested() {
-        guard scrollHoverRest == nil, let over = pointerOver, over != .nothing, let point = pointerLocation() else {
+        guard !isLiveScrolling, let over = pointerOver, over != .nothing, let point = pointerLocation() else {
             return
         }
         cancelApproach()
@@ -263,7 +246,7 @@ extension TimelineViewController {
     /// text, a keyboard highlight, and a stale hover behind a sheet all leave the live edge alone.
     func actionUnderPointer(at position: CGPoint? = nil) -> TimelineRowID? {
         guard let hoveredItem, let point = position ?? pointerLocation(), menuItem == nil,
-            scrollHoverRest == nil, !selectionDragging,
+            !isLiveScrolling, !selectionDragging,
             case .view(let hit) = view.windowHit(at: point)
         else { return nil }
         if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) { return hoveredItem }

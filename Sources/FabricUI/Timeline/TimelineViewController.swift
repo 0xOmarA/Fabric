@@ -185,7 +185,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
-    /// A control under this point disappeared. A different message cannot inherit the stationary hover.
+    /// Rows moved under this point. A different message cannot inherit the stationary hover.
     var displacedActionPoint: CGPoint?
     /// Only while someone is aiming at a message control, with new messages arriving below.
     /// A scroll, send, or navigation takes precedence over resuming at the bottom.
@@ -196,8 +196,6 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
     var hoverExit: ModelTask?
     /// Briefly keep the action strip when a diagonal approach crosses the row boundary first.
     var hoverApproach: ModelTask?
-    /// One settling interval for wheel and momentum events. Content updates alone never start it.
-    var scrollHoverRest: ModelTask?
     /// Looks at the real cursor while the pointer is read as over the bar (`watchPointerOnBar`).
     var barWatch: ModelTask?
     /// What the in-app driver reads of the hover (`TranscriptHoverProbe`).
@@ -2241,6 +2239,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
             }
             self.scroller.showsForPerson = false
             self.scrollerHide = nil
+            self.placeStickyDate()
         }
     }
 
@@ -2345,7 +2344,7 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
 
     /// Keep the day visible through a gesture. At rest, leave the message readable and clickable.
     private func showStickyDate(_ layout: DatePillLayout) {
-        if !isLiveScrolling, scrollHoverRest == nil, !stickyDate.isInteracting {
+        if !isLiveScrolling, scrollerHide == nil, !stickyDate.isInteracting {
             let plate = table.convert(layout.frame, from: stickyDate)
             if obscuresContent(plate) {
                 stickyDate.show(.hidden)

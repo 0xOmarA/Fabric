@@ -182,9 +182,9 @@ struct RowPointerTests {
         #expect(underEvent != nil && after == [underEvent!], "lit \(after), under the pointer \(String(describing: underEvent)), before \(before)")
     }
 
-    /// The wheel keeps sending tracking-area crossings as rows pass the pointer. Only the destination gets a bar.
+    /// Scrolling and pausing to read leaves the transcript clear until the pointer moves again.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
-    func gestureSuppressesPassingMessageActionsAndRechecksTheRestingPoint(direction: LayoutDirection) async throws {
+    func aReadingPauseWaitsForTheNextPointerMove(direction: LayoutDirection) async throws {
         let scene = try await HoverScene.make(direction: direction, messages: 40)
         let window = scene.window
         let timeline = window.timeline
@@ -203,14 +203,24 @@ struct RowPointerTests {
         }
         #expect(timeline.hoverBar.isHidden)
         await window.time.advance(by: TimelineViewController.scrollerRest)
-        await window.run { timeline.scrollHoverRest == nil }
+        await window.run { timeline.scrollerHide == nil }
+        pointer.settle()
+        #expect(timeline.hoverBar.isHidden && Self.lit(in: window).isEmpty)
+        let near = CGPoint(x: resting.x + 3, y: resting.y)
+        timeline.pointerSource = { near }
+        pointer.move(to: near)
         #expect(!timeline.hoverBar.isHidden)
-        #expect(timeline.hoveredItem == scene.rowItem(under: resting)?.id)
+        #expect(timeline.hoveredItem == scene.rowItem(under: near)?.id)
         #expect(Self.lit(in: window).count == 1)
+        scroll.personScrolled(67)
+        scene.scroll(by: 67)
+        timeline.pointerSource = { resting }
+        pointer.move(to: resting)
+        #expect(!timeline.hoverBar.isHidden && timeline.hoveredItem == scene.rowItem(under: resting)?.id)
         scroll.personScrolled(67)
         timeline.pointerSource = { nil }
         await window.time.advance(by: TimelineViewController.scrollerRest)
-        await window.run { timeline.scrollHoverRest == nil }
+        await window.run { timeline.scrollerHide == nil }
         #expect(timeline.hoverBar.isHidden && Self.lit(in: window).isEmpty)
         await scene.close()
     }
