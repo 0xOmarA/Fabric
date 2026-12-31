@@ -185,6 +185,11 @@ struct SearchResultsPointerWindowTests {
 
         page.hover.recompute(.move)
         let overFirst = cards.map(\.hovered)
+        #expect(cards[0].subviews.compactMap { $0 as? RowActionsBar }.isEmpty)
+        // Crossing the message should not create its bar. Going directly
+        // to the controls should reveal them before the next click.
+        pointer = cards[0].convert(CGPoint(x: cards[0].bounds.maxX - 28, y: 20), to: nil)
+        page.hover.recompute(.move)
         let firstBar = try #require(cards[0].subviews.compactMap { $0 as? RowActionsBar }.first)
         let firstButton = try #require(firstBar.buttons.first)
         let hit = firstButton.convert(CGPoint(x: firstButton.bounds.midX, y: firstButton.bounds.midY), to: page.document)
@@ -216,7 +221,7 @@ struct SearchResultsPointerWindowTests {
         #expect(before == 0)
         #expect(immediatelyHittable)
         #expect(hidden)
-        #expect(mounted == 2)
+        #expect(mounted == 1)
         #expect(overSecond == [false, true, false, false])
         #expect(afterLeaving == [false, false, false, false])
     }

@@ -391,12 +391,21 @@ open class SearchResultCardView: FlippedProgrammaticView {
     /// The plate shows a held press over the chosen outline, and the chosen outline over the hover.
     private func updatePlate() {
         parts.plate.state = press.pressed || opening ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
-        if hovered, actions == nil, let bar = parts.makeActions?(self) {
+        if !hovered { actions?.isHidden = true }
+    }
+
+    package func nearActions(at point: CGPoint) -> Bool {
+        convert(point, from: nil).x >= bounds.width - metrics.actionSpace
+    }
+
+    package func offerActions() {
+        guard hovered else { return }
+        if actions == nil, let bar = parts.makeActions?(self) {
             actions = bar
             addSubview(bar)
             place(bar)
         }
-        actions?.isHidden = !hovered
+        actions?.isHidden = false
     }
 
     /// What VoiceOver reads.

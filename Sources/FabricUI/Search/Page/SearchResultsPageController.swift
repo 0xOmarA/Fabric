@@ -97,7 +97,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// The locale numbers and dates are written in.
     package var locale = Locale.autoupdatingCurrent
     /// The scroll view.
-    package let scroll = NSScrollView()
+    package let scroll = ListScrollView()
     /// The cards' hover: the one card under the pointer draws `rowHover` (B-125), decided from where the pointer is on
     /// every move, scroll and layout, none under the facet popover or another view over the page.
     package let hover = HoverTracker<EventId>()
@@ -267,6 +267,9 @@ package final class SearchResultsPageController: ProgrammaticViewController {
             self?.scrolled()
         }
         hover.element = { [weak self] point in self?.hoveredCard(at: point) }
+        hover.nearActions = { [weak self] event, point in self?.built[event]?.nearActions(at: point) == true }
+        hover.offerActions = { [weak self] event in self?.built[event]?.offerActions() }
+        scroll.onWheel = { [weak hover] in hover?.pauseUntilPointerMoves() }
         hover.changed = { [weak self] previous, event in
             guard let self else { return }
             if let previous { built[previous]?.hovered = false }
@@ -914,6 +917,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                 card.chosen = result.record.event == chosen
                 card.opening = result.record.event == openingPreview
                 card.hovered = result.record.event == hover.current
+                if result.record.event == hover.offered { card.offerActions() }
                 kept[result.record.event] = card
                 if previous !== card { addContent(card) }
                 return card

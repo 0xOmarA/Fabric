@@ -916,7 +916,15 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         scroll.show(table)
         scroll.isHidden = true
         hover.element = { [weak self] point in self?.card(at: point) }
-        hover.changed = { [weak self] old, new in self?.showHover(old, new) }
+        hover.changed = { [weak self] old, new in
+            if let old { self?.row(old)?.showHover(false) }
+            if let new { self?.row(new)?.showHover(true) }
+        }
+        if kind == .drafts {
+            hover.nearActions = { [weak self] id, point in self?.row(id)?.nearActions(at: point) == true }
+            hover.offerActions = { [weak self] id in self?.row(id)?.offerActions() }
+        }
+        scroll.onWheel = { [weak hover] in hover?.pauseUntilPointerMoves() }
         scroll.contentView.postsBoundsChangedNotifications = true
         scrolled = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost) {
             [weak self] in self?.hover.recompute()
@@ -987,14 +995,9 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         return card.id
     }
 
-    /// Moves the hover look from `old`'s row to `new`'s.
-    private func showHover(_ old: String?, _ new: String?) {
-        for id in [old, new].compactMap({ $0 }) {
-            guard let index = rows.firstIndex(where: { $0.id == id }),
-                let view = table.rowView(atRow: index, makeIfNecessary: false) as? DraftsPageRowView
-            else { continue }
-            view.showHover(id == new)
-        }
+    private func row(_ id: String) -> DraftsPageRowView? {
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return nil }
+        return table.rowView(atRow: index, makeIfNecessary: false) as? DraftsPageRowView
     }
 
     package func numberOfRows(in tableView: NSTableView) -> Int {
@@ -1047,6 +1050,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             view.show(card, gap: topGap(at: row), place: place, people: people)
             view.showChoosing(choosing, chosen: choosing && chosen(card))
             view.showHover(hover.current == card.id)
+            if hover.offered == card.id { view.offerActions() }
             view.onPress = { [weak self] in self?.open(card) }
             view.onDelete = { [weak self] in self?.delete(card) }
             view.onEdit = { [weak self] in self?.edit(card) }
@@ -1456,6 +1460,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
 
     /// The position in the group affects the corners, never the identity of the message.
     func show(_ card: DraftsPageCard, gap: CGFloat, place: DraftsPageCard.Place, people: (any RoomAvatarImages)?) {
+        if self.card?.id != card.id { offering = false }
         self.place = place
         self.card = card
         self.gap = gap
@@ -1533,13 +1538,26 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     func showHover(_ on: Bool) {
         guard on != hovered else { return }
         hovered = on
+        if !on { offering = false }
         updateHover()
         needsDisplay = true
     }
 
+    private var offering = false
+
+    func nearActions(at point: CGPoint) -> Bool {
+        convert(point, from: nil).x >= actions.frame.minX - 10
+    }
+
+    func offerActions() {
+        guard hovered else { return }
+        offering = true
+        updateHover()
+    }
+
     /// The draft's actions in the time's place while hovered.
     private func updateHover() {
-        let offers = hovered && isDraft && !choosing
+        let offers = offering && isDraft && !choosing
         if actions.isHidden == offers { needsLayout = true }
         actions.isHidden = !offers
         time.isHidden = offers
@@ -1566,8 +1584,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         // Only the first line yields to the actions. Keep the message preview in place and unobscured.
         let size = actions.size
         actions.frame = NSRect(
-            x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + (followUp ? 2 : 4), width: size.width, height: size.height)
-        let end = (actions.isHidden ? time.frame.minX : actions.frame.minX) - 8
+            x: card.maxX - DraftsPageActionGroup.inset - DraftsPageActionGroup.fullWidth,
+            y: card.minY + (followUp ? 2 : 4), width: size.width, height: size.height)
+        let end = (isDraft ? min(time.frame.minX, actions.frame.minX) : time.frame.minX) - 8
         var x = content - 2
         if !threadIn.isHidden {
             threadIn.sizeToFit()
@@ -1657,8 +1676,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     }
 }
 
-/// Slack's framed Draft actions on a hovered draft card: Delete, Edit and Send in a ringed box at the card's top trailing
-/// corner, in the time's place.
+/// Keep Edit and Delete in the same columns even when a message needs review before sending.
 private final class DraftsPageActionGroup: ProgrammaticView {
     /// Space between the box's edge and its buttons.
     static let padding: CGFloat = 2
@@ -1669,6 +1687,7 @@ private final class DraftsPageActionGroup: ProgrammaticView {
     static let inset: CGFloat = 12
     /// The ring drawn outside the box.
     static let ring: CGFloat = 1
+    static let fullWidth = 2 * padding + 3 * IconButtonShape.header.side
     /// The box's size, the ring outside it.
     var size: CGSize {
         let side = IconButtonShape.header.side
@@ -1691,7 +1710,7 @@ private final class DraftsPageActionGroup: ProgrammaticView {
         }
     }
 
-    /// Delete, Edit and Send, in Slack's order.
+    /// Send has a reserved spot to the right of Edit.
     private let buttons: [IconButton]
     var onDelete: () -> Void = {}
     /// Opens the draft in its conversation's message box.

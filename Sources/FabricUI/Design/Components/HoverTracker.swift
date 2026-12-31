@@ -36,6 +36,12 @@ package final class HoverTracker<Element: Hashable> {
     package var element: (CGPoint) -> Element? = { _ in nil }
     /// Hears the answer change, with the old answer and the new; the container sets it.
     package var changed: (Element?, Element?) -> Void = { _, _ in }
+    /// A card can acknowledge the pointer immediately and reserve its
+    /// secondary controls for a pause or a direct approach to the buttons.
+    package var nearActions: ((Element, CGPoint) -> Bool)?
+    package var offerActions: ((Element) -> Void)?
+    package private(set) var offered: Element?
+    private var visit = 0
     /// The tracking area's owner.
     private let area = HoverArea()
     private var installed: NSTrackingArea?
@@ -75,17 +81,32 @@ package final class HoverTracker<Element: Hashable> {
         defer {
             if didMove { pointerMoved?(next) }
         }
-        guard next != current else {
-            return
+        let entered = next != current
+        if entered {
+            let old = current
+            current = next
+            visit &+= 1
+            offered = nil
+            changed(old, next)
         }
-        let old = current
-        current = next
-        changed(old, next)
+        guard let next, next != offered, let point, let offerActions else { return }
+        if nearActions?(next, point) == true {
+            offered = next
+            offerActions(next)
+        } else if entered {
+            HoverDelay.schedule(0.16) { [weak self, visit] in
+                guard let self, self.visit == visit, self.offered == nil else { return }
+                self.recompute()
+                guard self.visit == visit, self.offered == nil, let item = self.current else { return }
+                self.offered = item
+                self.offerActions?(item)
+            }
+        }
     }
 
     /// Hide the pointer affordances during keyboard navigation. Moving even within the original
     /// row should bring them back, but an automatic scroll or a stationary mouse-enter should not.
-    func pauseUntilPointerMoves() {
+    package func pauseUntilPointerMoves() {
         guard let point = pointerLocation(), inside(point) else { return }
         parkedPointer = point
         recompute()
@@ -93,6 +114,8 @@ package final class HoverTracker<Element: Hashable> {
 
     /// Forgets the answer without telling the container, for a container that drops every look itself (a reload).
     package func forget() {
+        visit &+= 1
+        offered = nil
         current = nil
         lastPoint = nil
         parkedPointer = nil
