@@ -2374,6 +2374,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxOlderUnavailable
     case activityInboxReplied
     case activityInboxRepliedEarlier
+    case activityInboxWroteLast
     case activityInboxDirect
     case activityInboxDirectMention
     case activityInboxDirectThread
@@ -4953,6 +4954,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .activityInboxOlderUnavailable: return .literal("Your server doesn’t provide older mentions.")
         case .activityInboxReplied: return .literal("You replied")
         case .activityInboxRepliedEarlier: return .literal("You replied earlier")
+        case .activityInboxWroteLast: return .literal("You wrote last")
         case .activityInboxDirect: return .literal("Direct message")
         case .activityInboxDirectMention: return .literal("Mention in a DM")
         case .activityInboxDirectThread: return .literal("Thread in a DM")

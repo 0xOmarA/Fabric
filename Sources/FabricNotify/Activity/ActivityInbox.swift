@@ -60,7 +60,7 @@ package struct ActivityGroup: Sendable, Equatable, Identifiable {
     /// preview still owns its target, timestamp, mentions and reply state.
     package let precedingText: [UserText]
     /// The newest visible message is the one described by the preview.
-    package enum Reply: Sendable, Equatable { case none, earlier, latest }
+    package enum Reply: Sendable, Equatable { case none, earlier, latest, wroteLast }
     package let reply: Reply
 }
 
@@ -386,8 +386,15 @@ package struct ActivityInbox: Sendable {
             isOneToOne = false
         }
         var preceding: [UserText] = []
-        if isOneToOne, newest.unread, newest.actor != nil, preview.reasons.contains(.direct), preview.reaction == nil,
-           case .message(let room, let latest, nil) = preview.target, case .text = preview.message, members.count > 1 {
+        let directMessage: EventNid?
+        if isOneToOne, newest.actor != nil, preview.reasons.contains(.direct), preview.reaction == nil,
+           case .message(_, _, nil) = preview.target {
+            directMessage = newest.target
+        } else {
+            directMessage = nil
+        }
+        if directMessage != nil, newest.unread, members.count > 1, case .text = preview.message,
+            case .message(let room, let latest, _) = preview.target {
             // “Thanks!” should not replace the question it followed. Stay
             // inside this query's visible members and use the same checked
             // content as the latest message, including edits and redactions.
@@ -403,7 +410,7 @@ package struct ActivityInbox: Sendable {
         }
         return ActivityGroup(id: id, members: ids, unread: members.count { $0.unread }, preview: preview, open: open,
                              isDirect: isDirect, isOneToOne: isOneToOne, precedingText: preceding.reversed(),
-                             reply: try ActivityReply.status(newestFirst: ids, snapshot: snapshot))
+                             reply: try ActivityReply.status(newestFirst: ids, directMessage: directMessage, snapshot: snapshot))
     }
 
     /// Applies the same account-wide source visibility to unread counts, pages and frozen selections.

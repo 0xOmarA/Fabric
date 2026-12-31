@@ -73,6 +73,43 @@ struct ActivityInboxTests {
         #expect(group.precedingText == [UserText("Can we move the piano?")])
     }
 
+    @Test func aDirectFollowUpRequiresAConfirmedSendAndOnlyAppliesToItsOwnTurn() async throws {
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await setUpDirectChat(owner)
+        let note = TestEvent.text("$latest", from: Self.ben, "Is the stage ready?")
+        var reply = TestEvent.text("$outside", from: LedgerFixture.me, "Yes")
+        var later = TestEvent.text("$later", from: Self.ben, "What about the lights?")
+        var followUp = TestEvent.text("$second", from: LedgerFixture.me, "Also ready")
+        reply.originTimestamp += 1
+        later.originTimestamp += 2
+        followUp.originTimestamp += 3
+        try await owner.sync(Self.release, [note, reply], origin: LedgerOrigins.live())
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try txn.execute(placedLocalMessage, "$outside", effect: .changes([.outgoing: [.room(Self.release)]]))
+        }
+        let sent = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.sync(Self.release, [later], origin: LedgerOrigins.live())
+        let next = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        try await owner.sync(Self.release, [followUp], origin: LedgerOrigins.live())
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try txn.execute(placedLocalMessage, "$second", effect: .changes([.outgoing: [.room(Self.release)]]))
+        }
+        let original = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.read(ActivityQuery(), matching: { $0.message == .text(UserText("Is the stage ready?")) }, in: snapshot)
+        }
+        let current = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        await owner.release()
+
+        #expect(before.groups.first?.reply == ActivityGroup.Reply.none)
+        #expect(sent.groups.first?.reply == .wroteLast)
+        #expect(sent.badge == before.badge && sent.groups.first?.unread == before.groups.first?.unread)
+        #expect(next.groups.first?.reply == ActivityGroup.Reply.none)
+        #expect(original.groups.first?.reply == ActivityGroup.Reply.none)
+        #expect(current.groups.first?.reply == .wroteLast)
+    }
+
     @Test func reasonSetsAndBadgeCountOccurrences() {
         var direct = ActivityPost()
         direct.conversation = .direct
@@ -656,4 +693,8 @@ private let acceptedReply: some StoreStatement<String> = NotifyModule.statement(
 
 private let ignoreRootSender: some StoreStatement<UserNid> = SyncModule.statement(
     "INSERT INTO ignored_user (user_nid, since_commit) VALUES (?1, 1)"
+)
+
+private let placedLocalMessage: some StoreStatement<String> = SyncModule.statement(
+    "INSERT INTO event_txn (txn_id, event_nid) SELECT event_id, event_nid FROM event_ref WHERE event_id = ?1"
 )

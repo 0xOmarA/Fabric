@@ -9410,6 +9410,9 @@
 /* A response to an older message in a group, without a response to the latest one. */
 "activityInboxRepliedEarlier" = "You replied earlier";
 
+/* The latest visible event in this one-to-one chat is a confirmed local message. */
+"activityInboxWroteLast" = "You wrote last";
+
 /* Activity inbox Invitation. */
 /* @args room:text */
 "activityInboxInvitation" = "Invitation to %1$@";

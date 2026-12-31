@@ -46,10 +46,13 @@ enum ActivityReply {
 
     /// The first member supplies the visible preview. A response to a previous
     /// question must not make the current one look answered. Keep failed sends out.
-    static func status(newestFirst ids: [String], snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityGroup.Reply {
+    static func status(newestFirst ids: [String], directMessage: EventNid?, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityGroup.Reply {
+        if let directMessage, try snapshot.query(wroteLast, directMessage).first != nil { return .wroteLast }
         let ordered = String(decoding: JSONValue.array(ids.map(JSONValue.string)).encoded(), as: UTF8.self)
         guard let index = try snapshot.query(activityReplyShown, ordered).first else { return .none }
-        return index == 0 ? .latest : .earlier
+        if index == 0 { return .latest }
+        // One day's DMs can include many unrelated questions.
+        return directMessage == nil ? .earlier : .none
     }
 
     /// Supplies a bound array of exact IDs without interpolating them into SQL.
@@ -57,6 +60,28 @@ enum ActivityReply {
         String(decoding: JSONValue.array(ids.sorted().map(JSONValue.string)).encoded(), as: UTF8.self)
     }
 }
+
+/// In a one-to-one chat the next message may have been sent outside Activity.
+/// Only name our turn when the room's current preview is a placed send from
+/// this device. Stop at a gap or another speaker, including on filtered pages.
+private let wroteLast: some StoreQuery<EventNid, Int64> = NotifyModule.query(
+    """
+    SELECT 1
+    FROM event AS incoming
+    JOIN room_summary AS s ON s.room_nid = incoming.room_nid
+    JOIN event_txn AS ours ON ours.event_nid = s.latest_event_nid
+    JOIN event AS sent ON sent.event_nid = ours.event_nid AND sent.room_nid = incoming.room_nid
+    JOIN timeline_item AS last ON last.event_nid = sent.event_nid
+    JOIN timeline_item AS first ON first.event_nid = incoming.event_nid AND first.sequence_id = last.sequence_id
+    WHERE incoming.event_nid = ?1 AND first.order_key < last.order_key
+      AND sent.redaction = 1 AND sent.type IN ('m.room.message', 'm.room.encrypted')
+      AND NOT EXISTS (
+        SELECT 1 FROM timeline_item AS item
+        WHERE item.sequence_id = last.sequence_id AND item.order_key > first.order_key AND item.order_key < last.order_key
+          AND NOT EXISTS (SELECT 1 FROM event_txn WHERE event_nid = item.event_nid)
+      )
+    """
+)
 
 /// Links exact events from one accepted send, leaving a replay's current delivery state alone.
 private let activityReplyRecord: some StoreStatement<Parameters<String, RoomNid, String>> = NotifyModule.statement(

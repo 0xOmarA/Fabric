@@ -1079,6 +1079,7 @@ final class ActivityInboxController: ProgrammaticViewController {
         case .pending:
             switch group.reply {
             case .none: nil
+            case .wroteLast: L10n.activityInboxWroteLast()
             case .latest: L10n.activityInboxReplied()
             case .earlier: group.unread > 0 ? nil : L10n.activityInboxRepliedEarlier()
             }
