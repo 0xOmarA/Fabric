@@ -1560,13 +1560,18 @@ extension MainWindowController: MenuBarFacts {
         focusListAfterRailTab()
     }
 
-    /// Home and DMs resume the visit covered by Activity. A room ID alone
-    /// cannot restore a reply or distinguish the room from its notification.
+    /// Return to a discussion through the same path as Back. A room ID
+    /// alone cannot say whether the next word is for the room or its thread.
     func chooseConversationList(_ tab: RailTab, wholeAccount: Bool = false) {
         guard let session else { return }
         let scope: RoomListFilter = tab == .directMessages ? .people : .all
-        guard session.listView.tab == .mentions, activityInbox != nil, lockedSlots.state == .active,
-              let visit = history.coveredByActivity, visit.account == session.surface.key,
+        let interrupted: HistoryEntry?
+        if session.listView.tab == .mentions, activityInbox != nil {
+            interrupted = history.coveredByActivity
+        } else {
+            interrupted = session.returningConversation(on: tab).flatMap { history.interruptedThread(in: $0, returningTo: scope) }
+        }
+        guard lockedSlots.state == .active, let visit = interrupted, visit.account == session.surface.key,
               visit.sidebar == scope, let place = visit.place,
               visit.threadPlace != nil || visit.target.tab != .messages || session.shownRoom == visit.room else {
             session.chooseView(tab, wholeAccount: wholeAccount)

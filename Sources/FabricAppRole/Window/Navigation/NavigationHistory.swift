@@ -47,6 +47,21 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
         return covered.isRoomVisit && covered.activity == nil ? covered : nil
     }
 
+    /// Use the last visit, even if an earlier one had a thread open.
+    /// A closed thread must stay closed.
+    func interruptedThread(in room: RoomId, returningTo sidebar: RoomListFilter) -> HistoryEntry? {
+        guard case .at(let index) = position, current?.room != room,
+              var visit = entries.prefix(index).last(where: { $0.room == room && $0.isRoomVisit && $0.activity == nil }),
+              visit.target.tab == .messages, visit.threadPlace != nil else { return nil }
+        // The outgoing message can remain visible as the next sidebar arrives.
+        // A row offset from Home means nothing in the list of DMs.
+        if visit.sidebar != sidebar {
+            visit.sidebar = sidebar
+            visit.sidebarOffset = nil
+        }
+        return visit
+    }
+
     /// Records that the window shows `entry`.
     package mutating func visit(_ entry: HistoryEntry) {
         guard current?.shows(entry) != true else {

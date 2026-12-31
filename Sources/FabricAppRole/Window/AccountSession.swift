@@ -1166,6 +1166,22 @@ package final class AccountSession {
         return nil
     }
     private var homeVisit: RailConversation?
+
+    /// Only the other tab's remembered conversation can bring a thread back.
+    /// A closed DM leaves a browsing position, not a destination for typing.
+    func returningConversation(on tab: RailTab) -> RoomId? {
+        guard !showsPreview, !scopeChanged else { return nil }
+        switch (listView.tab, tab) {
+        case (.directMessages, .home) where listView.home == .all:
+            return homeVisit?.room
+        case (.home, .directMessages):
+            if list.displayed.contains(where: { $0.id == shownRoom && $0.directness == .direct }) { return nil }
+            return directConversation?.room
+        default:
+            return nil
+        }
+    }
+
     /// A Home tab change can restore its previously open conversation after the room list arrives.
     private var restoresHomeRoom = false
     /// A channel joined in Activity waits until Home actually shows its sidebar before scrolling to its row.

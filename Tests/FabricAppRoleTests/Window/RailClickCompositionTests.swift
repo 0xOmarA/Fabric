@@ -154,6 +154,41 @@ struct RailClickCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [RailTab.home, .directMessages], [true, false])
+    func returningToAConversationWithAThreadKeepsTheIntendedWriter(tab: RailTab, replying: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        let controller = open.window
+        let window = try #require(controller.window)
+        let index = tab == .home ? 0 : 1
+        let parent = TimelineKey(account: open.account.key, room: open.rooms[index], thread: .main)
+        let root = try EventId("$m\(index)-1:fabric.test")
+        try await open.showRoomWithRows(open.rooms[0])
+        if tab == .directMessages { controller.chooseRailTab(.directMessages) }
+        await open.scene.settle { controller.timeline.model?.key == parent && controller.pane.composer?.draftRestored == true }
+        controller.openThread(root, in: parent)
+        await open.scene.settle { controller.threadCard.composer?.draftRestored == true }
+        let field = try #require((replying ? controller.threadCard.composer : controller.pane.composer)?.textView)
+        try #require(window.makeFirstResponder(field))
+        field.insertText("ct", replacementRange: field.selectedRange())
+        field.setSelectedRange(NSRange(location: 1, length: 0))
+        controller.chooseRailTab(tab == .home ? .directMessages : .home)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1 - index] && controller.pane.composer?.draftRestored == true }
+        let other = try #require(controller.pane.composer?.textView)
+        try #require(window.makeFirstResponder(other))
+        controller.chooseRailTab(tab)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("a", window, code: 0))
+        await open.commandsSettled()
+        let reply = controller.threadCard.composer
+        #expect(reply?.draftKey == TimelineKey(account: parent.account, room: parent.room, thread: .thread(root: root)))
+        #expect(reply?.textView.string == (replying ? "cat" : ""))
+        #expect(controller.pane.composer?.draftKey == parent)
+        #expect(controller.pane.composer?.textView.string == (replying ? "" : "cat"))
+        #expect(other.string.isEmpty)
+        await open.close()
+    }
+
     /// Home and DMs each retain a visit. A paused sentence stays under the
     /// caret, but a note above an empty reply must never join the next message.
     @Test(arguments: [RailTab.home, .directMessages], [true, false])
