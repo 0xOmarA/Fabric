@@ -905,10 +905,8 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                     self.act(action, on: card.result, from: button)
                 }
                 card.clicked = { [weak self, weak card] clicks in
-                    guard let self, let card else {
-                        return
-                    }
-                    self.choose(card.result.record.event)
+                    guard let self, let card, self.built[card.result.record.event] === card else { return }
+                    self.chooseFromCard(card.result.record.event)
                     if clicks > 1 {
                         self.committed(card.result)
                     }
@@ -1374,7 +1372,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     private func act(_ action: SearchPageCardAction, on result: SearchMessageResult, from button: NSView) {
         switch action {
         case .showBeside:
-            choose(result.record.event)
+            chooseFromCard(result.record.event)
         case .forward:
             forwarded(result)
         case .goToMessage:
@@ -1399,6 +1397,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     /// Forward message… in a card's menu.
     @objc private func forwardChosen() {
         if let menuResult { forwarded(menuResult) }
+    }
+
+    /// A click or an accessibility press starts working in the list. Up and Return
+    /// belong to that result even while its conversation is being prepared.
+    private func chooseFromCard(_ event: EventId) {
+        FormKit.window(of: document)?.makeFirstResponder(document)
+        choose(event)
     }
 
     /// Chooses the card of `event` and shows it beside the results (S18).

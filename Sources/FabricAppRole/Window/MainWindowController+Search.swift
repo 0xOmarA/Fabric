@@ -49,7 +49,7 @@ package final class WindowSearch {
     /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
     var landing: ((HistoryEntry?) -> ParkedSearch)?
     var previewPreparation: ModelTask? {
-        didSet { page.openingPreview = previewPreparation == nil ? nil : page.chosen }
+        didSet { if previewPreparation == nil { page.openingPreview = nil } }
     }
 
     /// Search over an account's results page and window presentation.
@@ -1103,6 +1103,7 @@ extension MainWindowController {
         leaveResultEditor(search)
         search.previewPreparation?.cancel()
         guard case .event(let account, let room, let event, let thread) = destination, let session, session.surface.key == account else {
+            search.previewPreparation = nil
             presentSearchResult(destination, marks: marks, prepared: nil)
             return
         }
@@ -1131,7 +1132,9 @@ extension MainWindowController {
             timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
             return
         }
-        // The search card stays usable while its surrounding messages are read.
+        // Show the press while preparing a preview. Return can use the same task
+        // slot to open an already visible thread without dimming its selection.
+        search.page.openingPreview = event
         search.previewPreparation = tasks.spawnCancellable { [weak self, weak search, weak session] in
             let prepared = await session?.prepareOpening(of: room, at: .around(event), thread: thread, showsHeader: true)
             guard !Task.isCancelled, let self, let search, self.search === search, search.isOpen,

@@ -75,9 +75,11 @@ struct SearchResultsPointerWindowTests {
         let history = controller.history.entries
         let search = try #require(controller.search)
         let page = search.page
-        await open.scene.settled { search.search(for: "message") }
+        controller.perform(.search)
+        SearchWindowTests.type("message", into: controller.searchField)
+        await open.scene.settled { controller.searchField.driver.confirm() }
         await open.scene.settle { page.cards.count == 4 }
-        let card = try #require(page.cards.first { $0.result.record.room == second })
+        let card = try #require(page.cards.last { $0.result.record.room == second })
         let target = card.result.record.event
         window.contentView?.layoutSubtreeIfNeeded()
         let frame = card.convert(card.bounds, to: nil)
@@ -95,12 +97,18 @@ struct SearchResultsPointerWindowTests {
         let shown = open.session.shownRoom
         let visited = controller.history.entries
         let resultsOpen = search.isOpen
+        let focused = window.firstResponder === page.document
+        let enter = try ComposerFocusRealWindowTests.key("\r", window, code: 36)
+        await open.scene.settled { window.sendEvent(enter) }
+        let opened = !search.isOpen && open.session.shownRoom == second && controller.timeline.searchJump?.event == target
         await open.close()
 
         #expect(chosen == [target])
         #expect(shown == second)
         #expect(visited == history)
         #expect(resultsOpen)
+        #expect(focused)
+        #expect(opened)
     }
 
     /// A press on a card only shows its pressed face; the release inside chooses it, and a press dragged out of the card
