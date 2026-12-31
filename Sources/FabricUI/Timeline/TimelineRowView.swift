@@ -195,7 +195,11 @@ package final class TimelineRowView: TranscriptRowChrome {
                 self?.openSender(user)
             }
             target.onRest = { [weak self] view, user, point in
-                guard let self, let user, let timeline = configuration?.handler?.previewTimeline(for: self) else {
+                // Leave the conversation visible when the pointer rests over
+                // the reader's own byline. A click still opens their profile.
+                guard let self, let user, let configuration,
+                    TimelineRowHeader.header(of: configuration.item.content)?.authorship == .others,
+                    let timeline = configuration.handler?.previewTimeline(for: self) else {
                     TimelineHoverPreview.shared.leave(view)
                     return
                 }

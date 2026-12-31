@@ -49,6 +49,26 @@ struct SenderProfileClickTests {
         #expect(continuation == (true, true))
     }
 
+    @Test func myOwnBylineOpensOnClickAndLeavesMyReadingAloneOnHover() async throws {
+        let own = ListsMessage("$own", in: LinkPreviewTimelineTests.room, from: ListsStore.me, body: "My update", at: 1_700_000_105_000)
+        let scene = try await PreviewScene.make(Self.messages() + [own])
+        defer { scene.close() }
+        scene.window.layout()
+        let mine = try #require(Self.row(of: "$own", in: scene))
+        let other = try #require(Self.row(of: "$b0", in: scene))
+        let preview = TimelineHoverPreview.shared
+        defer { preview.close() }
+        for target in [mine.senderNameTarget, mine.senderPictureTarget] {
+            target.onRest?(target, target.sender, .zero)
+            #expect(preview.owner !== target)
+            _ = try Self.click(target, in: scene.window.window)
+        }
+        #expect(scene.window.actions.opened == [.mention(.user(ListsStore.me)), .mention(.user(ListsStore.me))])
+        let name = other.senderNameTarget
+        name.onRest?(name, name.sender, .zero)
+        #expect(preview.owner === name)
+    }
+
     /// The message's Show Profile action opens the sender's profile, after the action has answered, on every row of
     /// theirs, a continuation too. The action's work is enqueued on the main actor after its answer, so a task the test
     /// enqueues then runs after it.
