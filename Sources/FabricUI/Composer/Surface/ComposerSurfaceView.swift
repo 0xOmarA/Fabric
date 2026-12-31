@@ -756,8 +756,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let availableHeight = max(cardHeight, 0)
+            // Show the empty third answer with the first two whenever the form
+            // fits in half the conversation. Adding answers must not move the editor.
+            let three = min(ComposerPollChoiceList.contentHeight(fields: 3), availableHeight / 2 - fixed)
             let viewport = ComposerPollChoiceList.viewportHeight(
-                target: availableHeight * ComposerLayout.capShare - fixed, available: availableHeight - bottomInset - fixed, fields: fields)
+                target: max(availableHeight * ComposerLayout.capShare - fixed, three), available: availableHeight - bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
         }
         return rows
@@ -1412,7 +1415,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             view.isHidden = false
             let inset = row == .pollQuestion ? ComposerLayout.textInset : 0
-            view.frame = CGRect(x: inset, y: y, width: max(0, glassWidth - 2 * inset), height: present.height)
+            let top: CGFloat = row == .pollQuestion ? 6 : 0
+            view.frame = CGRect(x: inset, y: y + top, width: max(0, glassWidth - 2 * inset), height: present.height - top)
             y += present.height
         }
         let track = measured.tracked ? ComposerTextTrack.width : 0

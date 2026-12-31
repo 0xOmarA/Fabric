@@ -423,6 +423,26 @@ struct ComposerFocusRealWindowTests {
         #expect(keptCaretOnPageUp && keptDraftAndCaret)
     }
 
+    @Test(arguments: [false, true])
+    func tabAfterTheQuestionStartsTheFirstAnswer(fullKeyboardNavigation: Bool) async throws {
+        let open = try await Self.launch()
+        let window = try #require(open.window as? ShellWindow)
+        window.keyboardNavigation = { fullKeyboardNavigation }
+        window.becomeKey()
+        let writer = try #require(open.controller.pane.composer)
+        writer.beginPoll()
+        writer.textView.insertText("Which bus?", replacementRange: writer.textView.selectedRange())
+        for letter in ["a", "b"] {
+            window.sendEvent(try Self.key("\t", window, code: 48))
+            window.sendEvent(try Self.key(letter, window, code: letter == "a" ? 0 : 11))
+        }
+        let question = writer.textView.string
+        let choices = writer.pollDraft?.choices
+        await open.close()
+        #expect(question == "Which bus?")
+        #expect(choices == ["a", "b", ""])
+    }
+
     /// B-100: the third choice keeps its geometry and focus as the next field appears, and Tab reveals it when clipped.
     @Test(arguments: [700.0, 480.0], [false, true])
     func addingAPollChoiceKeepsTheActiveFieldAndTranscriptSteady(height: Double, settleBeforeTab: Bool) async throws {

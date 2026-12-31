@@ -364,9 +364,14 @@ package final class ComposerTextView: ComposerNativeEditorView {
         case .indentItem: indentItems()
         case .outdentItem: outdentItems()
         case .ignore:
-            if fallback == #selector(NSResponder.insertTab(_:)), string.isEmpty, trailingParagraph == nil,
+            if fallback == #selector(NSResponder.insertTab(_:)),
                !startedWithMarkedText, !hasMarkedText(), !isUnderSheet, let controller = actions as? ComposerController {
-                (controller.observer as? ComposerSurfaceView)?.resumeDraftFromKeyboard()
+                if controller.pollDraft != nil {
+                    controller.window?.layoutIfNeeded()
+                    controller.composer(self, moveFocus: .forward)
+                } else if string.isEmpty, trailingParagraph == nil {
+                    (controller.observer as? ComposerSurfaceView)?.resumeDraftFromKeyboard()
+                }
             }
         case .openCodeBlock(let language): openCodeBlock(language)
         case .closeCodeBlock: closeCodeBlock()

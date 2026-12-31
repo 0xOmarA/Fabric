@@ -137,7 +137,7 @@ extension MainWindowController {
         // Shift-Tab can reach it without walking every formatting control.
         if box.noticeRow.content != .notice && !box.draftRetry.isHidden { parts.insert(box.noticeRow, at: 0) }
         if let poll = box.installedPoll, !poll.isHiddenOrHasHiddenAncestor {
-            parts += [box.uploadStatus, box.trustRow, box.noticeRow, box.replyRow, poll, poll.choiceList]
+            parts += [poll.choiceList, box.uploadStatus, box.trustRow, box.noticeRow, box.replyRow, poll]
         }
         return parts + [box]
     }
