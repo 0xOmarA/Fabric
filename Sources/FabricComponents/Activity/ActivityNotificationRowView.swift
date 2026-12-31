@@ -55,7 +55,6 @@ package final class ActivityNotificationRowView: NSTableCellView {
         checkbox.target = self
         checkbox.action = #selector(check)
         addSubview(checkbox)
-        checkbox.setAccessibilityLabel("Select notification")
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
@@ -84,8 +83,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private static func denseHeight(_ scale: CGFloat) -> CGFloat { max(50, ceil(22.5 * scale + 20)) }
     /// The day heading's band over a detailed and a dense row.
     private static func headingHeight(_ density: ActivityFeedDensity) -> CGFloat { density == .detailed ? 50 : 42 }
-    /// The room a checkbox takes before the row while rows are being selected.
-    private static let selectionShift: CGFloat = 32
+    /// Every row lines up with the page checkbox, before and during selection.
+    private static let selectionShift: CGFloat = 30
     private static let detailedTextX: CGFloat = 64
     /// Space for the widest compact count (99+) and its gap. Keep the buttons in
     /// the same columns when moving between one notification and a group.
@@ -119,7 +118,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     /// Measures the words at the same width and font as they draw.
     static func height(
-        for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false,
+        for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat,
         reservesActions: Bool = false, words: ActivityRowWords? = nil
     ) -> CGFloat {
         let top = row.heading == nil ? 0 : headingHeight(density)
@@ -135,7 +134,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
             let words = words ?? ActivityRowWords(row, style: style, density: .detailed)
             let reasonWidth = row.context.isEmpty && !row.preview.isEmpty && row.reason != nil ? previewReasonWidth : 0
             let end = reservesActions && !wide ? actionsInset : 20
-            let textWidth = max(1, width - detailedTextX - end - reasonWidth - (selecting || row.checked ? selectionShift : 0))
+            let textWidth = max(1, width - detailedTextX - end - reasonWidth - selectionShift)
             preview = words.height(width: textWidth)
         }
         if personalHeader(row, density, style.scale) {
@@ -270,10 +269,12 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private func applyActions(_ row: ActivityFeedRow) {
         checkbox.state = row.checked ? .on : .off
         checkbox.style = style
-        checkbox.isHidden = !(isSelecting || row.checked)
         let selectionAction = row.checked ? "Deselect notification" : "Select notification"
         checkbox.setAccessibilityIdentifier("activity-select-\(row.id)")
-        checkbox.setAccessibilityLabel([selectionAction, row.spokenSender, row.context.isEmpty ? row.preview : row.context].filter { !$0.isEmpty }.joined(separator: ", "))
+        let name = [selectionAction, row.spokenSender, row.context.isEmpty ? row.preview : row.context, row.absoluteTime ?? row.time]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+        checkbox.setAccessibilityLabel(name)
+        checkbox.cell?.setAccessibilityLabel(name)
         let markTitle = row.unread > 0 ? "Mark as Read" : "Mark as Unread"
         let clearTitle = isCleared ? "Restore" : "Clear"
         var actions = [
@@ -336,12 +337,12 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let headingTop: CGFloat = density == .detailed ? 16 : 12
         heading.isHidden = row?.heading == nil
         place(heading, x: 16, lineTop: headingTop, line: 18, width: bounds.width - 36)
-        let shift = isSelecting || row?.checked == true ? Self.selectionShift : 0
         if density == .detailed || usesWideLines {
-            layoutDetailed(content, shift: shift)
+            layoutDetailed(content)
         } else {
-            layoutDense(content, shift: shift)
+            layoutDense(content)
         }
+        place(checkbox, CGRect(x: 17, y: avatar.frame.midY - 14, width: 28, height: 28))
         // Only the unused end of a complete line can take a thread subject.
         // A cut-off quote makes the reply itself look incomplete.
         var fits = false
@@ -401,13 +402,13 @@ package final class ActivityNotificationRowView: NSTableCellView {
                                   width: badgeSpace - 8, height: height))
     }
 
-    private func layoutDetailed(_ content: CGRect, shift: CGFloat) {
+    private func layoutDetailed(_ content: CGRect) {
         let top = content.minY
         let side: CGFloat = 36
-        place(avatar, CGRect(x: 16 + shift, y: top + 14, width: side, height: side))
+        place(avatar, CGRect(x: 16 + Self.selectionShift, y: top + 14, width: side, height: side))
         avatar.layer?.cornerRadius = side * 2 / 9
         placeInitials(in: avatar.frame)
-        let x = Self.detailedTextX + shift
+        let x = Self.detailedTextX + Self.selectionShift
         let wide = usesWideLines
         let end = bounds.width - (reservesActions && !wide ? Self.actionsInset : 20)
         let handle = wide ? Self.handleHeight(row, scale: style.scale) : 0
@@ -438,7 +439,6 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let detail = personal ? 22.5 * style.scale : Self.detailBand(style.scale)
         let previewY = afterName + (hasContext ? detail : 0)
         wordsFrame = CGRect(x: previewX, y: previewY, width: textWidth, height: wordsHeight)
-        place(checkbox, CGRect(x: 12, y: wordsFrame.minY + 11.25 * style.scale - 8, width: 16, height: 16))
         context.isHidden = !hasContext
         if personal {
             let source = clockX + clockWidth + badgeSpace + 8
@@ -496,26 +496,26 @@ package final class ActivityNotificationRowView: NSTableCellView {
         width < 880 * scale
     }
 
-    private func layoutDense(_ content: CGRect, shift: CGFloat) {
+    private func layoutDense(_ content: CGRect) {
         let middle = content.midY - 0.5
         let stacked = Self.stacksSender(width: bounds.width, scale: style.scale)
         let side: CGFloat = stacked ? 28 : 20
-        place(avatar, CGRect(x: 16 + shift, y: middle - side / 2, width: side, height: side))
+        place(avatar, CGRect(x: 16 + Self.selectionShift, y: middle - side / 2, width: side, height: side))
         avatar.layer?.cornerRadius = max(4, side * 2 / 9)
         placeInitials(in: avatar.frame)
         let line = 22.5 * style.scale
         let small = 16.25 * style.scale
-        let width = bounds.width - shift
+        let width = bounds.width - Self.selectionShift
         let timeWidth = min(width * 0.22, ceil(timestamp.attributedStringValue.size().width))
         unreadCount.isHidden = (row?.unread ?? 0) <= 1
         layoutCount(centerY: middle)
         let timeX = bounds.width - 20 - countColumn - timeWidth
         showDenseActions()
         place(timestamp, x: timeX, lineTop: middle - small / 2, line: small, width: timeWidth)
-        let senderX = avatar.frame.width + 24 + shift
+        let senderX = avatar.frame.width + 24 + Self.selectionShift
         // Hover only exchanges controls for metadata. Never reflow the preview or hide a
         // channel name as the person moves down the list.
-        let actionX = shift == 0 ? bounds.width - denseActionInset - actionWidth : timeX
+        let actionX = bounds.width - denseActionInset - actionWidth
         let trailing = min(timeX, actionX) - 12
         let column = row?.senderID == nil ? min(144, floor(width * 0.22)) : min(266 * style.scale, floor(width * 0.38))
         let firstLine = middle - (stacked ? line / 2 : 0)
@@ -547,7 +547,6 @@ package final class ActivityNotificationRowView: NSTableCellView {
         _ = layoutSender(x: senderX, top: firstLine - line / 2, width: stacked ? max(0, textEnd - senderX) : column)
         let x = previewStart + (besideSource ? 0 : reasonWidth)
         wordsFrame = CGRect(x: x, y: secondLine - line / 2, width: max(1, (stacked ? trailing : textEnd) - x), height: line)
-        place(checkbox, CGRect(x: 12, y: middle - 8, width: 16, height: 16))
     }
 
     /// Fits an optional source label alongside the sender without taking space from the timestamp.
@@ -613,9 +612,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
             fill.setFill()
             content.fill(using: .sourceOver)
         }
-        let shift = isSelecting || row.checked ? Self.selectionShift : 0
         style.border.setFill()
-        CGRect(x: shift, y: bounds.maxY - 1, width: bounds.width - shift, height: 1).fill(using: .sourceOver)
+        CGRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
         if !context.isHidden && !stateLabel.isHidden && !Self.personalHeader(row, density, style.scale) {
             let x = (min(context.frame.maxX, stateLabel.frame.maxX) + max(context.frame.minX, stateLabel.frame.minX)) / 2
             style.rowMeta.setFill()
@@ -1039,7 +1037,10 @@ private final class NotificationCheckbox: NSButton {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        ActivitySelectSplit.drawCheckbox(state, in: bounds, style: style)
+        // Keep the column quiet while reading. Only the mark changes at the press.
+        var ink = style
+        if !isHighlighted { ink.checkboxFill = .clear }
+        ActivitySelectSplit.drawCheckbox(state, in: bounds.insetBy(dx: 6, dy: 6), style: ink)
     }
 
     override var focusRingMaskBounds: NSRect { bounds }

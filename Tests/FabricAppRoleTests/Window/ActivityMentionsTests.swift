@@ -88,8 +88,12 @@ struct ActivityMentionsTests {
     func openingDraftsFromActivityNeverUncoversTheConversationBehindIt(reverse: Bool) async throws {
         let (open, table, _) = try await inboxWithTwoMentions(fromHome: true)
         let controller = open.window
+        // Row count updates before layout removes the empty state.
+        controller.window?.layoutIfNeeded()
+        try #require(!table.isHiddenOrHasHiddenAncestor)
         controller.presentDraftsPage()
         let page = try #require(controller.draftsPage)
+        controller.window?.layoutIfNeeded()
         #expect(!table.isHiddenOrHasHiddenAncestor)
         if reverse { controller.perform(.activityInbox) }
         await open.commandsSettled()

@@ -565,7 +565,6 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         // The hidden feed can receive its first page before its table has a width.
         // Measure those previews once the viewport is known.
         guard width > 0 else { return [] }
-        let selecting = state.checkedCount > 0
         let detailed = state.density == .detailed
         var heights = state.rows.map { row -> CGFloat in
             var words = rowWords[row.id]
@@ -574,7 +573,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
                 rowWords[row.id] = layout
                 words = layout
             }
-            return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: width, selecting: selecting,
+            return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: width,
                                                       reservesActions: reservesActions, words: words)
         }
         if state.hasHistoryFooter {
@@ -625,13 +624,22 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         updateHoverBar()
     }
 
-    private var reservesActions: Bool { state.density == .detailed && state.checkedCount == 0 }
+    private var reservesActions: Bool { state.density == .detailed }
 
     private func configure(_ cell: ActivityNotificationRowView, index: Int) {
         guard let row = row(at: index) else { return }
         cell.show(row, density: state.density, style: style, cleared: state.cleared, selecting: state.checkedCount > 0,
                   focused: table.selectedRow == index && table.hasFocus,
-                  hovered: row.id == hoveredRow, reservesActions: reservesActions, measuredWords: rowWords[row.id]) { [weak self] in self?.onAction($0) }
+                  hovered: row.id == hoveredRow, reservesActions: reservesActions, measuredWords: rowWords[row.id]) { [weak self] action in
+            guard let self else { return }
+            // Arrows and Shift-Space continue from the row just checked. Do not
+            // open it or scroll a partially visible notification out of place.
+            if case .check(let id, _) = action, let position = self.index(of: id) {
+                table.selectRowIndexes(IndexSet(integer: position), byExtendingSelection: false)
+                hostingWindow?.makeFirstResponder(table)
+            }
+            onAction(action)
+        }
     }
 
     // MARK: Hover
@@ -887,6 +895,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     @objc private func createView() { onAction(.addView) }
     @objc private func openFilters() { onAction(.filters) }
     @objc private func checkPage() { onAction(.checkPage) }
+    @objc private func selectMatches() { onAction(.selectAll) }
     @objc private func toggleUnreads() { onAction(.toggleUnreads) }
     @objc private func revealSearch() { focusSearch() }
     @objc private func resetQuery() {
@@ -907,9 +916,16 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     /// Slack's select menu under the split button.
     private func showSelectMenu() {
         let menu = NSMenu()
-        let all = menu.addItem(withTitle: labels.selectAllRows, action: #selector(checkPage), keyEquivalent: "")
-        all.target = self
-        all.isEnabled = !state.rows.isEmpty
+        let page = selectionPage(groupCount: state.rows.count)
+        if state.pageCheck != .on {
+            let title = state.filteredRowCount == page.count ? labels.selectAllRows : labels.selectPage(page.count)
+            let item = menu.addItem(withTitle: title, action: #selector(checkPage), keyEquivalent: "")
+            item.target = self
+            item.isEnabled = !page.isEmpty
+        }
+        if state.checkedCount == 0 || state.selectAllOffered, let total = state.filteredRowCount, total > page.count {
+            menu.addItem(withTitle: labels.selectAll(total), action: #selector(selectMatches), keyEquivalent: "").target = self
+        }
         if state.checkedCount > 0 {
             menu.addItem(withTitle: labels.deselect, action: #selector(cancelSelection), keyEquivalent: "").target = self
         }
@@ -996,17 +1012,16 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         bulk.isHidden = !selected
         for view in [unread, filters, reset, search, scope] { view.isHidden = selected }
         place(select, x: 16, y: start, w: ActivitySelectSplit.size.width, h: ActivitySelectSplit.size.height)
-        var y = Self.listTop
         query.isHidden = selected || !searching
         closeSearch.isHidden = query.isHidden
         if selected {
-            place(bulk, x: 0, y: start, w: bounds.width, h: ActivityBulkSelectionBar.bandTop + ActivityBulkSelectionBar.bandHeight)
-            y = start + ActivityBulkSelectionBar.bandTop + ActivityBulkSelectionBar.bandHeight + 17
+            let x = 16 + ActivitySelectSplit.size.width + 8
+            place(bulk, x: x, y: start, w: max(0, bounds.width - x), h: ActivitySelectSplit.size.height)
             overflow.isHidden = true
         } else {
             layoutActions(y: start)
         }
-        return y
+        return Self.listTop
     }
 
     /// Keep the type of a persistent filter visible after returning to All.

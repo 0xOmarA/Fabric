@@ -1,19 +1,16 @@
 package import AppKit
 
-/// The toolbar shown for a selection frozen by the Activity host, as Slack's: Mark selected as read and Clear selected
-/// after the page checkbox, over a tinted band that counts the selection and offers to select every match.
+/// A selection takes over the filter controls without moving the rows being chosen.
 package final class ActivityBulkSelectionBar: FlippedProgrammaticView {
     private let read = ActivityToolbarButton(frame: .zero)
     private let clear = ActivityToolbarButton(frame: .zero)
     private let count = NSTextField(labelWithString: "")
     private let expand = NSButton(title: "", target: nil, action: nil)
-    private var style = ActivityFeedStyle.system
     private var onAction: ((ActivityFeedAction) -> Void)?
-    /// The leading room the feed's page checkbox takes.
-    static let leading: CGFloat = 78
-    /// The band's top under the buttons' top, and its height.
-    static let bandTop: CGFloat = 40
-    static let bandHeight: CGFloat = 38
+    private var readTitle = ""
+    private var clearTitle = ""
+    private var fullWidth: CGFloat = 0
+    private var offersAll = false
 
     package override init(frame: CGRect) {
         super.init(frame: frame)
@@ -34,23 +31,24 @@ package final class ActivityBulkSelectionBar: FlippedProgrammaticView {
 
     package func show(_ state: ActivityFeedState, style: ActivityFeedStyle, labels: ActivityFeedLabels = .init(), onAction: @escaping (ActivityFeedAction) -> Void) {
         self.onAction = onAction
-        self.style = style
-        read.words = labels.markSelectedRead
+        readTitle = labels.markRead
+        clearTitle = state.cleared ? labels.restore : labels.clear
+        read.words = readTitle
+        clear.words = clearTitle
         read.name(labels.markSelectedRead)
-        clear.words = state.cleared ? labels.restore : labels.clearSelected
-        clear.name(clear.words ?? "")
+        clear.name(state.cleared ? labels.restore : labels.clearSelected)
         for button in [read, clear] {
             button.brightInk = true
             button.show(style: style)
         }
+        fullWidth = read.intrinsicContentSize.width + 8 + clear.intrinsicContentSize.width
         read.isEnabled = state.canMarkRead && !state.isLoading
         clear.isEnabled = !state.isLoading
         count.font = style.controlFont(13)
         count.textColor = style.toolbarText
-        count.stringValue = labels.selectedOnPage(state.checkedCount)
-        let offers = state.selectAllOffered && state.filteredRowCount != nil
-        expand.isHidden = !offers
-        if let total = state.filteredRowCount, offers {
+        count.stringValue = labels.selected(state.checkedCount)
+        offersAll = state.selectAllOffered && state.filteredRowCount != nil
+        if let total = state.filteredRowCount, offersAll {
             expand.attributedTitle = NSAttributedString(string: labels.selectAll(total), attributes: [.font: style.controlFont(13), .foregroundColor: style.link])
         }
         needsLayout = true
@@ -59,23 +57,30 @@ package final class ActivityBulkSelectionBar: FlippedProgrammaticView {
 
     package override func layout() {
         super.layout()
-        var x = Self.leading
-        for button in [read, clear] {
-            let width = button.intrinsicContentSize.width
-            place(button, CGRect(x: x, y: 0, width: width, height: 32))
-            x += width + 8
+        let gap: CGFloat = 8
+        let room = max(0, bounds.width - 16)
+        let countWidth = max(80, ceil(count.intrinsicContentSize.width) + 4)
+        let offerWidth = offersAll ? ceil(expand.intrinsicContentSize.width) + gap : 0
+        let words = room >= countWidth + gap + fullWidth + offerWidth
+        if words != (read.words != nil) {
+            read.words = words ? readTitle : nil
+            clear.words = words ? clearTitle : nil
         }
+        let actions = read.intrinsicContentSize.width + clear.intrinsicContentSize.width + gap
+        // The select menu always offers the full set, even if its shortcut won't fit.
+        expand.isHidden = !offersAll || room < countWidth + gap + actions + offerWidth
+        let width = min(countWidth, max(0, room - gap - actions))
         let height = ceil(count.intrinsicContentSize.height)
-        let y = Self.bandTop + (Self.bandHeight - height) / 2
-        let countWidth = ceil(count.intrinsicContentSize.width)
-        place(count, CGRect(x: 24 - 2, y: y, width: min(countWidth + 4, max(0, bounds.width - 56)), height: height))
-        let expandWidth = ceil(expand.intrinsicContentSize.width)
-        place(expand, CGRect(x: 24 + countWidth + 8, y: y, width: min(expandWidth, max(0, bounds.width - 64 - countWidth)), height: height))
-    }
-
-    package override func draw(_ dirtyRect: NSRect) {
-        style.toggleTrack.setFill()
-        NSBezierPath(roundedRect: CGRect(x: 16, y: Self.bandTop, width: max(0, bounds.width - 32), height: Self.bandHeight), xRadius: 8, yRadius: 8).fill()
+        place(count, CGRect(x: 0, y: (32 - height) / 2, width: width, height: height))
+        var x = width + gap
+        for button in [read, clear] {
+            let size = button.intrinsicContentSize
+            place(button, CGRect(origin: CGPoint(x: x, y: 0), size: size))
+            x += size.width + gap
+        }
+        if !expand.isHidden {
+            place(expand, CGRect(x: x, y: 0, width: offerWidth - gap, height: 32))
+        }
     }
 
     private func place(_ view: NSView, _ frame: CGRect) {

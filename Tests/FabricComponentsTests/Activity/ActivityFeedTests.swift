@@ -150,8 +150,9 @@ struct ActivityFeedTests {
         let row = ActivityNotificationRowView()
         var actions: [ActivityFeedAction] = []
         row.show(.init(id: "dm", sender: "Kai", context: "Direct message", preview: "Ready?", time: "09:21", unread: 2, total: 3),
-                 density: .detailed, style: .system, cleared: false, selecting: true, focused: false) { actions.append($0) }
-        let checkbox = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == "Select notification, Kai, Direct message" })
+                 density: .detailed, style: .system, cleared: false, selecting: false, focused: false) { actions.append($0) }
+        let checkbox = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "activity-select-dm" })
+        #expect(!checkbox.isHidden && checkbox.cell?.accessibilityLabel() == "Select notification, Kai, Direct message, 09:21")
 
         checkbox.performClick(nil)
         let activated = row.accessibilityPerformPress()
@@ -159,6 +160,43 @@ struct ActivityFeedTests {
         #expect(activated)
         #expect(actions == [.check("dm", range: false), .open("dm")])
         #expect(row.accessibilityLabel()?.contains("2 unread, 3 notifications") == true)
+    }
+
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func theSecondNotificationStaysUnderThePointerWhenCheckingTheFirst(_ density: ActivityFeedDensity) throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 598, height: 546)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let rows = ["Kai", "Nico"].map { name in
+            ActivityFeedRow(id: name, sender: name, context: "Mention in Review",
+                            preview: "Where are the visitors meeting before the show? Please let me know by ten.", time: "10:09")
+        }
+        var state = ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: rows, density: density)
+        var actions: [ActivityFeedAction] = []
+        feed.onAction = { actions.append($0) }
+        func check(_ index: Int) throws -> NSButton {
+            let row = try #require(table.view(atColumn: 0, row: index, makeIfNecessary: true) as? ActivityNotificationRowView)
+            return try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == "activity-select-" + rows[index].id })
+        }
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        let next = try check(1)
+        let frame = next.convert(next.bounds, to: feed)
+        table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        try check(0).performClick(nil)
+        #expect(table.selectedRow == 0)
+        state.rows[0].checked = true
+        state.checkedCount = 1
+        state.filteredRowCount = 80
+        state.selectAllOffered = true
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        let current = try check(1)
+        #expect(!current.isHiddenOrHasHiddenAncestor)
+        #expect(current.convert(current.bounds, to: feed) == frame)
+        current.performClick(nil)
+        #expect(table.selectedRow == 1)
+        #expect(actions == [.check("Kai", range: false), .check("Nico", range: false)])
     }
 
     @Test func theQuestionAndFollowUpKeepTheirPlaceWhenTheDMIsRead() throws {
