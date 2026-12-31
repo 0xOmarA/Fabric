@@ -1647,6 +1647,43 @@ struct SidebarListControllerTests {
         await store.release()
     }
 
+    @Test func repeatedUnreadJumpsReachBothEndsWithoutOpeningRooms() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (100..<158).map { ListsRoom(room: Self.id("studio\($0)"), name: "Studio \($0)") }
+        let unread = [100, 108, 122, 137, 145, 157].map { Self.id("studio\($0)") }
+        try await store.joinAll(rooms)
+        for room in unread {
+            try await store.syncRoomAccountData(room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        }
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        window.window.setContentSize(NSSize(width: 260, height: 590))
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let table = list.table
+        let stops = try unread.map { room in try #require(list.row(of: room)) }
+        func visible() -> Set<Int> {
+            Set(stops.filter { table.visibleRect.contains(table.rect(ofRow: $0)) })
+        }
+        var seen = visible()
+        for _ in stops where !seen.contains(stops[5]) {
+            list.scrollToUnreadMentionFromShortcut()
+            window.window.layoutIfNeeded()
+            seen.formUnion(visible())
+        }
+        #expect(seen == Set(stops))
+        seen = visible()
+        for _ in stops where !seen.contains(stops[0]) {
+            list.mentionsCapsule.button.performClick(nil)
+            window.window.layoutIfNeeded()
+            seen.formUnion(visible())
+        }
+        #expect(seen == Set(stops))
+        #expect(window.opened.isEmpty && table.selectedRow == -1)
+        window.close()
+        await store.release()
+    }
+
     /// Clicking below the fold loads more rooms above the unread DM. It should still land on the DM.
     @Test(arguments: [false, true])
     func unreadMessagesBelowTheFoldGetTheCapsuleAndAFootRule(unreadAbove: Bool) async throws {

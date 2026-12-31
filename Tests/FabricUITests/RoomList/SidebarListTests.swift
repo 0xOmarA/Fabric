@@ -2,7 +2,6 @@ import AppKit
 import FabricTestViews
 import struct FabricComponents.SidebarRowPlate
 import enum FabricComponents.StandardRowGeometry
-import enum FabricComponents.UnreadMentionsDirection
 import FabricCore
 @testable import FabricPresentation
 import FabricProtocol
@@ -349,22 +348,6 @@ struct SidebarListTests {
         #expect(drawn.map(\.0) == Array(repeating: 1, count: cases.count))
         #expect(drawn.map(\.1) == cases.map(\.2))
         #expect(drawn.map(\.2) == cases.map(\.3))
-    }
-
-    /// The capsule shows "↓" while a row with a mention lies below the visible rows (whatever lies above), "↑" while
-    /// they all lie above, and nothing while every one is in view or there is none; a click goes to the nearest.
-    @Test func unreadMentionsCapsuleShowsOnlyWhileMentionsAreOutOfView() {
-        let visible = 10..<20
-
-        let below = UnreadMentionsDirection.of(mentionRows: [2, 15, 30, 25], visible: visible)
-        let above = UnreadMentionsDirection.of(mentionRows: [2, 7, 12], visible: visible)
-        let inView = UnreadMentionsDirection.of(mentionRows: [10, 19], visible: visible)
-        let none = UnreadMentionsDirection.of(mentionRows: [], visible: visible)
-
-        #expect(below == .below && below?.nearest(of: [2, 15, 30, 25], visible: visible) == 25)
-        #expect(above == .above && above?.nearest(of: [2, 7, 12], visible: visible) == 7)
-        #expect(inView == nil)
-        #expect(none == nil)
     }
 
     /// A row with alerts hidden shows its mention count and otherwise no mark in its trailing slot, never its

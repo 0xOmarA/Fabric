@@ -541,6 +541,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
 
     /// A wheel, trackpad or scrollbar gesture takes precedence over a pending jump.
     private func personScrolled() {
+        followingUnreads = nil
         pendingJoinedReveal = nil
         revealedRow = nil
     }
@@ -1082,6 +1083,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// lists the new selection and lets the old one go. A new selection takes the keyboard cursor off a section header,
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
+        if selectedRoom != room { followingUnreads = nil }
         let resuming = returningSelection != nil && room == returningSelection && section == nil
         returningSelection = nil
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
@@ -2350,9 +2352,17 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     /// The rows the capsule can jump to. Scrolling and resizing change their visibility, not their unread status.
     private var capsuleRows: (mentions: [Int], unread: [Int])?
 
-    /// What the capsule points at: the rows with an unread mention while one is out of view, else every unread row
-    /// while one is out of view, as Slack's sidebar offers "Unread messages" (C-421); nil when every one is in view.
-    private var capsuleTarget: (rows: [Int], direction: UnreadMentionsDirection, mentions: Bool)? {
+    /// While following unread rooms, keep going in that direction even when
+    /// the other end of the list goes out of view. Scrolling by hand ends the run.
+    private var followingUnreads: UnreadMentionsDirection?
+
+    private struct UnreadTarget {
+        let direction: UnreadMentionsDirection
+        let row: Int
+        let mentions: Bool
+    }
+
+    private var capsuleTarget: UnreadTarget? {
         guard !findingDirect else { return nil }
         let nativeViewport = scrollView.contentView.documentVisibleRect
         // At the start the top capsule must get out of the way of the first rows it just covered.
@@ -2371,10 +2381,18 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             candidates = (mentions, unread)
             capsuleRows = candidates
         }
-        if let direction = UnreadMentionsDirection.of(mentionRows: candidates.mentions, visible: visible) {
-            return (candidates.mentions, direction, true)
+        func target(_ direction: UnreadMentionsDirection) -> UnreadTarget? {
+            if let row = direction.nearest(inOrder: candidates.mentions, outside: visible) {
+                return UnreadTarget(direction: direction, row: row, mentions: true)
+            }
+            return direction.nearest(inOrder: candidates.unread, outside: visible).map {
+                UnreadTarget(direction: direction, row: $0, mentions: false)
+            }
         }
-        return UnreadMentionsDirection.of(mentionRows: candidates.unread, visible: visible).map { (candidates.unread, $0, false) }
+        let below = target(.below)
+        let above = target(.above)
+        if let followingUnreads, let next = followingUnreads == .above ? above : below { return next }
+        return above?.mentions == true && below?.mentions != true ? above : below ?? above
     }
 
     /// The 1 pt rule at the list's foot, shown while rows continue below the visible ones, so a row cut by the footer
@@ -2431,6 +2449,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
             updateScrollEdges()
         }
         guard let target = capsuleTarget else {
+            followingUnreads = nil
             mentionsCapsule.isHidden = true
             if case .attached = capsulePlacement {
                 mentionsCapsuleHost.removeFromSuperview()
@@ -2475,14 +2494,27 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         frameList()
     }
 
-    /// Scrolls the nearest row with an unread mention into view; the selection stays.
+    /// Show the next group of unreads in one jump, keeping the nearest
+    /// destination on screen and leaving space for its neighbours and the pill.
     @objc private func scrollToUnreadMention(_ sender: Any?) {
-        guard let target = capsuleTarget, let row = target.direction.nearest(of: target.rows, visible: visibleRows) else {
-            return
+        guard let target = capsuleTarget, let candidates = capsuleRows else { return }
+        let row = target.row
+        let first = table.rect(ofRow: row)
+        let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        let space = listVisibleRect.height - scrollView.contentInsets.bottom - 2 * max(first.height, clearance)
+        let stops = target.mentions ? candidates.mentions : candidates.unread
+        let step = target.direction == .above ? -1 : 1
+        var end = row
+        if var index = stops.firstIndex(of: row) {
+            while stops.indices.contains(index + step) {
+                index += step
+                guard table.rect(ofRow: stops[index]).union(first).height <= space else { break }
+                end = stops[index]
+            }
         }
-        let clearance = target.direction == .below ? mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap : 0
-        revealedRow = rows[row].id
-        revealRow(row, clearanceBelow: clearance)
+        followingUnreads = target.direction
+        revealedRow = rows[end].id
+        revealRow(end, clearanceBelow: target.direction == .below ? clearance : 0)
         updateMentionsCapsule()
     }
 

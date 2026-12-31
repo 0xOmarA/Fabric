@@ -4,26 +4,14 @@ package import AppKit
 nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
     /// A row with an unread mention lies below the visible rows: "↓ Unread mentions".
     case below
-    /// Every such row lies above them: "↑ Unread mentions".
+    /// A row with an unread mention lies above them: "↑ Unread mentions".
     case above
 
-    /// The direction of the mention rows `rows` (table rows) for the visible rows `visible`; nil when none is out of
-    /// view, so the capsule shows only while a mention is scrolled away.
-    package static func of(mentionRows rows: [Int], visible: Range<Int>) -> UnreadMentionsDirection? {
-        if rows.contains(where: { $0 >= visible.upperBound }) {
-            return .below
-        }
-        if rows.contains(where: { $0 < visible.lowerBound }) {
-            return .above
-        }
-        return nil
-    }
-
-    /// The nearest out-of-view mention row in this direction.
-    package func nearest(of rows: [Int], visible: Range<Int>) -> Int? {
+    /// Candidates are the indices collected in table order.
+    package func nearest(inOrder rows: [Int], outside visible: Range<Int>) -> Int? {
         switch self {
-        case .below: rows.filter { $0 >= visible.upperBound }.min()
-        case .above: rows.filter { $0 < visible.lowerBound }.max()
+        case .below: rows.first { $0 >= visible.upperBound }
+        case .above: rows.last { $0 < visible.lowerBound }
         }
     }
 }
