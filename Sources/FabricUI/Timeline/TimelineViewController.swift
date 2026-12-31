@@ -577,8 +577,10 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         // under its header, keeping both the question and the reply control stationary.
         let clip = TimelineClipView()
         if environment.slot == .conversation {
-            clip.rowsHeight = { [weak table] in
-                guard let table, table.numberOfRows > 0 else { return nil }
+            clip.rowsHeight = { [weak self] in
+                // Search and Activity can show a thread in this same pane.
+                guard let self, table.numberOfRows > 0 else { return nil }
+                if case .thread = model?.thread { return nil }
                 return table.rowsHeight
             }
         }

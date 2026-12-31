@@ -158,7 +158,7 @@ extension MainWindowController {
         }
         if tab != .threads { header.threadJump = nil }
         dismissMessagePickers()
-        searchField.giveWay()
+        if search?.previewing != true { searchField.giveWay() }
         if tab != .threads, let threads = threadsTab, let preparedTabs,
            threads.model?.room == preparedTabs.key.room {
             self.preparedTabs?.threadPlace = nil

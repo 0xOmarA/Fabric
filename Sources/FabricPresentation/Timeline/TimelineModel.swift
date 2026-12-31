@@ -876,6 +876,15 @@ package final class TimelineModel: Observable {
         query.parameters.opening?.applied?.anchor ?? query.parameters.anchor
     }
 
+    /// Back from a reply can reuse the page still visible in the thread panel.
+    /// The same freshness check as a warm conversation excludes a changed or
+    /// superseded page. In-flight messages need the ordinary opening read.
+    package func threadPreview(at event: EventId) -> PreparedTimelineOpening? {
+        guard case .thread = thread, anchor == .around(event), echoes.isEmpty,
+              case .loaded(let page) = storedContent, let changed = query.watchCurrentOutput() else { return nil }
+        return PreparedTimelineOpening(key: key, parameters: query.parameters, window: page, intro: nil, dirty: changed)
+    }
+
     /// How many reads of the window the model has taken, failed ones too: a list that draws the same rows from a new
     /// window (a window that grew through rows that draw nothing) asks again for what lies beyond it.
     package private(set) var windowReads: UInt64 = 0

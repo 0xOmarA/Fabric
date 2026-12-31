@@ -1922,7 +1922,9 @@ extension MainWindowController: DestinationNavigating {
         endAccountSwitchCover()
         if !keepingRoomBrowser { closeRoomBrowser() }
         searchGivesWay()
-        searchField.giveWay()
+        // The preview may finish while the next query is being typed.
+        // It belongs to search and cannot dismiss the field that opened it.
+        if search?.previewing != true { searchField.giveWay() }
         if threadCard.awaitsRoot {
             closeThread()
         }

@@ -207,6 +207,8 @@ struct SearchWindowTests {
     /// selection of the reply on that path.
     @Test func threadReplyResultOpensInItsThread() async throws {
         let open = try await ThreadCardCompositionTests.launch()
+        let shell = try #require(open.window.window)
+        Self.resize(shell, to: NSSize(width: 1320, height: 840))
         let room = open.rooms[0]
         let root = ThreadCardCompositionTests.root
         let search = try #require(open.window.search)
@@ -217,6 +219,9 @@ struct SearchWindowTests {
         await open.scene.settled { search.page.choose(card.result.record.event) }
         await open.scene.settle { open.session.shownRoom == room }
         let chosen = open.session.shownThread
+        shell.layoutIfNeeded()
+        let clip = open.window.timeline.scrollView.contentView
+        #expect(abs(clip.bounds.minY) < 1, "Short threads start at the question in both panes")
         await open.scene.settled { search.page.commitChosen() }
         let window = open.window
         await open.scene.settle {
@@ -226,6 +231,18 @@ struct SearchWindowTests {
         let committed = (open.session.shownThread, window.inspector.content, window.split.isRightCardShown)
         let marked = SearchNavigationTests.rowView(of: card.result.record.event, in: window.threadCard.timeline)?.textView.matches
         let isOpen = search.isOpen
+        await open.scene.settled { window.perform(.back) }
+        #expect(search.isOpen && search.page.chosen == card.result.record.event)
+        // A changed page may still be reading. Never expose the parent editor while it does.
+        #expect(search.presenter.arrangement == .resultsOnly || open.session.shownThread == .thread(root: root))
+        await open.commandsSettled()
+        #expect(search.presenter.arrangement == .beside)
+        #expect(open.session.shownThread == .thread(root: root))
+        #expect(window.pane.composer?.draftKey?.thread == .thread(root: root))
+        #expect(window.timeline.openThreadRoot == nil)
+        #expect(shell.firstResponder === search.page.document)
+        await open.scene.settled { window.perform(.forward) }
+        await open.scene.settle { window.inspector.content == .thread(room, root: root) && !search.isOpen }
         await open.close()
 
         #expect(card.result.record.threadRoot == root)

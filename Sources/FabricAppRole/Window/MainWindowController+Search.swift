@@ -230,6 +230,10 @@ extension MainWindowController {
             self.timeline.showFindMatches(from: beside ? search.page : nil)
         }
         presenter.arranged = { [weak self, weak presenter, weak search] in
+            // Only mark the parent while its separate panel is actually beside it.
+            if let self, let root = self.threadCard.content?.root {
+                self.timeline.openThreadRoot = self.split.isRightCardShown ? root : nil
+            }
             // Reading alongside a query must not mark newly exposed rows read.
             if let presenter, presenter.isOpen, presenter.arrangement == .beside {
                 self?.publisher.showsSearchPreview = true
@@ -1015,9 +1019,13 @@ extension MainWindowController {
         let wide = width >= SearchLayout.stackBelow
         search.recommit = parked.committed
         if wide, parked.chosenShown {
-            switch parked.way {
-            case .back: search.presenter.chose(true, windowWidth: width)
-            case .forward: search.page.reopenChosen()
+            switch (parked.way, parked.committed) {
+            case (.back, .event(_, _, let event, .thread(let root))) where event != root:
+                // The conversation underneath is the parent room. Its editor
+                // would address the room instead of the selected reply.
+                search.page.reopenChosen()
+            case (.back, _): search.presenter.chose(true, windowWidth: width)
+            case (.forward, _): search.page.reopenChosen()
             }
         }
         search.page.view.layoutSubtreeIfNeeded()
@@ -1037,6 +1045,13 @@ extension MainWindowController {
         search.previewPreparation?.cancel()
         guard case .event(let account, let room, let event, let thread) = destination, let session, session.surface.key == account else {
             presentSearchResult(destination, marks: marks, prepared: nil)
+            return
+        }
+        if case .thread = thread, let model = threadCard.timeline.model,
+           model.key == TimelineKey(account: account, room: room, thread: thread),
+           let page = model.threadPreview(at: event) {
+            search.previewPreparation = nil
+            presentSearchResult(destination, marks: marks, prepared: page)
             return
         }
         if publisher.showsSearchPreview, search.isOpen, search.presenter.arrangement == .beside,
