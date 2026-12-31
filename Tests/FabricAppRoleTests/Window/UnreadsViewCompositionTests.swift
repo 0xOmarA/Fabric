@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 @testable import FabricAppRole
 import FabricComponents
 import FabricCore
@@ -86,6 +87,35 @@ struct UnreadsViewCompositionTests {
         #expect(list.table.selectedRow == first && open.session.shownRoom == nil)
         list.showRooms()
         #expect(window.firstResponder === open.session.list.table)
+        await open.close()
+    }
+
+    @Test func aGlanceAtUnreadsKeepsTheDMLayoutUntilOpeningARoom() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, unreadIn: [0]) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: DetailsActionsCompositionTests.namedDirectChat())
+        }
+        let window = open.window
+        let host = try #require(window.window)
+        SearchWindowTests.resize(host, to: NSSize(width: 1320, height: 840))
+        await open.scene.settled { window.perform(.directMessages) }
+        await open.scene.settle { open.session.shownRoom == DetailsActionsCompositionTests.direct }
+        host.layoutIfNeeded()
+        let editor = try #require(window.pane.composer?.textView)
+        let frame = editor.convert(editor.bounds, to: nil)
+        window.openAllUnreads()
+        let list = try #require(window.unreadsList)
+        await open.scene.settle { list.firstUnread != nil }
+        host.layoutIfNeeded()
+        #expect(editor.convert(editor.bounds, to: nil) == frame)
+        list.showRooms()
+        #expect(window.unreadsList == nil && open.session.listView.tab == .directMessages)
+        #expect(open.session.shownRoom == DetailsActionsCompositionTests.direct && editor === window.pane.composer?.textView)
+        window.openAllUnreads()
+        let again = try #require(window.unreadsList)
+        await open.scene.settle { again.firstUnread != nil }
+        again.openFirst()
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        #expect(open.session.listView.tab == .home && window.unreadsList === again)
         await open.close()
     }
 

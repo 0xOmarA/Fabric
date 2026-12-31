@@ -501,6 +501,9 @@ extension MainWindowController {
             }
             // Keep the feed over the previous room throughout the local read.
             leaveActivityForConversation(in: session)
+            // A picked unread message can move the list beside its room.
+            // Change widths only when that room is ready to appear.
+            if event != nil, page == nil { session.revealResultOutsideDMs(room, keepingUnreads: true) }
             let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
             let record = event.map { NavigationRecord.event(key.account, room, $0) } ?? .room(key.account, room)
             if case .draftCard = choice { page?.rememberEditor(for: key) }
@@ -1218,13 +1221,7 @@ extension MainWindowController {
             let parked = park(search, way: .back, committed: destination, account: session.surface.key)
             searchField.clear()
             closeSearch(restore: false)
-            // The result may already be visible in a preview. Switch panes only
-            // when committing it, before its editor can receive a reply. Home can
-            // reveal any room, including one outside the loaded page of DMs.
-            if session.listView.tab == .directMessages, let room = Self.room(of: destination),
-               !session.listModel.content.items.contains(where: { $0.id == room && $0.directness == .direct }) {
-                session.chooseView(.home, restoringConversation: false, wholeAccount: true)
-            }
+            if let room = Self.room(of: destination) { session.revealResultOutsideDMs(room) }
             leaveActivityForConversation(in: session)
             threadCard.timeline.cancelMessageLanding()
             open()

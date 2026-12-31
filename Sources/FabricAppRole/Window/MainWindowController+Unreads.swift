@@ -23,7 +23,9 @@ extension MainWindowController {
             return
         }
         if browseCompactList(.unreads) { return }
-        if session.listView.tab != .home { session.chooseView(.home, restoringConversation: false) }
+        // Browsing is temporary. Keep the conversation, list width and rail
+        // selection together until a chosen destination needs a different tab.
+        if session.listView.tab == .mentions { session.chooseView(.home, restoringConversation: false) }
         if split.listItem.isCollapsed { split.toggleListPane() }
         if !session.listView.showsUnreads || unreadsList == nil {
             session.listView.showsUnreads = true
@@ -92,9 +94,6 @@ extension MainWindowController {
             guard let self, let session, self.session === session, session.ui.isLive, lockedSlots.state == .active,
                 let source, railPeek.popover?.content === source else { return }
             railPeek.close()
-            // A message jump out of Activity uncovers Home when the chosen
-            // conversation is ready. Switching here would reveal the previous draft.
-            if session.listView.tab == .directMessages { session.chooseView(.home, restoringConversation: false) }
             openUnread(destination)
         }
         source = list
@@ -132,12 +131,13 @@ extension MainWindowController {
             navigate(to: destination)
             return
         }
+        guard let session, session.surface.key == account, lockedSlots.state == .active else { return }
         guard case .main = thread else {
-            if let session, session.surface.key == account { leaveActivityForConversation(in: session) }
+            session.revealResultOutsideDMs(room, keepingUnreads: true)
+            leaveActivityForConversation(in: session)
             showEvent(event, in: room, of: account, thread: thread)
             return
         }
-        guard let session, session.surface.key == account, lockedSlots.state == .active else { return }
         openPickedRoom(room, in: session, at: event)
     }
 }

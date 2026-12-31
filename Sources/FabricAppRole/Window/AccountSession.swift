@@ -1259,8 +1259,16 @@ package final class AccountSession {
         list.table.hasKeyboardFocus ? .selection : .pointer
     }
 
+    /// A result from outside the loaded page of DMs belongs in Home.
+    /// Change the sidebar on opening the result, never while previewing it.
+    func revealResultOutsideDMs(_ room: RoomId, keepingUnreads: Bool = false) {
+        guard listView.tab == .directMessages,
+            !listModel.content.items.contains(where: { $0.id == room && $0.directness == .direct }) else { return }
+        chooseView(.home, restoringConversation: false, wholeAccount: true, showingUnreads: keepingUnreads && listView.showsUnreads)
+    }
+
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
-    package func chooseView(_ tab: RailTab, restoringConversation: Bool = true, wholeAccount: Bool = false) {
+    package func chooseView(_ tab: RailTab, restoringConversation: Bool = true, wholeAccount: Bool = false, showingUnreads: Bool = false) {
         let before = (filter: listModel.filter, tab: listView.tab)
         if wholeAccount, tab == .home, before.tab == .home {
             chooseScope(.all)
@@ -1285,6 +1293,9 @@ package final class AccountSession {
         } else {
             filter = listView.choose(tab, showing: listModel.filter)
         }
+        // A message chosen in All unreads can leave DMs. Keep the same
+        // groups and selection through the incoming list's first frame.
+        if showingUnreads { listView.showsUnreads = true }
         // An explicit destination already owns this navigation. Restoring
         // another room when the list arrives would replace that choice.
         scopeChanged = restoringConversation && (scopeChanged || tab != before.tab || filter != before.filter)
@@ -3161,7 +3172,7 @@ package final class SessionListView {
     package private(set) var tab = RailTab.home
     /// The Home view's filter while another view is shown.
     package private(set) var home = RoomListFilter.all
-    /// Whether View › All Unreads shows every conversation's unread messages in the Home list's place; choosing any
+    /// Whether View › All Unreads shows the account's unread messages over the list or in the reading pane; choosing any
     /// view, Home included, or a space ends it.
     package var showsUnreads = false
 
