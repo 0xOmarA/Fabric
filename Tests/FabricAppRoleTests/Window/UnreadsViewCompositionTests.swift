@@ -90,6 +90,30 @@ struct UnreadsViewCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func returningFromUnreadsResumesEditingAtTheOriginalCaret(thread: Bool) async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 2)
+        let host = try #require(open.window.window)
+        SearchWindowTests.resize(host, to: NSSize(width: 1320, height: 840))
+        if thread { try await ThreadCardCompositionTests.openFromRepliesBar(open) }
+        else { try await open.showRoomWithRows(open.rooms[0]) }
+        let composer = try #require(thread ? open.window.threadCard.composer : open.window.pane.composer)
+        await open.scene.settle { composer.draftRestored }
+        let editor = composer.textView
+        try #require(host.makeFirstResponder(editor))
+        editor.insertText("FirstNext", replacementRange: editor.selectedRange())
+        editor.setSelectedRange(NSRange(location: 5, length: 0))
+        open.window.openAllUnreads()
+        try #require(open.window.unreadsList != nil)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\u{1b}", host, code: 53))
+        #expect(host.firstResponder === editor && open.window.unreadsList == nil)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, modifiers: .shift, code: 36))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("a", host, code: 0))
+        #expect(editor.string == "First\naNext")
+        if thread { #expect(open.window.pane.composer?.textView.string == "") }
+        await open.close()
+    }
+
     @Test func aGlanceAtUnreadsKeepsTheDMLayoutUntilOpeningARoom() async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, unreadIn: [0]) { scene, _ in
             scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: DetailsActionsCompositionTests.namedDirectChat())

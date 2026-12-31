@@ -23,6 +23,7 @@ extension MainWindowController {
             return
         }
         if browseCompactList(.unreads) { return }
+        let editor = window?.firstResponder as? ComposerTextView
         // Browsing is temporary. Keep the conversation, list width and rail
         // selection together until a chosen destination needs a different tab.
         if session.listView.tab == .mentions { session.chooseView(.home, restoringConversation: false) }
@@ -32,7 +33,10 @@ extension MainWindowController {
             followListScope()
         }
         if let page = pane.tabContent as? UnreadsListViewController { window?.makeFirstResponder(page.keyboardTarget) }
-        else { focus.focus(.roomList) }
+        else {
+            if let editor { unreadsList?.interruptedEditor = editor }
+            focus.focus(.roomList)
+        }
     }
 
     /// The menu command also takes the reader back to conversations.
@@ -41,8 +45,14 @@ extension MainWindowController {
         if railPeek.target == .unreads {
             railPeek.close()
         } else if session.listView.showsUnreads {
+            let editor = unreadsList?.interruptedEditor
             session.listView.showsUnreads = false
             followListScope()
+            // The sidebar forwards letters but not editing commands such as
+            // Shift-Return. Rejoin the same draft at its original selection.
+            if let editor, !editor.isHiddenOrHasHiddenAncestor,
+               editor === pane.composer?.textView || editor === threadCard.composer?.textView,
+               window?.makeFirstResponder(editor) == true { return }
             if !split.listItem.isCollapsed { focus.focus(.roomList) }
         } else {
             openAllUnreads()

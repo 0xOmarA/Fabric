@@ -50,6 +50,8 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     package private(set) var entries: [Entry] = []
     var changed: () -> Void = {}
     var showRooms: () -> Void = {}
+    /// Only the editor the reader actually left can resume on dismissal.
+    weak var interruptedEditor: ComposerTextView?
     var backTitle = L10n.unreadsShowRooms()
 
     /// Follow the first visible preview, skipping collapsed conversations.
