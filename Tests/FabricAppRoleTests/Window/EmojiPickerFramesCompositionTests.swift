@@ -39,6 +39,41 @@ struct EmojiPickerFramesCompositionTests {
         #expect(selected.isEmpty)
     }
 
+    @Test func savedReactionsStayWithTheMessageAndKeepTheirExactTone() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let host = try #require(open.window.window)
+        let content = try #require(host.contentView)
+        host.setContentSize(NSSize(width: 1150, height: 800))
+        host.layoutIfNeeded()
+        let anchor = NSView()
+        content.addSubview(anchor)
+        let keys = QuickReactions(["❤️", "👍🏽", "✨"])
+        open.window.recentReactions.quick = keys
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen)
+        var chosen: [String] = []
+        picker.onChoose = { chosen.append($0) }
+        for y in [CGFloat(130), 380, 650] {
+            anchor.frame = CGRect(x: 965, y: y, width: 30, height: 54)
+            picker.show(from: anchor, placement: .reaction(rect: nil))
+            let card = picker.pickerView
+            card.layoutSubtreeIfNeeded()
+            #expect(!card.frame.intersects(anchor.frame))
+            if y != 380 { #expect(card.frame.size == EmojiPickerController.size) }
+            #expect(card.quickButtons.map(\.title) == keys.keys)
+            let thumb = try #require(card.quickButtons.first { $0.title == "👍🏽" })
+            let frame = thumb.convert(thumb.bounds, to: content)
+            #expect(abs(frame.midY - anchor.frame.midY) < 70)
+            thumb.performClick(nil)
+            #expect(!picker.isShown)
+        }
+        picker.show(from: anchor, placement: .composer)
+        #expect(picker.pickerView.quickButtons.isEmpty)
+        picker.close()
+        await open.close()
+        #expect(chosen == ["👍🏽", "👍🏽", "👍🏽"])
+    }
+
     /// Composer and reaction pickers stay clear of the toolbar while the window changes size.
     @Test(arguments: [false, true]) func emojiPickerStaysInsideTheContentArea(reaction: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -75,7 +110,14 @@ struct EmojiPickerFramesCompositionTests {
         #expect(searchFrame.minX < pickerFrame.maxX && pickerFrame.minX < searchFrame.maxX)
         #expect(!searchFrame.intersects(pickerFrame))
         #expect(pickerFrame.width == EmojiPickerController.size.width && pickerFrame.height <= EmojiPickerController.size.height)
-        #expect(expanded.size == EmojiPickerController.size)
+        // At the middle of a taller window neither side of this reaction
+        // target quite fits a full grid. The editor's picker has no such row.
+        if reaction {
+            #expect(!expanded.intersects(anchor.frame))
+            #expect(expanded.width == pickerFrame.width && expanded.height > pickerFrame.height)
+        } else {
+            #expect(expanded.size == EmojiPickerController.size)
+        }
         #expect(visible && query == "otter")
     }
 

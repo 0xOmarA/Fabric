@@ -35,6 +35,10 @@ nonisolated package struct ComposerEmojiFrames {
     /// The section headings' and the grid's inset in the list.
     package static let cellsLeading: CGFloat = 15
 
+    /// The fixed choices stay at the edge next to the message.
+    package enum QuickEdge { case top, bottom }
+    package let quick: CGRect?
+
     /// The tabs in their spoken order.
     package let tabs: [CGRect]
     /// The rule across the foot of the strip.
@@ -74,17 +78,20 @@ nonisolated package struct ComposerEmojiFrames {
     package let toneChoices: [CGRect]
 
     /// The frames for `categories` tabs, `selected` underlined, and `tones` choices.
-    package init(size: CGSize = Self.size, categories: Int, selected: Int, tones: Int) {
+    package init(size: CGSize = Self.size, categories: Int, selected: Int, tones: Int, quickEdge: QuickEdge? = nil) {
         let width = size.width
+        let height: CGFloat = 46
+        quick = quickEdge.map { edge in CGRect(x: 0, y: edge == .top ? 0 : size.height - height, width: width, height: height) }
+        let top: CGFloat = quickEdge == .top ? height : 0
         let tab = Self.tabSize
-        let tabTop = Self.stripHeight - tab.height
+        let tabTop = top + Self.stripHeight - tab.height
         tabs = (0..<categories).map { CGRect(x: Self.tabsLeading + CGFloat($0) * tab.width, y: tabTop, width: tab.width, height: tab.height) }
-        tabRule = CGRect(x: 0, y: Self.stripHeight - 1, width: width, height: 1)
-        activeTab = CGRect(x: Self.tabsLeading + CGFloat(selected) * tab.width, y: Self.stripHeight - 2, width: tab.width, height: 2)
-        searchBox = CGRect(x: 17.5, y: 56, width: width - 35, height: Self.searchHeight)
+        tabRule = CGRect(x: 0, y: top + Self.stripHeight - 1, width: width, height: 1)
+        activeTab = CGRect(x: Self.tabsLeading + CGFloat(selected) * tab.width, y: top + Self.stripHeight - 2, width: tab.width, height: 2)
+        searchBox = CGRect(x: 17.5, y: top + 56, width: width - 35, height: Self.searchHeight)
         search = CGRect(x: 10.5, y: 9.2, width: searchBox.width - 23, height: 20)
-        let footerTop = size.height - Self.footerHeight
-        grid = CGRect(x: 0, y: 99, width: width, height: max(footerTop - 99, 0))
+        let footerTop = size.height - Self.footerHeight - (quickEdge == .bottom ? height : 0)
+        grid = CGRect(x: 0, y: top + 99, width: width, height: max(footerTop - top - 99, 0))
         stickyHeading = CGRect(x: 6, y: grid.minY, width: width - 24, height: Self.pinnedHeadingHeight)
         stickyTitle = CGRect(x: 12, y: 5, width: stickyHeading.width - 26, height: 16)
         empty = CGRect(x: Self.cellsLeading, y: grid.minY + 40, width: width - 2 * Self.cellsLeading, height: 18)

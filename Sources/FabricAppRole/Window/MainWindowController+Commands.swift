@@ -555,14 +555,22 @@ extension MainWindowController: MenuCommandHandling {
                 && (anchor?.isDescendant(of: card.view) ?? true)
         }
         let row = owner?.displayedItem(of: event)?.id
-        let from = anchor ?? row.flatMap { owner?.shownRowView(of: $0) }
+        let message = row.flatMap { owner?.shownRowView(of: $0) }
+        let from = anchor ?? message
+        // The toolbar can sit above its row. Preserve its horizontal anchor
+        // but keep the picker clear of the visible words on either side.
+        var source: CGRect?
+        if let anchor, let message, let owner, anchor.isDescendant(of: owner.hoverBar) {
+            let region = anchor.bounds.union(anchor.convert(message.visibleRect, from: message))
+            source = CGRect(x: anchor.bounds.minX, y: region.minY, width: anchor.bounds.width, height: region.height)
+        }
         // Let the picker take focus synchronously, even if the reader pool is busy.
         let opening = TrackedStream<ReactionTarget>.makeStream()
         tasks.spawn {
             opening.continuation.yield(await actions.reactionTarget(event))
             opening.continuation.finish()
         }
-        let picker = session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
+        let picker = session.ui.chooseReaction(from: recentReactions.list, anchor: from, source: source, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
                 return
             }

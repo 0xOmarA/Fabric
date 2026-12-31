@@ -243,7 +243,7 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// With `showsRealPicker`, shows the app's own emoji picker from `anchor` (the window's content when nil), whose
     /// choice answers; otherwise as `chooseReaction(from:on:answer:)`.
-    func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
+    func chooseReaction(from choices: [String], anchor: NSView?, source: CGRect?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         guard showsRealPicker, let from = anchor ?? window?.contentView else {
             return chooseReaction(from: choices, on: window, answer: answer)
         }
@@ -253,7 +253,7 @@ final class ScriptedPrompts: WindowPrompting {
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen, frequentlyUsed: choices)
         picker.onChoose = { emoji in answer(.chosen(emoji)) }
         picker.onCancel = { answer(.cancelled) }
-        picker.show(from: from, placement: .reaction(rect: anchor == nil ? from.bounds.insetBy(dx: from.bounds.midX, dy: from.bounds.midY) : nil))
+        picker.show(from: from, placement: .reaction(rect: anchor == nil ? from.bounds.insetBy(dx: from.bounds.midX, dy: from.bounds.midY) : source))
         return .gone
     }
 

@@ -8,14 +8,19 @@ nonisolated package enum ReactionPickerPlacement {
         var area = window
         area.size.height -= toolbar
         if flipped { area.origin.y += toolbar }
-        let size = MenuCardViewport.fittedSize(natural, in: area)
+        var size = MenuCardViewport.fittedSize(natural, in: area)
         let gap = MenuCardViewport.margin / 2
         let below = flipped ? area.maxY - anchor.maxY : anchor.minY - area.minY
-        let fitsBelow = below >= size.height + gap + MenuCardViewport.margin
+        let above = flipped ? anchor.minY - area.minY : area.maxY - anchor.maxY
+        let margin = gap + MenuCardViewport.margin
+        let useBelow = below >= size.height + margin || below > above
+        // Scroll a shorter grid in preference to covering the message.
+        // Preserve the tabs, search field, two rows of emoji and the footer.
+        size.height = min(size.height, max(300, floor(max(above, below) - margin)))
         let y = if flipped {
-            fitsBelow ? anchor.maxY + gap : anchor.minY - gap - size.height
+            useBelow ? anchor.maxY + gap : anchor.minY - gap - size.height
         } else {
-            fitsBelow ? anchor.minY - gap - size.height : anchor.maxY + gap
+            useBelow ? anchor.minY - gap - size.height : anchor.maxY + gap
         }
         let preferred = CGPoint(x: anchor.minX, y: y)
         return CGRect(origin: MenuCardViewport.origin(preferred, size: size, in: area), size: size)

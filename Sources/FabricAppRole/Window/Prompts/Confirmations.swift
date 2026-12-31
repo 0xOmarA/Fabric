@@ -31,7 +31,7 @@ package protocol WindowPrompting: AnyObject {
     /// Offers a reaction from `anchor` (the control the request came from; the window's middle when nil): Slack's emoji
     /// picker with `choices` as Frequently used and every emoji, searchable (DESIGN.md C50); `answer` hears once.
     @discardableResult
-    func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void)
+    func chooseReaction(from choices: [String], anchor: NSView?, source: CGRect?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void)
         -> ShownPrompt
     /// Confirms a single action on a message. The preview and its action stay together.
     @discardableResult
@@ -174,7 +174,7 @@ extension WindowPrompting {
     /// Offers the reactions without an anchor (askers that draw no picker).
     @discardableResult
     package func chooseReaction(
-        from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
+        from choices: [String], anchor: NSView?, source: CGRect?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
     ) -> ShownPrompt {
         chooseReaction(from: choices, on: window, answer: answer)
     }
@@ -603,7 +603,7 @@ package final class SheetPrompts: WindowPrompting {
     /// Escape or a click outside, answers cancelled. Dismissing the prompt takes the picker down.
     @discardableResult
     package func chooseReaction(
-        from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
+        from choices: [String], anchor: NSView?, source: CGRect? = nil, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
     ) -> ShownPrompt {
         guard let window, let content = window.contentView else {
             answer(.cancelled)
@@ -621,7 +621,7 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
         }
         let size = EmojiPickerController.size
-        let rect = anchor == nil ? NSRect(x: content.bounds.midX - size.width / 2, y: content.bounds.midY, width: 0, height: 0) : nil
+        let rect = anchor == nil ? NSRect(x: content.bounds.midX - size.width / 2, y: content.bounds.midY, width: 0, height: 0) : source
         picker.show(from: anchor ?? content, placement: .reaction(rect: rect))
         guard picker.isShown else {
             answer(.cancelled)

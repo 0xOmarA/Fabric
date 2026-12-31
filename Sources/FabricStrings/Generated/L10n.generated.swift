@@ -928,6 +928,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case emojiPickerSearch
     case emojiPickerResults
     case emojiPickerFrequentlyUsed
+    case emojiPickerQuickReactions
     case emojiPickerNoMatch
     case emojiPickerSkinTone
     case emojiPickerChooseSkinTone
@@ -3513,6 +3514,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .emojiPickerSearch: return .literal("Search all emoji")
         case .emojiPickerResults: return .literal("Search results")
         case .emojiPickerFrequentlyUsed: return .literal("Frequently Used")
+        case .emojiPickerQuickReactions: return .literal("Quick reactions")
         case .emojiPickerNoMatch: return .literal("No Results")
         case .emojiPickerSkinTone: return .literal("Skin Tone")
         case .emojiPickerChooseSkinTone: return .literal("Choose your default skin tone")

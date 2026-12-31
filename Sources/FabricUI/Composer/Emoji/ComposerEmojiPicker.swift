@@ -105,6 +105,10 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
                 other.close()
             }
             TimelineHoverPreview.shared.pause(in: window)
+            pickerView.clearQuickReactions()
+            if case .reaction = placement, let owner = window.windowController as? any RecentReactionsOwner {
+                pickerView.offer(owner.recentReactions.quick) { [weak self] key in self?.choose(emoji: key) }
+            }
             if case .status = placement {
                 // Keep the sheet's field editor and its selection intact. The grid takes the keyboard
                 // in a child panel and can extend beyond the dialog's short content area.
@@ -168,6 +172,7 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
             return
         case .reaction:
             frame = ReactionPickerPlacement.frame(of: Self.size, from: source, in: bounds, toolbarHeight: toolbar, flipped: false)
+            pickerView.quickEdge = frame.midY < source.midY ? .top : .bottom
         }
         pickerView.frame = content.convert(frame, from: nil)
     }
@@ -210,10 +215,11 @@ package final class EmojiPickerController: ProgrammaticViewController, NSTextFie
 
     /// Chooses `entry`: closes, then hands it on in the skin tone kept.
     package func choose(_ entry: EmojiEntry) {
-        guard isShown else {
-            return
-        }
-        let emoji = entry.drawn(in: preferences.skinTone)
+        choose(emoji: entry.drawn(in: preferences.skinTone))
+    }
+
+    private func choose(emoji: String) {
+        guard isShown else { return }
         choosing = true
         close()
         choosing = false
@@ -449,7 +455,9 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         [previewGlyph, previewName, previewShortcode, toneHand, toneLabel].forEach(footer.addSubview)
         skinToneButton.isBordered = false
         skinToneButton.title = ""
-        skinToneButton.setAccessibilityLabel(L10n.emojiPickerSkinTone())
+        skinToneButton.setVoiceOverLabel(L10n.emojiPickerSkinTone())
+        toneHand.hideFromVoiceOver()
+        toneLabel.hideFromVoiceOver()
         skinToneButton.target = self
         skinToneButton.action = #selector(toggleToneChooser(_:))
         footer.addSubview(skinToneButton)
@@ -484,7 +492,50 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// The frames for the shown tab.
     private var frames: ComposerEmojiFrames {
-        ComposerEmojiFrames(size: bounds.size, categories: tabs.count, selected: Self.tabIndex(of: activeSection), tones: toneButtons.count)
+        ComposerEmojiFrames(size: bounds.size, categories: tabs.count, selected: Self.tabIndex(of: activeSection), tones: toneButtons.count,
+                            quickEdge: quickButtons.isEmpty ? nil : quickEdge)
+    }
+
+    /// A stable target near the message even as the order in Frequently Used changes.
+    /// Use the exact saved keys, including their chosen skin tones, like the toolbar.
+    fileprivate var quickEdge: ComposerEmojiFrames.QuickEdge = .bottom {
+        didSet {
+            if oldValue != quickEdge { needsLayout = true; needsDisplay = true }
+        }
+    }
+    private var quickTitle: NSTextField?
+    package private(set) var quickButtons: [ContentButton] = []
+
+    fileprivate func clearQuickReactions() {
+        quickTitle?.removeFromSuperview()
+        quickTitle = nil
+        quickButtons.forEach { $0.removeFromSuperview() }
+        quickButtons.removeAll()
+        chooseQuick = nil
+    }
+
+    fileprivate func offer(_ reactions: QuickReactions, choose: @escaping (String) -> Void) {
+        let title = ComposerPickerText.label(font: FabricFont.font(.pickerSection), ink: FabricColor.color(.metaText), text: L10n.emojiPickerQuickReactions())
+        addSubview(title, positioned: .below, relativeTo: toneChooser)
+        quickTitle = title
+        for key in reactions.keys {
+            let button = ContentButton(title: key, style: .plain, font: FabricFont.font(size: 22, weight: .regular, design: .standard))
+            button.setVoiceOverLabel(L10n.actionsReactWith(key: key))
+            button.activatesFocusedReturn = true
+            button.target = self
+            button.action = #selector(react(_:))
+            quickButtons.append(button)
+            addSubview(button, positioned: .below, relativeTo: toneChooser)
+        }
+        chooseQuick = choose
+        needsLayout = true
+    }
+
+    private var chooseQuick: ((String) -> Void)?
+
+    @objc private func react(_ sender: NSButton) {
+        guard quickButtons.contains(where: { $0 === sender }) else { return }
+        chooseQuick?(sender.title)
     }
 
     /// Places the strip, the field, the list, the footer and the chooser.
@@ -498,6 +549,13 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         tabUnderline.frame = frames.activeTab
         searchBox.frame = frames.searchBox
         search.frame = frames.search
+        if let quickTitle, let row = frames.quick {
+            let start = floor(row.midX - 40)
+            quickTitle.frame = CGRect(x: 18, y: row.midY - 9, width: max(0, start - 21), height: 18)
+            for (index, item) in quickButtons.enumerated() {
+                item.frame = CGRect(x: start + 52 * CGFloat(index), y: row.midY - 19, width: 48, height: 38)
+            }
+        }
         scroll.frame = frames.grid
         grid.frame = CGRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(grid.layout.height, scroll.contentSize.height))
         stickyHeading.frame = frames.stickyHeading
@@ -529,6 +587,10 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         FabricColor.color(.pickerFooterRule).setFill()
         CGRect(x: frames.footer.minX, y: frames.footer.minY, width: frames.footer.width, height: 1).fill(using: .sourceOver)
         FabricColor.color(.pickerTabRule).setFill()
+        if let band = frames.quick {
+            let y = band.minY == 0 ? band.maxY - 1 : band.minY
+            CGRect(x: 0, y: y, width: band.width, height: 1).fill(using: .sourceOver)
+        }
         frames.tabRule.fill(using: .sourceOver)
         drawPickerSearch(search, in: searchBox)
         NSGraphicsContext.restoreGraphicsState()

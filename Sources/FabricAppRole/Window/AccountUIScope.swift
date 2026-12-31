@@ -369,9 +369,9 @@ package final class AccountUIScope {
 
     /// Offers a reaction from `anchor` on `window` for the account (Slack's emoji picker); as `confirm`.
     @discardableResult
-    package func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt? {
+    package func chooseReaction(from choices: [String], anchor: NSView?, source: CGRect?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt? {
         return ask(.question) { [prompts] answered in
-            prompts.chooseReaction(from: choices, anchor: anchor, on: window) { choice in
+            prompts.chooseReaction(from: choices, anchor: anchor, source: source, on: window) { choice in
                 answered { answer(choice) }
             }
         }
