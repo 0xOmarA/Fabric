@@ -53,4 +53,32 @@ struct DraftMarkTests {
         #expect(row.spokenLabel?.hasSuffix(", " + L10n.a11yRoomDraft()) == true)
         #expect(selected.partFrames.trailing.isEmpty && selected.spokenLabel?.hasSuffix(L10n.a11yRoomDraft()) == false)
     }
+
+    @Test func aDraftPressBelongsOnlyToTheVisiblePencil() throws {
+        let first = try SidebarListTests.item("Kitchen")
+        let second = try SidebarListTests.item("Garden")
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 130), styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let row = RoomListRowView(frame: CGRect(x: 0, y: 45, width: 300, height: 28))
+        window.contentView?.addSubview(row)
+        var opened: [RoomId] = []
+        row.resumeDraft = { opened.append($0) }
+        func pencil(for item: RoomListItem) throws -> NSButton {
+            row.configure(item, density: .compact, locale: Locale(identifier: "en_US"), avatars: RecordingRoomAvatars(), draft: true)
+            row.layoutSubtreeIfNeeded()
+            let frame = try #require(row.partFrames.trailing.first)
+            let point = row.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+            return try #require(window.contentView?.hitTest(point) as? NSButton)
+        }
+        let previous = try pencil(for: first)
+        row.isSelected = true
+        row.isSelected = false
+        _ = try pencil(for: first)
+        let next = try pencil(for: second)
+        previous.performClick(nil)
+        #expect(opened.isEmpty)
+        next.performClick(nil)
+        #expect(opened == [second.id])
+    }
 }

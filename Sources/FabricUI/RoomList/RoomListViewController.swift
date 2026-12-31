@@ -198,6 +198,8 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
     }
     /// Opens a link's page, for a click, Return or VoiceOver's press on it; the window sets it.
     package var openLink: (SidebarLink) -> Void = { _ in }
+    /// The pencil is a choice to continue writing. A normal row press opens the conversation.
+    package var resumeDraft: ((RoomId) -> Void)?
     /// A conversation can already be selected while Threads, Pins or Files
     /// occupies its pane. An explicit press then reveals the existing messages.
     package var revealMessages: (RoomId) -> Bool = { _ in false }
@@ -2519,6 +2521,7 @@ package final class RoomListViewController: ProgrammaticViewController, FrameCli
         view.windowKey = windowKey
         view.sidebarPalette = sidebarPalette
         view.findResult = findingDirect
+        view.resumeDraft = resumeDraft
         let room = item.id
         view.onNameLines = density == .standard ? { [weak self] lines, width in self?.noteNameLines(lines, of: room, at: width) } : nil
         view.readAction = density == .standard ? readAction(for: rows[index]) : nil

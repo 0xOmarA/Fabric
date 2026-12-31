@@ -1145,6 +1145,10 @@ package final class MainWindowController: NSWindowController {
         peoplePhotos.use(session.avatars)
         followRecentEmoji(of: session)
         session.sidebar.surfaceChanged = { [weak self] in self?.windowHealth.refreshSidebarPalette() }
+        session.list.resumeDraft = { [weak self, weak session] room in
+            guard let self, let session, self.session === session else { return }
+            resumeSidebarDraft(in: room, session: session)
+        }
         sidebar.show(session.sidebar)
         railPeek.close()
         session.list.spaceMenu = { [weak self] space in

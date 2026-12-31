@@ -26,6 +26,70 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
     @Test(arguments: [false, true])
+    func sidebarPencilContinuesInTheExactEditor(reply: Bool) async throws {
+        let open = try await ThreadsPageCompositionTests.launch()
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let keeper = try #require(controller.draftKeeper)
+        let key = TimelineKey(account: open.account.key, room: open.rooms[0], thread: reply ? .thread(root: ThreadsPageCompositionTests.theirs) : .main)
+        try await keeper.save(Self.document("For the guide"), for: key)
+        try await open.showRoomWithRows(open.rooms[1])
+        let list = open.session.list
+        await open.scene.settle { open.session.draftCounts[key] == 1 }
+        window.layoutIfNeeded()
+        let index = try #require(list.row(of: key.room))
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
+        row.layoutSubtreeIfNeeded()
+        let button = try #require(row.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityLabel()?.hasPrefix("Resume draft, ") == true })
+        let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        let target = window.contentView?.hitTest(point)
+        #expect(target === button)
+        button.performClick(nil)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("s", window, code: 1))
+        await open.commandsSettled()
+        let editor = reply ? controller.threadCard.composer : controller.pane.composer
+        let destination = editor?.draftKey
+        let focused = window.firstResponder === editor?.textView
+        let text = editor?.textView.string
+        let other = controller.pane.composer?.textView.string
+        await open.close()
+
+        #expect(destination == key && focused)
+        #expect(text == "For the guides")
+        if reply { #expect(other == "") }
+    }
+
+    @Test func aPencilWithSeveralDestinationsOffersOnlyTheRoomsDrafts() async throws {
+        let open = try await ThreadsPageCompositionTests.launch()
+        let keeper = try #require(open.window.draftKeeper)
+        let room = open.rooms[0]
+        let main = TimelineKey(account: open.account.key, room: room, thread: .main)
+        let reply = TimelineKey(account: open.account.key, room: room, thread: .thread(root: ThreadsPageCompositionTests.theirs))
+        try await keeper.save(Self.document("Call the team"), for: main)
+        try await keeper.save(Self.document("Ask about the labels"), for: reply)
+        try await open.showRoomWithRows(open.rooms[1])
+        await open.scene.settle { open.session.draftCounts[main] == 1 && open.session.draftCounts[reply] == 1 }
+        let window = try #require(open.window.window)
+        window.layoutIfNeeded()
+        open.session.list.resumeDraft?(room)
+        _ = open.window.startNavigation()
+        await open.commandsSettled()
+        #expect(MenuCard.showing(in: window) == nil)
+        open.session.list.resumeDraft?(room)
+        await open.scene.settle { MenuCard.showing(in: window) != nil }
+        let card = try #require(MenuCard.showing(in: window))
+        let options = card.view.cardMenu.items.map(\.title)
+        let stayed = open.session.shownRoom == open.rooms[1]
+        card.close(.cancelled)
+        await open.close()
+
+        #expect(stayed)
+        #expect(options.count == 2)
+        #expect(options.first == "Call the team")
+        #expect(options.last?.contains("Thread") == true && options.last?.contains("Ask about the labels") == true)
+    }
+
+    @Test(arguments: [false, true])
     func pickingAnEarlierCardImmediatelyContinuesOnlyThatMessage(alreadyOpen: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let controller = open.window

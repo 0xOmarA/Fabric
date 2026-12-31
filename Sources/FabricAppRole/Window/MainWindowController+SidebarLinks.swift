@@ -6,6 +6,7 @@ internal import FabricMedia
 internal import FabricPresentation
 internal import FabricRichText
 internal import FabricStrings
+internal import FabricSync
 internal import FabricUI
 
 /// The links atop the Home list (DESIGN.md 3.4.3), Slack's sidebar links to its account pages: each opens its page in
@@ -128,7 +129,7 @@ extension MainWindowController {
             rooms: { [weak session] in session?.list.displayed ?? [] })
         let actions = DraftsPageController.Actions(
             openDraft: { [weak self] draft, index in
-                self?.openDraftFromPage(draft.key, choice: .draftCard(draft, offset: index))
+                self?.openDraft(draft.key, choice: .draftCard(draft, offset: index))
             },
             reviewDraft: { [weak self] draft, name, standing in self?.reviewDraft(draft, in: name, standing: standing) },
             openSent: { [weak self] message in self?.openSentFromPage(message) },
@@ -217,24 +218,62 @@ extension MainWindowController {
     @objc private func viewDraftConversation() {
         guard case .reviewDraft(let room) = form?.kind, let session, session.surface.key == form?.account else { return }
         closeForm()
-        openDraftFromPage(TimelineKey(account: session.surface.key, room: room, thread: .main))
+        openDraft(TimelineKey(account: session.surface.key, room: room, thread: .main))
     }
 
-    /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard
-    /// there: the page gives way, as any navigation makes it.
-    private func openDraftFromPage(_ key: TimelineKey, choice: ReturningComposer.Intent = .resume) {
+    /// One pencil can stand for a conversation, a thread, or several separate messages.
+    /// Only resume directly when the writer has made an unambiguous choice.
+    func resumeSidebarDraft(in room: RoomId, session: AccountSession) {
+        guard self.session === session, session.drawsInWindow, lockedSlots.state == .active,
+              session.list.draftRooms.contains(room) else { return }
+        let matches = session.draftCounts.filter { $0.key.room == room }
+        if matches.count == 1, let (key, count) = matches.first, count == 1 {
+            openDraft(key, fromSidebar: true)
+            return
+        }
+        // Read excerpts only on an explicit request. Never put draft text on a
+        // hover or announce other rooms' drafts when reading the sidebar.
+        guard let keeper = draftKeeper, let index = session.list.row(of: room),
+              let row = session.list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView else { return }
+        let ticket = navigationTicket
+        tasks.spawn { [weak self, weak session, weak row] in
+            guard let session, let drafts = try? await keeper.drafts(of: session.surface.key),
+                  let self, let row, row.item?.id == room, row.item?.standing == .member,
+                  !row.isHiddenOrHasHiddenAncestor, self.session === session, session.drawsInWindow,
+                  isLatestNavigation(ticket), lockedSlots.state == .active, MenuCard.showing(in: window) == nil else { return }
+            let menu = NSMenu()
+            // Main messages stay first even just after editing a thread reply.
+            let choices = drafts.filter { $0.key.room == room }.sorted { $0.key.thread == .main && $1.key.thread != .main }
+            for draft in choices {
+                for offset in 0...draft.earlierCount {
+                    guard let note = keeper.message(offset, in: draft) else { continue }
+                    let text = ComposerReplyPreview.excerpt(note.document, files: note.fileNames)
+                    let words = note.poll == nil ? text.revealForDisplay() : L10n.previewPoll(question: text)
+                    let preview = words.isEmpty ? L10n.draftsPageEditDraft() : words
+                    let title = draft.key.thread == .main ? preview : L10n.searchIsThread() + " · " + preview
+                    menu.addItem(DetailsMenuItem(title: title) { [weak self, weak session] in
+                        guard let self, let session, self.session === session, session.drawsInWindow,
+                              isLatestNavigation(ticket), lockedSlots.state == .active, session.draftCounts[draft.key] != nil else { return }
+                        openDraft(draft.key, fromSidebar: true, choice: .draftCard(draft, offset: offset))
+                    })
+                }
+            }
+            MenuCard.show(menu, from: row, placement: .besideAvatar)
+        }
+    }
+
+    /// A pencil and a draft card resume the same editor. Only the card belongs
+    /// to a particular Drafts & sent visit that can be restored with Back.
+    private func openDraft(_ key: TimelineKey, fromSidebar: Bool = false, choice: ReturningComposer.Intent = .resume) {
         guard let session, session.surface.key == key.account else { return }
+        let page = fromSidebar ? nil : draftsPage
         switch key.thread {
         case .main:
-            openPickedRoom(key.room, in: session, resumeDraft: true, fromPage: draftsPage, choice: choice)
+            openPickedRoom(key.room, in: session, resumeDraft: true, fromPage: page, choice: choice)
         case .thread(let root):
             let conversation = TimelineKey(account: key.account, room: key.room, thread: .main)
-            if let page = draftsPage {
-                openPageThread(root, at: nil, in: conversation, from: page)
-                return
-            }
-            _ = startNavigation()
-            openThread(root, in: conversation)
+            let source: NSViewController = page ?? session.list
+            openPageThread(root, at: nil, in: conversation, from: source)
         }
     }
 
@@ -249,24 +288,24 @@ extension MainWindowController {
         let surface = session.surface
         let live = pane.composer.flatMap { $0.draftKey == key ? $0 : nil }
         if draft.poll != nil || live?.pollDraft != nil || draft.attachments.contains(where: \.needsFile) {
-            openDraftFromPage(key)
+            openDraft(key)
             return
         }
         if let files = draft.files {
             guard session.capabilities.offers(.sendAttachment) else {
-                openDraftFromPage(key)
+                openDraft(key)
                 return
             }
             // Check before even reading sizes. A file may have disappeared,
             // and its reminder belongs in the editor with the rest of the draft.
             if let live {
                 guard live.requireCurrentFiles() else {
-                    openDraftFromPage(key)
+                    openDraft(key)
                     return
                 }
             } else if let checked = ComposerAttachment.markingChanges(in: files.items) {
                 keeper.keepFiles(checked, for: key)
-                openDraftFromPage(key)
+                openDraft(key)
                 return
             }
             let limit = surface.media.uploadLimit
@@ -277,7 +316,7 @@ extension MainWindowController {
                     return
                 }
                 if let limit, bytes > limit {
-                    openDraftFromPage(key)
+                    openDraft(key)
                     return
                 }
             }
@@ -286,11 +325,11 @@ extension MainWindowController {
         // a second model leaves the sent words and chips waiting for another Return.
         if let live {
             guard live.textView.document == document, live.attachments == draft.attachments, live.model.mode == live.model.restingMode else {
-                openDraftFromPage(key)
+                openDraft(key)
                 return
             }
             live.send()
-            if live.attachments.contains(where: \.needsFile) { openDraftFromPage(key) }
+            if live.attachments.contains(where: \.needsFile) { openDraft(key) }
             return
         }
         let model = ComposerModel(
@@ -314,7 +353,7 @@ extension MainWindowController {
                 try? await keeper.delete(key)
                 return
             }
-            self?.openDraftFromPage(key)
+            self?.openDraft(key)
         }
     }
 

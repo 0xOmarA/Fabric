@@ -78,6 +78,9 @@ extension MainWindowController {
             commit()?.openFromConversationList(room, origin: origin, fromPeek: true)
         }
         source = list
+        list.resumeDraft = { [weak self] room in
+            if let session = commit() { self?.resumeSidebarDraft(in: room, session: session) }
+        }
         list.openLink = { [weak self] link in
             if commit() != nil { self?.openSidebarLink(link) }
         }

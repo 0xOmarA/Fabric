@@ -49,6 +49,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private var memberStack: MemberStackView?
     /// Whether the conversation holds an unsent draft, in the room or one of its threads (C-241).
     private var hasDraft = false
+    var resumeDraft: ((RoomId) -> Void)?
+    private var draftButton: IconButton?
     /// The name.
     private let name = RowLabel()
     /// The full title used to fit the compact label again when the pane changes width.
@@ -534,6 +536,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         hasDraft = draft
         configurationCount &+= 1
         let previous = self.item
+        if previous?.id != item.id || !draft { removeDraftButton() }
         let sourceChanged = photoSource !== avatars
         photoSource = avatars
         self.item = item
@@ -848,6 +851,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // The open Home conversation shows its draft in its composer; its row draws no pencil (C-241).
         // Slack's DMs page keeps the open conversation's pencil after its time.
         trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && (row == .unselected || density == .standard))
+        // The glyph is remade after a selection. Recreate its target above it too.
+        if !trailing.contains(.draft) { removeDraftButton() }
         while trailingViews.count > trailing.count {
             trailingViews.removeLast().removeFromSuperview()
         }
@@ -1092,6 +1097,47 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         layoutSwipe()
         LayoutMirror(self).apply(to: placed)
         placed = []
+        layoutDraftButton()
+    }
+
+    /// The mark already follows the heading, badges, theme and reading direction.
+    /// Give it a press area without taking any more room from the name.
+    private func layoutDraftButton() {
+        guard resumeDraft != nil, !findResult, swipeActionsView == nil,
+              let index = trailing.firstIndex(of: .draft), !trailingViews[index].isHidden,
+              !trailingViews[index].frame.isEmpty else {
+            draftButton?.isHidden = true
+            return
+        }
+        let mark = trailingViews[index]
+        let button: IconButton
+        if let draftButton {
+            button = draftButton
+        } else {
+            button = IconButton(image: nil, label: L10n.newMessageResumeDraft())
+            button.identifier = Self.actionsIdentifier
+            button.target = self
+            button.action = #selector(resumeClicked(_:))
+            addSubview(button)
+            draftButton = button
+        }
+        let spoken = [L10n.newMessageResumeDraft(), roomTitle, item?.addressLabel?.full].compactMap { $0 }.joined(separator: ", ")
+        if button.accessibilityLabel() != spoken { button.setVoiceOverLabel(spoken) }
+        let ink = mark.contentTintColor ?? .labelColor
+        button.colours = IconButtonColours(ink: ink, hover: ink.withAlphaComponent(0.14), pressed: ink.withAlphaComponent(0.24))
+        let side = min(26, bounds.height)
+        button.frame = CGRect(x: mark.frame.midX - side / 2, y: mark.frame.midY - side / 2, width: side, height: side).intersection(bounds)
+        button.isHidden = false
+    }
+
+    @objc private func resumeClicked(_ sender: NSButton) {
+        guard sender === draftButton, !sender.isHiddenOrHasHiddenAncestor, hasDraft, let item, item.standing == .member else { return }
+        resumeDraft?(item.id)
+    }
+
+    private func removeDraftButton() {
+        draftButton?.removeFromSuperview()
+        draftButton = nil
     }
 
     /// Prefer the whole handle. If there is not enough room, keep the part
@@ -1503,6 +1549,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         memberStack?.second.releasePhoto()
         memberStack?.isHidden = true
         findResult = false
+        removeDraftButton()
+        resumeDraft = nil
         item = nil
         invitationDeclineStatus = nil
         hovered = false

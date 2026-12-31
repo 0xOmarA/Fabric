@@ -27,7 +27,14 @@ extension MainWindowController {
             return nil
         }
         switch row {
-        case .room(let item, let section): return roomMenu(of: item, in: section, session: session)
+        case .room(let item, let section):
+            let menu = roomMenu(of: item, in: section, session: session)
+            let list = source ?? session.list
+            if item.standing == .member, section != .invitations, list.draftRooms.contains(item.id), let resume = list.resumeDraft {
+                let room = item.id
+                menu?.insertItem(DetailsMenuItem(title: L10n.newMessageResumeDraft()) { resume(room) }, at: 0)
+            }
+            return menu
         case .header(let header): return sectionMenu(of: header.section, list: source ?? session.list, session: session)
         case .add(let section): return addMenu(of: section)
         case .link, .divider: return nil

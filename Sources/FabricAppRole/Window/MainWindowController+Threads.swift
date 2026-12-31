@@ -389,17 +389,23 @@ extension MainWindowController {
         let room = conversation.room
         let jump = event.map { ThreadCardJump(event: $0, landing: .select) }
         let moving = session.shownRoom != room
-        let ticket = startNavigation(keepingRoomBrowser: moving)
+        let sidebar = page === session.list
+        let ticket = startNavigation(keepingRoomBrowser: moving && !sidebar)
         guard moving else {
             openThread(root, in: conversation, jump: jump, navigation: ticket)
             return
+        }
+        if sidebar, let shell = window as? ShellWindow, !shell.isComposing, !shell.isUnderSheet {
+            let draft = TimelineKey(account: conversation.account, room: room, thread: .thread(root: root))
+            shell.makeFirstResponder(nil)
+            shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft, edit: threadCard.timeline.returningEdit(for: draft))
         }
         let tab = draftsPage?.tab
         tasks.spawn { [weak self, weak session, weak page] in
             guard let session else { return }
             let openings = await Self.threadOpenings(in: session, room: room, root: root)
             guard let self, let page, isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active,
-                  isSignedIn(conversation.account), threadsPage === page || (draftsPage === page && draftsPage?.tab == tab) else { return }
+                  isSignedIn(conversation.account), sidebar || threadsPage === page || (draftsPage === page && draftsPage?.tab == tab) else { return }
             closeRoomBrowser()
             openThread(root, in: conversation, jump: jump, navigation: ticket, openings: openings)
         }

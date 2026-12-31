@@ -486,7 +486,10 @@ extension MainWindowController {
         let ticket = startNavigation(keepingRoomBrowser: page != nil)
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
-        let intent: ReturningComposer.Intent = page == nil ? .jump(following: text, answering: answering) : (answering ? .answer : choice)
+        let intent: ReturningComposer.Intent
+        if case .draftCard = choice { intent = choice }
+        else if page == nil { intent = .jump(following: text, answering: answering) }
+        else { intent = answering ? .answer : choice }
         let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: intent)
         shell.returningComposer = input
         let land: (PreparedTimelineOpening?) -> Void = { [weak self, weak session, weak shell, weak input, weak page] opening in
