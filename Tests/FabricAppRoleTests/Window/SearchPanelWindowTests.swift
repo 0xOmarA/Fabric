@@ -233,7 +233,7 @@ struct SearchPanelWindowTests {
         composer.textView.insertText("Unfinished proposal", replacementRange: composer.textView.selectedRange())
         composer.keepDraftNow()
         try await open.showRoomWithRows(open.rooms[1])
-        await open.scene.settle { open.window.pane.composerSurface.draftDestinations.contains(key) }
+        await open.scene.settle { open.window.pane.composerSurface.draftCounts[key] != nil }
         #expect(window.shortcuts.perform("navigation.switcher"))
         await Self.typeWithoutRefocusing("Room 0", open, field)
         let match = try #require(field.driver.panel.rowViews.first)

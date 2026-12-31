@@ -2,6 +2,7 @@ package import FabricCore
 internal import FabricPresentation
 package import FabricRichText
 package import FabricStore
+package import Foundation
 internal import os
 
 /// The window's drafts over `ui.sqlite` (ES 1.8.6 rule 8): text typed into a message box is never lost by showing
@@ -142,22 +143,30 @@ package final class DraftKeeper: DraftStoring {
     /// same entries even when captions or file names are identical. No paths are persisted.
     func chooseFiles(at index: Int, from earlier: EarlierMessage, settingAside current: DraftFiles?,
                      in remaining: EarlierMessage?, for key: TimelineKey) -> DraftFiles? {
-        var selected: DraftFiles?
+        let files = filesForEntry(index, in: earlier, for: key)
+        removeEntries([index], in: earlier, for: key)
+        if let current, let remaining { earlierFiles[key, default: []].append((remaining, current)) }
+        selections[key] = nil
+        return files
+    }
+
+    private func filesForEntry(_ index: Int, in earlier: EarlierMessage, for key: TimelineKey) -> DraftFiles? {
+        earlierFiles[key]?.first { kept in
+            earlier.count - kept.message.count == index && earlier.includes(kept.message)
+        }?.files
+    }
+
+    /// An entry is identified by the unchanged run of messages from it to the oldest.
+    /// Removing a message shortens the runs above it, whether it was opened or discarded.
+    private func removeEntries(_ offsets: IndexSet, in earlier: EarlierMessage, for key: TimelineKey) {
         var pending: [HeldFiles] = []
         for kept in earlierFiles[key] ?? [] where earlier.includes(kept.message) {
             let start = earlier.count - kept.message.count
-            if index == start {
-                selected = kept.files
-            } else if index > start, let shortened = kept.message.removing(index - start) {
-                pending.append((shortened, kept.files))
-            } else {
-                pending.append(kept)
-            }
+            guard !offsets.contains(start) else { continue }
+            let local = IndexSet(offsets.compactMap { $0 > start ? $0 - start : nil })
+            if let message = kept.message.removing(local) { pending.append((message, kept.files)) }
         }
-        if let current, let remaining { pending.append((remaining, current)) }
         earlierFiles[key] = pending.isEmpty ? nil : pending
-        selections[key] = nil
-        return selected
     }
 
     /// End the earlier selection's ownership before a new message can
@@ -317,13 +326,34 @@ package final class DraftKeeper: DraftStoring {
         fireWaiters(of: key)
     }
 
-    /// Discard only the message confirmed on Drafts & sent. Keep an earlier note.
-    package func discard(_ draft: DraftListing) async throws {
-        if let held = draft.position?.earlier, let previous = held.read() {
-            reinstateFiles(for: held, in: draft.key)
-            try await save(previous.document, position: previous.position, for: draft.key)
+    /// One card for each message. The first card is the saved editor. The rest have no
+    /// independent timestamps and must never inherit that editor's file selection.
+    package func message(_ offset: Int, in draft: DraftListing) -> DraftListing? {
+        if offset == 0 { return draft }
+        guard let earlier = draft.position?.earlier, let item = earlier.entry(at: offset - 1) else { return nil }
+        var result = DraftListing(key: draft.key, document: item.document, savedAt: draft.savedAt, position: item.position)
+        result.files = filesForEntry(offset - 1, in: earlier, for: draft.key)
+        return result
+    }
+
+    /// Apply the whole selection in one save per conversation. Never delete an
+    /// unselected message by saving a different intermediate version over it.
+    package func discard(_ draft: DraftListing, offsets: IndexSet = [0]) async throws {
+        let key = draft.key
+        guard !offsets.isEmpty, (offsets.last ?? 0) <= draft.earlierCount else { return }
+        let older = IndexSet(offsets.compactMap { $0 == 0 ? nil : $0 - 1 })
+        let earlier = draft.position?.earlier
+        let remaining = earlier?.removing(older)
+        if let earlier { removeEntries(older, in: earlier, for: key) }
+        if !offsets.contains(0) {
+            try await save(draft.document, position: draft.position?.keeping(remaining), for: key)
+        } else if let remaining {
+            guard let previous = remaining.read() else { return }
+            selections[key] = files(for: remaining, in: key)
+            try await save(previous.document, position: previous.position, for: key)
         } else {
-            try await delete(draft.key)
+            selections[key] = nil
+            try await delete(key)
         }
     }
 

@@ -307,9 +307,6 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package var hasEarlierMessage: Bool { position?.earlier != nil }
     package var earlierCount: Int { position?.earlier?.count ?? 0 }
     package var needsReview: Bool { position?.needsReview == true }
-    package var earlierQuote: UserText? {
-        position?.earlier?.read().map { ComposerReplyPreview.excerpt($0.document, files: $0.position?.fileNames ?? []) }
-    }
     /// Caret movement is harmless. A different message, held note, choice
     /// of files or poll invalidates actions offered for the earlier card.
     package func stillMatches(_ draft: DraftListing) -> Bool {

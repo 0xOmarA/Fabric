@@ -13,7 +13,7 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import Foundation
 import Testing
 
@@ -25,6 +25,115 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
+    @Test(arguments: [false, true])
+    func pickingAnEarlierCardImmediatelyContinuesOnlyThatMessage(alreadyOpen: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[0])
+        let writer = try #require(controller.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("Where should we meet?", replacementRange: writer.textView.selectedRange())
+        try #require(writer.setDraftAside())
+        writer.textView.insertText("Make the second show", replacementRange: writer.textView.selectedRange())
+        if !alreadyOpen { try await open.showRoomWithRows(open.rooms[1]) }
+        controller.presentDraftsPage()
+        let page = try #require(controller.draftsPage)
+        await open.scene.settle { page.drafts.loaded }
+        let cards = page.drafts.rows.compactMap { row -> DraftsPageCard? in
+            if case .card(let card) = row { return card }
+            return nil
+        }
+        #expect(cards.map(\.text) == ["Make the second show", "Where should we meet?"])
+        if let last = cards.last {
+            page.drafts.table.selectRowIndexes(IndexSet(integer: cards.count - 1), byExtendingSelection: false)
+            page.drafts.open(last)
+            window.sendEvent(try ComposerFocusRealWindowTests.key("y", window, code: 16))
+            await open.commandsSettled()
+            #expect(controller.pane.composer?.textView.string == "Where should we meet?y")
+            #expect(controller.pane.composerSurface.noticeRow.sentence.stringValue.contains("Make the second show"))
+            #expect(open.session.list.draftCount == 2)
+            controller.perform(.back)
+            await open.scene.settle { controller.draftsPage?.drafts.loaded == true }
+            let restored = try #require(controller.draftsPage?.drafts)
+            let selection = restored.table.selectedRow
+            let selected = restored.rows.indices.contains(selection) ? restored.rows[selection] : nil
+            guard case .card(let chosen) = selected else {
+                await open.close()
+                Issue.record("Back lost the draft selection")
+                return
+            }
+            #expect(chosen.text == "Where should we meet?y")
+        }
+        await open.close()
+    }
+
+    @Test func deletingAnEarlierCardKeepsTheCurrentMessageAndItsFiles() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let writer = try #require(open.window.pane.composer)
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("Earlier trip", replacementRange: writer.textView.selectedRange())
+        try #require(writer.setDraftAside())
+        writer.textView.insertText("Evening trip", replacementRange: writer.textView.selectedRange())
+        let file = ComposerAttachment.file(URL(fileURLWithPath: "/night/Tickets.pdf"))
+        writer.attach([file])
+        open.window.presentDraftsPage()
+        let page = try #require(open.window.draftsPage)
+        await open.scene.settle { page.drafts.loaded }
+        if case .card(let card) = page.drafts.rows.last, card.text == "Earlier trip" {
+            open.scene.prompts.confirmation = .confirmed
+            page.drafts.delete(card)
+            let question = try #require(open.scene.prompts.confirmations.last)
+            #expect(question.detail.contains("Earlier trip") && !question.detail.contains("Evening trip"))
+            await open.scene.settle { page.drafts.rows.count == 1 }
+            #expect(writer.textView.string == "Evening trip" && writer.attachments == [file] && writer.earlierMessage == nil)
+            let current = try await open.window.draftKeeper?.drafts(of: open.account.key)
+            #expect(current?.first?.document == Self.document("Evening trip") && current?.first?.attachments == [file])
+            #expect(current?.first?.hasEarlierMessage == false)
+        } else {
+            Issue.record("Earlier trip has no independent card")
+        }
+        await open.close()
+    }
+
+    @Test(arguments: [false, true])
+    func twoCheckedMessagesNeverDeleteTheThirdOrAnEditUnderTheQuestion(changeDuringConfirmation: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let writer = try #require(open.window.pane.composer)
+        let keeper = try #require(open.window.draftKeeper)
+        let key = try #require(writer.draftKey)
+        await open.scene.settle { writer.draftRestored }
+        for name in ["Sunday", "Monday", "Tuesday"] {
+            writer.textView.insertText(name, replacementRange: writer.textView.selectedRange())
+            if name != "Tuesday" { try #require(writer.setDraftAside(whenOpening: true)) }
+        }
+        open.window.presentDraftsPage()
+        let page = try #require(open.window.draftsPage)
+        await open.scene.settle { page.drafts.loaded }
+        let rows = page.drafts.rows
+        try #require(rows.count == 3)
+        page.editButton.performClick(nil)
+        for case .card(let card) in rows where card.text != "Monday" { page.drafts.open(card) }
+        let prompts = open.scene.prompts
+        prompts.holds = true
+        page.deleteChosenButton.performClick(nil)
+        let pending = try #require(prompts.open("Delete 2 drafts?").first)
+        if changeDuringConfirmation {
+            try await keeper.save(Self.document("Wednesday instead"), for: key)
+            await open.scene.settle { page.drafts.rows.count == 1 }
+        }
+        pending.answer(.confirmed)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+        _ = await open.scene.rest()
+        let final = try await keeper.drafts(of: open.account.key)
+        #expect(final.count == 1 && final.first?.document == Self.document(changeDuringConfirmation ? "Wednesday instead" : "Monday"))
+        #expect(final.first?.earlierCount == 0)
+        #expect(page.selection.chosen.isEmpty)
+        await open.close()
+    }
+
     @Test func answerFirstPollReturnsToItsEditorAndHasNoPlainMessageSend() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = open.window
@@ -671,7 +780,7 @@ struct DraftsNeverLostCompositionTests {
         window.closeThread()
         let second = TimelineKey(account: open.account.key, room: room, thread: .thread(root: ThreadsPageCompositionTests.others))
         try await keeper.save(Self.document("See you there."), for: second)
-        await open.scene.settle { window.pane.composerSurface.draftDestinations.contains(second) }
+        await open.scene.settle { window.pane.composerSurface.draftCounts[second] != nil }
         pencil.performClick(nil)
         await open.scene.settle { window.draftsPage?.drafts.rows.count == 2 }
         await open.close()
@@ -753,7 +862,7 @@ struct DraftsNeverLostCompositionTests {
         #expect(question.destructive)
         #expect(question.defaultButton == .cancel)
         #expect(question.message == "Delete 2 drafts?")
-        #expect(page.selection.chosen == Set(keys))
+        #expect(page.selection.chosen == Set(page.drafts.rows.map(\.id)))
         #expect(try await keeper.drafts(of: open.account.key).count == 2)
 
         prompts.holds = true

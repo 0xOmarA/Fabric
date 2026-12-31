@@ -131,7 +131,9 @@ extension MainWindowController {
             people: peoplePhotos, formatter: formatter, today: { today.today() }, tasks: tasks, names: mentionNames,
             rooms: { [weak session] in session?.list.displayed ?? [] })
         let actions = DraftsPageController.Actions(
-            openDraft: { [weak self] key in self?.openDraftFromPage(key) },
+            openDraft: { [weak self] draft, index in
+                self?.openDraftFromPage(draft.key, choice: .draftCard(draft, offset: index))
+            },
             reviewDraft: { [weak self] draft, name, standing in self?.reviewDraft(draft, in: name, standing: standing) },
             openSent: { [weak self] message in self?.openSentFromPage(message) },
             newMessage: { [weak self] in
@@ -139,7 +141,7 @@ extension MainWindowController {
                 showNewMessage(in: session)
             },
             sendDraft: { [weak self] draft in self?.sendDraftFromPage(draft) },
-            discarded: { [weak self] draft in self?.pane.composer?.discardIfShowing(draft) },
+            discarded: { [weak self] draft, offsets in self?.pane.composer?.discardIfShowing(draft, offsets: offsets) },
             confirmDelete: { [weak self, weak session] question, confirmed in
                 guard let self, let session, self.session === session else { return nil }
                 return session.ui.confirm(question, on: window) { answer in
@@ -238,11 +240,11 @@ extension MainWindowController {
 
     /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard
     /// there: the page gives way, as any navigation makes it.
-    private func openDraftFromPage(_ key: TimelineKey) {
+    private func openDraftFromPage(_ key: TimelineKey, choice: ReturningComposer.Intent = .resume) {
         guard let session, session.surface.key == key.account else { return }
         switch key.thread {
         case .main:
-            openPickedRoom(key.room, in: session, resumeDraft: true, fromPage: draftsPage)
+            openPickedRoom(key.room, in: session, resumeDraft: true, fromPage: draftsPage, choice: choice)
         case .thread(let root):
             let conversation = TimelineKey(account: key.account, room: key.room, thread: .main)
             if let page = draftsPage {

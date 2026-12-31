@@ -402,7 +402,7 @@ extension MainWindowController {
             }
         }
         feeds.hasDraft = { [weak session] room in
-            session?.draftDestinations.contains(TimelineKey(account: key, room: room, thread: .main)) == true
+            session?.draftCounts[TimelineKey(account: key, room: room, thread: .main)] != nil
         }
         feeds.prepareJump = { [weak session] room in
             session?.prepareConversationJump(to: room)
@@ -446,7 +446,8 @@ extension MainWindowController {
     /// and route subsequent typing only to this account, room and editor.
     func openPickedRoom(
         _ room: RoomId, mark: SearchRoomMark? = nil, in session: AccountSession, at event: EventId? = nil,
-        following text: String = "", resumeDraft: Bool = false, fromPage page: DraftsPageController? = nil
+        following text: String = "", resumeDraft: Bool = false, fromPage page: DraftsPageController? = nil,
+        choice: ReturningComposer.Intent = .resume
     ) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
         // A room hidden behind Drafts & sent isn't the conversation being
@@ -459,7 +460,7 @@ extension MainWindowController {
         let ticket = startNavigation(keepingRoomBrowser: page != nil)
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
-        let intent: ReturningComposer.Intent = page == nil ? .jump(following: text, answering: answering) : (answering ? .answer : .resume)
+        let intent: ReturningComposer.Intent = page == nil ? .jump(following: text, answering: answering) : (answering ? .answer : choice)
         let input = ReturningComposer(navigation: ticket, draft: key, edit: timeline.returningEdit(for: key), intent: intent)
         shell.returningComposer = input
         let land: (PreparedTimelineOpening?) -> Void = { [weak self, weak session, weak shell, weak input, weak page] opening in
@@ -472,6 +473,7 @@ extension MainWindowController {
             }
             let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
             let record = event.map { NavigationRecord.event(key.account, room, $0) } ?? .room(key.account, room)
+            if case .draftCard = choice { page?.rememberEditor(for: key) }
             show(room, of: key.account, anchor: anchor, thread: .main, record: record,
                  navigation: ticket, interactive: true, prepared: opening, revealingIn: leavesDMs ? .all : nil)
             if let event, timeline.model?.key == key { timeline.flashSearchResult(event, marks: []) }

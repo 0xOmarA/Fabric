@@ -194,8 +194,12 @@ nonisolated struct EarlierMessage: Equatable, Sendable {
     }
 
     func removing(_ index: Int) -> Self? {
-        var rest = entries
-        rest.remove(at: index)
+        removing(IndexSet(integer: index))
+    }
+
+    func removing(_ indices: IndexSet) -> Self? {
+        guard !indices.isEmpty else { return self }
+        let rest = entries.enumerated().compactMap { indices.contains($0.offset) ? nil : $0.element }
         return rest.isEmpty ? nil : Self(entries: rest)
     }
 

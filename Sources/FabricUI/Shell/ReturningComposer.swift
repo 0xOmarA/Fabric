@@ -56,6 +56,7 @@ package final class ReturningComposer {
     private var edit: ComposerController?
     package enum Intent {
         case resume
+        case draftCard(DraftListing, offset: Int)
         case jump(following: String, answering: Bool)
         case answer
         case directList(AccountKey)
@@ -289,6 +290,8 @@ package final class ReturningComposer {
         if edit == nil {
             switch intent {
             case .resume, .directList, .contact, .jump(_, false): break
+            case .draftCard(let listing, let offset):
+                guard composer.chooseCard(listing, at: offset) else { return }
             case .jump(_, true), .answer:
                 // Command-B, Select All and @ act on the same empty field
                 // they would reach after arrival. Only Tab opts back in.

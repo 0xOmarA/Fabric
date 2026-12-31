@@ -261,7 +261,7 @@ package final class AccountSession {
     /// Identifies the most recent list read so a slower result cannot replace newer reply drafts.
     private var draftRead = 0
     /// The same destinations that back Drafts & sent, without retaining any more message text.
-    private(set) var draftDestinations: Set<TimelineKey> = []
+    private(set) var draftCounts: [TimelineKey: Int] = [:]
     /// The replies this account can preview without opening an editor for every thread.
     var replyDrafts: [TimelineKey: DraftListing] {
         (services.drafts as? DraftKeeper)?.replies(of: surface.key) ?? [:]
@@ -600,8 +600,8 @@ package final class AccountSession {
             guard let self, !stopped, revision == draftRead else { return }
             list.draftRooms = rooms
             guard let listed else { return }
-            draftDestinations = Set(listed.map(\.key))
-            list.draftCount = listed.count
+            draftCounts = Dictionary(listed.map { ($0.key, 1 + $0.earlierCount) }, uniquingKeysWith: max)
+            list.draftCount = draftCounts.values.reduce(0, +)
             replyDraftsChanged()
         }
     }

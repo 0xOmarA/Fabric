@@ -3,6 +3,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
+package import Foundation
 internal import os
 
 /// Sending, restoring and drafts (ES 1.8.6 rules 8 and 9, C54).
@@ -400,16 +401,17 @@ extension ComposerController {
 
     /// Switch drafts in place. Never insert the old text into this message or carry its
     /// attachments, poll answers or undo history across the switch.
-    func chooseDraft(_ index: Int, from shown: EarlierMessage) {
-        guard canChangeDraft, let draftKey, earlierMessage == shown, let picked = shown.entry(at: index) else { return }
+    @discardableResult
+    func chooseDraft(_ index: Int, from shown: EarlierMessage, focus: Bool = true) -> Bool {
+        guard canChangeDraft, let draftKey, earlierMessage == shown, let picked = shown.entry(at: index) else { return false }
         let keeper = drafts as? DraftKeeper
         var rest = shown.removing(index)
         if canSeparateMessage {
-            guard attachments.isEmpty || selectedFiles != nil && keeper?.files(for: draftKey) === selectedFiles else { return }
+            guard attachments.isEmpty || selectedFiles != nil && keeper?.files(for: draftKey) === selectedFiles else { return false }
             let position = draftPosition?.keeping(rest)
             guard let waiting = EarlierMessage(textView.document, position: position) else {
                 setNotice(.draftTooLongToSetAside)
-                return
+                return false
             }
             rest = waiting
         }
@@ -423,11 +425,33 @@ extension ComposerController {
         resumeFiles(files, names: picked.position?.fileNames ?? [])
         textView.undoManager?.removeAllActions()
         stateChanged()
-        if let window, window.makeFirstResponder(textView) {
+        if focus, let window, window.makeFirstResponder(textView) {
             _ = resumePollAnswer(in: window)
         }
         draftChanged = true
         keepDraftNow()
+        return true
+    }
+
+    /// A covered editor can show either the newest message or an empty reply
+    /// above all of them. Validate the original card before delivering any typing.
+    func chooseCard(_ draft: DraftListing, at offset: Int) -> Bool {
+        guard draft.key == draftKey else { return false }
+        if let pending = restingMessages(matching: draft) {
+            return chooseDraft(offset, from: pending, focus: false)
+        }
+        guard isShowingReply(draft), earlierMessage == draft.position?.earlier else { return false }
+        if offset == 0 { return true }
+        guard let earlierMessage else { return false }
+        return chooseDraft(offset - 1, from: earlierMessage, focus: false)
+    }
+
+    private func restingMessages(matching draft: DraftListing) -> EarlierMessage? {
+        guard let earlierMessage, textView.string.isEmpty, pollDraft == nil, attachments.isEmpty,
+              let first = earlierMessage.read(), first.document == draft.document,
+              first.position?.earlier == draft.position?.earlier, first.position?.poll == draft.poll,
+              (first.position?.fileNames ?? []) == draft.fileNames else { return nil }
+        return earlierMessage
     }
 
     @discardableResult
@@ -634,17 +658,24 @@ extension ComposerController {
 
     /// A confirmed discard on Drafts & sent also empties the covered editor.
     /// Never touch input made since the card was read or a send in progress.
-    package func discardIfShowing(_ draft: DraftListing) {
+    package func discardIfShowing(_ draft: DraftListing, offsets: IndexSet = [0]) {
         guard draft.key == draftKey, !draftChanged, !textView.hasMarkedText(), !draftSendCheckPending,
             !holdsSave, heldSend == nil, !isEditing, !startingPoll else { return }
-        if let previous = earlierMessage?.read(), textView.string.isEmpty, pollDraft == nil, attachments.isEmpty,
-           draft.position?.earlier == previous.position?.earlier, previous.document == draft.document, previous.position?.poll == draft.poll {
-            earlierMessage = previous.position?.earlier
+        if let pending = restingMessages(matching: draft) {
+            earlierMessage = pending.removing(offsets)
+            textView.undoManager?.removeAllActions()
             stateChanged()
             return
         }
         guard pollDraft == draft.poll, textView.document == draft.document, earlierMessage == draft.position?.earlier,
               needsDraftReview == draft.needsReview || (needsDraftReview && !changedByPerson) else { return }
+        earlierMessage = earlierMessage?.removing(IndexSet(offsets.compactMap { $0 == 0 ? nil : $0 - 1 }))
+        if !offsets.contains(0) {
+            textView.undoManager?.removeAllActions()
+            savedEditingPosition = draftPosition
+            stateChanged()
+            return
+        }
         needsDraftReview = false
         _ = takeAttachments()
         pollDraft = nil

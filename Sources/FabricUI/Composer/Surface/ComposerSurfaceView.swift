@@ -140,14 +140,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var resumedDraft = false
     /// The sidebar already reads this account's drafts. A pointer visit must
     /// neither load their contents again nor decide whether this button works.
-    package var draftDestinations: Set<TimelineKey> = [] {
+    package var draftCounts: [TimelineKey: Int] = [:] {
         didSet {
-            guard oldValue != draftDestinations else { return }
+            guard oldValue != draftCounts else { return }
             findOtherDrafts()
             updateDraftCount()
         }
     }
-    private var otherDrafts: Set<TimelineKey> = []
+    private var otherDrafts: (count: Int, only: TimelineKey?) = (0, nil)
     private var replyToResume: TimelineKey?
     private var shownDraftCount: Int?
     /// The box's edge, over everything inside the glass.
@@ -1873,11 +1873,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     private func findOtherDrafts() {
-        guard let key = composer?.draftKey else {
-            otherDrafts = []
-            return
+        otherDrafts = (0, nil)
+        guard let key = composer?.draftKey else { return }
+        for (destination, count) in draftCounts where destination.account == key.account && destination.room == key.room && destination != key {
+            otherDrafts.count += count
+            otherDrafts.only = otherDrafts.count == 1 ? destination : nil
         }
-        otherDrafts = draftDestinations.filter { $0.account == key.account && $0.room == key.room && $0 != key }
     }
 
     private func updateDraftCount() {
@@ -1888,7 +1889,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         resumedDraft = hasDraft && composer?.earlierMessage == nil && (resumedDraft || composer?.changedByPerson == false)
         let inThisBox = (hasDraft ? 1 : 0) + (composer?.earlierMessage?.count ?? 0)
         let count = hasRoom ? otherDrafts.count + inThisBox : (restingDraft == nil ? 0 : 1)
-        let reply = count == 1 && resumeReply != nil && composer?.draftKey?.thread == .main ? otherDrafts.first : nil
+        let reply = count == 1 && resumeReply != nil && composer?.draftKey?.thread == .main ? otherDrafts.only : nil
         guard shownDraftCount != count || replyToResume != reply else { return }
         replyToResume = reply
         shownDraftCount = count

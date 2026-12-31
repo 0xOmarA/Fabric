@@ -1085,11 +1085,11 @@ package final class MainWindowController: NSWindowController {
         session.replyDraftsChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
             searchField.driver.refreshDrafts()
-            pane.composerSurface.draftDestinations = session.draftDestinations
-            threadCard.composerSurface.draftDestinations = session.draftDestinations
-            timeline.draftDestinations = session.draftDestinations
+            pane.composerSurface.draftCounts = session.draftCounts
+            threadCard.composerSurface.draftCounts = session.draftCounts
+            timeline.draftDestinations = Set(session.draftCounts.keys)
             for case let threads? in [threadsTab, threadsPage?.threads] {
-                threads.replySurface.draftDestinations = session.draftDestinations
+                threads.replySurface.draftCounts = session.draftCounts
                 threads.showReplyDrafts(session.replyDrafts)
             }
         }

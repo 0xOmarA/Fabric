@@ -90,7 +90,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// What the page asks the window to do.
     package struct Actions {
         /// Opens a draft's conversation or thread with the draft in its message box.
-        let openDraft: (TimelineKey) -> Void
+        let openDraft: (DraftListing, Int) -> Void
         let reviewDraft: (DraftListing, String, RoomStanding) -> Void
         /// Opens a sent message, in its thread for a reply.
         let openSent: (SentMessage) -> Void
@@ -99,17 +99,17 @@ package final class DraftsPageController: ProgrammaticViewController {
         /// Sends exactly the draft shown, including its selection of files.
         let sendDraft: (DraftListing) -> Void
         /// Informs the owner which unchanged draft was discarded so it can release matching contents.
-        let discarded: (DraftListing) -> Void
+        let discarded: (DraftListing, IndexSet) -> Void
 
         /// Asks the user before discarding unsent work.
         let confirmDelete: (Confirmation, @escaping @MainActor () -> Void) -> ShownPrompt?
 
         /// Actions from their parts.
         package init(
-            openDraft: @escaping (TimelineKey) -> Void, reviewDraft: @escaping (DraftListing, String, RoomStanding) -> Void,
+            openDraft: @escaping (DraftListing, Int) -> Void, reviewDraft: @escaping (DraftListing, String, RoomStanding) -> Void,
             openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
             sendDraft: @escaping (DraftListing) -> Void = { _ in },
-            discarded: @escaping (DraftListing) -> Void = { _ in },
+            discarded: @escaping (DraftListing, IndexSet) -> Void = { _, _ in },
             confirmDelete: @escaping (Confirmation, @escaping @MainActor () -> Void) -> ShownPrompt?
         ) {
             self.confirmDelete = confirmDelete
@@ -170,7 +170,7 @@ package final class DraftsPageController: ProgrammaticViewController {
     private var entries: [TimelineKey: DraftListing] = [:]
     private var deleting: (card: DraftsPageCard, prompt: ShownPrompt)?
     /// The drafts Edit has chosen.
-    package private(set) var selection = DraftsPageSelection<TimelineKey>()
+    package private(set) var selection = DraftsPageSelection<String>()
     /// Edit, over a Drafts tab that lists drafts.
     package private(set) lazy var editButton: SidebarOutlinedButton = {
         let button = SidebarOutlinedButton(title: L10n.draftsPageEdit())
@@ -266,20 +266,20 @@ package final class DraftsPageController: ProgrammaticViewController {
         drafts.open = { [weak self] row in
             guard let self, case .draft(let key) = row.target else { return }
             if selection.editing {
-                selection.toggle(key)
+                selection.toggle(row.id)
                 updateShown()
             } else {
                 open(row, for: key)
             }
         }
         drafts.delete = { [weak self] row in
-            if case .draft(let key) = row.target { self?.confirmDeletion(of: [key]) }
+            if case .draft = row.target { self?.confirmDeletion(of: [row.id]) }
         }
         drafts.edit = { [weak self] row in
             if case .draft(let key) = row.target { self?.open(row, for: key) }
         }
         drafts.send = { [weak self] row in
-            if case .draft(let key) = row.target { self?.sendDraftNow(key) }
+            if case .draft(let key) = row.target, row.draftOffset == 0 { self?.sendDraftNow(key) }
         }
         sent.open = { [weak self] row in
             if case .sent(let message) = row.target { self?.actions.openSent(message) }
@@ -334,7 +334,7 @@ package final class DraftsPageController: ProgrammaticViewController {
                 }) else { continue }
                 // The local message changed. Keep the same draft values, files and order.
                 let current = drafts.rows.compactMap { row -> DraftListing? in
-                    guard case .card(let card) = row, case .draft(let key) = card.target else { return nil }
+                    guard case .card(let card) = row, card.draftOffset == 0, case .draft(let key) = card.target else { return nil }
                     return entries[key]
                 }
                 refreshDrafts(keeping: current)
@@ -380,27 +380,43 @@ package final class DraftsPageController: ProgrammaticViewController {
     /// Shows the drafts read, each its own card.
     private func applyDrafts(_ listed: [DraftListing]?, destinations: [TimelineKey: DraftDestination]) {
         let addresses = addresses(for: destinations.values.map(\.destination))
-        let rows: [DraftsPageList.Row] = (listed ?? []).compactMap { draft in
-            guard let context = destinations[draft.key] else { return nil }
+        var rows: [DraftsPageList.Row] = []
+        for draft in listed ?? [] {
+            guard let context = destinations[draft.key] else { continue }
             let destination = context.destination
             var thread = false
             if case .thread = draft.key.thread { thread = true }
-            let earlier = draft.earlierQuote.map { L10n.composerEarlierDrafts(count: draft.earlierCount, quote: $0) }
-            let detail = context.standing == .joined && thread ? parentLine(context) : earlier
-            return .card(DraftsPageCard(
-                id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
-                text: Self.preview(of: draft, editable: context.standing == .joined),
-                time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
-                address: addresses[destination.room], parent: detail, standing: context.standing,
-                fileNames: draft.fileNames, needsComposer: draft.needsReview || draft.hasEarlierMessage || draft.poll != nil || draft.attachments.contains(where: \.needsFile)))
+            let detail = context.standing == .joined && thread ? parentLine(context) : nil
+            let id = "\(draft.key.room.rawValue) \(draft.key.thread)"
+            for offset in 0...draft.earlierCount {
+                guard let message = sources.drafts.message(offset, in: draft) else { continue }
+                let time = offset == 0 ? sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)) : ""
+                // Sending the active draft leaves the older slots alone. Its selection
+                // should disappear instead of moving to the next oldest message.
+                let ordinal = draft.earlierCount - offset
+                rows.append(.card(DraftsPageCard(
+                    id: ordinal == 0 ? id : "\(id) \(ordinal)", destination: destination, name: name(of: destination), inThread: thread,
+                    text: Self.preview(of: message, editable: context.standing == .joined),
+                    time: time, place: .alone, target: .draft(draft.key), draftOffset: offset,
+                    address: addresses[destination.room], parent: detail, standing: context.standing,
+                    fileNames: message.fileNames, needsComposer: draft.needsReview || draft.hasEarlierMessage || draft.poll != nil || draft.attachments.contains(where: \.needsFile))))
+            }
         }
+        let before = entries
         entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        // A new message can occupy the same slot after editing or deleting a draft.
+        // A checkmark must never transfer to the replacement.
+        if !selection.chosen.isEmpty {
+            for case .card(let card) in drafts.rows where selection.chosen.contains(card.id) {
+                if case .draft(let key) = card.target, let current = entries[key], before[key]?.stillMatches(current) != true {
+                    selection.toggle(card.id)
+                }
+            }
+        }
         // A redacted or changed parent must also leave an open confirmation sheet.
         if let deleting, !rows.contains(.card(deleting.card)) { deleting.prompt.dismiss() }
         drafts.show(rows, failed: listed == nil)
-        selection.list(rows.compactMap { row in
-            if case .card(let card) = row, case .draft(let key) = card.target { key } else { nil }
-        })
+        selection.list(rows.map(\.id))
         if rows.count != draftCount {
             draftCount = rows.count
             showTabs()
@@ -514,9 +530,23 @@ package final class DraftsPageController: ProgrammaticViewController {
     }
 
     private func open(_ card: DraftsPageCard, for key: TimelineKey) {
-        guard let draft = entries[key] else { return }
-        if card.reviewOnly { actions.reviewDraft(draft, card.recipient, card.standing) }
-        else { actions.openDraft(key) }
+        guard let draft = entries[key], drafts.rows.contains(.card(card)) else { return }
+        if card.reviewOnly {
+            guard let message = sources.drafts.message(card.draftOffset, in: draft) else { return }
+            actions.reviewDraft(message, card.recipient, card.standing)
+        } else {
+            actions.openDraft(draft, card.draftOffset)
+        }
+    }
+
+    /// Resuming a draft promotes it to the editor. Back should find that message
+    /// in the first slot for its conversation, even if the other notes moved.
+    func rememberEditor(for key: TimelineKey) {
+        guard let index = drafts.rows.firstIndex(where: { row in
+            guard case .card(let card) = row else { return false }
+            return card.target == .draft(key) && card.draftOffset == 0
+        }) else { return }
+        drafts.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
     }
 
     /// Even a stale Send click cannot submit files or mark text as sent after leaving.
@@ -546,36 +576,38 @@ package final class DraftsPageController: ProgrammaticViewController {
     }
 
     /// Keep the selection intact until confirmation. A draft edited while the question is up must survive.
-    private func confirmDeletion(of keys: [TimelineKey]) {
-        guard !keys.isEmpty else { return }
-        let originals = keys.compactMap { entries[$0] }
-        guard originals.count == keys.count else { return }
-        var detail = L10n.draftsPageDeleteWarning()
+    private func confirmDeletion(of ids: [String]) {
+        let requested = Set(ids)
+        guard !requested.isEmpty else { return }
+        var groups: [TimelineKey: IndexSet] = [:]
         var single: DraftsPageCard?
-        if keys.count == 1, let draft = originals.first {
-            for case .card(let card) in drafts.rows where card.target == .draft(draft.key) {
-                single = card
-                let title = (card.inThread ? L10n.draftsPageThreadIn() + " " : "") + card.recipient
-                let context = draft.hasEarlierMessage ? card.text : card.parent
-                detail = [title, context, detail].compactMap { $0 }.joined(separator: "\n")
-                break
-            }
+        for case .card(let card) in drafts.rows where requested.contains(card.id) {
+            guard case .draft(let key) = card.target else { return }
+            groups[key, default: []].insert(card.draftOffset)
+            if ids.count == 1 { single = card }
+        }
+        let originals = groups.keys.compactMap { entries[$0] }
+        guard originals.count == groups.count, groups.values.reduce(0, { $0 + $1.count }) == ids.count else { return }
+        var detail = L10n.draftsPageDeleteWarning()
+        if let card = single {
+            let title = (card.inThread ? L10n.draftsPageThreadIn() + " " : "") + card.recipient
+            let quote = originals.first?.hasEarlierMessage == true ? PlainProjection.line(of: card.text, limit: 160).revealForDisplay() : nil
+            detail = [title, card.parent, quote, detail].compactMap { $0 }.joined(separator: "\n")
         }
         let question = Confirmation(
-            message: L10n.draftsPageDeleteQuestion(count: keys.count), detail: detail,
+            message: L10n.draftsPageDeleteQuestion(count: ids.count), detail: detail,
             confirmTitle: L10n.draftsPageDeleteChosen(), destructive: true, defaultButton: .cancel, reach: .onlyHere)
-        let prompt = actions.confirmDelete(question) { [weak self, single] in
+        let prompt = actions.confirmDelete(question) { [weak self, single, groups] in
             guard let self else { return }
             if let single, !self.drafts.rows.contains(.card(single)) { return }
             let drafts = sources.drafts
             for draft in originals {
                 let key = draft.key
-                guard entries[key]?.stillMatches(draft) == true,
+                guard let offsets = groups[key], entries[key]?.stillMatches(draft) == true,
                     drafts.files(for: key) === draft.files else { continue }
-                actions.discarded(draft)
-                drafts.keepFiles([], for: key)
+                actions.discarded(draft, offsets)
                 sources.tasks.spawn {
-                    try? await drafts.discard(draft)
+                    try? await drafts.discard(draft, offsets: offsets)
                 }
             }
         }
@@ -613,9 +645,7 @@ package final class DraftsPageController: ProgrammaticViewController {
         (view as? DraftsPageView)?.editing = editing
         view.needsLayout = true
         let chosen = selection.chosen
-        drafts.showChoosing(editing) { card in
-            if case .draft(let key) = card.target { chosen.contains(key) } else { false }
-        }
+        drafts.showChoosing(editing) { chosen.contains($0.id) }
     }
 
     /// Edit: starts choosing drafts.
@@ -726,6 +756,8 @@ package struct DraftsPageCard: Equatable {
     package let place: Place
     /// What a click opens.
     package let target: Target
+    /// Position in the conversation's saved messages, newest first.
+    package var draftOffset = 0
     /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
     package var styled: NSAttributedString? = nil
     package var address: RoomListItem.AddressLabel?
@@ -1280,7 +1312,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     }
 
     static func height(for card: DraftsPageCard, width: CGFloat) -> CGFloat {
-        let base: CGFloat = 69 + (card.address == nil ? 0 : 22) + (card.contextLine == nil ? 0 : 22)
+        let base: CGFloat = (card.draftOffset == 0 ? 69 : 61) + (card.address == nil ? 0 : 22) + (card.contextLine == nil ? 0 : 22)
         let available = width - (card.fileNames.isEmpty ? 0 : 56)
         let limit = CGFloat(previewLines) * 20
         let text: CGFloat
@@ -1421,9 +1453,12 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         self.place = place
         self.card = card
         self.gap = gap
-        for label in [threadIn, name] {
-            label.textColor = FabricColor.color(isDraft ? .draftCardName : .bodyText)
-        }
+        // Keep the recipient legible even when the group scrolls partly out of
+        // view. Only the first message needs the portrait and bold heading.
+        let first = card.draftOffset == 0
+        threadIn.textColor = FabricColor.color(isDraft ? .draftCardName : .bodyText)
+        name.textColor = first ? threadIn.textColor : FabricColor.color(.draftCardTime)
+        name.font = first ? threadIn.font : parent.font
         words.maximumNumberOfLines = Self.previewLines
         words.lineBreakMode = .byWordWrapping
         words.cell?.truncatesLastVisibleLine = true
@@ -1453,9 +1488,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             words.stringValue = card.text
         }
         time.stringValue = card.time
-        tileGlyph.image = Self.tileGlyph(of: destination.mark)
+        tileGlyph.image = first ? Self.tileGlyph(of: destination.mark) : nil
         tileGlyph.isHidden = tileGlyph.image == nil
-        if let person = destination.person {
+        if first, let person = destination.person {
             avatar.isHidden = false
             avatar.show(person: person, photo: destination.personAvatar, in: destination.room, from: people)
         } else {
@@ -1512,19 +1547,20 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         let pad = Self.padding
         let side = SlackCheckboxView.side
         let content = card.minX + pad + Self.leadingColumn
-        avatar.frame = NSRect(x: card.minX + pad, y: card.minY + 16, width: 36, height: 36)
+        let followUp = (self.card?.draftOffset ?? 0) > 0
+        avatar.frame = NSRect(x: card.minX + pad, y: card.minY + (followUp ? 12 : 16), width: 36, height: 36)
         checkbox.frame = NSRect(x: Self.inset, y: avatar.frame.midY - side / 2, width: side, height: side)
         tileGlyph.frame = avatar.frame.insetBy(dx: 10.5, dy: 10.5)
         time.sizeToFit()
         let timeHeight = time.frame.height
-        let lineOne = card.minY + 12
+        let lineOne = card.minY + (followUp ? 10 : 12)
         time.frame = NSRect(
             x: card.maxX - pad - 2 - time.attributedStringValue.size().width, y: (lineOne + (22.5 - timeHeight) / 2).rounded(),
             width: time.frame.width, height: timeHeight)
         // Only the first line yields to the actions. Keep the message preview in place and unobscured.
         let size = actions.size
         actions.frame = NSRect(
-            x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + 4, width: size.width, height: size.height)
+            x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + (followUp ? 2 : 4), width: size.width, height: size.height)
         let end = (actions.isHidden ? time.frame.minX : actions.frame.minX) - 8
         var x = content - 2
         if !threadIn.isHidden {
@@ -1554,7 +1590,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         }
         let previewWidth = max(card.maxX - pad - previewX + 2, 0)
         let top = lineOne + 24 + offset
-        words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - 11 - top))
+        let foot: CGFloat = followUp ? 5 : 11
+        words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - foot - top))
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -1594,7 +1631,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
 
     /// A room's tile in its picture's place.
     private func drawTile(of card: DraftsPageCard) {
-        if card.destination.person == nil {
+        if card.draftOffset == 0 && card.destination.person == nil {
             FabricColor.color(.listCardTile).setFill()
             NSBezierPath(roundedRect: avatar.frame, xRadius: 8, yRadius: 8).fill()
         }
