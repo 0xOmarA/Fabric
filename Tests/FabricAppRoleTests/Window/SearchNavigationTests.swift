@@ -382,6 +382,111 @@ struct SearchNavigationTests {
         }
     }
 
+    enum NextChoice: CaseIterable { case type, typeAfterOpening, commit }
+
+    /// A reply opened inside a result belongs to that preview. Choosing another
+    /// result must retire it before the next key, even while the next room loads.
+    @Test(arguments: [false, true], NextChoice.allCases)
+    func leavingAThreadInSearchNeverTypesIntoThePreviousResult(sameRoom: Bool, choice: NextChoice) async throws {
+        let open = try await ThreadCardCompositionTests.launch(rootBody: "message about the entrance", messagesPerRoom: 1)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        let first = open.rooms[0]
+        let next = open.rooms[sameRoom ? 0 : 1]
+        let root = ThreadCardCompositionTests.root
+        try await open.showRoomWithRows(first)
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.page.cards.count == 3 }
+        let other = try #require(search.page.cards.first { $0.result.record.room == next && $0.result.record.event != root })
+        await open.scene.settled { search.page.choose(root) }
+        let timeline = TimelineKey(account: open.account.key, room: first, thread: .main)
+        await open.scene.settled { controller.openThread(root, in: timeline) }
+        await open.scene.settle { controller.threadCard.composer?.draftRestored == true }
+        let reply = try #require(controller.threadCard.composer)
+        try #require(window.makeFirstResponder(reply.textView))
+        reply.textView.insertText("Keep this reply", replacementRange: reply.textView.selectedRange())
+
+        search.page.choose(other.result.record.event)
+        if choice == .typeAfterOpening { await open.commandsSettled() }
+        let resultsHaveFocus = window.firstResponder === search.page.document
+        if choice == .commit { window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36)) }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("s", window, code: 1))
+        await open.commandsSettled()
+        #expect(resultsHaveFocus)
+        #expect(!controller.split.isRightCardShown)
+        if choice == .commit {
+            #expect(!search.isOpen)
+            #expect(controller.pane.composer?.textView.string == "s")
+            #expect(controller.pane.composer?.draftKey == TimelineKey(account: open.account.key, room: next, thread: .main))
+        } else {
+            #expect(controller.searchField.field.stringValue == "s")
+            #expect(controller.pane.composer?.textView.string == "")
+        }
+        let keeper = try #require(controller.draftKeeper)
+        let key = TimelineKey(account: open.account.key, room: first, thread: .thread(root: root))
+        let saved = try await keeper.draft(for: key).read
+        #expect(saved == .saved(DraftsNeverLostCompositionTests.document("Keep this reply")))
+        #expect(open.session.shownRoom == next)
+        await open.close()
+    }
+
+    @Test(arguments: [false, true])
+    func aThreadOpenedFromPreviewCannotReplaceTheReplyThatSearchCovered(newQuery: Bool) async throws {
+        let open = try await ThreadCardCompositionTests.launch(messagesPerRoom: 1)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1320, height: 840))
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let first = try #require(controller.threadCard.composer)
+        await open.scene.settle { first.draftRestored }
+        try #require(window.makeFirstResponder(first.textView))
+        first.textView.insertText("Original reply", replacementRange: first.textView.selectedRange())
+        let field = controller.searchField
+        try #require(window.makeFirstResponder(field.field))
+        SearchWindowTests.type("message", into: field)
+        await open.scene.settled { field.driver.confirm() }
+        let search = try #require(controller.search)
+        await open.scene.settle { search.page.cards.count == 2 }
+        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
+        let hit = other.result.record
+        await open.scene.settled { search.page.choose(hit.event) }
+        await open.scene.settle { open.session.shownRoom == hit.room && search.presenter.chosen }
+        try #require(open.session.shownRoom == hit.room)
+        #expect(controller.history.current?.room == open.rooms[0])
+        let timeline = TimelineKey(account: open.account.key, room: hit.room, thread: .main)
+        await open.scene.settled { controller.openThread(hit.event, in: timeline) }
+        await open.scene.settle { controller.threadCard.content?.root == hit.event }
+        let second = try #require(controller.threadCard.composer)
+        await open.scene.settle { second.draftRestored }
+        second.textView.insertText("Other reply", replacementRange: second.textView.selectedRange())
+        if newQuery {
+            let shell = try #require(window as? ShellWindow)
+            try #require(shell.shortcuts.perform("navigation.switcher"))
+            let input = try #require(window.firstResponder as? NSTextView)
+            input.insertText("reply", replacementRange: input.selectedRange())
+            window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+            await field.driver.settled()
+            await open.commandsSettled()
+            #expect(field.driver.panel.isHidden)
+            window.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", window, modifiers: .function, code: 125))
+            #expect(window.firstResponder === search.page.document)
+        } else {
+            let back = try #require(search.page.cards.first { $0.result.record.room == open.rooms[0] })
+            await open.scene.settled { search.page.choose(back.result.record.event) }
+        }
+        #expect(!controller.split.isRightCardShown)
+        #expect(controller.history.current?.room == open.rooms[0])
+        field.escape()
+        await open.commandsSettled()
+        let restored = ThreadCardCompositionTests.cardIsOpen(open)
+        #expect(restored)
+        #expect(controller.threadCard.composer?.textView.string == "Original reply")
+        #expect(window.firstResponder === controller.threadCard.composer?.textView)
+        await open.close()
+    }
+
     /// The restored room is already on screen at launch but no editor has the keyboard.
     /// The first letters after Escape should go straight to the conversation.
     @Test func escapingSearchBeforeTheFirstClickInTheRoomAcceptsTypingImmediately() async throws {

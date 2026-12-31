@@ -760,7 +760,7 @@ extension MainWindowController {
     }
 
     /// Abandon input for a reply box that will no longer be presented.
-    private func cancelThreadOpening() {
+    func cancelThreadOpening() {
         if let ticket = threadCardOpening?.replyNavigation { resumeHistoryTyping(ticket, in: nil) }
         threadCardOpening = nil
     }
@@ -788,6 +788,12 @@ extension MainWindowController {
         threadCard.clear()
         timeline.openThreadRoot = nil
         if returningToActivity, returnFromActivityDetail() { return }
+        // A new query or choice already has the keyboard. Passing it through
+        // the room here would reopen suggestions over the submitted results.
+        if let search, search.isOpen, searchField.focused || window?.firstResponder === search.page.document {
+            focus.unregister(.rightCard)
+            return
+        }
         if let editor, editor === pane.composer, !editor.textView.isHiddenOrHasHiddenAncestor {
             releaseRightCardFocus(otherwise: editor.textView)
         } else {

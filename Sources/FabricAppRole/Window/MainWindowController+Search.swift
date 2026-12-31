@@ -607,6 +607,7 @@ extension MainWindowController {
         guard let session, let search else {
             return
         }
+        leaveResultEditor(search)
         search.page.closePopover()
         search.previewPreparation?.cancel()
         search.previewPreparation = nil
@@ -659,11 +660,18 @@ extension MainWindowController {
         guard let search, search.isOpen else {
             return
         }
+        if split.isRightCardShown, case .thread = inspector.content { leaveResultEditor(search) }
+        // A thread opened from a result can reuse the inspector that was
+        // hidden under search. Resume the saved visit if its view is gone.
+        if restore, search.presenter.rightCardWasShown, inspector.content == .empty,
+            let entry = history.current, entry.threadPlace != nil, entry.room == search.origin?.room {
+            search.returnFocus = .interruptedThread(entry)
+        }
         search.previewPreparation?.cancel()
         search.previewPreparation = nil
         search.page.cancelPendingStep()
         searchField.showsResultsPrefix(false)
-        search.presenter.close()
+        search.presenter.close(restoringRightCard: inspector.content != .empty)
         shell.rail.litsChosenTab = true
         search.page.showUnreadableDateDraft(false)
         search.recommit = nil
@@ -937,6 +945,7 @@ extension MainWindowController {
             _ = returnFromActivityDetail()
             return
         }
+        leaveResultEditor(search)
         search.previewPreparation?.cancel()
         search.previewPreparation = nil
         search.presenter.closeBeside(windowWidth: window?.frame.width ?? 0)
@@ -950,6 +959,7 @@ extension MainWindowController {
         guard let search, search.isOpen else {
             return
         }
+        leaveResultEditor(search)
         search.previewPreparation?.cancel()
         search.previewPreparation = nil
         search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
@@ -1045,6 +1055,22 @@ extension MainWindowController {
         search.page.refreshOnReturn()
     }
 
+    /// A thread opened from the preview belongs to that result alone. A thread
+    /// covered when search began is already hidden and stays intact for Escape.
+    /// Move focus before the next local read, even for a hit in the same room.
+    private func leaveResultEditor(_ search: WindowSearch) {
+        guard search.isOpen else { return }
+        switch focusedRegion {
+        case .composer, .conversation, .rightCard: window?.makeFirstResponder(search.page.document)
+        default: break
+        }
+        if split.isRightCardShown, case .thread = inspector.content {
+            closeThread(returningToActivity: false)
+        } else {
+            cancelThreadOpening()
+        }
+    }
+
     /// A result was chosen: its conversation shows beside the results, which is no visit of Back's history, and no
     /// choice of the list pane: its selected row and the selection kept for the next launch stay the conversation's
     /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6). It is a preview
@@ -1053,6 +1079,7 @@ extension MainWindowController {
         guard let search else {
             return
         }
+        leaveResultEditor(search)
         search.previewPreparation?.cancel()
         guard case .event(let account, let room, let event, let thread) = destination, let session, session.surface.key == account else {
             presentSearchResult(destination, marks: marks, prepared: nil)
@@ -1140,6 +1167,7 @@ extension MainWindowController {
     /// the thread opens at the actual match. Back returns to the same result.
     func commitSearchResult(_ destination: Destination) {
         guard let search, let session else { return }
+        leaveResultEditor(search)
         func commit(_ open: () -> Void) {
             let parked = park(search, way: .back, committed: destination, account: session.surface.key)
             searchField.clear()

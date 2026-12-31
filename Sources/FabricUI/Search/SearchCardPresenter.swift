@@ -60,7 +60,7 @@ package final class SearchCardPresenter {
     /// The results card's split item.
     package let item: NSSplitViewItem
     /// Whether the right card was open when search opened.
-    private var rightCardWasShown = false
+    package private(set) var rightCardWasShown = false
     /// Whether the results card is in the split view.
     package private(set) var isOpen = false
     /// The arrangement applied last.
@@ -154,7 +154,7 @@ package final class SearchCardPresenter {
     }
 
     /// Closes the results card; the conversation card and the right card come back as they were.
-    package func close() {
+    package func close(restoringRightCard: Bool = true) {
         guard isOpen else {
             return
         }
@@ -165,7 +165,7 @@ package final class SearchCardPresenter {
         split.conversationItem.canCollapse = false
         split.removeSplitViewItem(item)
         split.restoreListAfterSearch()
-        if rightCardWasShown {
+        if rightCardWasShown && restoringRightCard {
             split.showRightCard(true)
         }
         arranged()
