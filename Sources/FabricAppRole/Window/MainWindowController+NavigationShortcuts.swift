@@ -36,9 +36,7 @@ extension MainWindowController {
         }
 
         register(NavigationShortcuts.switcher, enabled: { $0.canPerform(.search) }) { owner in
-            owner.searchField.driver.beginJump()
-            if !owner.searchField.focused { owner.focus.focus(.searchField) }
-            owner.searchField.noteFocus()
+            owner.searchField.beginJump { owner.focus.focus(.searchField) }
         }
         register(NavigationShortcuts.people, enabled: { $0.canPerform(.search) && $0.search != nil }) { owner in
             owner.perform(.search)

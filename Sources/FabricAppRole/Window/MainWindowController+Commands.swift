@@ -39,6 +39,11 @@ internal import os
 /// the Fabric, Window and Help menus' and, under the details sheet, Hide Details, which closes it (DESIGN.md 3.29.2's
 /// "Under a sheet", `FabricMenuRouter.windowUnderSheet` and `sheetOwnActions`), whatever this table says.
 extension MainWindowController: MenuCommandHandling {
+    /// Room commands and suggestions should refer only to a conversation the person can see.
+    var coversConversation: Bool {
+        roomBrowser != nil || showsActivityFeedOnly || (newMessage != nil && (pane.view.isHidden || pane.newConversationComposer != nil))
+    }
+
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
         if command == .findInConversation, searchField.focused, searchField.driver.canFindAfterJump {
@@ -47,7 +52,7 @@ extension MainWindowController: MenuCommandHandling {
         if showsActivityFeedOnly, command == .threads || command == .findInConversation {
             return lockedSlots.state == .active && search?.isOpen != true
         }
-        if roomBrowser != nil || showsActivityFeedOnly || (newMessage != nil && pane.view.isHidden) {
+        if coversConversation {
             switch command {
             case .findInConversation, .toggleInspector, .roomInfo, .threads, .members, .leaveRoom, .jumpToFirstUnread, .jumpToDate,
                 .markAsRead, .setRead, .joinsAndLeaves, .editLastMessage, .copyConversationLink, .verifyPerson, .forgetConversation,

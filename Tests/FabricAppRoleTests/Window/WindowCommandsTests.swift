@@ -487,10 +487,14 @@ struct WindowCommandsTests {
     /// New Message opened for Alice (a profile's Message) shows her chip in "To:" and, with no chat with her yet, a
     /// composer for one under the pane, having queued nothing.
     @Test func newMessageToAPersonStartsWithTheirChip() async throws {
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        try #require(open.window.canPerform(.findInConversation))
 
         open.window.showNewMessage(to: [AppScene.alice], in: open.session)
         await open.scene.settle { open.window.pane.newConversationComposer != nil }
+        #expect(!open.window.canPerform(.findInConversation))
+        #expect(!open.window.canPerform(.roomInfo))
         let people = open.window.newMessage?.pane.people
         await open.close()
 

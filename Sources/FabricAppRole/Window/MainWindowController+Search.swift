@@ -428,7 +428,7 @@ extension MainWindowController {
         }
         feeds.startsMessage = { [weak self, weak session] room in
             guard let self, let session, self.session === session else { return false }
-            return session.startsMessage(in: room.room, from: roomBrowser == nil ? session.shownRoom : nil, mark: room.mark)
+            return session.startsMessage(in: room.room, from: coversConversation ? nil : session.shownRoom, mark: room.mark)
         }
         feeds.prepareJump = { [weak session] room in
             session?.prepareConversationJump(to: room)
@@ -478,7 +478,7 @@ extension MainWindowController {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
         // A conversation covered by Drafts & sent or Activity isn't being
         // read. Only choosing a draft asks to continue the saved message.
-        let previous = roomBrowser == nil && !showsActivityFeedOnly ? session.shownRoom : nil
+        let previous = coversConversation ? nil : session.shownRoom
         let answering = !resumeDraft && session.startsMessage(in: room, from: previous, mark: mark)
         let anchor = event.map(TimelineAnchor.around) ?? (page == nil ? .liveEnd : session.openingAnchor(for: room))
         let tab = page?.tab
@@ -526,7 +526,7 @@ extension MainWindowController {
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
-        guard roomBrowser == nil, search?.origin?.page == nil, let session, let room = session.selectedConversation else {
+        guard !coversConversation, search?.origin?.page == nil, let session, let room = session.selectedConversation else {
             return nil
         }
         return SearchOpenConversation(panelConversation(of: room, in: session))

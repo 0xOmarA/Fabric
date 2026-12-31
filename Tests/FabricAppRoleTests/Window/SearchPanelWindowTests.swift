@@ -569,6 +569,36 @@ struct SearchPanelWindowTests {
         #expect(first.count == 2 && first == final, "\(first) -> \(final)")
     }
 
+    @Test(arguments: [false, true])
+    func aCoveredRoomIsNotTheCurrentSearchScope(newMessage: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 1)
+        let window = try #require(open.window.window as? ShellWindow)
+        await open.scene.settled { open.window.perform(newMessage ? .newMessage : .activityInbox) }
+        try #require(window.shortcuts.perform("navigation.switcher"))
+        await Self.typeWithoutRefocusing("Room", open, field)
+        let rows = field.driver.panel.content.rows
+        #expect(rows.contains { if case .conversation = $0 { true } else { false } })
+        #expect(!rows.contains { if case .queryIn = $0 { true } else { false } })
+        await open.close()
+    }
+
+    @Test func cancellingAJumpKeepsTheSelectionInTheUnfinishedName() async throws {
+        let (open, field) = try await Self.launch()
+        let window = try #require(open.window.window as? ShellWindow)
+        open.window.perform(.newMessage)
+        let input = try #require(open.window.newMessage?.pane.field.input)
+        let editor = try #require(input.currentEditor() as? NSTextView)
+        editor.insertText("Iris", replacementRange: editor.selectedRange())
+        editor.setSelectedRange(NSRange(location: 1, length: 2))
+        try #require(window.shortcuts.perform("navigation.switcher"))
+        await Self.typeWithoutRefocusing("Room", open, field)
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+        #expect(window.firstResponder === input.currentEditor())
+        window.sendEvent(try ComposerFocusRealWindowTests.key("ne", window))
+        #expect(input.stringValue == "Ines")
+        await open.close()
+    }
+
     @Test func cancellingAJumpReturnsTheKeyboardToTheDraft() async throws {
         let (open, field) = try await Self.launch()
         let window = try #require(open.window.window as? ShellWindow)

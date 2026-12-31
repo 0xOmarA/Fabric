@@ -85,7 +85,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Whether the field has focus.
     package private(set) var focused = false
     /// The responder that held focus before the field took it, which Escape gives focus back to (3.6.6).
-    package private(set) weak var returnResponder: NSResponder?
+    package private(set) weak var returnResponder: NSResponder? {
+        didSet { returnSelection = nil }
+    }
+    private var returnSelection: NSRange?
     /// The answers of `directConversationExists`, by user.
     private var directAnswers: [UserId: Bool] = [:]
     /// The users whose direct conversation is being looked up.
@@ -224,6 +227,21 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         guard let editor = field.currentEditor(), editor === window?.firstResponder, !field.editor.hasMarkedText() else { return }
         editor.selectAll(nil)
         if let event { editor.keyDown(with: event) }
+    }
+
+    /// AppKit detaches its shared field editor as focus changes. Keep the
+    /// control that owns the edit and its selection before opening the switcher.
+    package func beginJump(takeFocus: () -> Void) {
+        let editor = window?.firstResponder as? NSTextView
+        let caller = editor?.isFieldEditor == true ? editor?.delegate as? NSTextField : nil
+        let selection = editor?.selectedRange()
+        driver.beginJump()
+        if !focused { takeFocus() }
+        noteFocus()
+        if focused, let caller, caller !== field {
+            returnResponder = caller
+            returnSelection = selection
+        }
     }
 
     /// Writes the open conversation into the query and focuses the field.
@@ -535,6 +553,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         if let back = returnResponder as? NSView, let content = window.contentView,
             back.isDescendant(of: content), !back.isHiddenOrHasHiddenAncestor, window.makeFirstResponder(back)
         {
+            if let range = returnSelection, let editor = (back as? NSTextField)?.currentEditor() as? NSTextView,
+               window.firstResponder === editor, NSMaxRange(range) <= editor.string.utf16.count {
+                editor.setSelectedRange(range)
+            }
             return
         }
         window.makeFirstResponder(nil)
