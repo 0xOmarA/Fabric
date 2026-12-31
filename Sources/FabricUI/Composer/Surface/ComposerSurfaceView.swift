@@ -820,10 +820,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             chip.showFailure(refusal?.warning)
         }
         let earlier = composer?.earlierMessage != nil && composer?.needsDraftReview != true && missing == nil && refusal == nil && liveNotice == nil && composer?.pollDraft == nil
-        if earlier != offeringEarlierMessage {
-            offeringEarlierMessage = earlier
-            noticeRow.glyph.image = earlier ? draftsButton.image : FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, ComposerNoticeBand.glyphSize))
-        }
+        offeringEarlierMessage = earlier
         let previousContent = noticeRow.content
         if let missing {
             noticeRow.show(missing, actionTitle: composer?.mayAttach == true ? L10n.composerChooseAgain() : nil)
@@ -837,9 +834,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let empty = composer?.textView.string.isEmpty == true && chips.isEmpty
             let count = composer?.earlierMessage?.count ?? 0
             let resume = count > 1 ? L10n.composerResumeLatest() : L10n.newMessageResumeDraft()
-            let action = empty ? resume : (composer?.earlierHasExtras == true ? nil : L10n.composerJoinEarlierDraft())
-            let text = L10n.composerEarlierDrafts(count: count, quote: quote)
-            noticeRow.show(text, actionTitle: action, content: empty ? .resumeDraft : .draft, keycap: empty ? resumeKey : nil)
+            // Swapping between a file and a reply must not turn the same link
+            // into a merge just because the attachment is now in this editor.
+            let separate = composer?.earlierHasExtras == true || !chips.isEmpty
+            let writing = separate ? L10n.composerSwitchDrafts() : L10n.composerJoinEarlierDraft()
+            let content: ComposerNoticeBand.Content = empty ? .resumeDraft : (separate ? .switchDrafts : .draft)
+            if previousContent != content {
+                noticeRow.sizeDraftActions(resume: resume, key: resumeKey, writing: writing)
+            }
+            let summary = L10n.composerEarlierDrafts(count: count, quote: quote)
+            let excerpt = quote.revealForDisplay()
+            let text = count == 1 && !excerpt.isEmpty ? excerpt : summary
+            noticeRow.show(text, actionTitle: empty ? resume : writing, content: content, keycap: empty ? resumeKey : nil, spokenText: summary)
         } else if !noticeRow.sentence.stringValue.isEmpty {
             noticeRow.show("")
         }
@@ -864,6 +870,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     @objc private func retryDraftRead(_ sender: Any?) {
         if chips.contains(where: { $0.attachment.needsFile }) {
             chooseAttachments()
+        } else if offeringEarlierMessage, noticeRow.content == .switchDrafts {
+            if let menu = draftMenu() {
+                _ = MenuCard.show(menu, from: draftRetry, placement: .aboveLeading(0), least: 204)
+            }
         } else if offeringEarlierMessage {
             let resuming = noticeRow.content == .resumeDraft
             composer?.joinEarlierMessage()
@@ -1947,6 +1957,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 item.state = index < 0 ? .on : .off
             }
             menu.addItem(.separator())
+            if !composer.attachments.isEmpty, !composer.earlierHasExtras, composer.pollForDraft == nil {
+                // Keep the explicit option to use an earlier text as a caption.
+                let combine = menu.addItem(withTitle: L10n.composerJoinEarlierDraft(), action: #selector(combineDrafts(_:)), keyEquivalent: "")
+                combine.target = self
+                combine.representedObject = choice
+            }
         } else if composer.canSetDraftAside {
             let separate = menu.addItem(withTitle: L10n.composerSetDraftAside(), action: #selector(setAside(_:)), keyEquivalent: "")
             separate.target = self
@@ -1959,6 +1975,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         page.target = self
         page.image = SlackGlyph.draftsLink.image(label: L10n.draftsPageTitle())
         return menu
+    }
+
+    @objc private func combineDrafts(_ item: NSMenuItem) {
+        guard let composer, let choice = item.representedObject as? DraftChoice, choice.owner === composer,
+              composer.earlierMessage == choice.messages, composer.canChangeDraft, !composer.earlierHasExtras else { return }
+        composer.joinEarlierMessage()
     }
 
     @objc private func chooseDraft(_ item: NSMenuItem) {

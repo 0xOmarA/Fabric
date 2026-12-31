@@ -314,6 +314,37 @@ struct DraftSentTests {
         #expect(sender.sent.isEmpty)
     }
 
+    @Test func aFileAndAQuickAnswerCanTradePlacesWithoutMerging() async throws {
+        let url = try Self.file()
+        let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "Schedule.txt"))
+        let keeper = DraftKeeper(store: try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        surface.frame = CGRect(x: 0, y: 0, width: 830, height: 240)
+        surface.bind(writer)
+        await writer.restoreDraft()
+        let view = writer.textView
+        view.insertText("Schedule", replacementRange: view.selectedRange())
+        writer.attach([file])
+        try #require(writer.setDraftAside())
+        view.insertText("Thanks", replacementRange: view.selectedRange())
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.draftRetry.title == L10n.composerSwitchDrafts())
+        let first = try #require(surface.draftMenu())
+        #expect(!first.items.contains { $0.title == L10n.composerJoinEarlierDraft() })
+        first.performActionForItem(at: try #require(first.items.firstIndex { $0.title.contains("Schedule.txt") }))
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.draftRetry.title == L10n.composerSwitchDrafts())
+        #expect(view.string == "Schedule" && writer.attachments == [file])
+        let second = try #require(surface.draftMenu())
+        second.performActionForItem(at: try #require(second.items.firstIndex { $0.title == "Thanks" }))
+        // An action from the previous menu cannot join the new selection.
+        second.performActionForItem(at: try #require(second.items.firstIndex { $0.title == L10n.composerJoinEarlierDraft() }))
+        #expect(view.string == "Thanks" && writer.attachments.isEmpty)
+        #expect(sender.sent.isEmpty)
+    }
+
     @Test func thePencilChoosesOneMessageAndSendsOnlyThatOne() async throws {
         let keeper = DraftKeeper(store: try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey()))
         let sender = GatedSender(failing: nil, gate: Self.openGate())

@@ -190,11 +190,14 @@ struct ComposerFocusRealWindowTests {
         window.layoutIfNeeded()
         let text = try #require(open.window.pane.composer?.textView)
         let surface = open.window.pane.composerSurface
+        let preview = surface.noticeRow.sentence
+        let resting = preview.convert(preview.bounds, to: nil)
         if continuing {
             text.insertText("At six.", replacementRange: text.selectedRange())
             window.layoutIfNeeded()
+            #expect(preview.convert(preview.bounds, to: nil) == resting)
         }
-        let preview = surface.noticeRow.sentence
+        #expect(surface.draftRetry.frame.minX < preview.frame.minX)
         let point = preview.convert(CGPoint(x: 24, y: preview.bounds.midY), to: nil)
         #expect((window.contentView?.hitTest(point) === surface.draftRetry) == !continuing)
         window.sendEvent(try #require(WindowFocusOrderTests.tab(backward: true, in: window)))

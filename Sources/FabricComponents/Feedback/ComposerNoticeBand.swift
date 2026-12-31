@@ -13,7 +13,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     /// Resuming an earlier draft is safe anywhere on its preview. Combining
     /// two messages or acting on a warning takes the explicit link.
     package enum Content {
-        case notice, draft, resumeDraft
+        case notice, draft, resumeDraft, switchDrafts
     }
 
     package private(set) var content: Content = .notice
@@ -87,6 +87,7 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
     /// Help supplied by the host, independent of any visible truncation.
     private var help: String?
     private var keycap: EnterKeycapView?
+    private var draftActionWidth: CGFloat = 0
     /// Creates a band with the caller's symbol, font, and available native controls.
     package init(kind: Kind, inset: CGFloat, image: NSImage?, font: NSFont, look: @escaping () -> Look, review: NSButton? = nil, close: NSButton? = nil) {
         self.kind = kind
@@ -115,10 +116,17 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         show("")
     }
 
+    /// Keep the excerpt still when the first keystroke replaces Resume and its keycap with Combine.
+    package func sizeDraftActions(resume: String, key: EnterKeycapView, writing: String) {
+        guard let font = sentence.font else { return }
+        func width(_ title: String) -> CGFloat { ceil((title as NSString).size(withAttributes: [.font: font]).width) }
+        draftActionWidth = max(width(resume) + Metrics.glyphGap + key.width, width(writing))
+    }
+
     /// Updates the sentence, its optional help, and which controls are reachable.
     package func show(
         _ text: String, help: String? = nil, actionTitle: String? = nil, dismissible: Bool = false,
-        content: Content = .notice, keycap: EnterKeycapView? = nil
+        content: Content = .notice, keycap: EnterKeycapView? = nil, spokenText: String? = nil
     ) {
         if self.keycap !== keycap {
             self.keycap?.removeFromSuperview()
@@ -131,14 +139,15 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
             refreshInk()
         }
         sentence.stringValue = text
-        sentence.setAccessibilityLabel(text)
-        sentence.cell?.setAccessibilityLabel(text)
+        sentence.setAccessibilityLabel(spokenText ?? text)
+        sentence.cell?.setAccessibilityLabel(spokenText ?? text)
         self.help = help
         sentence.toolTip = help
         sentence.setAccessibilityHelp(help)
         sentence.cell?.setAccessibilityHelp(help)
         sentence.maximumNumberOfLines = content == .notice ? (kind == .validation ? 2 : 0) : 1
         sentence.lineBreakMode = content == .notice ? .byWordWrapping : .byTruncatingTail
+        glyph.isHidden = content != .notice && actionTitle != nil
         review?.isHidden = actionTitle == nil
         if let actionTitle, review?.title != actionTitle {
             review?.title = actionTitle
@@ -203,7 +212,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         }
         rule.frame = CGRect(x: 0, y: inner, width: bounds.width, height: Metrics.ruleThickness)
         glyph.frame = placed(CGRect(x: inset, y: glyphTop, width: Metrics.glyphSide, height: Metrics.glyphSide))
-        sentence.frame = placed(CGRect(x: textLeading, y: textTop, width: width, height: height))
+        let leading = glyph.isHidden ? max(inset, bounds.width - inset - width) : textLeading
+        sentence.frame = placed(CGRect(x: leading, y: textTop, width: width, height: height))
         if let close, !close.isHidden {
             // A wrapped sentence keeps its close beside its first line, as its link is.
             let firstLine = NSLayoutManager().defaultLineHeight(for: sentence.font ?? NSFont.systemFont(ofSize: 13))
@@ -212,17 +222,18 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         }
         if let review, !review.isHidden {
             if content != .notice {
-                review.alignment = userInterfaceLayoutDirection == .rightToLeft ? .left : .right
+                // Keep the choice next to the insertion point, even in a wide window.
+                review.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .left
                 // Both actions get the height of the band, but only resuming
                 // into an empty box also accepts a click on the excerpt.
                 let available = max(0, bounds.width - 2 * inset)
                 let reach = content == .resumeDraft ? available : min(available, review.intrinsicContentSize.width + Metrics.linkGap)
-                review.frame = placed(CGRect(x: bounds.width - inset - reach, y: 0, width: reach, height: inner))
+                review.frame = placed(CGRect(x: inset, y: 0, width: reach, height: inner))
                 if let keycap {
                     let space = keycapSpace(in: bounds.width)
                     keycap.isHidden = space == 0
                     keycap.frame = placed(CGRect(
-                        x: bounds.width - inset - review.intrinsicContentSize.width - space,
+                        x: inset + review.intrinsicContentSize.width + Metrics.glyphGap,
                         y: ((inner - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height))
                 }
                 return
@@ -248,8 +259,8 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
         sentence.textColor = palette.text
     }
 
-    /// The sentence begins just after the warning mark.
-    private var textLeading: CGFloat { inset + Metrics.glyphSide + Metrics.glyphGap }
+    /// Draft actions take the place of the warning mark.
+    private var textLeading: CGFloat { glyph.isHidden ? inset : inset + Metrics.glyphSide + Metrics.glyphGap }
 
     /// The close control and its preceding separation can both collapse.
     private var closingWidth: CGFloat { close?.isHidden == false ? Metrics.closeSide + Metrics.glyphGap : 0 }
@@ -263,8 +274,12 @@ package final class ComposerNoticeBand: FlippedProgrammaticView {
 
     /// The remaining width after placing both actions beside the sentence.
     private func inlineTextWidth(in width: CGFloat) -> CGFloat {
-        let link = review.flatMap { $0.isHidden ? nil : $0.intrinsicContentSize.width + Metrics.linkGap } ?? 0
-        return width - textLeading - inset - link - closingWidth - keycapSpace(in: width)
+        let available = width - textLeading - inset - closingWidth
+        guard let review, !review.isHidden else { return available }
+        let label = review.intrinsicContentSize.width + keycapSpace(in: width)
+        // On narrow fields save space for the words themselves.
+        let reserve = content == .notice ? 0 : min(draftActionWidth, available - Metrics.trustColumn)
+        return available - max(reserve, label) - Metrics.linkGap
     }
 
     private func keycapSpace(in width: CGFloat) -> CGFloat {

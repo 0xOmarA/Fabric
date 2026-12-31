@@ -3227,6 +3227,9 @@
 /* Combine the earlier message with the new one for editing, without sending either. */
 "composerJoinEarlierDraft" = "Combine drafts";
 
+/* Choose which unfinished message to edit without combining their contents. */
+"composerSwitchDrafts" = "Switch drafts";
+
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
 
