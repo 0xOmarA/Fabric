@@ -93,6 +93,24 @@ struct SearchResultCardTests {
         }
     }
 
+    @Test func directResultKeepsThePersonsNameBesideTheDateInTheReadingColumn() async throws {
+        let page = try Self.page()
+        page.view.frame.size.width = 600
+        page.model.search("pricing")
+        await SearchPageViewTests.until { page.model.items.count == Self.held.count && page.cards.count == Self.dates.count }
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        let card = try #require(page.cards.first { $0.result.record.event.rawValue == "$direct" })
+        card.layoutSubtreeIfNeeded()
+        let name = try #require(card.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue.contains("Ben Okafor") })
+        let frame = name.frame
+        card.hovered = true
+        card.layoutSubtreeIfNeeded()
+        #expect(name.frame == frame && frame.width >= name.fittingSize.width)
+        #expect(frame.maxX < card.shownDate.frame.minX)
+        #expect(card.spoken.contains("Direct message with"))
+    }
+
     @Test func matchingRoomNamesStayDistinctThroughThreadsAndWidthChanges() async throws {
         let page = try Self.page(sameName: true)
         let watch = SearchPageRedrawTests.PassWatch()

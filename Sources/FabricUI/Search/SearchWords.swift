@@ -83,7 +83,9 @@ nonisolated package enum SearchWords {
     package static func contextShown(_ context: SearchCardContext) -> String {
         switch context {
         case .thread(let room, .publicRoom), .thread(let room, .privateRoom): room.hasPrefix("#") ? String(room.dropFirst()) : room
-        case .room, .thread, .direct: self.context(context)
+        // Use the same short destination as the search field. The spoken label stays expanded.
+        case .direct(let person?): L10n.searchDirectScope(conversation: UserText(person))
+        case .room, .thread, .direct(nil): self.context(context)
         }
     }
 }

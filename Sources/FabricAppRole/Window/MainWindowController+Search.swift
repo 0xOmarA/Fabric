@@ -48,7 +48,9 @@ package final class WindowSearch {
     /// Results that gave way to a navigation the person asked for (`searchGivesWay()`), parked again at the history
     /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
     var landing: ((HistoryEntry?) -> ParkedSearch)?
-    var previewPreparation: ModelTask?
+    var previewPreparation: ModelTask? {
+        didSet { page.openingPreview = previewPreparation == nil ? nil : page.chosen }
+    }
 
     /// Search over an account's results page and window presentation.
     init(
@@ -226,12 +228,15 @@ extension MainWindowController {
         }
         presenter.keepsConversation = { [weak self, weak session, weak search] in
             guard let self, let session, let search, self.session === session, self.search === search,
-                let origin = search.origin, origin.account == session.surface.key, origin.page == nil, let room = origin.room,
-                session.shownRoom == room, origin.thread == .main, timeline.model?.key.room == room,
+                let origin = search.origin, origin.account == session.surface.key, origin.page == nil, let room = session.shownRoom,
+                (room == origin.room || origin.navigated), origin.thread == .main, timeline.model?.key.room == room,
                 timeline.model?.key.thread == .main, header.selectedTab == .messages, !pane.showsTabContent,
                 !paneCurtainShows, lockedSlots.state == .active, newMessage == nil, !activitySourceShown
             else { return false }
-            return search.page.model.text.values(of: .in) == [room.rawValue]
+            // A message search replaces the sidebar. Keep the conversation the reader
+            // has in view until they choose a match, including while refining a query.
+            let scope = search.page.model.text.values(of: .in)
+            return scope == [room.rawValue] || (scope.isEmpty && search.page.model.kind == .messages)
         }
         search.page.matchesChanged = { [weak self, weak search] in
             guard let self, let search, self.search === search else { return }
@@ -624,6 +629,7 @@ extension MainWindowController {
         search.previewPreparation?.cancel()
         search.previewPreparation = nil
         search.recommit = nil
+        if search.presenter.chosen { timeline.cancelMessageLanding() }
         search.page.startSearch(text, showing: kind, opening: !search.isOpen)
         if !search.isOpen {
             search.parked = nil
@@ -1127,7 +1133,7 @@ extension MainWindowController {
         }
         // The search card stays usable while its surrounding messages are read.
         search.previewPreparation = tasks.spawnCancellable { [weak self, weak search, weak session] in
-            let prepared = await session?.prepareOpening(of: room, at: .around(event), thread: thread)
+            let prepared = await session?.prepareOpening(of: room, at: .around(event), thread: thread, showsHeader: true)
             guard !Task.isCancelled, let self, let search, self.search === search, search.isOpen,
                   self.session === session, self.lockedSlots.state == .active else { return }
             search.previewPreparation = nil

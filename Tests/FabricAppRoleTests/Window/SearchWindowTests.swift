@@ -519,7 +519,7 @@ struct SearchWindowTests {
         await open.close()
     }
 
-    @Test func findKeepsTheRoomOnlyWhenThereIsSpaceAndTheQueryIsScopedToIt() async throws {
+    @Test func messageSearchKeepsTheRoomUnlessNarrowOrScopedElsewhere() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = try #require(open.window.window)
         let search = try #require(open.window.search)
@@ -531,8 +531,9 @@ struct SearchWindowTests {
         Self.resize(window, to: NSSize(width: 1290, height: 815))
         await open.scene.settle { search.presenter.arrangement == .beside }
         #expect(!search.presenter.chosen)
+        let column = search.presenter.appliedWidth
         await open.scene.settled { search.page.model.clearFilters() }
-        #expect(search.presenter.arrangement == .resultsOnly)
+        #expect(search.presenter.arrangement == .beside && search.presenter.appliedWidth == column)
         await open.scene.settled { search.search(for: "in:\(open.rooms[1].rawValue) message") }
         #expect(search.presenter.arrangement == .resultsOnly)
         await open.close()

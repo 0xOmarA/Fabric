@@ -143,7 +143,9 @@ struct SearchPreviewNavigationTests {
         let card = try #require(search.page.cards.first { $0.result.record.room == room })
         window.makeFirstResponder(search.page.document)
         await open.scene.settled { search.page.choose(card.result.record.event) }
-        await open.scene.settle { search.presenter.arrangement == .beside && open.window.pane.composer?.draftRestored == true }
+        await open.scene.settle {
+            search.presenter.chosen && open.window.timeline.searchJump?.event == card.result.record.event && open.window.pane.composer?.draftRestored == true
+        }
         let composer = try #require(open.window.pane.composer?.textView)
         #expect(window.firstResponder === search.page.document)
         if index == 1 {
@@ -175,7 +177,9 @@ struct SearchPreviewNavigationTests {
         let next = try #require(hits.last?.result.record.event)
         try #require(first != next)
         await open.scene.settled { search.page.choose(first) }
-        await open.scene.settle { search.presenter.arrangement == .beside && open.window.pane.composer?.draftRestored == true }
+        await open.scene.settle {
+            search.presenter.chosen && open.window.timeline.searchJump?.event == first && open.window.pane.composer?.draftRestored == true
+        }
         let model = try #require(open.window.timeline.model)
         let composer = try #require(open.window.pane.composer)
         let reads = FilesTabCompositionTests.receipts(in: open)
@@ -197,20 +201,47 @@ struct SearchPreviewNavigationTests {
         #expect(after == reads)
     }
 
+    @Test func searchingAndRefiningKeepTheReadingColumnAndOnlyExplicitlyPreviewMatches() async throws {
+        let (open, search) = try await Self.searching()
+        let width = search.presenter.appliedWidth
+        #expect(search.presenter.arrangement == .beside && !search.presenter.chosen)
+        #expect(open.session.shownRoom == open.rooms[0])
+        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
+        let reads = FilesTabCompositionTests.receipts(in: open)
+        await open.scene.settled { search.page.choose(other.result.record.event) }
+        await open.scene.settle { search.presenter.chosen && open.session.shownRoom == open.rooms[1] }
+        let transcript = try #require(open.window.timeline.model)
+        #expect(search.presenter.appliedWidth == width)
+        search.search(for: "message 1")
+        #expect(search.presenter.arrangement == .beside && search.presenter.appliedWidth == width)
+        await open.scene.settle { search.page.cards.count == 2 }
+        #expect(search.presenter.arrangement == .beside && !search.presenter.chosen)
+        #expect(open.window.timeline.searchJump == nil)
+        #expect(open.window.timeline.model === transcript)
+        #expect(FilesTabCompositionTests.receipts(in: open) == reads)
+        await open.scene.settled { open.window.searchField.escape() }
+        #expect(open.session.shownRoom == open.rooms[0] && !open.window.publisher.showsSearchPreview)
+        await open.close()
+    }
+
     /// The preview opens beside the results with the selected message on screen.
     @Test func aChosenResultOpensWithItsMessage() async throws {
         let (open, search) = try await Self.searching()
         let card = try #require(search.page.cards.first { $0.result.record.room == open.rooms[1] })
 
-        await open.scene.settled { search.page.choose(card.result.record.event) }
-        await open.scene.settle { search.presenter.arrangement == .beside }
-        let opening = (open.session.shownRoom, open.window.timeline.displayed.contains { $0.shownEvent == card.result.record.event })
+        let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
+        search.page.choose(card.result.record.event)
+        let waiting = (open.session.shownRoom, card.chosen, card.opening)
+        await held.release()
+        await open.scene.settle { search.presenter.chosen }
+        let opening = (open.session.shownRoom, open.window.timeline.displayed.contains { $0.shownEvent == card.result.record.event }, card.opening)
         await open.scene.settle { open.window.pane.composer?.draftRestored == true }
         let shown = (open.window.paneCurtainShows, search.presenter.arrangement, open.window.timeline.displayed.isEmpty, open.window.pane.composer?.draftRestored)
         await open.close()
 
+        #expect(waiting.0 == open.rooms[0] && waiting.1 && waiting.2)
         #expect(opening.0 == open.rooms[1])
-        #expect(opening.1)
+        #expect(opening.1 && !opening.2)
         #expect(!shown.0)
         #expect(shown.1 == .beside)
         #expect(!shown.2)

@@ -1550,14 +1550,15 @@ package final class AccountSession {
 
     /// Reads the local opening before the caller replaces a pane with this conversation.
     func prepareOpening(
-        of room: RoomId, at anchor: TimelineAnchor, thread: ThreadSelection = .main, speculative: Bool = false
+        of room: RoomId, at anchor: TimelineAnchor, thread: ThreadSelection = .main, speculative: Bool = false, showsHeader: Bool = false
     ) async -> PreparedTimelineOpening? {
         let key = TimelineKey(account: surface.key, room: room, thread: thread)
         let context = services.context(for: surface, capabilities: capabilities, forwarding: nil)
         async let opening = TimelineModel.prepareOpening(
             context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room),
             speculative: speculative, includingPending: hasPendingSends(in: room))
-        if thread == .main { _ = await readHeader(for: room) }
+        // A search reply can occupy the whole conversation pane, including its header.
+        if thread == .main || showsHeader { _ = await readHeader(for: room) }
         return await opening
     }
 

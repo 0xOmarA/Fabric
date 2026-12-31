@@ -181,6 +181,13 @@ package final class SearchResultsPageController: ProgrammaticViewController {
     package let emptyButton = SearchOutlinedButton(style: .smallOutlined)
     /// The chosen card's event.
     package private(set) var chosen: EventId?
+    /// Arrows and Return follow the choice immediately. The accent confirms the preview.
+    package var openingPreview: EventId? {
+        didSet {
+            if let oldValue { built[oldValue]?.opening = false }
+            if let openingPreview { built[openingPreview]?.opening = true }
+        }
+    }
     private var pendingStep: (request: SearchPageRequest, index: Int, wrap: Bool, focus: ObjectIdentifier, commit: Bool)?
     /// The From or In popover, while open.
     package private(set) var popover: SearchFacetPopover?
@@ -907,6 +914,7 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                     }
                 }
                 card.chosen = result.record.event == chosen
+                card.opening = result.record.event == openingPreview
                 card.hovered = result.record.event == hover.current
                 kept[result.record.event] = card
                 if previous !== card { addContent(card) }

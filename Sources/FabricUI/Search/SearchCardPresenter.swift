@@ -2,8 +2,8 @@ package import AppKit
 package import FabricComponents
 internal import FabricPresentation
 
-/// Results replace the list. A search within the visible conversation can keep that context
-/// beside the results even before the first match is chosen.
+/// Results replace the list. Message searches can keep the conversation in view before
+/// the reader chooses a match.
 nonisolated package enum SearchArrangement: Sendable, Hashable {
     /// Results alongside the current conversation or a chosen match.
     case beside
@@ -72,7 +72,7 @@ package final class SearchCardPresenter {
     package private(set) var besideClosed = false
     /// The results card's width applied last, its leading inset included.
     package private(set) var appliedWidth: CGFloat = 0
-    /// Whether the query is scoped to the conversation the window already shows.
+    /// Whether the current conversation can stay beside the results without a selection.
     package var keepsConversation: () -> Bool = { false }
     /// Told after each arrangement and close, so the card beside the results shows its close circle exactly while it
     /// is beside them.

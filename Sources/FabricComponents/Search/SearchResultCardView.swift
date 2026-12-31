@@ -153,6 +153,10 @@ open class SearchResultCardView: FlippedProgrammaticView {
             setAccessibilitySelected(chosen)
         }
     }
+    /// Keep the press feedback until the corresponding conversation is on screen.
+    package var opening = false {
+        didSet { if opening != oldValue { updatePlate() } }
+    }
     /// Whether the pointer is over it.
     package var hovered = false {
         didSet { if hovered != oldValue { updatePlate() } }
@@ -386,7 +390,7 @@ open class SearchResultCardView: FlippedProgrammaticView {
 
     /// The plate shows a held press over the chosen outline, and the chosen outline over the hover.
     private func updatePlate() {
-        parts.plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
+        parts.plate.state = press.pressed || opening ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
         if hovered, actions == nil, let bar = parts.makeActions?(self) {
             actions = bar
             addSubview(bar)
