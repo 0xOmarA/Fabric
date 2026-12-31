@@ -642,13 +642,15 @@ package final class DraftsPageController: ProgrammaticViewController {
         updateShown()
     }
 
-    /// Escape ends choosing; otherwise it goes on up the chain.
+    /// Escape leaves edit mode or clears the keyboard selection. The page
+    /// remains open, and a second Escape cannot act on the covered room.
     override package func cancelOperation(_ sender: Any?) {
-        guard selection.editing else {
-            super.cancelOperation(sender)
-            return
+        if selection.editing {
+            endEditing(sender)
+        } else {
+            let list = tab == .drafts ? drafts : sent
+            list.table.deselectAll(nil)
         }
-        endEditing(sender)
     }
 
     @objc private func startNewMessage(_ sender: Any?) {

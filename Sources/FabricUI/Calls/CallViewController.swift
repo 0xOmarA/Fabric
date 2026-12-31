@@ -395,13 +395,9 @@ package final class CallViewController: ProgrammaticViewController {
         popover.performClose(nil)
     }
 
-    /// Routes the native Cancel command when the call panel still has the keyboard.
+    /// Escape dismisses the keypad. With it closed, leave the call alone.
     override package func cancelOperation(_ sender: Any?) {
-        guard keypad != nil else {
-            super.cancelOperation(sender)
-            return
-        }
-        closeKeypad()
+        if keypad != nil { closeKeypad() }
     }
 
     /// Forgets the closed keypad; tones already pressed are still sent.

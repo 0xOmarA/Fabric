@@ -91,7 +91,7 @@ package final class NewMessageOverlayView: NSView {
     }
 
     /// Handles Escape from any descendant field.
-    package var onCancel: (() -> Bool)?
+    package var onCancel: (() -> Void)?
     /// The host supplies the active header and suggestion bounds.
     package var passesThrough: ((CGPoint) -> Bool)?
     /// The host measures the draft and returns whether the suggestions changed height.
@@ -116,6 +116,6 @@ package final class NewMessageOverlayView: NSView {
 
     /// Escape routes to the pane before AppKit tries the underlying conversation.
     override package func cancelOperation(_ sender: Any?) {
-        if onCancel?() != true { super.cancelOperation(sender) }
+        onCancel?()
     }
 }

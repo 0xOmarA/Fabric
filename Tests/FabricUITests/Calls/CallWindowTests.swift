@@ -492,6 +492,15 @@ struct CallWindowTests {
         #expect(window.controller.keypad == nil)
     }
 
+    @Test func escapeAfterClosingTheKeypadKeepsTheCallOpen() {
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
+        window.controller.showKeypad()
+        #expect(window.controller.keypad != nil)
+        window.controller.cancelOperation(nil)
+        window.controller.cancelOperation(nil)
+        #expect(window.controller.keypad == nil)
+    }
+
     /// A connected call whose audio carries no tones offers no keypad, and Show Keypad opens nothing.
     @Test func keypadIsNotOfferedWithoutTones() async {
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered)))

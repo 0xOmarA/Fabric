@@ -117,7 +117,7 @@ package final class NewMessagePaneController: ProgrammaticViewController {
         let pane = NewMessageOverlayView()
         // The card places its overlay by frame; the pane's own constraints lay out only what is inside it.
         pane.translatesAutoresizingMaskIntoConstraints = true
-        pane.onCancel = { [weak self] in self?.escape() ?? false }
+        pane.onCancel = { [weak self] in _ = self?.escape() }
         pane.passesThrough = { [weak self] point in self?.passesThrough(point) ?? true }
         pane.onLayout = { [weak self] in self?.reportHeight() ?? false }
         let to = FormKit.label(L10n.newMessageTo(), font: FabricFont.font(.messageBody), ink: .metaText)

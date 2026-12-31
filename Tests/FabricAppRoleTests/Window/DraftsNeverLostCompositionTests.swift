@@ -706,6 +706,35 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test func escapeOnDraftsAndSentNeverFallsThroughToTheRoom() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        let writer = try #require(controller.pane.composer)
+        let window = try #require(controller.window)
+        let escape = try #require(WindowFocusOrderTests.escape(in: window))
+        await open.scene.settle { writer.draftRestored }
+        writer.textView.insertText("For tomorrow", replacementRange: writer.textView.selectedRange())
+        controller.presentDraftsPage()
+        let page = try #require(controller.draftsPage)
+        await open.scene.settle { page.drafts.loaded }
+        page.editButton.performClick(nil)
+        page.focus()
+        window.sendEvent(escape)
+        #expect(!page.selection.editing)
+        page.drafts.table.selectRowIndexes([0], byExtendingSelection: false)
+        window.sendEvent(escape)
+        window.sendEvent(escape)
+        #expect(page.drafts.table.selectedRow == -1)
+        page.show(.sent)
+        await open.scene.settle { page.sent.loaded }
+        page.focus()
+        window.sendEvent(escape)
+        #expect(controller.draftsPage === page && page.tab == .sent)
+        #expect(writer.textView.string == "For tomorrow")
+        await open.close()
+    }
+
     /// Cancel keeps the selection, and only unchanged drafts are removed if the user confirms.
     @Test func discardingDraftsAsksAndKeepsNewerEdits() async throws {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
