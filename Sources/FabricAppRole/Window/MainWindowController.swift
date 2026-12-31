@@ -656,6 +656,12 @@ package final class MainWindowController: NSWindowController {
                 searchField.replaceQuery(startingWith: event)
                 return .handled
             }
+            if let self, let list = unreadsList, self.window?.firstResponder === list.keyboardTarget,
+               let editor = list.interruptedEditor {
+                guard resumeFromUnreads(editor) else { return .notHandled }
+                TypingForward.deliver(event, to: editor, in: self.window)
+                return .handled
+            }
             let intent: ReturningComposer.Intent
             if let self, let inbox = activityInbox, inbox.ownsKeyboardFocus {
                 guard activitySourceShown, inbox.activityFeed.canTypeInDetail else { return .notHandled }

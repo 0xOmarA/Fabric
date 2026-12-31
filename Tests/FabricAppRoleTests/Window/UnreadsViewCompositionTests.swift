@@ -110,6 +110,19 @@ struct UnreadsViewCompositionTests {
         host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, modifiers: .shift, code: 36))
         host.sendEvent(try ComposerFocusRealWindowTests.key("a", host, code: 0))
         #expect(editor.string == "First\naNext")
+
+        // The shortcut can also focus an already open list. Keep typing
+        // without dismissing it, then leave the list from the back button.
+        open.window.openAllUnreads()
+        let list = try #require(open.window.unreadsList)
+        try #require(host.makeFirstResponder(editor))
+        let shortcut = try #require(ConversationMenuTests.key("a", [.command, .shift], in: host))
+        try #require(host.performKeyEquivalent(with: shortcut))
+        try #require(host.firstResponder === list.keyboardTarget)
+        host.sendEvent(try ComposerFocusRealWindowTests.key("b", host, code: 11))
+        #expect(host.firstResponder === editor && editor.string == "First\nabNext")
+        list.showRooms()
+        #expect(host.firstResponder === editor)
         if thread { #expect(open.window.pane.composer?.textView.string == "") }
         await open.close()
     }

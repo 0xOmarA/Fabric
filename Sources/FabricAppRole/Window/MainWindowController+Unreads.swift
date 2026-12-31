@@ -39,20 +39,25 @@ extension MainWindowController {
         }
     }
 
+    /// Typing from the list and dismissing it return to the same writer.
+    /// A different conversation or a closed thread cannot take its place.
+    func resumeFromUnreads(_ editor: ComposerTextView) -> Bool {
+        guard let window, let content = window.contentView, editor.isDescendant(of: content),
+              !editor.isHiddenOrHasHiddenAncestor,
+              editor === pane.composer?.textView || editor === threadCard.composer?.textView else { return false }
+        return window.makeFirstResponder(editor)
+    }
+
     /// The menu command also takes the reader back to conversations.
     func toggleUnreadsView() {
         guard let session, lockedSlots.state == .active else { return }
         if railPeek.target == .unreads {
             railPeek.close()
         } else if session.listView.showsUnreads {
-            let editor = unreadsList?.interruptedEditor
+            let editor = (window?.firstResponder as? ComposerTextView) ?? unreadsList?.interruptedEditor
             session.listView.showsUnreads = false
             followListScope()
-            // The sidebar forwards letters but not editing commands such as
-            // Shift-Return. Rejoin the same draft at its original selection.
-            if let editor, !editor.isHiddenOrHasHiddenAncestor,
-               editor === pane.composer?.textView || editor === threadCard.composer?.textView,
-               window?.makeFirstResponder(editor) == true { return }
+            if let editor, resumeFromUnreads(editor) { return }
             if !split.listItem.isCollapsed { focus.focus(.roomList) }
         } else {
             openAllUnreads()
