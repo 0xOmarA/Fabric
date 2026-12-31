@@ -58,9 +58,9 @@ extension MainWindowController {
 
     /// A committed destination leaves Activity, including a result that the
     /// session can draw directly from the local store.
-    func leaveActivityForConversation(in session: AccountSession) {
+    func leaveActivityForConversation(in session: AccountSession, returningTo tab: RailTab = .home) {
         guard self.session === session, session.listView.tab == .mentions else { return }
-        session.chooseView(.home, restoringConversation: false)
+        session.chooseView(tab, restoringConversation: false)
         leaveActivityInbox()
     }
 
@@ -73,8 +73,11 @@ extension MainWindowController {
             // An inbox thread belongs to its Activity visit, even when the
             // person is returning to the same conversation underneath it.
             if activitySourceShown { closeThread(returningToActivity: false) }
-            leaveActivityForConversation(in: session)
-            if entry.sidebar == .people, session.listView.tab != .directMessages {
+            if session.listView.tab == .mentions {
+                // Keep the DM list Activity covered. Going through Home would briefly
+                // replace its rows, announce another destination and resize the transcript.
+                leaveActivityForConversation(in: session, returningTo: entry.sidebar == .people ? .directMessages : .home)
+            } else if entry.sidebar == .people, session.listView.tab != .directMessages {
                 session.chooseView(.directMessages, restoringConversation: false)
             } else if entry.sidebar != nil, entry.sidebar != .people, session.listView.tab == .directMessages {
                 session.chooseView(.home, restoringConversation: false, wholeAccount: true)

@@ -391,6 +391,26 @@ struct ActivityMentionsTests {
         #expect(saved == ["Print schedule"])
     }
 
+    @Test func backFromActivityAnnouncesOnlyTheDirectListItReturnsTo() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        controller.perform(.directMessages)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && open.session.readingSidebar == .people }
+        try #require(open.session.readingSidebar == .people)
+        await open.scene.settled { controller.perform(.activityInbox) }
+        let count = open.scene.announcements.spoken.count
+        controller.perform(.back)
+        await open.commandsSettled()
+        let changes = open.scene.announcements.spoken.dropFirst(count).filter { $0 == L10n.railDirectMessages() || $0 == L10n.railHome() }
+        #expect(changes == [L10n.railDirectMessages()])
+        #expect(open.session.readingSidebar == .people && open.session.shownRoom == open.rooms[1])
+        await open.close()
+    }
+
     @Test func theNoticeFollowsActivityWhenItMovesToTheSidebar() async throws {
         let (open, table, _) = try await inboxWithTwoMentions(fromHome: true)
         let controller = open.window
