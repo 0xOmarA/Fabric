@@ -1587,6 +1587,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case searchMissingCreator
     case searchPrefixTooShort
     case searchHintSelect
+    case searchHintResumeDraft
     case searchKindRecentSearch
     case searchKindConversation
     case searchKindPerson
@@ -4167,6 +4168,7 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .searchMissingCreator: return .literal("Fabric has no canvases.")
         case .searchPrefixTooShort: return .literal("Type at least 3 letters before *")
         case .searchHintSelect: return .literal("Select")
+        case .searchHintResumeDraft: return .literal("Press Enter, then Tab to resume the draft")
         case .searchKindRecentSearch: return .literal("recent search")
         case .searchKindConversation: return .literal("conversation")
         case .searchKindPerson: return .literal("profile")

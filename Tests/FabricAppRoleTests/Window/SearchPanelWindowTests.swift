@@ -224,7 +224,8 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
-    @Test func aJumpOffersTheDraftInItsRoomWithoutRevealingItsContentsInSearch() async throws {
+    @Test(arguments: [true, false])
+    func aJumpOffersTheDraftInItsRoomWithoutRevealingItsContentsInSearch(resume: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         let window = try #require(open.window.window as? ShellWindow)
         let composer = try #require(open.window.pane.composer)
@@ -240,12 +241,24 @@ struct SearchPanelWindowTests {
         #expect(field.field.completion.hasSuffix(" — Open"))
         #expect(match.accessibilityLabel()?.contains("Draft") == true)
         #expect(match.accessibilityLabel()?.contains("proposal") == false)
-        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        window.layoutIfNeeded()
+        let button = try #require(match.inlineAction)
+        #expect(!button.isHiddenOrHasHiddenAncestor)
+        #expect(field.driver.panel.footer.instruction?.contains("Tab") == true)
+        if resume {
+            let centre = CGPoint(x: button.frame.midX, y: button.frame.midY)
+            #expect(window.contentView?.hitTest(match.convert(centre, to: nil)) === button)
+            button.performClick(nil)
+        } else {
+            await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        }
         await open.scene.settle { open.session.shownRoom == open.rooms[0] && open.window.pane.composer?.draftRestored == true }
-        let surface = open.window.pane.composerSurface
-        #expect(open.window.pane.composer?.textView.string == "")
-        #expect(surface.noticeRow.sentence.stringValue.contains("Unfinished proposal"))
-        surface.draftRetry.performClick(nil)
+        if !resume {
+            let surface = open.window.pane.composerSurface
+            #expect(open.window.pane.composer?.textView.string == "")
+            #expect(surface.noticeRow.sentence.stringValue.contains("Unfinished proposal"))
+            surface.draftRetry.performClick(nil)
+        }
         #expect(open.window.pane.composer?.textView.string == "Unfinished proposal")
         #expect(open.session.shownRoom == open.rooms[0])
         await open.close()

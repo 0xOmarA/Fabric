@@ -240,6 +240,9 @@ package final class SearchSuggestionFooter: FlippedProgrammaticView {
         wantsLayer = true
         rule.wantsLayer = true
         addSubview(rule)
+        extra.font = labelFont
+        extra.isHidden = true
+        addSubview(extra)
         for (keys, text) in hints {
             let caps = keys.map { key -> SearchSuggestionKeycap in
                 let cap = SearchSuggestionKeycap(key, font: keyFont)
@@ -254,6 +257,16 @@ package final class SearchSuggestionFooter: FlippedProgrammaticView {
         setAccessibilityElement(false)
         refreshColours()
     }
+
+    /// An optional instruction for the current keyboard choice.
+    package var instruction: String? {
+        didSet {
+            guard instruction != oldValue else { return }
+            extra.stringValue = instruction ?? ""
+            needsLayout = true
+        }
+    }
+    private let extra = NSTextField(labelWithString: "")
 
     /// The hints' words, in order (tests).
     package var hints: [String] {
@@ -278,6 +291,10 @@ package final class SearchSuggestionFooter: FlippedProgrammaticView {
             words.frame = CGRect(x: x - metrics.labelPadding, y: middle - metrics.wordsHeight / 2, width: width, height: metrics.wordsHeight)
             x += width + metrics.hintGap
         }
+        let width = ceil(extra.intrinsicContentSize.width)
+        let right = bounds.width - SearchPanelMetrics.rowInset - width
+        extra.isHidden = instruction == nil || right < x + metrics.hintGap
+        extra.frame = CGRect(x: right, y: middle - metrics.wordsHeight / 2, width: width, height: metrics.wordsHeight)
         refreshColours()
     }
 
@@ -286,6 +303,7 @@ package final class SearchSuggestionFooter: FlippedProgrammaticView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
             rule.layer?.backgroundColor = colors.edge.cgColor
+            extra.textColor = colors.hint
             for (caps, words) in parts {
                 for cap in caps {
                     cap.colour(fill: colors.keycap, edge: colors.edge, ink: colors.name)

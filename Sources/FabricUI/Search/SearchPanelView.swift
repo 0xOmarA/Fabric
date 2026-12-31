@@ -67,6 +67,7 @@ package final class SearchPanelView: FlippedProgrammaticView {
     package var softSelection = false
     /// Called after the keyboard's row moved or the rows changed under it.
     package var selectionChanged: () -> Void = {}
+    var resumeDraft: (SearchConversation) -> Void = { _ in }
     /// Whether the pointer made the current selection.
     private(set) var selectedByPointer = false
     /// Called when a selectable row is clicked, with its index.
@@ -275,6 +276,10 @@ package final class SearchPanelView: FlippedProgrammaticView {
                     ?? SearchPanelRowView(row, label: label, avatars: avatars, displayQuery: displayQuery, queryConversation: queryConversation)
                 view.show(row, distinguishing: ambiguous, addresses: addresses)
                 view.pressed = { [weak self] in self?.rowClicked(index) }
+                view.resumeDraft = { [weak self, weak view] room in
+                    guard let self, rowViews.indices.contains(index), rowViews[index] === view else { return }
+                    resumeDraft(room)
+                }
                 view.removePressed = { [weak self] in
                     if case .recentSearch(let query) = row {
                         self?.removeRecent(query)
@@ -494,8 +499,26 @@ package final class SearchPanelRowView: SearchSuggestionRow {
     /// The context, filter clause or person address.
     private var subtitle = ""
     private var identity: RoomListItem.AddressLabel?
-    var hasDraft = false {
-        didSet { if hasDraft != oldValue { apply() } }
+    enum Draft { case none, saved, choice }
+    var draft = Draft.none {
+        didSet {
+            guard draft != oldValue else { return }
+            if draft == .choice {
+                let link = ContentLinkButton(title: L10n.newMessageResumeDraft(), takesFirstClick: false)
+                link.target = self
+                link.action = #selector(resume(_:))
+                inlineAction = link
+            } else {
+                inlineAction = nil
+            }
+            apply()
+        }
+    }
+    var resumeDraft: (SearchConversation) -> Void = { _ in }
+
+    @objc private func resume(_ sender: NSButton) {
+        guard sender === inlineAction, !sender.isHiddenOrHasHiddenAncestor, let room = row.destinationRoom else { return }
+        resumeDraft(room)
     }
     /// Whether the leading glyph is on a tile.
     private var tiled = false
@@ -639,10 +662,11 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             if identity == nil, conversation.hasKnownName, case .conversation(_, let query) = row {
                 spokenIdentity = conversation.matchedAddress(for: query)
             }
-            if hasDraft {
+            if draft == .saved {
                 subtitle = subtitle.isEmpty ? L10n.searchConversationDraft() : subtitle + " · " + L10n.searchConversationDraft()
             }
-            inlineSubtitle = conversation.mark == .space || identity != nil || hasDraft
+            inlineAction?.setVoiceOverLabel([L10n.newMessageResumeDraft(), conversation.name, spokenIdentity].compactMap { $0 }.joined(separator: ", "))
+            inlineSubtitle = conversation.mark == .space || identity != nil || draft != .none
         default: inlineSubtitle = false
         }
         show(
@@ -650,7 +674,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             showsPortrait: showsAvatar, inlineSubtitle: inlineSubtitle, removable: isRecentSearch,
             accessibilityKind: SearchPanelWords.kind(of: row),
             accessibilityTitle: SearchPanelWords.spoken(row, label: label, displayQuery: displayQuery) + (spokenIdentity.map { ", " + $0 } ?? "")
-                + (hasDraft ? ", " + L10n.searchConversationDraft() : ""))
+                + (draft != .none ? ", " + L10n.searchConversationDraft() : ""))
     }
 
     /// Whether the row is a recent search.

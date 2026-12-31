@@ -87,6 +87,15 @@ open class SearchSuggestionRow: SearchSuggestionControl {
     package let words: NSTextField
     /// What trails the words: a clause, a user ID, a context.
     package let trailing: NSTextField
+    /// A secondary action follows the identity when the complete name and address fit.
+    package var inlineAction: NSButton? {
+        didSet {
+            guard inlineAction !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let inlineAction { addSubview(inlineAction) }
+            needsLayout = true
+        }
+    }
     /// The selected recent search's cross, which removes it.
     package let remove = SearchSuggestionRemoveButton()
     /// The words before colouring.
@@ -240,7 +249,20 @@ open class SearchSuggestionRow: SearchSuggestionControl {
         let wordsWidth = min(ceil(words.frame.width), max(end - x - reserved, 0))
         words.frame = CGRect(x: x, y: centre - metrics.titleHeight / 2, width: wordsWidth, height: metrics.titleHeight)
         let trailingX = trailingInline ? words.frame.maxX + metrics.textGap : end - trailingWidth
-        trailing.frame = CGRect(x: trailingX, y: centre - metrics.secondaryHeight / 2, width: max(end - trailingX, 0), height: metrics.secondaryHeight)
+        var width = max(end - trailingX, 0)
+        if let inlineAction {
+            let size = ceil(inlineAction.intrinsicContentSize.width) + 12
+            let subtitle = trailing.stringValue.isEmpty ? 0 : ceil(trailing.frame.width)
+            let offset = subtitle > 0 ? subtitle + metrics.textGap : 0
+            // Keep the target stationary when hovering hides the Enter keycap.
+            let limit = keycap.map { bounds.maxX - EnterKeycapView.trailing - $0.width - metrics.textGap } ?? right
+            inlineAction.isHidden = trailingX + offset + size > limit
+            if !inlineAction.isHidden {
+                width = subtitle
+                inlineAction.frame = CGRect(x: trailingX + offset, y: centre - 15, width: size, height: 30)
+            }
+        }
+        trailing.frame = CGRect(x: trailingX, y: centre - metrics.secondaryHeight / 2, width: width, height: metrics.secondaryHeight)
     }
 
     /// The selected fill and the inks: the selection is Slack's fill with every word in its ink.
@@ -288,6 +310,7 @@ open class SearchSuggestionRow: SearchSuggestionControl {
         guard let hit = super.hitTest(point) else {
             return nil
         }
+        if hit === inlineAction { return hit }
         return hit === remove && !remove.isHidden ? remove : self
     }
 

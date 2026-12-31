@@ -6568,6 +6568,9 @@
 /* Key hint of the search suggestions' footer after the up and down arrow keycaps. */
 "searchHintSelect" = "Select";
 
+/* In the conversation switcher, opening a room with a saved message. */
+"searchHintResumeDraft" = "Press Enter, then Tab to resume the draft";
+
 /* Accessibility kind of a search suggestion row: a recent search. */
 "searchKindRecentSearch" = "recent search";
 

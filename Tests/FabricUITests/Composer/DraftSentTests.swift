@@ -295,6 +295,25 @@ struct DraftSentTests {
         #expect(!editor.needsDraftReview && view.string.isEmpty && editor.attachments.isEmpty)
     }
 
+    @Test func tabCanResumeWritingBeforeTheNoticeHasBeenLaidOut() async throws {
+        let keeper = DraftKeeper(store: try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey()))
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let writer = Self.composer(drafts: keeper, sender: sender, sent: NoSentTransactions())
+        let surface = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: false))
+        surface.frame = CGRect(x: 0, y: 0, width: 830, height: 200)
+        surface.bind(writer)
+        await writer.restoreDraft()
+        let view = writer.textView
+        view.insertText("Meet at the door", replacementRange: view.selectedRange())
+        view.setSelectedRange(NSRange(location: 12, length: 0))
+        surface.layoutSubtreeIfNeeded()
+        try #require(writer.setDraftAside(whenOpening: true))
+        view.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        view.insertText("side ", replacementRange: view.selectedRange())
+        #expect(view.string == "Meet at the side door")
+        #expect(sender.sent.isEmpty)
+    }
+
     @Test func thePencilChoosesOneMessageAndSendsOnlyThatOne() async throws {
         let keeper = DraftKeeper(store: try await DraftStore.open(Self.file(), sealing: DraftStoreTests.SwitchableKey()))
         let sender = GatedSender(failing: nil, gate: Self.openGate())

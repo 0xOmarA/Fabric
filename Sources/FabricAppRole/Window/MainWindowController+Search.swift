@@ -413,6 +413,10 @@ extension MainWindowController {
         feeds.hasDraft = { [weak session] room in
             session?.draftCounts[TimelineKey(account: key, room: room, thread: .main)] != nil
         }
+        feeds.startsMessage = { [weak self, weak session] room in
+            guard let self, let session, self.session === session else { return false }
+            return session.startsMessage(in: room.room, from: roomBrowser == nil ? session.shownRoom : nil, mark: room.mark)
+        }
         feeds.prepareJump = { [weak session] room in
             session?.prepareConversationJump(to: room)
         }

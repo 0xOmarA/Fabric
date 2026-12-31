@@ -28,6 +28,7 @@ package struct SearchPanelFeeds {
     package var recentRooms: () -> [RoomId] = { [] }
     /// Only a main conversation draft will be in the editor when a jump lands.
     package var hasDraft: (RoomId) -> Bool = { _ in false }
+    package var startsMessage: (SearchConversation) -> Bool = { _ in false }
     /// A message begun after Return, interrupted before its local lookup finished.
     package var keepMessage: (RoomId?, UserText) -> Void = { _, _ in }
     /// The switcher can prepare the highlighted local conversation before Return confirms it.
@@ -263,6 +264,12 @@ package final class SearchPanelDriver {
         tasks = ModelTasks(taskActivity: taskActivity)
         conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
         panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
+        panel.resumeDraft = { [weak self] room in
+            guard let self, !panel.isHidden, jumpsToConversations, !choosingForDraft, confirmJumpOnAnswer == nil,
+                  !field.editor.hasMarkedText(), feeds.hasDraft(room.room), feeds.startsMessage(room) else { return }
+            hide()
+            openConversation(room, "", true)
+        }
         panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
         panel.clearRecents = { [weak self] in self?.forgetAll() }
@@ -703,10 +710,15 @@ package final class SearchPanelDriver {
         for view in panel.rowViews {
             switch view.row {
             case .conversation(let room, _), .recentConversation(let room):
-                view.hasDraft = room.membership == .joined && room.mark != .space && feeds.hasDraft(room.room)
+                if room.membership == .joined, room.mark != .space, feeds.hasDraft(room.room) {
+                    view.draft = jumpsToConversations && !choosingForDraft && feeds.startsMessage(room) ? .choice : .saved
+                } else {
+                    view.draft = .none
+                }
             default: break
             }
         }
+        showDraftHint()
         field.completion = completion() ?? ""
     }
 
@@ -1189,9 +1201,18 @@ package final class SearchPanelDriver {
         return images
     }
 
+    private func showDraftHint() {
+        if case .row(let index) = panel.selection, panel.rowViews.indices.contains(index), panel.rowViews[index].draft == .choice {
+            panel.footer.instruction = L10n.searchHintResumeDraft()
+        } else {
+            panel.footer.instruction = nil
+        }
+    }
+
     /// Slack's completion after the caret while it ends the text: the rest of the selected conversation's name and
     /// "— Open" when the text begins that name, "— Search" on the query's row; nothing otherwise.
     private func showCompletion() {
+        showDraftHint()
         if panel.selectedByPointer {
             automaticSelection = nil
             confirmJumpOnAnswer = nil

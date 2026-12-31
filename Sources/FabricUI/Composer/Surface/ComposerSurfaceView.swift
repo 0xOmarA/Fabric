@@ -851,10 +851,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return refusal == nil && missing == nil && composer?.needsDraftReview != true
     }
 
-    /// Only the empty editor's visible Resume action can accept Tab. Never
-    /// use it for combining messages, reattaching a file or confirming a warning.
+    /// An immediate Tab can arrive before layout reveals the draft band.
+    /// Use the current offer, never the previous frame's visibility.
     func resumeDraftFromKeyboard() {
-        guard noticeRow.content == .resumeDraft, !draftRetry.isHiddenOrHasHiddenAncestor,
+        guard replacement == nil, !isHiddenOrHasHiddenAncestor,
+              offeringEarlierMessage, noticeRow.content == .resumeDraft,
               let composer, composer.textView.string.isEmpty, composer.attachments.isEmpty else { return }
         retryDraftRead(draftRetry)
     }
