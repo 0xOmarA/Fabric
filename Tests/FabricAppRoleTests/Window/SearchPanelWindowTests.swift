@@ -277,6 +277,62 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test(arguments: [false, true])
+    func theFirstArrowsAfterReturnBelongToDrafts(choicesReady: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let window = try #require(open.window.window as? ShellWindow)
+        let keeper = try #require(open.window.draftKeeper)
+        for room in open.rooms {
+            let key = TimelineKey(account: open.account.key, room: room, thread: .main)
+            try await keeper.save(DraftsNeverLostCompositionTests.document("Ready"), for: key)
+        }
+        try #require(window.shortcuts.perform("navigation.switcher"))
+        let input = try #require(window.firstResponder as? NSTextView)
+        input.insertText("Drafts", replacementRange: input.selectedRange())
+        if choicesReady { await field.driver.settled() }
+        let down = try ComposerFocusRealWindowTests.key("\u{F701}", window, modifiers: .function, code: 125)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        window.sendEvent(down)
+        window.sendEvent(down)
+        await field.driver.settled()
+        await open.commandsSettled()
+        let list = open.window.draftsPage?.drafts
+        #expect(field.driver.panel.isHidden)
+        #expect(list?.table.selectedRow == 1)
+        #expect(window.firstResponder === list?.table)
+        await open.close()
+    }
+
+    @Test(arguments: [true, false])
+    func theFirstArrowForSentSkipsTheDayAndLeavesTheComposerAlone(choicesReady: Bool) async throws {
+        let room = OpensAtFirstUnreadTests.room
+        let recent = (1...18).map { index in
+            SceneMessage.ownText("$lunch\(index):fabric.test", in: room, body: "Lunch \(index)", at: 1_700_000_100_000 + Int64(index))
+        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2, extra: recent)
+        try await open.showRoomWithRows(room)
+        let field = open.window.searchField
+        let window = try #require(open.window.window as? ShellWindow)
+        let writer = try #require(open.window.pane.composer)
+        writer.textView.insertText("Plan", replacementRange: writer.textView.selectedRange())
+        writer.textView.setSelectedRange(NSRange(location: 1, length: 2))
+        try #require(window.shortcuts.perform("navigation.switcher"))
+        let input = try #require(window.firstResponder as? NSTextView)
+        input.insertText("Sent", replacementRange: input.selectedRange())
+        if choicesReady { await field.driver.settled() }
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\u{F701}", window, modifiers: .function, code: 125))
+        await field.driver.settled()
+        await open.commandsSettled()
+        let list = open.window.draftsPage?.sent
+        window.layoutIfNeeded()
+        #expect(list?.table.selectedRow == 1)
+        #expect(list?.table.visibleRect.minY == 0)
+        #expect(window.firstResponder === list?.table)
+        #expect(writer.textView.string == "Plan" && writer.textView.selectedRange() == NSRange(location: 1, length: 2))
+        await open.close()
+    }
+
     @Test(arguments: WritingStart.allCases, [false, true])
     func tabResumesAnUnfinishedLineOnlyInAnEmptyReply(start: WritingStart, resume: Bool) async throws {
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)

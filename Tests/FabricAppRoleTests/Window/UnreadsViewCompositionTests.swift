@@ -43,6 +43,24 @@ struct UnreadsViewCompositionTests {
         await open.close()
     }
 
+    @Test(arguments: [true, false])
+    func movingDownImmediatelyInUnreadsSelectsTheSameMessageAsWaiting(leave: Bool) async throws {
+        let open = try await OpenWindow.launch(rooms: 3, messages: 2, unreadIn: [1, 2])
+        try await open.showRoomWithRows(open.rooms[0])
+        let host = try #require(open.window.window)
+        open.window.openAllUnreads()
+        let list = try #require(open.window.unreadsList)
+        let down = try ComposerFocusRealWindowTests.key("\u{F701}", host, modifiers: .function, code: 125)
+        host.sendEvent(down)
+        host.sendEvent(down)
+        if leave { _ = host.makeFirstResponder(open.window.pane.composer?.textView) }
+        await open.scene.settle { list.firstUnread != nil }
+        let first = try #require(list.firstUnread)
+        #expect(list.table.selectedRow == (leave ? -1 : first))
+        #expect(open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
     @Test func discloseAnUnreadConversationThenReturnTheKeyboardToHome() async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 2)
         let controller = open.window

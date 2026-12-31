@@ -145,6 +145,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
 
     package func show(_ model: UnreadGroupsModel) {
         self.model = model
+        table.openingSelection.begin()
         entries = []
         table.reloadData()
         requestFrame()
@@ -175,6 +176,9 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             }
         showFailure(failed)
         apply(output?.groups ?? [], collapsed: collapsed, loaded: output != nil && output?.nextLimit == nil)
+        if !entries.isEmpty || failed || (output != nil && output?.nextLimit == nil) {
+            table.openingSelection.finish(in: table)
+        }
         loadMoreIfNeeded()
         changed()
     }

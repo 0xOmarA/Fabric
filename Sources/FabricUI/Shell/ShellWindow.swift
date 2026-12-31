@@ -53,9 +53,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     }
     /// A local navigation or a thread click can precede its destination editor by several keys.
     package var returningComposer: ReturningComposer?
+    /// A list can open over an outgoing editor once its first local read finishes.
+    package weak var openingList: OpeningSelection?
 
     /// A later window must never inherit the pending reply or submit it when focus returns.
     override package func resignKey() {
+        openingList = nil
         returningComposer?.finishTypingBeforeLeaving()
         returningComposer = nil
         super.resignKey()
@@ -97,7 +100,10 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     @discardableResult
     override package func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         guard conversationCover?.deferFocus(responder) != true else { return false }
-        if responder !== firstResponder { returningComposer?.finishTypingBeforeLeaving() }
+        if responder !== firstResponder {
+            openingList = nil
+            returningComposer?.finishTypingBeforeLeaving()
+        }
         let accepted = super.makeFirstResponder(responder)
         if let editor = firstResponder as? ComposerTextView { lastComposer = editor }
         return accepted
@@ -395,7 +401,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     override package func sendEvent(_ event: NSEvent) {
         switch event.type {
         case .keyDown: takeKeyboardInput()
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown: keyboardPointer = nil
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            openingList = nil
+            keyboardPointer = nil
         case .mouseMoved where event.locationInWindow != keyboardPointer: keyboardPointer = nil
         default: break
         }
@@ -430,6 +438,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         if event.type == .keyDown {
             if let modal = DeleteMessageModal.showing(in: self), modal.card.key(event) { return }
             if let modal = ForwardMessageModal.showing(in: self), modal.card.key(event) { return }
+            if let openingList, !isComposing, !isUnderSheet, openingList.take(event) { return }
             focusDraftAfterEdit(for: event)
         }
         if Self.isEscape(event), !isComposing, !isUnderSheet {

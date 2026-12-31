@@ -120,7 +120,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
     /// The text the displayed cards actually match. A quick Return must never open a stale result.
     private var displayedPeopleQuery = ""
     private enum PeopleChoice {
-        case first
+        case move([NSEvent.SpecialKey])
         case openSingleMatch
         case returningTo(UserId)
     }
@@ -700,7 +700,18 @@ package final class DirectoriesPageController: ProgrammaticViewController {
 
     /// Enters only results for the current query. Return can open an unambiguous match directly.
     private func enterPeople(openSingleMatch: Bool) -> Bool {
-        choosePerson(openSingleMatch ? .openSingleMatch : .first)
+        if openSingleMatch { return choosePerson(.openSingleMatch) }
+        if case .move(let moves) = pendingPeopleChoice { return choosePerson(.move(moves + [.downArrow])) }
+        return choosePerson(.move([.downArrow]))
+    }
+
+    func moveIntoResults(_ moves: [NSEvent.SpecialKey]) {
+        guard !moves.isEmpty else { return }
+        if tab == .people {
+            _ = choosePerson(.move(moves))
+        } else if let first = moves.firstIndex(of: .downArrow), rooms.focusFirst() {
+            rooms.table.openingSelection.move(Array(moves.dropFirst(first + 1)), in: rooms.table)
+        }
     }
 
     /// The field can be several keystrokes ahead of the local index. Do not open the previous
@@ -713,6 +724,7 @@ package final class DirectoriesPageController: ProgrammaticViewController {
             return true
         }
         pendingPeopleChoice = nil
+        if case .move(let moves) = choice { return people.moveIntoResults(moves) }
         if case .returningTo(let user) = choice { return people.focus(user) }
         if case .openSingleMatch = choice, !text.isEmpty, people.people.count == 1, let person = people.people.first {
             people.open(person)
@@ -1419,6 +1431,17 @@ package final class DirectoriesPeopleGrid {
 
     /// Enters the results without opening a profile.
     func focusFirst() -> Bool { document.focusCard(at: 0) }
+
+    func moveIntoResults(_ moves: [NSEvent.SpecialKey]) -> Bool {
+        guard let window = FormKit.window(of: document) else { return false }
+        window.layoutIfNeeded()
+        for key in moves {
+            if let current = window.firstResponder as? DirectoriesPersonCardView, current.isDescendant(of: document) {
+                _ = document.move(from: current, key: key)
+            } else if key == .downArrow, !focusFirst() { return false }
+        }
+        return true
+    }
 
     /// Whether skeleton cards stand in the grid's place (tests and diagnostics).
     var showsLoading: Bool {

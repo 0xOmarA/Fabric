@@ -110,12 +110,14 @@ package final class SearchPanelDriver {
         var finding: Bool { self == .find || self == .runFind }
     }
     private var afterJump: AfterJump = .compose
+    private var pageMoves: [NSEvent.SpecialKey] = []
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
     private var confirmJumpOnAnswer: UInt64? {
         didSet {
             if oldValue != confirmJumpOnAnswer {
                 afterJump = .compose
+                pageMoves.removeAll()
                 field.editor.submittedLength = confirmJumpOnAnswer == nil ? nil : field.currentText.utf16.count
             }
         }
@@ -241,7 +243,7 @@ package final class SearchPanelDriver {
     package var run: (String) -> Void = { _ in }
     /// A conversation opens with the words and any request to resume made after Return.
     package var openConversation: (SearchConversation, _ following: String, _ resumeDraft: Bool) -> Void = { _, _, _ in }
-    package var openPage: (SearchPanelPage) -> Void = { _ in }
+    package var openPage: (SearchPanelPage, [NSEvent.SpecialKey]) -> Void = { _, _ in }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
     /// A pasted link opens.
@@ -546,6 +548,7 @@ package final class SearchPanelDriver {
         confirmedConversation = jumpsToConversations ? selectedCompletion?.room : nil
         if confirmJumpOnAnswer == answeredNumber {
             let next = afterJump
+            let moves = pageMoves
             confirmJumpOnAnswer = nil
             guard jumpsToConversations, !panel.isHidden else { return }
             if next.finding {
@@ -553,6 +556,11 @@ package final class SearchPanelDriver {
                 return
             }
             let current = queryInField().text
+            if !moves.isEmpty, current == reading.text, case .page(let page) = selectedShortcutRow {
+                hide()
+                openPage(page, moves)
+                return
+            }
             if current == reading.text, next == .compose { confirm() }
             else if !finishTypingAhead(current, resumeDraft: next == .resumeDraft) { textChanged(lookUpPeople: false) }
         }
@@ -834,6 +842,13 @@ package final class SearchPanelDriver {
     /// ↑ ↓: from nothing to the chips or the first row; from the chips to the first row; between rows; ↑ from the
     /// first row to the chips.
     package func move(by step: Int) {
+        // Return committed a destination. Wait for the local answer (a real room
+        // still takes priority) without treating subsequent arrows as suggestions.
+        if jumpsToConversations, confirmJumpOnAnswer == askNumber, afterJump == .compose,
+           case .page = selectedShortcutRow, queryInField().text == reading.text, !field.editor.hasMarkedText() {
+            pageMoves.append(step > 0 ? .downArrow : .upArrow)
+            return
+        }
         confirmJumpOnAnswer = nil
         panel.hover.pauseUntilPointerMoves()
         // A search action sits just below the provisional rooms. More rooms can
@@ -1093,7 +1108,7 @@ package final class SearchPanelDriver {
             openConversation(conversation, draft, false)
         case .openPage(let page):
             hide()
-            openPage(page)
+            openPage(page, [])
         case .openAddress(let alias):
             hide()
             openAddress(alias)

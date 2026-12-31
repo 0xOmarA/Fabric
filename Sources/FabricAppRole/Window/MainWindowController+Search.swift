@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAPI
 internal import FabricAccount
+internal import FabricComponents
 internal import FabricCore
 internal import FabricE2EE
 package import FabricPresentation
@@ -297,15 +298,23 @@ extension MainWindowController {
                 navigate(to: .room(key, .room(conversation.room), via: []))
             }
         }
-        field.onOpenPage = { [weak self] page in
+        field.onOpenPage = { [weak self] page, moves in
             guard let self, let current = self.session, current.surface.key == key, current.drawsInWindow else { return }
             closeSearch()
             restoreFocus()
             switch page {
-            case .threads: presentThreadsPage()
-            case .directories: presentDirectory()
+            case .threads:
+                presentThreadsPage()
+                if let table = threadsPage?.threads.table { table.openingSelection.move(moves, in: table) }
+            case .directories:
+                presentDirectory()
+                directoryPage?.moveIntoResults(moves)
             case .drafts, .sent:
                 presentDraftsPage(selecting: page == .sent ? .sent : .drafts)
+                if let target = returningSent ?? draftsPage {
+                    let table = target.tab == .sent ? target.sent.table : target.drafts.table
+                    table.openingSelection.move(moves, in: table)
+                }
             }
         }
         field.onOpenLink = { [weak self] link in

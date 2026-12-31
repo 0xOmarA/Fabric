@@ -232,7 +232,9 @@ package final class MainWindowController: NSWindowController {
     /// The room directory or preview mounted in the conversation card.
     var roomBrowser: RoomBrowserPresence?
     /// A return to Sent that needs a new local result before replacing the conversation.
-    var returningSent: DraftsPageController?
+    var returningSent: DraftsPageController? {
+        didSet { (window as? ShellWindow)?.openingList = returningSent?.sent.table.openingSelection }
+    }
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
     /// The quit question's model while it asks.

@@ -546,6 +546,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
         updateReplyJump()
         displayed = []
         rows = []
+        table.openingSelection.begin()
         rowMeasurements = [:]
         table.reloadData()
         requestFrame()
@@ -709,6 +710,7 @@ package final class ThreadListViewController: ProgrammaticViewController, FrameC
             finishRestoringReply()
         }
         restorePage()
+        if !framedLoading { table.openingSelection.finish(in: table) }
         if let root = replyingIn, let timeline = liveReply?.model, !timeline.echoesAwaitingDraw.isEmpty {
             revealSentReply(in: root, pending: timeline.echoesAwaitingDraw)
             timeline.echoesDrawn(rows.compactMap { $0.id.root == root ? $0.item : nil })
@@ -1710,6 +1712,7 @@ package struct ThreadsTabRow: Identifiable, Equatable {
 /// lays on the conversation card, as Slack's Threads view lays its cards on its field, `threads/028`), behind the card's
 /// rows, which draw on it as they draw on the conversation card.
 package final class ThreadsTabTable: ThreadCardsTable {
+    let openingSelection = OpeningSelection()
     /// Uses the same palette as the adjoining conversation.
     package init() {
         super.init(palette: { ActivityCard.Palette.threads() })
@@ -1792,6 +1795,7 @@ package final class ThreadsTabTable: ThreadCardsTable {
 
     /// Keep navigation on the list until the reader starts writing in a chosen discussion.
     package override func keyDown(with event: NSEvent) {
+        if openingSelection.take(event) { return }
         if let move = ThreadsTabKeyMove(event), keyMove(move) { return }
         if let window = FormKit.window(of: self) as? ShellWindow, window.firstResponder === self, !window.isUnderSheet,
            TypingForward.isTyping(event), typeInSelection(event, window) { return }

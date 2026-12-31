@@ -92,8 +92,62 @@ package final class MentionsListPane: ProgrammaticView {
 /// The pane's neutral field runs on under the sidebar's foot notices.
 extension MentionsListPane: ListSurfacePainting {}
 
+/// Only plain vertical moves can wait for a table's first rows. Resolve them
+/// against the visible list, skipping section headings without activating rows.
+@MainActor
+package final class OpeningSelection {
+    private var pending: [NSEvent.SpecialKey]?
+
+    package init() {}
+
+    package func begin() { pending = [] }
+
+    package func take(_ event: NSEvent) -> Bool {
+        guard pending != nil, event.type == .keyDown,
+              event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
+              let key = event.specialKey, key == .downArrow || key == .upArrow else { return false }
+        pending?.append(key)
+        return true
+    }
+
+    package func finish(in table: NSTableView) {
+        guard let moves = pending else { return }
+        pending = nil
+        move(moves, in: table)
+    }
+
+    package func move(_ moves: [NSEvent.SpecialKey], in table: NSTableView) {
+        if pending != nil {
+            pending?.append(contentsOf: moves)
+            return
+        }
+        guard !moves.isEmpty, table.numberOfRows > 0, !table.isHiddenOrHasHiddenAncestor,
+              let window = AppKitFormWindow.containing(table), window.firstResponder === table else { return }
+        // A newly mounted clip can still have zero height. Scrolling it now
+        // would put the selection at the very top, hiding the rows above it.
+        window.layoutIfNeeded()
+        var target = table.selectedRow
+        for key in moves where key == .downArrow || key == .upArrow {
+            let step = key == .downArrow ? 1 : -1
+            var next = target + step
+            while (0..<table.numberOfRows).contains(next) {
+                if table.delegate?.tableView?(table, shouldSelectRow: next) != false {
+                    target = next
+                    break
+                }
+                next += step
+            }
+        }
+        if target >= 0, target != table.selectedRow {
+            table.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
+            table.scrollRowToVisible(target)
+        }
+    }
+}
+
 /// Keeps the native keyboard cursor and lets Return open the current mention.
 package final class MentionsTable: NSTableView {
+    package let openingSelection = OpeningSelection()
     /// Uses the same open action as a row click.
     package var onReturn: (Int) -> Void = { _ in }
     /// A grouped list can disclose the selected conversation like a native outline.
@@ -119,6 +173,7 @@ package final class MentionsTable: NSTableView {
 
     /// Only plain horizontal arrows belong to a disclosure. Leave modified navigation to AppKit.
     package override func keyDown(with event: NSEvent) {
+        if openingSelection.take(event) { return }
         if let onCancel, event.keyCode == 53, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty {
             onCancel()
             return

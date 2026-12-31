@@ -69,7 +69,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onDownToResults: () -> Bool = { false }
     /// A conversation suggestion was chosen.
     package var onOpenConversation: (SearchConversation, _ following: String, _ resumeDraft: Bool) -> Void = { _, _, _ in }
-    package var onOpenPage: (SearchPanelPage) -> Void = { _ in }
+    package var onOpenPage: (SearchPanelPage, [NSEvent.SpecialKey]) -> Void = { _, _ in }
     /// "Open #room:server" was chosen.
     package var onOpenAddress: (RoomAlias) -> Void = { _ in }
     /// "Go to message" (or conversation, or profile) was chosen for a pasted link.
@@ -266,7 +266,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onTextEdit = {}
         onDownToResults = { false }
         onOpenConversation = { _, _, _ in }
-        onOpenPage = { _ in }
+        onOpenPage = { _, _ in }
         onOpenAddress = { _ in }
         onOpenLink = { _ in }
         onMessage = { _ in }
@@ -479,9 +479,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             self?.clear()
             self?.onOpenAddress(alias)
         }
-        driver.openPage = { [weak self] page in
+        driver.openPage = { [weak self] page, moves in
             self?.clear()
-            self?.onOpenPage(page)
+            self?.onOpenPage(page, moves)
         }
         driver.openLink = { [weak self] link in
             self?.clear()

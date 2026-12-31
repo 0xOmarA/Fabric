@@ -309,16 +309,18 @@ package final class DraftsPageController: ProgrammaticViewController {
         }
     }
 
-    /// The visible list takes the keyboard. The page holds it while the list is empty or loading.
+    /// Even a loading list can take the first arrow keys. The page takes focus for an empty result.
     package var keyboardTarget: NSView {
         let list = tab == .drafts ? drafts : sent
-        return list.isEmpty ? view : list.table
+        return list.loaded && list.isEmpty ? view : list.table
     }
 
     /// Puts the keyboard in the shown list.
     package func focus() {
         _ = view
         FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+        let list = tab == .drafts ? drafts : sent
+        if list.loaded { list.table.openingSelection.finish(in: list.table) }
     }
 
     /// A parent can change or be redacted without any change to the draft.
@@ -630,8 +632,8 @@ package final class DraftsPageController: ProgrammaticViewController {
             if !next.isEmpty { next.scroll.isHidden = false }
             window.makeFirstResponder(keyboardTarget)
         }
-        drafts.scroll.isHidden = !showsDrafts || drafts.isEmpty
-        sent.scroll.isHidden = showsDrafts || sent.isEmpty
+        drafts.scroll.isHidden = !showsDrafts || drafts.loaded && drafts.isEmpty
+        sent.scroll.isHidden = showsDrafts || sent.loaded && sent.isEmpty
         draftsEmpty.isHidden = !showsDrafts || !drafts.isEmpty || !drafts.loaded
         sentEmpty.isHidden = showsDrafts || !sent.isEmpty || !sent.loaded
         let editing = selection.editing
@@ -911,6 +913,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         table.target = self
         table.action = #selector(clicked(_:))
         table.onReturn = { [weak self] row in self?.press(row) }
+        table.openingSelection.begin()
         table.setAccessibilityLabel(kind == .drafts ? L10n.draftsPageTabDrafts() : L10n.draftsPageTabSent())
         scroll.show(table)
         scroll.isHidden = true
@@ -936,6 +939,11 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     /// Shows `rows`; `more` says the store holds more.
     func show(_ rows: [Row], failed: Bool, more: Bool = false) {
         loaded = true
+        defer {
+            // A direct jump can prepare Sent offscreen. Its arrows belong to
+            // the list once it is mounted, never to the outgoing conversation.
+            if FormKit.window(of: table) != nil { table.openingSelection.finish(in: table) }
+        }
         self.more = more
         guard rows != self.rows else { return }
         let anchor = scroll.contentView.bounds.minY > 0 ? readingPlace : returningTo
