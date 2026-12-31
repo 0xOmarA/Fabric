@@ -1255,8 +1255,8 @@ struct SearchPanelWindowTests {
         #expect(placeholder == "Search \u{2068}fabric.test\u{2069}")
     }
 
-    @Test func escapeFromUnsubmittedFindReturnsTheSelectionWithoutDiscardingTheQuery() async throws {
-        let (open, field) = try await Self.launch(messages: 1)
+    @Test func escapeResumesWritingAndRepeatingFindRecallsWordsOnlyInThatConversation() async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 1)
         await open.scene.settle { open.window.canPerform(.findInConversation) }
         let window = try #require(open.window.window)
         let editor = try #require(open.window.pane.composer?.textView)
@@ -1272,9 +1272,18 @@ struct SearchPanelWindowTests {
         let state = (window.firstResponder === editor, field.field.stringValue, field.driver.panel.isHidden)
         (window.firstResponder as? NSTextView)?.insertText("draft", replacementRange: NSRange(location: NSNotFound, length: 0))
         let written = editor.string
+        open.window.perform(.findInConversation)
+        let again = try #require(field.field.currentEditor() as? NSTextView)
+        #expect((again.string as NSString).substring(with: again.selectedRange()) == "room")
+        again.insertText("desk", replacementRange: again.selectedRange())
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+        let other = try #require(open.rooms.first { $0 != open.session.shownRoom })
+        await open.scene.settled { open.session.show(other, anchor: .liveEnd, thread: .main) }
+        open.window.perform(.findInConversation)
+        #expect(!field.field.stringValue.contains("desk"))
         await open.close()
 
-        #expect(state.0 && state.1.hasSuffix("room") && state.2)
+        #expect(state.0 && state.1.isEmpty && state.2)
         #expect(written == "review the draft")
     }
 

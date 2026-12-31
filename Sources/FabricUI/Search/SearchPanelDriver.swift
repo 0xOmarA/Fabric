@@ -140,6 +140,9 @@ package final class SearchPanelDriver {
     private let tasks: ModelTasks
     /// Whether the panel was closed by Escape while the field kept its text.
     package private(set) var closedByEscape = false
+    /// Repeating Find can reuse the cancelled words in the same conversation.
+    /// The idle toolbar and a fresh search elsewhere must not show them.
+    private var lastFind: String?
     /// The filter list opened explicitly by its keyboard command.
     private var showsShortcutFilters = false
     private(set) var showsQuickFilters = false
@@ -345,6 +348,7 @@ package final class SearchPanelDriver {
         showsShortcutFilters = false
         closedByEscape = false
         let text = read.text
+        if !text.isEmpty { lastFind = nil }
         let updated = SearchConversationQuery(text, conversation: conversation, inlineIcons: true)
         if updated.shown != field.stringValue {
             showQuery(text, caret: read.caret)
@@ -974,7 +978,7 @@ package final class SearchPanelDriver {
         return true
     }
 
-    /// Escape cancels a replacement query but keeps a standalone search. A temporary jump returns the keyboard
+    /// Escape cancels a replacement query but keeps a standalone global search. A temporary jump returns the keyboard
     /// and restores the query underneath it. False means the panel was already closed.
     package func escape() -> Bool {
         guard !panel.isHidden else {
@@ -1002,6 +1006,13 @@ package final class SearchPanelDriver {
             return true
         }
         closedByEscape = true
+        if previous == nil, finishFind, !field.editor.hasMarkedText() {
+            let query = queryInField().text
+            field.editor.breakUndoCoalescing()
+            field.editor.editingHistory?.removeAllActions()
+            showQuery("")
+            lastFind = query
+        }
         if previous != nil || finishFind { returnToCaller() }
         return true
     }
@@ -1072,7 +1083,12 @@ package final class SearchPanelDriver {
     /// uninterrupted group of words so that typing never overwrites an intervening filter.
     private func prepareFind(in conversation: SearchOpenConversation?) {
         guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
-        let rest = SearchFilterText(queryInField().text).removingAll(.in).text.trimmingCharacters(in: .whitespaces)
+        var query = queryInField().text
+        if query.isEmpty, let conversation, let lastFind,
+           SearchFilterText(lastFind).values(of: .in) == [conversation.conversation.written] {
+            query = lastFind
+        }
+        let rest = SearchFilterText(query).removingAll(.in).text.trimmingCharacters(in: .whitespaces)
         let text = [conversation?.clause, rest].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
         var words: Range<String.Index>?
         var groupStart: String.Index?
@@ -1156,6 +1172,7 @@ package final class SearchPanelDriver {
 
     /// A cleared field or a changed account no longer owns the former conversation projection.
     func resetConversationBadges() {
+        lastFind = nil
         unreadableDateDraftChanged(false)
         conversationPhotos.clear()
         presentation = SearchConversationQuery("", conversation: { _ in nil })
