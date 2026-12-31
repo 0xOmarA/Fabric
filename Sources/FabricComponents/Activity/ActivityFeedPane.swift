@@ -60,6 +60,8 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         ToolbarSearchField.tinted(ActivityFeedGlyphs.search(), ink)
     }
     private let scroll = ListScrollView()
+    /// The feed's reading area, including when the empty state occupies it.
+    package var readingArea: CGRect { scroll.frame }
     /// The host supplies the same rest interval and window-local pointer as the transcript.
     package var pointerAfterScrolling: (@MainActor () async throws -> CGPoint?)?
     private var scrollRest: Task<Void, Never>?
@@ -391,7 +393,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
         empty.stringValue = loading ? "" : state.emptyMessage
         emptyEmoji.stringValue = loading ? "" : (state.emptyEmoji ?? "")
         emptyHeading.setAccessibilityLabel([emptyHeading.stringValue, empty.stringValue].filter { !$0.isEmpty }.joined(separator: ". "))
-        let link = loading ? nil : state.retryTitle ?? state.olderMentionsAction ?? state.emptyLink
+        let link = loading ? nil : state.retryTitle ?? state.olderMentionsAction ?? state.unreadMessagesLink ?? state.emptyLink
         emptyLink.isHidden = link == nil
         emptyLink.isEnabled = link != nil && !state.isLoading
         emptyLink.attributedTitle = NSAttributedString(string: link ?? "", attributes: [.font: style.font(15), .foregroundColor: style.link])
@@ -911,6 +913,7 @@ package final class ActivityFeedPane: FlippedProgrammaticView, ListSurfacePainti
     @objc private func followEmptyLink() {
         if state.retryTitle != nil { onAction(.retry) }
         else if state.olderMentionsAction != nil { onAction(.loadOlderMentions) }
+        else if state.unreadMessagesLink != nil { onAction(.showUnreadMessages) }
         else { onAction(.showAllActivity) }
     }
 

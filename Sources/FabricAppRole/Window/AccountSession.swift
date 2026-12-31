@@ -78,7 +78,7 @@ package final class AccountSession {
     package let listModel: RoomListModel
     /// Account-wide counts, independent of the sidebar's page and filter.
     private var sidebarCounts: LiveQuery<SidebarUnreadCounts>?
-    private var unreadConversations = 0
+    private(set) var unreadConversations = 0
     /// The room list's avatar images, from the account's media repository.
     package let avatars: RepositoryRoomAvatars
     /// The full-resolution photos of people the profile card, the person page and the profile panel show, from this
@@ -603,6 +603,7 @@ package final class AccountSession {
             self.visiblePeek?.threadHighlightCount = totals.threadHighlights
             if self.unreadConversations != totals.conversations {
                 self.unreadConversations = totals.conversations
+                self.activityPage?.unreadConversationsChanged()
                 if self.shownRoom == nil { self.updateFirstConversationCard() }
             }
         }

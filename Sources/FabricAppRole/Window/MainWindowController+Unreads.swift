@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricUI
 internal import FabricWork
 
@@ -91,10 +92,13 @@ extension MainWindowController {
             guard let self, let session, self.session === session, session.ui.isLive, lockedSlots.state == .active,
                 let source, railPeek.popover?.content === source else { return }
             railPeek.close()
-            if session.listView.tab != .home { session.chooseView(.home, restoringConversation: false) }
+            // A message jump out of Activity uncovers Home when the chosen
+            // conversation is ready. Switching here would reveal the previous draft.
+            if session.listView.tab == .directMessages { session.chooseView(.home, restoringConversation: false) }
             openUnread(destination)
         }
         source = list
+        if session.listView.tab == .mentions { list.backTitle = L10n.activityInboxBack() }
         list.showRooms = { [weak self, weak list] in
             guard let self, let list, railPeek.popover?.content === list else { return }
             railPeek.close()
@@ -129,6 +133,7 @@ extension MainWindowController {
             return
         }
         guard case .main = thread else {
+            if let session, session.surface.key == account { leaveActivityForConversation(in: session) }
             showEvent(event, in: room, of: account, thread: thread)
             return
         }

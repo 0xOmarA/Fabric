@@ -1,5 +1,6 @@
 import AppKit
 @testable import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricStore
@@ -85,6 +86,43 @@ struct UnreadsViewCompositionTests {
         #expect(list.table.selectedRow == first && open.session.shownRoom == nil)
         list.showRooms()
         #expect(window.firstResponder === open.session.list.table)
+        await open.close()
+    }
+
+    @Test func browsingUnreadConversationsKeepsActivityUntilPickingAMessage() async throws {
+        let open = try await OpenWindow.launch(rooms: 3, unreadIn: [1, 2])
+        await open.waitUntilOwned()
+        await open.openRoom(open.rooms[0])
+        let window = open.window
+        let host = try #require(window.window)
+        SearchWindowTests.resize(host, to: NSSize(width: 1240, height: 780))
+        await open.scene.settled { window.perform(.activityInbox) }
+        let feed = try #require(window.activityInbox?.activityFeed)
+        feed.onAction(.toggleUnreads)
+        let link = { feed.subviews.compactMap { $0 as? NSButton }.first {
+            !$0.isHidden && $0.title == L10n.activityInboxUnreadMany(count: 2)
+        } }
+        await open.scene.settle { link() != nil }
+        host.layoutIfNeeded()
+        let linkButton = try #require(link())
+        #expect(linkButton.sendAction(linkButton.action, to: linkButton.target))
+        let peek = window.railPeek
+        let list = try #require(peek.popover?.content as? UnreadsListViewController)
+        await open.scene.settle { list.firstUnread != nil }
+        #expect(window.showsActivityFeedOnly && open.session.shownRoom == open.rooms[0])
+        #expect(peek.popover?.panel?.firstResponder === list.table)
+        peek.popover?.panel?.cancelOperation(nil)
+        #expect(!peek.isShown && window.showsActivityFeedOnly && link() != nil)
+        window.router.perform(.showAllUnreads, sender: nil)
+        let again = try #require(peek.popover?.content as? UnreadsListViewController)
+        await open.scene.settle { again.firstUnread != nil }
+        let chosen = try #require(again.model?.content.displayed?.groups.first?.id)
+        again.openFirst()
+        #expect(window.showsActivityFeedOnly || open.session.shownRoom == chosen)
+        await open.scene.settle { open.session.shownRoom == chosen }
+        #expect(!peek.isShown && window.activityInbox == nil)
+        await open.scene.settled { window.perform(.back) }
+        #expect(window.activityInbox?.activityFeed === feed && window.showsActivityFeedOnly)
         await open.close()
     }
 

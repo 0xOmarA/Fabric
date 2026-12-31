@@ -691,6 +691,9 @@ final class ActivityInboxController: ProgrammaticViewController {
         case .settings: showSettingsMenu()
         case .showAllActivity:
             if selected != "all" { select("all") } else { select("all", keepingPage: true) }
+        case .showUnreadMessages:
+            guard let session, session.activityPage === self, session.drawsInWindow, presented else { return }
+            session.showUnreads()
         case .filters:
             if let popover, popover.content is ActivityFiltersController { popover.close() }
             else { showFilters() }
@@ -922,6 +925,11 @@ final class ActivityInboxController: ProgrammaticViewController {
 
     private func group(_ id: String) -> ActivityGroup? { groups.first { $0.id == id } }
 
+    func unreadConversationsChanged() {
+        guard selected == "all", search.isEmpty, groups.isEmpty || query.unreadOnly && !groups.contains(where: { displayedUnread($0) > 0 }) else { return }
+        if presented { render() } else { renderOnPresentation = true }
+    }
+
     private func render() {
         searchFeedback?.cancel()
         searchFeedback = nil
@@ -939,12 +947,15 @@ final class ActivityInboxController: ProgrammaticViewController {
         let failureMessage = actionFailure?.message ?? (readFailed ? L10n.activityInboxLoadFailed() : nil)
         let matchingUnread = rows.contains { displayedUnread($0) > 0 && checked[$0.id] != nil }
             || !unreadInFrozenSelection.intersection(checked.keys).subtracting(rows.map(\.id)).isEmpty
+        let filtered = selected != "all" || filterCount > 0 || !search.isEmpty
+        let caughtUp = failureMessage == nil && !filtered && !query.cleared && !historyUnknown
+        let unread = caughtUp && rows.isEmpty && session?.activityPage === self ? session?.unreadConversations ?? 0 : 0
         let emptyMessage = if failureMessage != nil || query.cleared { "" }
             else if let historyNotice { historyNotice }
-            else if !search.isEmpty { "" }
+            else if filtered || unread > 0 { "" }
             else { L10n.activityInboxEmptyHint() }
-        let caughtUp = failureMessage == nil && search.isEmpty && !query.cleared && !historyUnknown
-        let narrowed = selected != "all" || filterCount > 0 || query.unreadOnly || !search.isEmpty
+        let unreadLink = unread == 1 ? L10n.activityInboxUnreadOne() : L10n.activityInboxUnreadMany(count: unread)
+        let narrowed = filtered || query.unreadOnly
         feed.show(
             ActivityFeedState(
                 tabs: tabs(), selectedTab: selected, rows: entries(rows), density: density, unreadOnly: query.unreadOnly,
@@ -952,14 +963,15 @@ final class ActivityInboxController: ProgrammaticViewController {
                 checkedCount: count, pageCheck: selection, canMarkRead: matchingUnread,
                 isLoading: page == nil && failureMessage == nil, canLoadMore: !readFailed && !loadingMore && page?.more != nil, query: search,
                 emptyTitle: failureMessage ?? (!search.isEmpty ? L10n.activityInboxNoMatches() : query.cleared ? L10n.activityInboxNoCleared()
-                    : (historyUnknown ? L10n.activityInboxNoVisible() : L10n.activityInboxCaughtUp())),
+                    : (historyUnknown ? L10n.activityInboxNoVisible() : filtered ? L10n.activityInboxNoMatches() : L10n.activityInboxCaughtUp())),
                 emptyMessage: emptyMessage, scope: filterCount > 0 ? filterTotals : nil,
                 filteredRowCount: page?.matchingGroups,
                 selectAllOffered: !selectionExpanded && count > 0 && (page?.matchingGroups ?? 0) > count,
                 canReset: refined,
                 notices: rows.isEmpty ? nil : failureMessage ?? historyNotice,
                 olderMentionsAction: history.action, retryTitle: failureMessage == nil ? nil : L10n.searchTryAgain(),
-                oldestFirst: query.oldestFirst, emptyEmoji: caughtUp ? "✅" : nil, emptyLink: narrowed ? L10n.activityFeedShowAll() : nil))
+                oldestFirst: query.oldestFirst, emptyEmoji: caughtUp && unread == 0 ? "✅" : nil,
+                emptyLink: narrowed ? L10n.activityFeedShowAll() : nil, unreadMessagesLink: unread > 0 ? unreadLink : nil))
     }
 
     private func tabs() -> [ActivityFeedTab] {

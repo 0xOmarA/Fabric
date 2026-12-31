@@ -6,7 +6,7 @@ package import FabricCore
 nonisolated package enum RailPeekTarget: Sendable, Hashable {
     case tab(RailTab)
     case space(RoomId)
-    /// All unreads when the window has no room for the sidebar.
+    /// All unreads over Activity or when the window has no room for the sidebar.
     case unreads
     /// The account tile.
     case account
@@ -73,11 +73,11 @@ package final class RailPeek {
     package var isBrowsing: Bool { popover?.panel?.canBecomeKey == true }
 
     /// Keep the current conversation intact until a row is chosen.
-    package func browse(_ destination: RailPeekTarget, item: NSView) {
+    package func browse(_ destination: RailPeekTarget, item: NSView, centeredIn area: CGRect? = nil) {
         close()
         target = destination
         self.item = item
-        show(destination, browsing: true)
+        show(destination, browsing: true, centeredIn: area)
     }
 
     /// The pointer came onto `tab`'s `item`: its card shows after the delay, and one already shown for it stays.
@@ -136,7 +136,7 @@ package final class RailPeek {
     }
 
     /// Shows `target`'s card, if its content is given and its window shows.
-    private func show(_ target: RailPeekTarget, browsing: Bool = false) {
+    private func show(_ target: RailPeekTarget, browsing: Bool = false, centeredIn area: CGRect? = nil) {
         guard let item, let window = FormKit.window(of: item), let host = window.contentView, !item.isHiddenOrHasHiddenAncestor,
             let controller = content?(target)
         else { return }
@@ -144,11 +144,18 @@ package final class RailPeek {
         let list = controller as? RoomListViewController
         list?.isPeek = !browsing
         let top = browsing ? host.bounds.height - 48 : (target == .tab(.home) ? itemFrame.maxY : nil)
-        let body =
-            target == .account
-            ? Self.accountFrame(under: itemFrame, height: controller.preferredContentSize.height)
-            : Self.frame(in: CGRect(origin: .zero, size: host.bounds.size), homeItemTop: top)
-        guard body.height > 0 else { return }
+        let body: CGRect
+        if let area, !area.isEmpty {
+            let frame = item.convert(area, to: nil)
+            let width = min(520, frame.width - 16)
+            let height = min(Self.height, frame.height - 16)
+            body = CGRect(x: round(frame.midX - width / 2), y: round(frame.midY - height / 2), width: width, height: height)
+        } else if target == .account {
+            body = Self.accountFrame(under: itemFrame, height: controller.preferredContentSize.height)
+        } else {
+            body = Self.frame(in: CGRect(origin: .zero, size: host.bounds.size), homeItemTop: top)
+        }
+        guard body.height > 0, body.width > 0 else { return }
         controller.preferredContentSize = body.size
         controller.view.frame = CGRect(origin: .zero, size: body.size)
         let popover = CardPopover(content: controller, fill: .menuCardFill)
@@ -158,7 +165,7 @@ package final class RailPeek {
             guard let self, let popover, self.popover === popover else { return }
             self.reset()
         }
-        popover.togglesFromAnchor = browsing
+        popover.togglesFromAnchor = browsing && area == nil
         popover.show(relativeTo: item.convert(body, from: nil), of: item, placement: .body, takesKeyboard: browsing)
         if browsing {
             if let list { popover.panel?.makeFirstResponder(list.table) }

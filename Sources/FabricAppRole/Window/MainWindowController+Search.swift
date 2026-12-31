@@ -476,13 +476,12 @@ extension MainWindowController {
         choice: ReturningComposer.Intent = .resume
     ) {
         guard let shell = window as? ShellWindow, session.drawsInWindow else { return }
-        // A room hidden behind Drafts & sent isn't the conversation being
+        // A conversation covered by Drafts & sent or Activity isn't being
         // read. Only choosing a draft asks to continue the saved message.
-        let previous = roomBrowser == nil ? session.shownRoom : nil
+        let previous = roomBrowser == nil && !showsActivityFeedOnly ? session.shownRoom : nil
         let answering = !resumeDraft && session.startsMessage(in: room, from: previous, mark: mark)
         let anchor = event.map(TimelineAnchor.around) ?? (page == nil ? .liveEnd : session.openingAnchor(for: room))
         let tab = page?.tab
-        leaveActivityForConversation(in: session)
         let ticket = startNavigation(keepingRoomBrowser: page != nil)
         let key = TimelineKey(account: session.surface.key, room: room, thread: .main)
         shell.makeFirstResponder(nil)
@@ -500,6 +499,8 @@ extension MainWindowController {
                 shell?.returningComposer = nil
                 return
             }
+            // Keep the feed over the previous room throughout the local read.
+            leaveActivityForConversation(in: session)
             let leavesDMs = session.listView.tab == .directMessages && (mark == .privateRoom || mark == .publicRoom)
             let record = event.map { NavigationRecord.event(key.account, room, $0) } ?? .room(key.account, room)
             if case .draftCard = choice { page?.rememberEditor(for: key) }

@@ -50,6 +50,7 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
     package private(set) var entries: [Entry] = []
     var changed: () -> Void = {}
     var showRooms: () -> Void = {}
+    var backTitle = L10n.unreadsShowRooms()
 
     /// Follow the first visible preview, skipping collapsed conversations.
     var firstUnread: Int? {
@@ -107,8 +108,8 @@ package final class UnreadsListViewController: ProgrammaticViewController, Frame
             ink: FabricColor.color(.nameText), fill: FabricColor.color(.tabField), table: table)
         pane.heading.setVoiceOverRole(.headingRole)
         pane.back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 14, .semibold))
-        pane.back.toolTip = L10n.unreadsShowRooms()
-        pane.back.setVoiceOverLabel(L10n.unreadsShowRooms())
+        pane.back.toolTip = backTitle
+        pane.back.setVoiceOverLabel(backTitle)
         pane.back.target = self
         pane.back.action = #selector(leaveUnreads(_:))
         pane.back.isHidden = false

@@ -2357,6 +2357,8 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
     case activityInboxTitle
     case activityInboxAll
     case activityInboxCaughtUp
+    case activityInboxUnreadOne
+    case activityInboxBack
     case activityInboxEmptyHint
     case activityInboxNoMatches
     case activityInboxNoCleared
@@ -4938,8 +4940,10 @@ package enum L10n: String, CaseIterable, Sendable, L10nKeyed {
         case .roomListThisSpaceNotLoaded: return .literal("This space’s conversations couldn’t be loaded. The list shows what you had open.")
         case .activityInboxTitle: return .literal("Activity")
         case .activityInboxAll: return .literal("All")
-        case .activityInboxCaughtUp: return .literal("All caught up")
-        case .activityInboxEmptyHint: return .literal("Looks like things are quiet for now. When there’s new activity, it’ll be here.")
+        case .activityInboxCaughtUp: return .literal("No new notifications")
+        case .activityInboxUnreadOne: return .literal("View 1 unread conversation")
+        case .activityInboxBack: return .literal("Back to Activity")
+        case .activityInboxEmptyHint: return .literal("New notifications will appear here.")
         case .activityInboxNoMatches: return .literal("No matching activity")
         case .activityInboxNoCleared: return .literal("No cleared notifications")
         case .activityInboxLoadFailed: return .literal("Couldn’t load activity")
@@ -5747,6 +5751,7 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
     case shortcutsClashRemaining
     case shortcutsClashReplaces
     case roomListSpaceNotLoaded
+    case activityInboxUnreadMany
     case activityInboxReacted
     case activityInboxInvitation
     case activityInboxMention
@@ -9100,6 +9105,12 @@ package enum L10nFormat: String, CaseIterable, Sendable, L10nKeyed {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("’s conversations couldn’t be loaded. The list shows what you had open."),
+            ])
+        case .activityInboxUnreadMany:
+            return L10nTemplate(segments: [
+                .literal("View "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" unread conversations"),
             ])
         case .activityInboxReacted:
             return L10nTemplate(segments: [
@@ -12832,6 +12843,11 @@ extension L10n {
     /// The sidebar's notice when a space's conversations could not be read: the list stays on what was open. The space's name as the rail shows it (N28M-18).
     package static func roomListSpaceNotLoaded(space: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(key: L10nFormat.roomListSpaceNotLoaded, arguments: [.user(space)])
+    }
+
+    /// Open the list of unread conversations from an empty Activity feed.
+    package static func activityInboxUnreadMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(key: L10nFormat.activityInboxUnreadMany, arguments: [.integer(count)])
     }
 
     /// A reaction with no readable target preview.

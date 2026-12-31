@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAPI
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -12,12 +13,16 @@ extension MainWindowController {
     /// When the split cannot show a sidebar, a rail press is the way to find
     /// a conversation. Do not open (and mark read) the first DM on the way.
     func browseCompactList(_ target: RailPeekTarget) -> Bool {
+        // Activity covers the conversation. Looking through unread messages
+        // must not open the room or restore the editor behind it.
         guard let session, session.ui.isLive, lockedSlots.state == .active,
+            (target == .unreads && session.listView.tab == .mentions) ||
             split.splitView.bounds.width < MainSplitViewController.listMinimum + MainSplitViewController.contentMinimum
         else { return false }
+        let feed = target == .unreads && showsActivityFeedOnly ? activityInbox?.activityFeed : nil
         let item: NSView? = switch target {
         case .space(let id): session.rail.tiles.first { $0.kind == .space(id) }
-        case .unreads: shell.rail.item(of: .home)
+        case .unreads: feed ?? shell.rail.item(of: .home)
         case .tab(.mentions), .account: nil
         case .tab(let tab): shell.rail.item(of: tab)
         }
@@ -26,7 +31,7 @@ extension MainWindowController {
             railPeek.close()
             return true
         }
-        railPeek.browse(target, item: item)
+        railPeek.browse(target, item: item, centeredIn: feed?.readingArea)
         if let list = railPeek.popover?.content as? UnreadsListViewController {
             railPeek.popover?.panel?.makeFirstResponder(list.keyboardTarget)
         }

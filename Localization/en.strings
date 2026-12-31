@@ -9353,10 +9353,18 @@
 "activityInboxAll" = "All";
 
 /* Activity inbox CaughtUp. */
-"activityInboxCaughtUp" = "All caught up";
+"activityInboxCaughtUp" = "No new notifications";
+
+/* Open the conversation list from an empty Activity feed. */
+"activityInboxUnreadOne" = "View 1 unread conversation";
+/* Open the list of unread conversations from an empty Activity feed. */
+/* @args count:int */
+"activityInboxUnreadMany" = "View %1$d unread conversations";
+/* Dismiss All unreads without opening a conversation. */
+"activityInboxBack" = "Back to Activity";
 
 /* Activity inbox EmptyHint. */
-"activityInboxEmptyHint" = "Looks like things are quiet for now. When there’s new activity, it’ll be here.";
+"activityInboxEmptyHint" = "New notifications will appear here.";
 
 /* Activity inbox NoMatches. */
 "activityInboxNoMatches" = "No matching activity";

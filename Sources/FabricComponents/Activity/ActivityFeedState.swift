@@ -168,6 +168,7 @@ package struct ActivityFeedState {
     package var emptyEmoji: String?
     /// The empty state's link back to every activity.
     package var emptyLink: String?
+    package var unreadMessagesLink: String?
     var hasHistoryFooter: Bool { !rows.isEmpty && retryTitle == nil && (notices != nil || olderMentionsAction != nil) }
 
     package init(
@@ -177,10 +178,11 @@ package struct ActivityFeedState {
         canLoadMore: Bool = false, query: String = "", emptyTitle: String = "No activity",
         emptyMessage: String = "", scope: String? = nil, filteredRowCount: Int? = nil,
         selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil, olderMentionsAction: String? = nil, retryTitle: String? = nil, oldestFirst: Bool = false,
-        emptyEmoji: String? = nil, emptyLink: String? = nil
+        emptyEmoji: String? = nil, emptyLink: String? = nil, unreadMessagesLink: String? = nil
     ) {
         self.emptyEmoji = emptyEmoji
         self.emptyLink = emptyLink
+        self.unreadMessagesLink = unreadMessagesLink
         self.tabs = tabs
         self.selectedTab = selectedTab
         self.rows = rows
@@ -233,6 +235,7 @@ nonisolated package enum ActivityFeedAction: Equatable, Sendable {
     case nextPage
     case loadOlderMentions
     case showAllActivity
+    case showUnreadMessages
 }
 
 /// A single set of ink and geometry roles used by the feed and its reusable row.
