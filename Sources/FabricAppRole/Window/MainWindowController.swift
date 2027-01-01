@@ -650,6 +650,12 @@ package final class MainWindowController: NSWindowController {
         window.typing = { [weak self] event in
             if self?.keyboardList?.takeTyping(event) == true { return .handled }
             guard self?.roomBrowser == nil else { return .notHandled }
+            // The thread's table owns its selection keys and routes typing
+            // to its own reply box. Don't intercept them for the parent room.
+            if let self, case .thread = inspector.content, focusedRegion == .rightCard {
+                if self.window?.firstResponder === threadCard.timeline.table || event.characters == " " { return .notHandled }
+                return threadCard.forwardTyping(event) == .handled ? .handled : .notHandled
+            }
             // A conversation preview can reuse the original room's composer.
             // Typing in results should never depend on which room it is.
             if let self, let search, search.isOpen {

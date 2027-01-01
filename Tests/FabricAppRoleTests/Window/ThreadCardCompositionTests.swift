@@ -80,12 +80,13 @@ struct ThreadCardCompositionTests {
 
     /// Shows the first room and presses the root's replies bar, as a click does, inside a scene operation, so the card's
     /// composer's sends are tracked work of the scene; returns once the card shows its root and replies.
-    static func openFromRepliesBar(_ open: OpenWindow, rows: Int = 2) async throws {
+    static func openFromRepliesBar(_ open: OpenWindow, rows: Int = 2, fromTimeline: Bool = false) async throws {
         try await open.showRoomWithRows(open.rooms[0])
         let timeline = open.window.timeline
         let index = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(root)) })
         let row = try #require(timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
         let bar = try #require(row.accessibilityChildren()?.compactMap { $0 as? RepliesBarView }.first)
+        if fromTimeline { try #require(open.window.window?.makeFirstResponder(timeline.table) == true) }
         await open.scene.settled { _ = bar.accessibilityPerformPress() }
         await open.scene.settle { open.window.threadCard.timeline.displayed.count >= rows }
     }
@@ -235,7 +236,8 @@ struct ThreadCardCompositionTests {
         #expect(written == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("a")])])]))
     }
 
-    @Test func closingAThreadResumesTheInterruptedSentenceAtItsInsertionPoint() async throws {
+    @Test(arguments: [false, true])
+    func closingAThreadResumesTheInterruptedSentenceAtItsInsertionPoint(byKeyboard: Bool) async throws {
         let open = try await Self.launch()
         let controller = open.window
         let room = open.rooms[0]
@@ -250,11 +252,18 @@ struct ThreadCardCompositionTests {
         await open.scene.settle { Self.cardIsOpen(open) }
         try #require(shell.firstResponder === controller.threadCard.composer?.textView)
 
-        controller.closeThread()
-        shell.sendEvent(try ComposerFocusRealWindowTests.key(" ", shell, code: 49))
+        if byKeyboard {
+            let escape = try ComposerFocusRealWindowTests.key("\u{1b}", shell, code: 53)
+            shell.sendEvent(escape)
+            shell.sendEvent(escape)
+            shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, modifiers: .shift, code: 36))
+        } else {
+            controller.closeThread()
+            shell.sendEvent(try ComposerFocusRealWindowTests.key(" ", shell, code: 49))
+        }
         let resumed = field.string
         await open.close()
-        #expect(resumed == "The blue one")
+        #expect(resumed == (byKeyboard ? "The\nblue one" : "The blue one"))
     }
 
     @Test func selectAllAndImmediateTypingReplaceOnlyTheOpeningReply() async throws {
@@ -286,9 +295,10 @@ struct ThreadCardCompositionTests {
 
     /// The replies bar opens the card with focus in its composer and the root above the reply; Escape in the composer
     /// gives focus to the card's timeline, Escape there closes the card, and focus returns to the conversation.
-    @Test func repliesBarOpensTheCardAndEscapeClosesIt() async throws {
+    @Test(arguments: [true, false])
+    func repliesBarOpensTheCardAndEscapeClosesIt(fromTimeline: Bool) async throws {
         let open = try await Self.launch()
-        try await Self.openFromRepliesBar(open)
+        try await Self.openFromRepliesBar(open, fromTimeline: fromTimeline)
         let window = open.window
         let card = window.threadCard
         let opened = Self.cardIsOpen(open)
@@ -306,7 +316,8 @@ struct ThreadCardCompositionTests {
         let focusAfterFirstEscape = window.window?.firstResponder === card.timeline.table
         _ = card.timeline.table.tryToPerform(Self.cancel, with: nil)
         let gone = Self.cardIsGone(open)
-        let focusAfterClose = window.window?.firstResponder === window.timeline.table
+        let original: NSView? = fromTimeline ? window.timeline.table : window.pane.composer?.textView
+        let focusAfterClose = original != nil && window.window?.firstResponder === original
         await open.close()
 
         #expect(opened)
@@ -444,14 +455,9 @@ struct ThreadCardCompositionTests {
         try await Self.openFromRepliesBar(open)
         let window = open.window
         let card = window.threadCard
-        let nsWindow = try #require(window.window)
+        let nsWindow = try #require(window.window as? ShellWindow)
         nsWindow.makeFirstResponder(card.timeline.table)
-        let key = try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: nsWindow.windowNumber, context: nil, characters: "k",
-                charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40))
-
-        card.timeline.table.keyDown(with: key)
+        nsWindow.sendEvent(try ComposerFocusRealWindowTests.key("k", nsWindow, code: 40))
         let cardText = card.composer?.textView.string
         let mainText = window.pane.composer?.textView.string
         let focus = nsWindow.firstResponder === card.composer?.textView

@@ -806,9 +806,9 @@ extension MainWindowController {
         let editor: ComposerTextView? = switch focusedRegion {
         case .composer: pane.composer?.textView
         case .conversation: window?.firstResponder as? ComposerTextView
-        // Escape from the reply editor moves to reading. Closing from
-        // there returns to the room's messages, just as F6 can.
-        case .rightCard: window?.firstResponder === threadCard.timeline.table ? nil : interruptedRoomEditor
+        // Closing from the thread's transcript should resume the same
+        // interrupted editor as closing from its reply box.
+        case .rightCard: interruptedRoomEditor
         default: nil
         }
         interruptedRoomEditor = nil
