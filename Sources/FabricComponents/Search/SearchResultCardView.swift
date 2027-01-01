@@ -262,11 +262,10 @@ open class SearchResultCardView: FlippedProgrammaticView {
     private func dateBelow(at width: CGFloat) -> Bool {
         guard !parts.date.stringValue.isEmpty else { return false }
         let available = width - max(metrics.actionSpace, metrics.dateTrailing)
-        guard available >= 390 else { return true }
         let mark = parts.glyph.image == nil ? 0 : metrics.glyphSide + metrics.glyphGap
         let prefix = lead.isHidden ? 0 : ceil(lead.fittingSize.width) + metrics.glyphGap
         let name = metrics.messageLeading + foldX + senderWidth
-        let room = prefix + mark + min(contextLabels.last?.width ?? 0, 96) + badgeWidth
+        let room = prefix + mark + (contextLabels.last?.width ?? 0) + badgeWidth
         return name + room + metrics.contextGap * 2 + ceil(parts.date.fittingSize.width) > available
     }
 

@@ -905,7 +905,6 @@ package final class SearchResultsPageController: ProgrammaticViewController {
                     guard let self, let card, self.built[card.result.record.event] === card,
                           FormKit.window(of: card) != nil, !card.isHiddenOrHasHiddenAncestor else { return false }
                     switch action {
-                    case .showBeside: self.chooseFromCard(card.result.record.event)
                     case .forward:
                         // The search field can resign before the dialog opens. Return
                         // to this result without first opening its conversation.

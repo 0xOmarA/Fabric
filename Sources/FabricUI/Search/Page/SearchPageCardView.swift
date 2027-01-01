@@ -91,6 +91,7 @@ package final class SearchPageCardView: SearchResultCardView {
             lead: SearchWords.contextLead(result.context), glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) },
             text: title + (roomLabel.map { " · " + $0.text } ?? ""), badges: [left], shorter: shorter ?? [])
         context.toolTip = roomLabel?.full
+        setAccessibilityHelp(L10n.searchResultShowBeside())
         showDate(date, help: fullDate)
         showPills([])
         nameLine = { [weak self] in self?.senderLine }
@@ -110,34 +111,32 @@ package final class SearchPageCardView: SearchResultCardView {
         return RowActionsBar(buttons: buttons, fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
     }
 
-    /// One of the hover actions: Slack's glyph on a message action, tagged with its case's index.
+    /// Use the same marks for forwarding and opening the conversation as the transcript.
     private static func actionButton(_ action: SearchPageCardAction) -> IconButton {
         let side = RowActionsBarMetrics.glyphSide
         let icon: IconOutline = switch action {
-        case .showBeside: .openInWindow
         case .forward: .shareMessage
-        case .goToMessage: .home
+        case .goToMessage: .openInChannel
         case .copyLink: .link
         }
         let button = IconButton(image: icon.image(side: side), tint: .messageActionGlyph, label: action.label, shape: .messageAction)
         button.colours = IconButtonColours(
             ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
             hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
-        button.tag = SearchPageCardAction.allCases.firstIndex(of: action) ?? 0
+        button.tag = action.rawValue
         button.setAccessibilityIdentifier("search-result-action-\(button.tag)")
         return button
     }
 
     /// A hover action was pressed.
     @objc private func actionPressed(_ sender: NSButton) {
-        let all = SearchPageCardAction.allCases
-        guard all.indices.contains(sender.tag) else { return }
-        _ = acted(all[sender.tag])
+        guard let action = SearchPageCardAction(rawValue: sender.tag) else { return }
+        _ = acted(action)
     }
 
     /// Press already shows the result beside the list.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        SearchPageCardAction.allCases.filter { $0 != .showBeside }.map { action in
+        SearchPageCardAction.allCases.map { action in
             NSAccessibilityCustomAction(name: action.label) { [weak self] in self?.acted(action) ?? false }
         }
     }
@@ -481,19 +480,16 @@ package final class SearchPageFileCard: FlippedProgrammaticView {
     }
 }
 
-/// The four distinct actions on a message result.
-package enum SearchPageCardAction: CaseIterable {
-    /// Shows the message beside the results.
-    case showBeside
-    /// Forwards the message.
-    case forward
+/// A press anywhere on the card already shows the result beside the list.
+/// Keep the other actions' accessibility identifiers when omitting that duplicate.
+package enum SearchPageCardAction: Int, CaseIterable {
+    case forward = 1
     /// Opens the message in its conversation.
     case goToMessage
     case copyLink
 
     var label: String {
         switch self {
-        case .showBeside: L10n.searchResultShowBeside()
         case .forward: L10n.messageMenuForward()
         case .goToMessage: L10n.searchResultGoToMessage()
         case .copyLink: L10n.messageMenuCopyLink()
