@@ -537,9 +537,13 @@ extension MainWindowController {
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
-        guard !coversConversation, search?.origin?.page == nil, let session, let room = session.selectedConversation else {
-            return nil
+        guard !coversConversation, search?.origin?.page == nil, let session else { return nil }
+        // Returning to a room with a thread can require both local pages.
+        // Until they arrive the visible conversation belongs to the previous visit.
+        if let stepping, stepping.account == session.surface.key, history.current == stepping {
+            return SearchOpenConversation(panelConversation(of: stepping.room, in: session))
         }
+        guard let room = session.selectedConversation else { return nil }
         return SearchOpenConversation(panelConversation(of: room, in: session))
     }
 

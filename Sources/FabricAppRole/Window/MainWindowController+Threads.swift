@@ -707,8 +707,15 @@ extension MainWindowController {
         threadCard.timeline.drawNow(restoring: opening.place?.reading)
         guard opening.place?.replying != false else { return }
         if opening.jump?.focusComposer != false || opening.navigation.map(startedWriting(in:)) == true {
-            threadCard.focusComposer()
-            threadCard.timeline.resumeInlineEdit()
+            // A new query takes precedence over restoring a writer. Escape
+            // should still return to the thread, even if it arrived later.
+            if focus.hasKeyboard(.searchField), let editor = threadCard.composer?.textView {
+                searchField.conversationChanged(resuming: editor)
+                search?.returnFocus = .view(WeakView(editor))
+            } else {
+                threadCard.focusComposer()
+                threadCard.timeline.resumeInlineEdit()
+            }
         }
         if let ticket = opening.navigation { resumeHistoryTyping(ticket, in: threadCard.composer) }
         applyThreadJump(opening.jump, root: root, animate: false)

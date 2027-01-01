@@ -428,8 +428,10 @@ extension MainWindowController: MenuCommandHandling {
             resumeHistoryTyping(ticket, in: pane.composer)
             return
         }
+        // The switcher may already own the keyboard while the return is being read.
         show(entry.room, of: entry.account, anchor: page.anchor, thread: .main, record: .room(entry.account, entry.room),
-             navigation: ticket, interactive: true, prepared: page.parent, resuming: page.place) { [weak self] _ in
+             navigation: ticket, focusConversation: !focus.hasKeyboard(.searchField),
+             interactive: true, prepared: page.parent, resuming: page.place) { [weak self] _ in
             guard let self, self.isLatestNavigation(ticket) else { return }
             if entry.target.tab == .files, entry.threadPlace == nil, let shell = self.window as? ShellWindow,
                 let pending = shell.returningComposer, pending.navigation == ticket {

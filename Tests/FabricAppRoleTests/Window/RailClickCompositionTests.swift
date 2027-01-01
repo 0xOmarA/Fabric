@@ -121,8 +121,8 @@ struct RailClickCompositionTests {
         await open.close()
     }
 
-    @Test(arguments: [RailTab.home, .directMessages])
-    func returningToAListCannotTakeBackTheSwitcher(_ tab: RailTab) async throws {
+    @Test(arguments: [RailTab.home, .directMessages], [false, true])
+    func returningToAListCannotTakeBackTheSwitcher(_ tab: RailTab, replying: Bool) async throws {
         let open = try await OpenWindow.launch(rooms: 3, messages: 2) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
         }
@@ -132,14 +132,22 @@ struct RailClickCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
         if tab == .directMessages { controller.chooseRailTab(.directMessages) }
         await open.scene.settle { open.session.shownRoom == previous && controller.pane.composer?.draftRestored == true }
-        let writer = try #require(controller.pane.composer?.textView)
+        if replying {
+            let parent = try #require(controller.timeline.model?.key)
+            let root = try EventId(tab == .home ? "$m0-1:fabric.test" : "$m1-1:fabric.test")
+            controller.openThread(root, in: parent)
+            await open.scene.settle { controller.threadCard.composer?.draftRestored == true }
+        }
+        let writer = try #require((replying ? controller.threadCard.composer : controller.pane.composer)?.textView)
+        try #require(host.makeFirstResponder(writer))
         writer.insertText("Leave this here", replacementRange: writer.selectedRange())
         controller.chooseRailTab(tab == .home ? .directMessages : .home)
         await open.scene.settle { open.session.shownRoom != previous && controller.pane.composer?.draftRestored == true }
         let news = SceneMessage.text("$news:fabric.test", in: open.rooms[2], body: "Any news?", at: 1_700_000_400_000)
         try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [news])
         controller.chooseRailTab(tab)
-        try #require(host.shortcuts.perform("navigation.switcher"))
+        host.sendEvent(try ComposerFocusRealWindowTests.key("k", host, modifiers: .command, code: 40))
+        try #require(controller.searchField.focused)
         let input = try #require(host.firstResponder as? NSTextView)
         input.insertText("Room ", replacementRange: input.selectedRange())
         func scopes() -> [RoomId] {
@@ -156,10 +164,16 @@ struct RailClickCompositionTests {
         await controller.searchField.settled()
         #expect(controller.searchField.field.stringValue == "Room 2")
         #expect(host.firstResponder === input)
-        #expect(controller.pane.composer?.textView.string == "Leave this here")
-        host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
-        await open.commandsSettled()
-        #expect(open.session.shownRoom == open.rooms[2])
+        let restored = try #require((replying ? controller.threadCard.composer : controller.pane.composer)?.textView)
+        #expect(restored.string == "Leave this here")
+        if replying && tab == .directMessages {
+            await SearchPanelWindowTests.key(#selector(NSResponder.cancelOperation(_:)), open, controller.searchField)
+            #expect(host.firstResponder === restored)
+        } else {
+            host.sendEvent(try ComposerFocusRealWindowTests.key("\r", host, code: 36))
+            await open.commandsSettled()
+            #expect(open.session.shownRoom == open.rooms[2])
+        }
         for room in open.rooms {
             #expect(open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/").isEmpty)
         }
