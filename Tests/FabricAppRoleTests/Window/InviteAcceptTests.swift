@@ -304,7 +304,7 @@ struct InviteAcceptTests {
     @Test func notificationAcceptOpensAndListsTheJoinedChannel() async throws {
         let invited = try RoomId("!late-invitation:fabric.test")
         let space = try RoomId("!space:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 65, space: "Project", spaceChildren: [0]) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 260, space: "Project", spaceChildren: [0]) { scene, account in
             try await scene.invite(to: invited, name: "Zebra", in: account.key)
         }
         let nids = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> (RoomNid, Int64)? in
@@ -335,7 +335,11 @@ struct InviteAcceptTests {
                 && open.window.pane.standing == .composer
                 && open.session.list.displayed.contains { $0.id == invited && $0.section != .invites }
         }
-        let listed = open.session.list.displayed.first { $0.id == invited }
+        _ = await open.scene.rest()
+        let list = open.session.list
+        let listed = list.displayed.first { $0.id == invited }
+        let highlighted = list.room(atRow: list.table.selectedRow)
+        let visible = list.readingOffset(of: invited) != nil
         let selected = open.session.shownRoom
         let scope = open.session.listModel.filter
         let sends = open.scene.transport.count(.post, join) + open.scene.transport.count(.post, joinByID)
@@ -344,7 +348,8 @@ struct InviteAcceptTests {
         #expect(wasListedInSpace)
         #expect(outcome == .submittedThenActivated(MembershipCommand.kind, .url(ActivationURL(.invitation(key, nid)))))
         #expect(selected == invited && scope == .all && sends == 1)
-        #expect(listed?.title == .plain(UserText("Zebra")) && listed?.unreadBeyondPage == true)
+        #expect(listed?.title == .plain(UserText("Zebra")))
+        #expect(highlighted == invited && visible)
     }
 
 }
