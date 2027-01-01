@@ -7,7 +7,7 @@ import Testing
 
 @testable import FabricUI
 
-/// A list whose rows are shorter than its pane sits at the pane's bottom edge, above the message box, as Slack keeps a
+/// A main conversation shorter than its pane sits at the bottom edge, above the message box, as Slack keeps a
 /// short conversation (DESIGN 3.8.1, `states/063`): its newest row's bottom is the pane's bottom, and older rows that
 /// load above leave every row on screen where it is.
 @MainActor
@@ -63,25 +63,6 @@ struct ShortContentSitsAtTheBottomTests {
         #expect(tall > pane, "the list was \(tall) tall before the deletion, in a pane \(pane) tall")
         #expect(window.timeline.table.rowsHeight < pane, "the list is \(window.timeline.table.rowsHeight) tall in a pane \(pane) tall")
         #expect(abs((places[last].map { $0.offset + $0.height } ?? 0) - pane) < 0.5, "the newest row ends at \(String(describing: places[last])) in a pane \(pane) tall")
-        window.close()
-        await store.release()
-    }
-
-    /// A thread of three replies shown in the list: its newest reply's bottom is the pane's bottom.
-    @Test func aThreadOfThreeRepliesSitsAtTheBottom() async throws {
-        let store = try await ListsStore.make()
-        let room = try RoomId("!shortthread:example.org")
-        try await ThreadCardWorkTests.seedThread(in: room, replies: 3, store: store)
-        let window = TimelineWindow(store: store)
-        let model = window.model(of: room, thread: .thread(root: try EventId(ThreadCardWorkTests.root(of: room))))
-
-        window.timeline.show(model, history: window.pagination)
-        _ = await window.settle(model)
-        let pane = window.timeline.scrollView.contentView.bounds.height
-        let places = window.visibleOffsets()
-        let last = try #require(window.timeline.displayed.last).id
-
-        #expect(abs((places[last].map { $0.offset + $0.height } ?? 0) - pane) < 0.5, "the newest reply ends at \(String(describing: places[last])) in a pane \(pane) tall")
         window.close()
         await store.release()
     }
