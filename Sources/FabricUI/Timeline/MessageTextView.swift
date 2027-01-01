@@ -83,10 +83,23 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
         }
     }
 
-    /// An empty view.
+    /// A message inside a navigation card draws the same lines but the card owns the whole click.
+    private let displayOnly: Bool
+
     package override init(frame frameRect: NSRect) {
+        displayOnly = false
         super.init(frame: frameRect)
         setAccessibilityElement(false)
+    }
+
+    package init(displayOnly: Bool) {
+        self.displayOnly = displayOnly
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        displayOnly ? nil : super.hitTest(point)
     }
 
     /// The pointer's shape over the text: the pointing hand over a link or pill, as Slack shows it.
@@ -97,6 +110,7 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
     /// Tracks the pointer for its shape over links and pills.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
+        guard !displayOnly else { return }
         if let cursorTracking {
             removeTrackingArea(cursorTracking)
         }
@@ -453,9 +467,11 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
             Self.lit = nil
         }
         requestInlineImages()
-        placeMathsTips()
-        placeLinkTips()
-        placeCodeCopies()
+        if !displayOnly {
+            placeMathsTips()
+            placeLinkTips()
+            placeCodeCopies()
+        }
         needsDisplay = true
     }
 
@@ -476,9 +492,11 @@ package final class MessageTextView: FlippedProgrammaticView, NSServicesMenuRequ
             tip.removeFromSuperview()
         }
         inline.tips = placeInlineTips()
-        placeMathsTips()
-        placeLinkTips()
-        placeCodeCopies()
+        if !displayOnly {
+            placeMathsTips()
+            placeLinkTips()
+            placeCodeCopies()
+        }
         needsDisplay = true
     }
 

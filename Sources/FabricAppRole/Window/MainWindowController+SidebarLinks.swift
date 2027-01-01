@@ -125,7 +125,7 @@ extension MainWindowController {
         let today = ClockTranscriptDay(clock: parts.echoClock)
         let sources = DraftsPageController.Sources(
             own: own, capabilities: session.capabilities, drafts: keeper, sent: sent, reader: surface.readers, feed: surface.feed,
-            people: peoplePhotos, formatter: formatter, today: { today.today() }, tasks: tasks, names: mentionNames,
+            people: peoplePhotos, formatter: formatter, today: { today.today() }, tasks: tasks, textLayout: textLayout,
             rooms: { [weak session] in session?.list.displayed ?? [] })
         let actions = DraftsPageController.Actions(
             openDraft: { [weak self] draft, index in

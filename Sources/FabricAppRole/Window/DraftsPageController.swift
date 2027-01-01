@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricE2EE
 package import FabricPresentation
-package import FabricRichText
+internal import FabricRichText
 internal import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
@@ -62,7 +62,7 @@ package final class DraftsPageController: ProgrammaticViewController, TabContent
         let today: () -> TranscriptToday
         let tasks: ModelTasks
         /// The names the sent messages' pills read.
-        let names: any MentionNameLookup
+        let textLayout: TimelineTextLayout
         /// Distinctions the person already saw in the room list.
         let rooms: @MainActor () -> [RoomListItem]
 
@@ -70,9 +70,9 @@ package final class DraftsPageController: ProgrammaticViewController, TabContent
         package init(
             own: OwnDevice, capabilities: LiveCapabilities, drafts: DraftKeeper, sent: SentMessagesModel, reader: any SnapshotReading, feed: ChangeFeed,
             people: any RoomAvatarImages, formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks,
-            names: any MentionNameLookup = NoMentionNames(), rooms: @escaping @MainActor () -> [RoomListItem] = { [] }
+            textLayout: TimelineTextLayout, rooms: @escaping @MainActor () -> [RoomListItem] = { [] }
         ) {
-            self.names = names
+            self.textLayout = textLayout
             self.rooms = rooms
             self.feed = feed
             self.capabilities = capabilities
@@ -369,7 +369,7 @@ package final class DraftsPageController: ProgrammaticViewController, TabContent
 
     private func parentLine(_ context: DraftDestination) -> String {
         guard case .shown(let content) = context.parent,
-            let preview = ComposerReplyPreview(content: content, names: sources.names) else { return AppCopy.threadRootHidden }
+            let preview = ComposerReplyPreview(content: content, names: sources.textLayout.names) else { return AppCopy.threadRootHidden }
         guard let name = preview.sender else { return preview.quote }
         let line = L10n.draftsPageThreadParent(sender: name, quote: UserText(preview.quote))
         switch context.repliesToDeletedParent {
@@ -429,7 +429,8 @@ package final class DraftsPageController: ProgrammaticViewController, TabContent
     /// Shows the sent messages as they are read, and again each time they change.
     private func followSent() {
         let content = withObservationTracking {
-            sources.sent.content
+            _ = sources.textLayout.style
+            return sources.sent.content
         } onChange: { [weak self] in
             Task { @MainActor in self?.followSent() }
         }
@@ -445,6 +446,9 @@ package final class DraftsPageController: ProgrammaticViewController, TabContent
     private func sentRows(_ output: SentMessagesOutput) -> [DraftsPageList.Row] {
         let today = sources.today()
         let addresses = addresses(for: output.items.map(\.destination))
+        // An incoming message or a page extension need not typeset the previous pages again.
+        var previous: [String: SentMessageBody] = [:]
+        for case .card(let card) in sent.rows { previous[card.id] = card.body }
         var rows: [DraftsPageList.Row] = []
         for day in SentDay.group(output.items) {
             if let stamp = day.day {
@@ -452,41 +456,35 @@ package final class DraftsPageController: ProgrammaticViewController, TabContent
                 rows.append(.day(DayDividerLabel.text(of: separator, today: today, locale: sources.formatter.locale)))
             }
             for (index, message) in day.messages.enumerated() {
-                let styled = styledText(of: message)
+                let body = sentBody(of: message)
                 var card = DraftsPageCard(
                     id: message.id.rawValue, destination: message.destination, name: name(of: message.destination), inThread: message.root != nil,
-                    text: styled.map(SentPreviewLine.plain) ?? text(of: message),
+                    text: body.spoken,
                     time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message), address: addresses[message.room])
-                card.styled = styled
+                card.body = previous[card.id].flatMap { $0 == body ? $0 : nil } ?? body
                 rows.append(.card(card))
             }
         }
         return rows
     }
 
-    /// A sent message's words on one line, as a quote of it reads.
-    private func text(of message: SentMessage) -> String {
-        guard case .shown(let content) = message.event else {
-            return ""
+    private func sentBody(of message: SentMessage) -> SentMessageBody {
+        let layout = sources.textLayout
+        guard case .shown(let content) = message.event else { return SentMessageBody(document: .empty, layout: layout) }
+        let item = TimelineItem(id: .item(.event(message.id)), content: content)
+        if let row = layout.textRow(for: item, width: .narrowest) {
+            return SentMessageBody(document: row.document, layout: layout, row: row)
         }
-        if case .message(let item) = content {
-            return Self.oneLine(VisibleText.shown(of: item.document))
+        let context = TimelineRowContext(
+            backward: .idle, freshness: .neverLoaded, names: layout.names, locale: sources.formatter.locale, remedies: .unknown)
+        var summary = TimelineText.summary(of: content, context: context)
+        var blocks: [RichBlock] = []
+        if case .media(let media) = content {
+            if media.kind == .file { summary = media.media.fileName(body: media.body.revealForDisplay()).value }
+            if let caption = media.caption { blocks = caption.document.blocks }
         }
-        // Slack's Sent tab names a file alone, with no "File:" ahead of it.
-        if case .media(let media) = content, media.kind == .file {
-            return Self.oneLine(media.media.fileName(body: media.body.revealForDisplay()).value)
-        }
-        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: sources.formatter.locale, remedies: .unknown)
-        return Self.oneLine(TimelineText.summary(of: content, context: context))
-    }
-
-    /// Keep line breaks and inline styles in the text and its spoken equivalent.
-    private func styledText(of message: SentMessage) -> NSAttributedString? {
-        guard case .shown(.message(let item)) = message.event else {
-            return nil
-        }
-        let font = FabricFont.font(size: 15, weight: .regular, design: .standard)
-        return SentPreviewLine.text(of: item.document, names: sources.names, font: font, colour: FabricColor.color(.listCardDetail))
+        blocks.append(.paragraph([.text(UserText(summary))]))
+        return SentMessageBody(document: RichDocument(blocks: blocks), layout: layout)
     }
 
     private func addresses(for destinations: [ConversationDestination]) -> [RoomId: RoomListItem.AddressLabel] {
@@ -749,7 +747,7 @@ package struct DraftsPageCard: Equatable {
     package let name: String
     /// Whether the draft or message is in a thread of it.
     package let inThread: Bool
-    /// The written lines of a draft or the first line of a sent message.
+    /// The draft preview or the spoken text of the complete sent message.
     package let text: String
     package let time: String
     /// Where the row stands in its card.
@@ -758,8 +756,7 @@ package struct DraftsPageCard: Equatable {
     package let target: Target
     /// Position in the conversation's saved messages, newest first.
     package var draftOffset = 0
-    /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
-    package var styled: NSAttributedString? = nil
+    var body: SentMessageBody?
     package var address: RoomListItem.AddressLabel?
     var recipient: String { address.map { name + " · " + $0.full } ?? name }
     /// The parent that distinguishes replies in the same conversation.
@@ -963,9 +960,9 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             table.deselectAll(nil)
         }
         if !rows.isEmpty {
-            returningTo = nil
             returningSelection = nil
-            anchor?.restore(table: table, scroll: scroll) { key in rows.firstIndex { $0.id == key } }
+            returningTo = anchor
+            restorePosition()
         }
         hover.install(on: scroll)
         hover.recompute()
@@ -1006,19 +1003,28 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
 
     private var previewWidth: CGFloat = 0
 
+    /// A cached list can arrive before its first layout. Restoring against placeholder
+    /// heights would clamp an offset deep inside a long message to the top of the page.
+    private func restorePosition() {
+        guard let anchor = returningTo, !rows.isEmpty, previewWidth > 0, scroll.contentSize.height > 0,
+              FormKit.window(of: table) != nil else { return }
+        returningTo = nil
+        anchor.restore(table: table, scroll: scroll) { key in rows.firstIndex { $0.id == key } }
+    }
+
     func fitPreviews() {
+        defer { restorePosition() }
         let content = NSScrollView.contentSize(
             forFrameSize: scroll.bounds.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
             borderType: scroll.borderType, controlSize: scroll.verticalScroller?.controlSize ?? .regular, scrollerStyle: scroll.scrollerStyle)
         let width = DraftsPageRowView.textWidth(in: content.width, choosing: choosing)
         guard width > 0, width != previewWidth else { return }
         previewWidth = width
-        let anchor = readingPlace
+        if returningTo == nil { returningTo = readingPlace }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: rows.indices))
         }
-        anchor?.restore(table: table, scroll: scroll) { key in rows.firstIndex { $0.id == key } }
     }
 
     /// A day's name over its card, or a card's row: a draft's with room above it.
@@ -1037,6 +1043,7 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     /// The row's view, asking for more rows near the end.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         if more, row >= rows.count - 10 {
+            more = false
             loadMore()
         }
         switch rows[row] {
@@ -1051,7 +1058,11 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             view.showChoosing(choosing, chosen: choosing && chosen(card))
             view.showHover(hover.current == card.id)
             if hover.offered == card.id { view.offerActions() }
-            view.onPress = { [weak self] in self?.open(card) }
+            view.onPress = { [weak self] in
+                guard let self, let index = rows.firstIndex(where: { $0.id == card.id }) else { return }
+                if kind == .sent { table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+                press(index)
+            }
             view.onDelete = { [weak self] in self?.delete(card) }
             view.onEdit = { [weak self] in self?.edit(card) }
             view.onSend = { [weak self] in self?.send(card) }
@@ -1314,7 +1325,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
     private static let padding: CGFloat = 12
     private static let leadingColumn: CGFloat = 46
-    private static let previewLines = SentPreviewLine.lineLimit
+    private static let draftLines = 4
     private static let previewFont = FabricFont.font(size: 15, weight: .regular, design: .standard)
 
     static func textWidth(in width: CGFloat, choosing: Bool) -> CGFloat {
@@ -1324,14 +1335,10 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     static func height(for card: DraftsPageCard, width: CGFloat) -> CGFloat {
         let base: CGFloat = (card.draftOffset == 0 ? 69 : 61) + (card.address == nil ? 0 : 22) + (card.contextLine == nil ? 0 : 22)
         let available = width - (card.fileNames.isEmpty ? 0 : 56)
-        let limit = CGFloat(previewLines) * 20
-        let text: CGFloat
-        if let styled = card.styled, available > 0, card.text.utf8.count <= 512 {
-            let rect = styled.boundingRect(with: NSSize(width: available, height: limit), options: [.usesLineFragmentOrigin, .usesFontLeading])
-            text = min(limit, ceil(rect.height) + 2)
-        } else {
-            text = ActivityCardGeometry.excerptHeight(card.text, width: available, font: previewFont, limit: limit)
+        if let body = card.body, let column = try? LayoutWidth(points: available) {
+            return base - 20 + max(20, body.height(at: column))
         }
+        let text = ActivityCardGeometry.excerptHeight(card.text, width: available, font: previewFont, limit: CGFloat(draftLines) * 20)
         return base + max(0, text - 20)
     }
     /// The list's inset on each side.
@@ -1354,6 +1361,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     /// The attachment count on a draft, also the target for inspecting the names.
     private var fileCount: SearchResultPillsView?
     private let words = NSTextField(wrappingLabelWithString: "")
+    private var message: MessageTextView?
     private let time = NSTextField(labelWithString: "")
     /// Delete, Edit and Send, framed, under the pointer.
     private let actions = DraftsPageActionGroup()
@@ -1390,6 +1398,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             label.font = bold
             label.textColor = FabricColor.color(.bodyText)
         }
+        words.isSelectable = false
+        words.isEditable = false
         words.font = Self.previewFont
         words.textColor = FabricColor.color(.listCardDetail)
         parent.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
@@ -1458,9 +1468,53 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         return (fileCount, SlackTooltip(L10n.searchTabFiles(), subtitle: card.fileNames.joined(separator: "\n"), placement: .above))
     }
 
+    // A sent card is one destination, including the text, code and avatar.
+    // Let the drafts table keep its own editing controls and selection behaviour.
+    private lazy var sentPress = PressGesture(face: { [weak self] _ in self?.needsDisplay = true }) { [weak self] in
+        self?.onPress()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return isDraft ? hit : self
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !isDraft || super.acceptsFirstMouse(for: event)
+    }
+
+    private func insideCard(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        return FormKit.window(of: self) != nil && visibleRect.contains(point) && cardFrame.contains(point)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard !isDraft else { super.mouseDown(with: event); return }
+        sentPress.down(inside: insideCard(event))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard !isDraft else { super.mouseDragged(with: event); return }
+        sentPress.drag(inside: insideCard(event))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard !isDraft else { super.mouseUp(with: event); return }
+        sentPress.up(inside: insideCard(event))
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        sentPress.cancel()
+        message?.show(nil)
+    }
+
     /// The position in the group affects the corners, never the identity of the message.
     func show(_ card: DraftsPageCard, gap: CGFloat, place: DraftsPageCard.Place, people: (any RoomAvatarImages)?) {
-        if self.card?.id != card.id { offering = false }
+        if self.card?.id != card.id {
+            offering = false
+            sentPress.cancel()
+        }
         self.place = place
         self.card = card
         self.gap = gap
@@ -1470,7 +1524,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         threadIn.textColor = FabricColor.color(isDraft ? .draftCardName : .bodyText)
         name.textColor = first ? threadIn.textColor : FabricColor.color(.draftCardTime)
         name.font = first ? threadIn.font : parent.font
-        words.maximumNumberOfLines = Self.previewLines
+        words.maximumNumberOfLines = Self.draftLines
         words.lineBreakMode = .byWordWrapping
         words.cell?.truncatesLastVisibleLine = true
         words.textColor = FabricColor.color(isDraft ? .draftCardText : .listCardDetail)
@@ -1493,9 +1547,21 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
             count.pills = SearchPageCardView.pills(replies: nil, reactions: [], files: card.fileNames.count)
             fileCount = count
         }
-        if let styled = card.styled {
-            words.attributedStringValue = styled
+        words.isHidden = card.body != nil
+        if card.body != nil {
+            if message == nil {
+                let view = MessageTextView(displayOnly: true)
+                addSubview(view)
+                message = view
+            }
+            if case .sent(let sent) = card.target, case .shown(.message(let item)) = sent.event {
+                message?.textRole = item.style == .notice ? .metaText : .bodyText
+            } else {
+                message?.textRole = .bodyText
+            }
         } else {
+            message?.removeFromSuperview()
+            message = nil
             words.stringValue = card.text
         }
         time.stringValue = card.time
@@ -1616,7 +1682,13 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         let previewWidth = max(card.maxX - pad - previewX + 2, 0)
         let top = lineOne + 24 + offset
         let foot: CGFloat = followUp ? 5 : 11
-        words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - foot - top))
+        if let message, let body = self.card?.body {
+            let width = max(0, card.maxX - pad - content)
+            message.frame = NSRect(x: content, y: top, width: width, height: max(0, card.maxY - foot - top))
+            message.show((try? LayoutWidth(points: width)).map { body.lines(at: $0) })
+        } else {
+            words.frame = NSRect(x: previewX, y: top, width: previewWidth, height: max(0, card.maxY - foot - top))
+        }
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -1633,9 +1705,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         let top: CGFloat = place == .alone || place == .first ? Self.radius : 0
         let bottom: CGFloat = place == .alone || place == .last ? Self.radius : 0
         let outer = PageCardPath.make(frame, top: top, bottom: bottom)
-        FabricColor.color(isSelected || hovered ? .listCardHover : .cardBackground).setFill()
+        FabricColor.color(isSelected || hovered || sentPress.isPressed ? .listCardHover : .cardBackground).setFill()
         outer.fill()
-        if isSelected {
+        if isSelected || sentPress.isPressed {
             let outline = PageCardPath.make(frame.insetBy(dx: 1, dy: 1), top: max(top - 1, 0), bottom: max(bottom - 1, 0))
             FabricColor.color(.focusRing).setStroke()
             outline.lineWidth = 2

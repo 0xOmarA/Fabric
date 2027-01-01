@@ -2005,8 +2005,11 @@ package final class TimelineViewController: ProgrammaticViewController, FrameCli
         let change = unreadBannerSpace - reservedUnreadHeight
         let height = scrollView.contentView.bounds.height - change
         let target = table.rect(ofRow: row)
+        // A tall message has no useful centre. Start with its sender and first line
+        // below the floating date, leaving the rest to ordinary scrolling.
+        if target.height > height { return target.minY - min(height / 6, 2 * previewScale.bodyPointSize) - change }
         let ideal = target.midY - height / 2
-        guard ideal > 0, ideal + height < table.rowsHeight, target.height < height else { return ideal - change }
+        guard ideal > 0, ideal + height < table.rowsHeight else { return ideal - change }
         let index = table.row(at: NSPoint(x: 1, y: ideal))
         guard displayed.indices.contains(index) else { return ideal - change }
         let first = table.rect(ofRow: index)

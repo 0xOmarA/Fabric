@@ -61,9 +61,10 @@ package enum PlainProjection {
     /// The text of `document` for `purpose`, naming pills through `names`, every formula read as `maths` says (its
     /// LaTeX source unless the caller knows which formulas are drawn).
     package static func text(
-        of document: RichDocument, for purpose: ProjectionPurpose, names: some MentionNameLookup, maths: ProjectedMaths = .source
+        of document: RichDocument, for purpose: ProjectionPurpose, names: some MentionNameLookup, maths: ProjectedMaths = .source,
+        collapsingDetails: Bool = false
     ) -> UserText {
-        let renderer = LineRenderer(purpose: purpose, names: names, maths: maths)
+        let renderer = LineRenderer(purpose: purpose, names: names, maths: maths, collapsingDetails: collapsingDetails)
         let lines = renderer.lines(of: document.blocks)
         let text: String =
             switch purpose {
@@ -138,6 +139,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
     /// Activity's legacy attention rules consider only authored prose.
     var ignoresQuotedMaterial = false
     var marksLists = false
+    var collapsingDetails = false
 
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
@@ -182,7 +184,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
                 row.cells.map { PlainProjection.oneLine(lines(of: $0.content)) }.joined(separator: "\t")
             }
         case .details(let summary, let body):
-            return split(text(of: summary)) + lines(of: body)
+            return split(text(of: summary)) + (collapsingDetails ? [] : lines(of: body))
         case .rule:
             return purpose.writesStructure ? ["---"] : []
         case .maths(let source, let fallback):

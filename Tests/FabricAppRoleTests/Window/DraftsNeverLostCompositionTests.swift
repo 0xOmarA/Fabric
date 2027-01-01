@@ -13,6 +13,7 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricTestTime
+import FabricTextLayout
 @testable import FabricUI
 import Foundation
 import Testing
@@ -698,6 +699,127 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test func sentDrawsTheWholeMessageAndKeepsHiddenTextOutOfSpeech() async throws {
+        let room = try RoomId("!room1:fabric.test")
+        let html = #"<strong>Check</strong> <code>route.name</code><blockquote>Look here</blockquote><pre><code>one\ntwo\nthree\nfour\nfive</code></pre><p>Last stop</p><span data-mx-spoiler>secret</span><details><summary>More</summary>hidden note</details>"#
+        let message = SceneMessage(
+            room: room, id: "$guide:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"Check","format":"org.matrix.custom.html","formatted_body":"\#(html)"}"#,
+            timestamp: 1_700_000_300_000, sender: AppScene.me)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2, extra: [message])
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(controller.window)
+        controller.presentDraftsPage(selecting: .sent)
+        let page = try #require(controller.draftsPage)
+        await open.scene.settle { page.sent.loaded && !page.sent.isEmpty }
+        let table = page.sent.table
+        let index = try #require(page.sent.rows.firstIndex { $0.id == message.id })
+        guard case .card(let card) = page.sent.rows[index] else {
+            Issue.record("Missing message")
+            await open.close()
+            return
+        }
+        #expect(card.text.contains("Last stop") && card.text.contains("More"))
+        #expect(!card.text.contains("secret") && !card.text.contains("hidden note"))
+        for width: CGFloat in [1200, 840, 1310] {
+            SearchWindowTests.resize(window, to: NSSize(width: width, height: 810))
+            let row = try #require(table.rowView(atRow: index, makeIfNecessary: true))
+            row.layoutSubtreeIfNeeded()
+            let body = try #require(row.subviews.compactMap { $0 as? MessageTextView }.first)
+            let text = try #require(body.text)
+            #expect(text.attributedString.string.contains("Last stop"))
+            #expect(text.codeBlocks.first?.code.contains("five") == true)
+            #expect(text.decorations.contains { $0.kind == .inlineCode })
+            #expect(text.decorations.contains { $0.kind == .quoteBar })
+            #expect(body.hasCoveredSpoiler)
+            #expect(body.bounds.height >= text.size.height)
+            #expect(body.frame.maxY <= row.bounds.maxY)
+            #expect(abs(text.size.width - body.bounds.width) <= 1)
+            #expect(body.hitTest(NSPoint(x: body.frame.midX, y: body.frame.midY)) == nil)
+        }
+        await open.close()
+    }
+
+    @Test func sentClickNearTheEndOfALongMessageReturnsToTheSameWords() async throws {
+        let room = try RoomId("!room1:fabric.test")
+        let event = try EventId("$long:fabric.test")
+        let html = (1...48).map { "<p>Stage \($0) · Check the meeting point.</p>" }.joined() + "<p>Last stop: <code>harbour</code></p>"
+        let message = SceneMessage(
+            room: room, id: event.rawValue, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"Stages","format":"org.matrix.custom.html","formatted_body":"\#(html)"}"#,
+            timestamp: 1_700_000_300_000, sender: AppScene.me)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2, extra: [message])
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1230, height: 810))
+        controller.presentDraftsPage(selecting: .sent)
+        let page = try #require(controller.draftsPage)
+        await open.scene.settle { page.sent.loaded && !page.sent.isEmpty }
+        _ = await open.scene.rest()
+        window.layoutIfNeeded()
+        let list = page.sent
+        let index = try #require(list.rows.firstIndex { $0.id == message.id })
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        let body = try #require(row.subviews.compactMap { $0 as? MessageTextView }.first)
+        let clip = list.scroll.contentView
+        try #require(row.bounds.height > clip.bounds.height)
+        clip.scroll(to: NSPoint(x: 0, y: row.frame.maxY - clip.bounds.height - 8))
+        list.scroll.reflectScrolledClipView(clip)
+        let anchor = try #require(list.readingPlace)
+        let point = body.convert(NSPoint(x: 102, y: body.bounds.maxY - 14), to: nil)
+        let hit = try #require(window.contentView?.hitTest(point))
+        try #require(hit === row)
+        let down = try #require(SearchResultsPointerWindowTests.mouse(.leftMouseDown, at: point, in: window))
+        let up = try #require(SearchResultsPointerWindowTests.mouse(.leftMouseUp, at: point, in: window))
+        let outside = NSPoint(x: point.x, y: point.y - 100)
+        let drag = try #require(SearchResultsPointerWindowTests.mouse(.leftMouseDragged, at: outside, in: window))
+        hit.mouseDown(with: down)
+        hit.mouseDragged(with: drag)
+        hit.mouseUp(with: up)
+        #expect(list.selectedID == nil)
+        hit.mouseDown(with: down)
+        #expect(controller.draftsPage === page && body.text?.decorations.contains { $0.kind == .inlineCode } == true)
+        hit.mouseUp(with: up)
+        await open.scene.settle { controller.draftsPage == nil }
+        await open.commandsSettled()
+        #expect(open.session.shownRoom == room)
+        let target = try #require(controller.timeline.jumpRow(of: event))
+        let frame = controller.timeline.table.rect(ofRow: target)
+        #expect(frame.minY >= controller.timeline.table.visibleRect.minY)
+        controller.perform(.back)
+        await open.scene.settle { controller.draftsPage?.sent.loaded == true }
+        _ = await open.scene.rest()
+        window.layoutIfNeeded()
+        #expect(controller.draftsPage?.sent.readingPlace == anchor)
+        #expect(controller.draftsPage?.sent.selectedID == message.id)
+        await open.close()
+    }
+
+    @Test func sentShowsTheFormattedCaptionAndFileNameTogether() async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let message = SceneMessage(
+            room: room, id: "$map:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.file","url":"mxc://fabric.test/maps","filename":"tour.pdf","body":"New route","format":"org.matrix.custom.html","formatted_body":"New <code>route</code>"}"#,
+            timestamp: 1_700_000_200_000, sender: AppScene.me)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [message])
+        try await open.showRoomWithRows(room)
+        open.window.presentDraftsPage(selecting: .sent)
+        let page = try #require(open.window.draftsPage)
+        await open.scene.settle { page.sent.loaded }
+        let card = try #require(page.sent.rows.compactMap { row -> DraftsPageCard? in
+            if case .card(let card) = row { return card }
+            return nil
+        }.first)
+        #expect(card.text.contains("New route") && card.text.contains("tour.pdf"))
+        let body = try #require(card.body)
+        let lines = body.lines(at: try LayoutWidth(points: 500))
+        #expect(lines.decorations.contains { $0.kind == .inlineCode })
+        await open.close()
+    }
+
+
     @Test func aSentReplyOpensWithItsConversationAndCannotReplaceANewerSelection() async throws {
         let open = try await ThreadsPageCompositionTests.launch()
         let window = open.window
@@ -712,7 +834,16 @@ struct DraftsNeverLostCompositionTests {
             return card
         }.first)
 
-        page.sent.open(reply)
+        let shell = try #require(window.window)
+        shell.layoutIfNeeded()
+        let index = try #require(page.sent.rows.firstIndex { $0.id == reply.id })
+        let row = try #require(page.sent.table.rowView(atRow: index, makeIfNecessary: true))
+        let body = try #require(row.subviews.compactMap { $0 as? MessageTextView }.first)
+        let point = body.convert(NSPoint(x: 8, y: 10), to: nil)
+        let hit = try #require(shell.contentView?.hitTest(point))
+        try #require(hit === row)
+        hit.mouseDown(with: try #require(SearchResultsPointerWindowTests.mouse(.leftMouseDown, at: point, in: shell)))
+        hit.mouseUp(with: try #require(SearchResultsPointerWindowTests.mouse(.leftMouseUp, at: point, in: shell)))
         let held = window.draftsPage === page
         await open.scene.settle { window.draftsPage == nil }
         let together = window.timeline.jumpRow(of: ThreadsPageCompositionTests.theirs) != nil && window.inspector.content == .thread(room, root: ThreadsPageCompositionTests.theirs)
