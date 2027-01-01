@@ -340,6 +340,9 @@ extension MainWindowController {
             _ = startNavigation()
             closeSearch()
             closeNewMessage(restoring: false)
+            // Keep the thread and its writer while they are still visible.
+            // Closing the inspector removes both from the current reading place.
+            saveHistoryPlace()
             closeDetailsOrRightCard()
             if split.isRightCardShown { closeRightCard() }
             liftPaneCurtain()
@@ -469,10 +472,9 @@ extension MainWindowController {
         refreshShell()
     }
 
-    /// Records a new page visit once and preserves the place the reader is leaving.
+    /// Records the page once, including when navigating between account pages.
     private func recordPage(_ page: HistoryPage) {
         if let current = history.current, current.page?.link != page.link {
-            history.keepPlace(readingPlaces())
             history.visit(HistoryEntry(account: current.account, room: current.room, target: .page(page)))
         }
         refreshNavigation()

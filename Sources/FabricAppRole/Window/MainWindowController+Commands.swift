@@ -309,7 +309,8 @@ extension MainWindowController: MenuCommandHandling {
             refreshNavigation()
             return
         }
-        showHistoryEntry(entry, direction: direction, resumingInput: left?.activity != nil && entry.activity == nil)
+        let returningToWriter = entry.activity == nil && (left?.activity != nil || left?.page != nil)
+        showHistoryEntry(entry, direction: direction, resumingInput: returningToWriter)
     }
 
     /// Shows an account's retained history entry without recording a new visit.

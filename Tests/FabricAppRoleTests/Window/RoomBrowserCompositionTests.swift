@@ -14,6 +14,36 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomBrowserCompositionTests {
+    /// A sidebar page temporarily covers both the room and its thread.
+    /// The next word belongs in the editor that was in use before the detour.
+    @Test(arguments: [SidebarLink.draftsAndSent, .directories, .threads], [false, true])
+    func backFromASidebarPageContinuesInTheSameEditor(page: SidebarLink, replying: Bool) async throws {
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let main = try #require(controller.pane.composer)
+        let reply = try #require(controller.threadCard.composer)
+        await open.scene.settle { main.draftRestored && reply.draftRestored }
+        let thread = try #require(reply.draftKey)
+        let field = (replying ? reply : main).textView
+        try #require(window.makeFirstResponder(field))
+        field.insertText("ct", replacementRange: field.selectedRange())
+        field.setSelectedRange(NSRange(location: 1, length: 0))
+        controller.openSidebarLink(page)
+        await open.commandsSettled()
+        try #require(controller.visiblePagePlace?.link == page)
+        controller.perform(.back)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("a", window, code: 0))
+        await open.commandsSettled()
+        let restored = controller.threadCard.composer
+        #expect(restored?.draftKey == thread)
+        #expect(restored?.textView.string == (replying ? "cat" : ""))
+        #expect(controller.pane.composer?.textView.string == (replying ? "" : "cat"))
+        #expect(window.firstResponder === (replying ? restored : controller.pane.composer)?.textView)
+        await open.close()
+    }
+
     /// The public room and its lookup and membership endpoints.
     private static let id = "!directory:fabric.test"
     /// The default directory endpoint.
