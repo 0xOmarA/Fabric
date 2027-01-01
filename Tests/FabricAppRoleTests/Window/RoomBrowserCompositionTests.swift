@@ -14,6 +14,29 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomBrowserCompositionTests {
+    @Test(arguments: [SidebarLink.draftsAndSent, .threads])
+    func leavingAReplyKeepsBothPanesTogetherUntilTheListIsReady(_ page: SidebarLink) async throws {
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let controller = open.window
+        let window = try #require(controller.window as? ShellWindow)
+        let reply = try #require(controller.threadCard.composer)
+        await open.scene.settle { reply.draftRestored }
+        reply.textView.insertText("The first proof", replacementRange: reply.textView.selectedRange())
+        controller.openSidebarLink(page)
+        try #require(controller.roomBrowser?.waiting != nil)
+        #expect(controller.split.isRightCardShown)
+        #expect(controller.sideCard.view.isAccessibilityHidden())
+        #expect(window.firstResponder !== reply.textView)
+        controller.perform(.back)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("s", window, code: 1))
+        await open.commandsSettled()
+        #expect(!controller.sideCard.view.isAccessibilityHidden())
+        #expect(controller.threadCard.composer?.textView.string == "The first proofs")
+        #expect(controller.pane.composer?.textView.string == "")
+        await open.close()
+    }
+
     /// A sidebar page temporarily covers both the room and its thread.
     /// The next word belongs in the editor that was in use before the detour.
     @Test(arguments: [SidebarLink.draftsAndSent, .directories, .threads], [false, true])

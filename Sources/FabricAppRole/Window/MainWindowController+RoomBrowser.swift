@@ -130,6 +130,7 @@ struct RoomBrowserPresence {
     /// Only the mounted space follows live changes. The account keeps its model for the next visit.
     var spaceUpdates: ModelTasks?
     var waiting: ConversationTransitionCover?
+    var coveredThread: ConversationTransitionCover?
 
     /// The types of page the conversation card can show while browsing rooms.
     enum Page {
@@ -149,6 +150,13 @@ struct RoomBrowserPresence {
             switch self {
             case .directory, .threads, .drafts: true
             case .preview, .space: false
+            }
+        }
+
+        var waitsForRows: Bool {
+            switch self {
+            case .threads, .drafts: true
+            case .directory, .preview, .space: false
             }
         }
     }
@@ -344,7 +352,15 @@ extension MainWindowController {
             // Closing the inspector removes both from the current reading place.
             saveHistoryPlace()
             closeDetailsOrRightCard()
-            if split.isRightCardShown { closeRightCard() }
+            if split.isRightCardShown {
+                if page.waitsForRows, case .thread = inspector.content, !activitySourceShown, !threadCard.awaitsRoot {
+                    // Make the draft available to the new list now, but keep
+                    // the outgoing room at its reading width until the swap.
+                    threadCard.composer?.keepDraftNow()
+                } else {
+                    closeRightCard()
+                }
+            }
             liftPaneCurtain()
             session.composing.releaseAll()
         }
@@ -420,13 +436,20 @@ extension MainWindowController {
     }
 
     private func showPersonalList(_ list: any TabContentWait, selection: OpeningSelection) {
-        guard list.showsNothingYet else { revealList(); return }
+        if split.isRightCardShown, case .thread = inspector.content {
+            let shield = ConversationTransitionCover(frame: sideCard.view.bounds, backing: nil)
+            roomBrowser?.coveredThread = shield
+            threadCard.timeline.setAttention(.setAside)
+            shield.cover(sideCard.view, in: window)
+        }
         let card = conversationCard.view
         let cover = ConversationTransitionCover(frame: card.bounds, backing: nil)
         roomBrowser?.waiting = cover
         cover.cover(card, in: window)
+        if let shield = roomBrowser?.coveredThread, window?.firstResponder === shield { window?.makeFirstResponder(cover) }
         (window as? ShellWindow)?.conversationCover = cover
         (window as? ShellWindow)?.openingList = selection
+        guard list.showsNothingYet else { revealList(); return }
         pane.setConversationCover(true, keepingVisible: !pane.view.isHidden)
         list.mayShowSomething = { [weak self, weak list, weak cover] in
             guard let self, let list, let cover, roomBrowser?.waiting === cover, !list.showsNothingYet else { return }
@@ -452,6 +475,16 @@ extension MainWindowController {
         (window as? ShellWindow)?.openingList = nil
         (window as? ShellWindow)?.conversationCover = nil
         if window?.firstResponder === cover { window?.makeFirstResponder(nil) }
+        if let shield = roomBrowser?.coveredThread {
+            roomBrowser?.coveredThread = nil
+            shield.lift()
+            if case .thread = inspector.content {
+                releaseThreadForOtherContent()
+                inspector.clear()
+                focus.unregister(.rightCard)
+                timeline.changingPane { split.showRightCard(false) }
+            }
+        }
         cover.lift()
     }
 
