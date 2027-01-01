@@ -5,9 +5,9 @@
 	<key>SigningIdentity</key>
 	<string></string>
 	<key>ShortVersion</key>
-	<string>0.1.8</string>
+	<string>0.1.9</string>
 	<key>BuildNumber</key>
-	<string>9</string>
+	<string>10</string>
 	<key>Bundles</key>
 	<dict>
 		<key>release</key>
